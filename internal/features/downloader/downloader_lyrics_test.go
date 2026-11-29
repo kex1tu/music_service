@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -196,7 +197,6 @@ func TestFeaturesDownloader_SingleTrack_YandexLyricsLRC_And_NoID3Lyrics(t *testi
 		1,
 		job.Tracks[0],
 		rawDir,
-		convertedDir,
 		[]byte("fake-cover-bytes"),
 		1,
 	)
@@ -331,7 +331,6 @@ func TestFeaturesDownloader_SingleTrack_YandexLyricsPlainText(t *testing.T) {
 		1,
 		job.Tracks[0],
 		rawDir,
-		convertedDir,
 		nil,
 		1,
 	)
@@ -436,7 +435,6 @@ func TestFeaturesDownloader_SingleTrack_LyricsErrorDoesNotAbortAudio(t *testing.
 		1,
 		job.Tracks[0],
 		rawDir,
-		convertedDir,
 		nil,
 		1,
 	)
@@ -530,5 +528,41 @@ func TestFeaturesDownloader_JobQueueRestoration_PreservesYandexIdentity(t *testi
 	id3, ok3 := j.Tracks[3].GetYandexTrackID()
 	if ok3 || id3 != 0 {
 		t.Errorf("track 3: expected non-Yandex, got %d (ok=%v)", id3, ok3)
+	}
+}
+
+func TestFailedConversionOrTaggingDoesNotPublishMP3(t *testing.T) {
+	fakeDir := setupFeatureMockMediaBinaries(t)
+	for _, tc := range []struct {
+		name, output, expectedError string
+	}{
+		{"transcode error", "printf partial > \"$last\"\nexit 1\n", "ffmpeg transcoding error"},
+		{"tag error", "printf 'ID3\\004\\000\\000\\000\\000\\001\\000' > \"$last\"\n", "тег ID3 выходит за пределы"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(fakeDir, "ffmpeg"), []byte("#!/bin/sh\nfor last do :; done\n"+tc.output), 0755); err != nil {
+				t.Fatal(err)
+			}
+			svc, _, sb := cleanupFixture(t)
+			track := resolver.ResolvedTrack{
+				Title: "Hit Song", TrackNumber: 1, Duration: 180,
+				AudioSourceURL: "https://music.youtube.com/watch?v=dummy",
+			}
+			job := &Job{ID: "job", Tracks: []resolver.ResolvedTrack{track}}
+			raw := filepath.Dir(stageCleanupFile(t, sb, "job/raw/fixture.dat"))
+			converted := filepath.Dir(stageCleanupFile(t, sb, "job/converted/cover.jpg"))
+
+			if svc.processSingleTrack(t.Context(), job, &resolver.ReleaseMetadata{}, 1, track, raw, nil, 1) {
+				t.Fatal("processing unexpectedly succeeded")
+			}
+			got := job.Snapshot().Tracks[0]
+			if got.Status != "error" || got.ConvertedPath != nil || got.Error == nil || !strings.Contains(*got.Error, tc.expectedError) {
+				t.Fatalf("unexpected track state: %+v", got)
+			}
+			entries, err := safefs.ReadDir(converted)
+			if err != nil || len(entries) != 1 || entries[0].Name() != "cover.jpg" {
+				t.Fatalf("conversion published unexpected files: %v, %v", entries, err)
+			}
+		})
 	}
 }

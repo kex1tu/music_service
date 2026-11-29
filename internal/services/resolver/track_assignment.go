@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -76,10 +77,12 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 		desired[i] = desiredReleaseTrackClaim(t, policy)
 		weights[i] = make([]float64, m)
 		eligible[i] = make(map[int]MatchEvaluation)
-		targetArtist := artistSep.Split(t.Artist, -1)[0]
+		targetCredits := artistSep.Split(t.Artist, -1)
 		for j, c := range unique {
-			candidateArtist := artistSep.Split(CleanChannelName(c.Artist), -1)[0]
-			if !AreArtistsEquivalent(targetArtist, candidateArtist) {
+			candidateCredits := artistSep.Split(CleanChannelName(c.Artist), -1)
+			if !AreArtistsEquivalent(targetCredits[0], candidateCredits[0]) ||
+				!includesGuestCredits(targetCredits[1:], candidateCredits[1:]) ||
+				!includesGuestCredits(candidateCredits[1:], targetCredits[1:]) {
 				continue
 			}
 			e := EvaluateTrack(t.Title, t.Artist, t.Duration, c.Title, c.Artist, c.Duration)
@@ -170,6 +173,18 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 		}
 	}
 	return out, evaluations, preferred, ambiguous
+}
+
+// includesGuestCredits compares explicit credits using catalog artist equivalence.
+func includesGuestCredits(credits, required []string) bool {
+	for _, guest := range required {
+		if !slices.ContainsFunc(credits, func(credit string) bool {
+			return AreArtistsEquivalent(credit, guest)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // Check both directions: a URL can be equally suitable for multiple target

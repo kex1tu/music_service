@@ -16,6 +16,7 @@ import (
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	"music-manager/internal/services/resolver"
+	"music-manager/internal/testkit"
 )
 
 func TestQueueCleanupFilesystemFailure(t *testing.T) {
@@ -500,5 +501,85 @@ func TestQueueCleanupRetriesInBackground(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+func TestQueueRetryDistinguishesFailedLegacyMP3FromPreparedTrack(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content []byte
+		tagged  bool
+	}{
+		{name: "empty"},
+		{name: "partial", content: []byte{0xff, 0xfb, 0x90, 0x64}},
+		{name: "prepared", tagged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, repo, sb := cleanupFixture(t)
+			const rel = "job/converted/01. Song.mp3"
+			file := stageCleanupFile(t, sb, rel)
+			if tc.tagged {
+				if _, err := testkit.CreateDummyMP3(sb, rel, "Song", "Vega", "Album"); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := safefs.WriteFile(file, tc.content, 0600); err != nil {
+				t.Fatal(err)
+			}
+			job := &Job{ID: "job", Status: StatusError, Tracks: []resolver.ResolvedTrack{
+				{Title: "Song", Artist: "Vega", TrackNumber: 1, Status: "error"},
+			}}
+			if err := repo.CreateJob(t.Context(), job); err != nil {
+				t.Fatal(err)
+			}
+			svc.PauseQueue()
+			if err := svc.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_, err := svc.RetryJob(t.Context(), job.ID)
+			if tc.tagged {
+				if err == nil {
+					t.Fatal("retry accepted a prepared track")
+				}
+				if _, err := safefs.Stat(file); err != nil {
+					t.Fatalf("prepared track was lost: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved, err := repo.GetJob(t.Context(), job.ID); err != nil || saved == nil || saved.Status != StatusQueued {
+				t.Fatalf("retry was not persisted: %+v, %v", saved, err)
+			}
+			if _, err := safefs.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("incomplete track was not cleaned up: %v", err)
+			}
+		})
+	}
+}
+
+func TestQueueBulkRetrySkipsJobWithImportableLyrics(t *testing.T) {
+	svc, repo, sb := cleanupFixture(t)
+	partial := stageCleanupFile(t, sb, "failed/converted/01. Song.mp3")
+	sidecar := stageCleanupFile(t, sb, "with-lyrics/converted/01. Song.lrc")
+	for _, id := range []string{"failed", "with-lyrics"} {
+		job := &Job{ID: id, Status: StatusError, Tracks: []resolver.ResolvedTrack{
+			{Title: "Song", TrackNumber: 1, Status: "error"},
+		}}
+		if err := repo.CreateJob(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+		svc.AddJob(job)
+	}
+
+	ids, err := svc.RetryAllFailedJobs(t.Context())
+	if err != nil || len(ids) != 1 || ids[0] != "failed" {
+		t.Fatalf("bulk retry returned %v, %v", ids, err)
+	}
+	if _, err := safefs.Stat(partial); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("incomplete MP3 was not cleaned up: %v", err)
+	}
+	if _, err := safefs.Stat(sidecar); err != nil {
+		t.Fatalf("sidecar awaiting import was lost: %v", err)
 	}
 }

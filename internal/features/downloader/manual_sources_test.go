@@ -45,7 +45,7 @@ func TestWaitingSourceRequiresChoice(t *testing.T) {
 
 	s := NewService(ServiceConfig{Repo: repo})
 	j := &Job{ID: "waiting", Tracks: []resolver.ResolvedTrack{{TrackID: "one", Title: "Song", Artist: "Artist"}}}
-	ok := s.processSingleTrack(context.Background(), j, &resolver.ReleaseMetadata{}, 1, j.Snapshot().Tracks[0], "", "", nil, 1)
+	ok := s.processSingleTrack(context.Background(), j, &resolver.ReleaseMetadata{}, 1, j.Snapshot().Tracks[0], "", nil, 1)
 	if ok || j.Snapshot().Tracks[0].Status != "waiting_source" || j.Snapshot().Tracks[0].AudioSourceURL != "" {
 		t.Fatalf("saved source silently consumed: %+v", j.Snapshot())
 	}

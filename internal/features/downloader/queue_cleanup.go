@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"path/filepath"
+	"strings"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
+	"music-manager/internal/id3"
 )
 
 // Durable internal statuses use the existing status column. Clients see ERROR
@@ -105,4 +110,58 @@ func (s *Service) finishJobExecution(ctx context.Context, job *Job) {
 			log.Printf("[Downloader] cleanup after worker %s: %v", job.ID, err)
 		}
 	}
+}
+
+// Older workers transcoded directly into converted. Only disregard a leftover
+// there when it belongs to an explicitly failed track that never published it
+// and has no library tags. A tagged file may have survived a crash before the
+// next queue snapshot, so preserve it for import.
+func (s *Service) unpublishedLegacyMP3s(job *Job) ([]string, error) {
+	published := make(map[string]bool)
+	for _, track := range job.Tracks {
+		if track.ConvertedPath != nil {
+			path := strings.TrimPrefix(strings.TrimPrefix(*track.ConvertedPath, "tmp_downloads/"), "tmp/")
+			published[path] = true
+		}
+	}
+	var unpublished []string
+	for i, track := range job.Tracks {
+		if track.Status != "error" || track.ConvertedPath != nil {
+			continue
+		}
+		rel := filepath.Join(job.ID, "converted", convertedTrackFilename(track, i+1, job.IsBackfill, job.IsRedownload))
+		if published[rel] {
+			continue
+		}
+		path, err := s.tmpSandbox.Resolve(rel, false, sandbox.LiteralPath)
+		if err != nil {
+			return nil, err
+		}
+		info, err := safefs.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		frames, err := id3.ReadRawFrames(path)
+		if err != nil {
+			return nil, err
+		}
+		// FFmpeg drops input metadata, but may write its own encoder frame.
+		hasLibraryTags := false
+		for _, frame := range frames {
+			if frame.ID != "TSSE" {
+				hasLibraryTags = true
+				break
+			}
+		}
+		if !hasLibraryTags {
+			unpublished = append(unpublished, path)
+		}
+	}
+	return unpublished, nil
 }

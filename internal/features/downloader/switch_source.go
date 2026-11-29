@@ -132,7 +132,7 @@ func (s *Service) executeManualTrack(ctx context.Context, job, snapshot *Job) {
 	if meta.AlbumArtist == "" && snapshot.ArtistName != nil {
 		meta.AlbumArtist = *snapshot.ArtistName
 	}
-	processed := s.processSingleTrack(ctx, job, &meta, index+1, snapshot.Tracks[index], rawDir, convertedDir, coverBytes, len(snapshot.Tracks))
+	processed := s.processSingleTrack(ctx, job, &meta, index+1, snapshot.Tracks[index], rawDir, coverBytes, len(snapshot.Tracks))
 	if ctx.Err() != nil {
 		job.SetError("Загрузка отменена")
 		return

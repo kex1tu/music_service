@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,8 +14,9 @@ import (
 )
 
 // HasPendingImport reports whether staged audio or lyrics still need to be imported.
-// The raw directory only contains inputs for conversion.
-func HasPendingImport(sb *sandbox.PathSandbox, id string) (bool, error) {
+// The raw directory holds inputs and working files. Unpublished MP3s, when
+// supplied, are exact absolute paths already identified by the caller.
+func HasPendingImport(sb *sandbox.PathSandbox, id string, unpublishedMP3s ...string) (bool, error) {
 	if sb == nil {
 		return false, errors.New("staging sandbox not configured")
 	}
@@ -33,7 +35,11 @@ func HasPendingImport(sb *sandbox.PathSandbox, id string) (bool, error) {
 		if entry.IsDir() && path == filepath.Join(dir, "raw") {
 			return fs.SkipDir
 		}
-		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		ext := strings.ToLower(filepath.Ext(entry.Name()))
+		if ext == ".mp3" && entry.Type().IsRegular() && slices.Contains(unpublishedMP3s, path) {
+			return nil
+		}
+		switch ext {
 		case ".mp3", ".lrc", ".txt":
 			pending = true
 			return fs.SkipAll

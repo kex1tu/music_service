@@ -274,11 +274,18 @@ func (s *Service) retryJob(ctx context.Context, job *Job, failedOnly bool) (*Job
 		return nil, errPreflightExpired
 	}
 	if s.tmpSandbox != nil && draft.manualTrackIndex == nil {
-		pending, err := downloadstaging.HasPendingImport(s.tmpSandbox, jobID)
+		unpublished, err := s.unpublishedLegacyMP3s(draft)
+		if err != nil {
+			return nil, err
+		}
+		pending, err := downloadstaging.HasPendingImport(s.tmpSandbox, jobID, unpublished...)
 		if err != nil {
 			return nil, err
 		}
 		if pending {
+			if failedOnly {
+				return nil, nil
+			}
 			return nil, errors.New("сначала импортируйте готовые файлы задачи")
 		}
 	}
