@@ -55,7 +55,6 @@ func (s *Service) processTracks(
 	completedCount := 0
 	hasErrors := false
 
-	// Alternative sources require an explicit user choice.
 	// Параллельная обработка треков альбома с ограничением
 	concurrency := runtime.NumCPU() / 2
 	if concurrency < 2 {
@@ -85,7 +84,7 @@ func (s *Service) processTracks(
 				return
 			}
 
-			success := s.processSingleTrack(ctx, job, meta, trackIdx, t, rawDir, convertedDir, coverBytes, total)
+			success := s.processSingleTrack(ctx, job, meta, trackIdx, t, rawDir, coverBytes, total)
 			mu.Lock()
 			if success {
 				completedCount++
@@ -127,7 +126,7 @@ func (s *Service) processSingleTrack(
 	meta *resolver.ReleaseMetadata,
 	trackIdx int,
 	track resolver.ResolvedTrack,
-	rawDir, convertedDir string,
+	rawDir string,
 	coverBytes []byte,
 	total int,
 ) bool {
@@ -137,6 +136,17 @@ func (s *Service) processSingleTrack(
 		errStr := "Выберите источник трека или релиза вручную"
 		job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) { tr.Status = "waiting_source"; tr.Error = &errStr })
 		return false
+	}
+
+	fail := func(err error) bool {
+		message := err.Error()
+		job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
+			tr.Status, tr.Error = "error", &message
+		})
+		return false
+	}
+	if s.tmpSandbox == nil {
+		return fail(fmt.Errorf("staging sandbox not configured"))
 	}
 
 	job.SetStepAndStatus(fmt.Sprintf("Скачивание трека %d/%d: %s", trackIdx, total, track.Title), StatusDownloading)
@@ -163,29 +173,24 @@ func (s *Service) processSingleTrack(
 
 	// Конвертация в MP3 320 kbps CBR
 	job.SetStepAndStatus(fmt.Sprintf("Конвертация трека %d/%d: %s в MP3 320k", trackIdx, total, track.Title), StatusConverting)
-	cleanTitle := id3.CleanTitle(track.Title, fmt.Sprintf("Track_%02d", trackIdx))
-	trackPrefix := fmt.Sprintf("%02d. ", track.TrackNumber)
-	if (job.IsBackfill || job.IsRedownload) && track.DiscNumber > 0 {
-		trackPrefix = fmt.Sprintf("%02d-%02d. ", track.DiscNumber, track.TrackNumber)
+	convPath := filepath.Join(job.ID, "converted", convertedTrackFilename(track, trackIdx, job.IsBackfill, job.IsRedownload))
+	mp3Path, err := s.tmpSandbox.Resolve(convPath, false, sandbox.LiteralPath)
+	if err != nil {
+		return fail(err)
 	}
-	if job.IsRedownload && track.TrackNumber <= 0 {
-		trackPrefix = fmt.Sprintf("track-%02d. ", trackIdx)
+	rawRel, err := s.tmpSandbox.ToRelative(rawDir)
+	if err != nil {
+		return fail(err)
 	}
-	maxTitleBytes := 255 - len(trackPrefix) - len(".mp3")
-	if maxTitleBytes <= 0 {
-		maxTitleBytes = 1
+	// Keep transcode and tag failures out of the importable directory, even
+	// if the process stops before it can remove the working file.
+	workingPath, err := s.tmpSandbox.Resolve(filepath.Join(rawRel, fmt.Sprintf("%02d_converted.mp3", trackIdx)), false, sandbox.LiteralPath)
+	if err != nil {
+		return fail(err)
 	}
-	safeTitle := sandbox.SanitizeFilenameWithBudget(cleanTitle, fmt.Sprintf("Track_%02d", trackIdx), maxTitleBytes)
-	mp3Filename := fmt.Sprintf("%s%s.mp3", trackPrefix, safeTitle)
-	mp3Path := filepath.Join(convertedDir, mp3Filename)
-
-	if err := s.transcodeToMP3(ctx, rawAudioFile, mp3Path); err != nil {
-		errStr := err.Error()
-		job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
-			tr.Status = "error"
-			tr.Error = &errStr
-		})
-		return false
+	defer safefs.Remove(workingPath)
+	if err := s.transcodeToMP3(ctx, rawAudioFile, workingPath); err != nil {
+		return fail(err)
 	}
 
 	// Запись ID3v2.4 тегов
@@ -212,7 +217,7 @@ func (s *Service) processSingleTrack(
 
 	tagData := id3.TrackTags{
 		SourceURL:   sourcePage,
-		Path:        mp3Path,
+		Path:        workingPath,
 		Title:       track.Title,
 		Artist:      art,
 		Album:       alb,
@@ -270,12 +275,11 @@ func (s *Service) processSingleTrack(
 		}
 	}
 
-	if err := id3.WriteTags(mp3Path, tagData, cover); err != nil {
-		message := err.Error()
-		job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
-			tr.Status, tr.Error = "error", &message
-		})
-		return false
+	if err := id3.WriteTags(workingPath, tagData, cover); err != nil {
+		return fail(err)
+	}
+	if err := safefs.Rename(workingPath, mp3Path); err != nil {
+		return fail(err)
 	}
 
 	// Поиск текста песни через LRCLIB (синхронизированного .lrc или обычного .txt)
@@ -307,7 +311,7 @@ func (s *Service) processSingleTrack(
 
 	job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
 		tr.Status = "ready"
-		convPath := filepath.Join(job.ID, "converted", mp3Filename)
+		tr.Error = nil
 		tr.ConvertedPath = &convPath
 		if len(spots) > 0 {
 			tr.QuickListenSpots = spots
@@ -315,4 +319,21 @@ func (s *Service) processSingleTrack(
 	})
 
 	return true
+}
+
+func convertedTrackFilename(track resolver.ResolvedTrack, trackIdx int, isBackfill, isRedownload bool) string {
+	cleanTitle := id3.CleanTitle(track.Title, fmt.Sprintf("Track_%02d", trackIdx))
+	trackPrefix := fmt.Sprintf("%02d. ", track.TrackNumber)
+	if (isBackfill || isRedownload) && track.DiscNumber > 0 {
+		trackPrefix = fmt.Sprintf("%02d-%02d. ", track.DiscNumber, track.TrackNumber)
+	}
+	if isRedownload && track.TrackNumber <= 0 {
+		trackPrefix = fmt.Sprintf("track-%02d. ", trackIdx)
+	}
+	maxTitleBytes := 255 - len(trackPrefix) - len(".mp3")
+	if maxTitleBytes <= 0 {
+		maxTitleBytes = 1
+	}
+	safeTitle := sandbox.SanitizeFilenameWithBudget(cleanTitle, fmt.Sprintf("Track_%02d", trackIdx), maxTitleBytes)
+	return fmt.Sprintf("%s%s.mp3", trackPrefix, safeTitle)
 }
