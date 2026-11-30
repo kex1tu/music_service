@@ -28,6 +28,10 @@ tags:
   description: Файловый менеджер и полнотекстовый поиск
 - name: Audit
   description: Аудит медиатеки, исправление путей, дубликатов, жанров и тегов
+- name: Radar
+  description: Радар новинок, отслеживаемые артисты и сканирование дискографий
+- name: Catalog
+  description: Поиск и загрузка метаданных из внешних каталогов (Deezer, MusicBrainz, Shazam)
 components:
   securitySchemes:
     sessionCookie:

@@ -15,8 +15,8 @@
 | 1 | Авторизация, OAuth и загрузки (`route-only`) | 22 | Проверено | `TestContract_Group1_AuthAndMusicBrainzOAuth`, `TestContract_Group1_DownloadsRouteOnly`, `TestOpenAPIRoutes` |
 | 2 | Файлы, теги, пакетное редактирование и стриминг (`route-only`) | 38 | Проверено | `TestContract_Group2_FilesStreamAndConfirmRedownload`, `TestContract_Group2_TagsPuddletagAndDeezer`, `TestOpenAPIRoutes` |
 | 3 | Аудит медиатеки (`route-only`) | 84 | Проверено | `TestContract_Group3_AuditRouteOnlyAndAliases`, `TestOpenAPIRoutes` |
-| 4 | Радар и каталоги (`route-only`) | 13 | В работе | — |
-| 5 | Перенесённые схемы и контракты | 72 | Ожидает | — |
+| 4 | Радар и каталоги (`route-only`) | 13 | Проверено | `TestContract_Group4_RadarAndCatalog`, `TestOpenAPIRoutes` |
+| 5 | Перенесённые схемы и контракты | 72 | В работе | — |
 
 ### Группа 1 (22 операции)
 
@@ -34,5 +34,10 @@
 
 - `audit-1.yaml` .. `audit-5.yaml`: все 84 `route-only` операции аудита сведены к 44 каноническим обработчикам через `$ref` в `openapi.yaml` (`/api/audit/*`, `/api/library/audit/*`, `/duplicates/*`, `/api/duplicates/*`, `/backfill/*`, `/tags/audit/*`), проверены `HEAD .../censorship-items/{itemID}/audio`, `artist-conflicts`, дубликаты, бэкфилл обложек и метаданных, жанры, Navidrome, исправление и сверка тегов.
 - Наблюдаемое поведение в `2220e82`: в `FixTagIssue`, `BackfillAlbumCover` и `CatalogMatchAlbumDetails` проверка отсутствующего пути внутри песочницы возвращает `500` (`os.ErrNotExist` / ошибка провайдера), тогда как `404` возвращается при ошибке `PathSandbox.Resolve` (не traversal).
+
+### Группа 4 (13 операций)
+
+- `radar.yaml` (9): `GET /api/radar/feed` (`page<1 -> 1`, `limit<=0 -> 30`), `GET /api/radar/unread-count`, `GET /api/radar/artists`, `GET /api/radar/artists/{name}/discography`, `POST /api/radar/artists/{name}/custom-links` (при поиске только по `name` неизвестный артист даёт `500`, по отсутствующему `artist_id` — `404`), `POST /api/radar/scan` (`ScanArtistResult` или `{status:"started"}`), `GET /api/radar/progress`, `POST /api/radar/cancel`, `POST /api/radar/releases/{id}/status`.
+- `catalog.yaml` (4): `GET /api/catalog/search`, `GET /api/catalog/deezer/album/{id}`, `GET /api/catalog/musicbrainz/release/{id}`, `GET /api/catalog/shazam/track/{id}` (фактически возвращает `CatalogReleaseDetails` с одной дорожкой; `audio_path` traversal даёт `403`, отсутствующий файл — `404`, пустой `id`/`query` — `500`). Все 157 `route-only` закрыты.
 
 [Спецификация](../../api/openapi/openapi.yaml)

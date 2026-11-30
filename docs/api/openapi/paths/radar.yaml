@@ -1,82 +1,349 @@
 x-path-items:
   api-radar-artists-name-custom-links:
     post:
-      summary: POST /api/radar/artists/{name}/custom-links
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Обновить пользовательские идентификаторы артиста в каталогах
       parameters:
       - name: name
         in: path
         required: true
+        description: Имя артиста (URL-кодированное)
         schema:
           type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/radar.yaml#/x-schemas/CustomLinksRequest
+      responses:
+        '200':
+          description: Пользовательские привязки обновлены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarStatusResponse
+        '400':
+          description: Некорректное имя артиста или JSON тела
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Артист не найден в БД
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка обновления привязок
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-artists-name-discography:
     get:
-      summary: GET /api/radar/artists/{name}/discography
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Получить дискографию артиста и его настройки поиска в Радаре
       parameters:
       - name: name
         in: path
         required: true
+        description: Имя артиста (URL-кодированное)
         schema:
           type: string
+      - name: artist_id
+        in: query
+        required: false
+        description: Необязательный ID артиста в таблице artists (приоритетнее имени)
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Настройки артиста и список релизов его дискографии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/ArtistDiscographyResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка загрузки дискографии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-artists:
     get:
-      summary: GET /api/radar/artists
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Список отслеживаемых артистов медиатеки для Радара
+      parameters:
+      - name: search
+        in: query
+        required: false
+        description: Подстрока поиска по имени артиста
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список отслеживаемых артистов и их статистика
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/TrackedArtistsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка чтения списка артистов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-cancel:
     post:
-      summary: POST /api/radar/cancel
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Отменить текущее фоновое сканирование Радара
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Сигнал отмены сканирования отправлен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarStatusResponse
+              example:
+                status: cancelled
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   api-radar-feed:
     get:
-      summary: GET /api/radar/feed
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Пагинированная лента новинок и недостающих релизов Радара
+      parameters:
+      - name: type
+        in: query
+        required: false
+        description: Фильтр типа/категории ленты
+        schema:
+          type: string
+          default: all
+      - name: search
+        in: query
+        required: false
+        description: Поисковый запрос по артисту или названию релиза
+        schema:
+          type: string
+          default: ''
+      - name: page
+        in: query
+        required: false
+        description: Номер страницы (значения меньше 1 приводятся к 1)
+        schema:
+          type: integer
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        description: Размер страницы (значения <= 0 заменяются на 30)
+        schema:
+          type: integer
+          default: 30
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Страница ленты новинок и счётчик непросмотренных
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarFeedResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка получения ленты
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-progress:
     get:
-      summary: GET /api/radar/progress
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Текущий прогресс фонового сканирования Радара
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Снимок состояния сканера Радара
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/ScanProgress
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   api-radar-releases-id-status:
     post:
-      summary: POST /api/radar/releases/{id}/status
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Обновить статус релиза в Радаре
       parameters:
       - name: id
         in: path
         required: true
+        description: Идентификатор релиза в radar_releases
         schema:
-          type: string
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/radar.yaml#/x-schemas/SetReleaseStatusRequest
+      responses:
+        '200':
+          description: Статус релиза обновлён
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarStatusResponse
+        '400':
+          description: Неверный ID релиза, некорректный JSON или недопустимый status
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Релиз не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка обновления статуса
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-scan:
     post:
-      summary: POST /api/radar/scan
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Запустить сканирование одного артиста или всей медиатеки в Радаре
+      description: |
+        Если переданы artist_id > 0 или непустой artist, синхронно сканирует одного артиста и возвращает ScanArtistResult.
+        При пустом теле (ошибки декодирования тела игнорируются) запускает асинхронное сканирование всей медиатеки и возвращает `{status: "started"}`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/radar.yaml#/x-schemas/RadarScanRequest
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Результат сканирования одного артиста или подтверждение запуска общего сканирования
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: ../schemas/radar.yaml#/x-schemas/ScanArtistResult
+                - $ref: ../schemas/radar.yaml#/x-schemas/RadarScanStartedResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Артист с указанным artist_id не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Полное сканирование уже выполняется
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка сканирования
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-unread-count:
     get:
-      summary: GET /api/radar/unread-count
-      x-contract-status: route-only
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Количество непросмотренных новинок в Радаре
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Число релизов со статусом new и is_radar=1
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarUnreadCountResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка подсчёта новинок
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

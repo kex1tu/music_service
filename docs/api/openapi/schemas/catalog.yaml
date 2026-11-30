@@ -1,0 +1,148 @@
+x-schemas:
+  CatalogReleaseSummary:
+    type: object
+    required:
+    - id
+    - source
+    - title
+    - artist
+    - track_count
+    properties:
+      release_type:
+        type: string
+      id:
+        type: string
+      source:
+        type: string
+        enum:
+        - deezer
+        - musicbrainz
+        - shazam
+      title:
+        type: string
+      artist:
+        type: string
+      cover_url:
+        type: string
+      year:
+        type: integer
+      date:
+        type: string
+      track_count:
+        type: integer
+      label:
+        type: string
+      country:
+        type: string
+      barcode:
+        type: string
+      score:
+        type: integer
+  CatalogTrackDetail:
+    type: object
+    required:
+    - position
+    - track_number
+    - disc_number
+    - title
+    - artist
+    - duration
+    properties:
+      position:
+        type: integer
+      track_number:
+        type: integer
+      disc_number:
+        type: integer
+      title:
+        type: string
+      artist:
+        type: string
+        description: Исполнители (включая разделитель \\ для мульти-артистов)
+      artists:
+        type: array
+        items:
+          type: string
+      duration:
+        type: integer
+        description: Длительность в секундах
+      duration_ms:
+        type: integer
+      isrc:
+        type: string
+      release_title:
+        type: string
+  CatalogReleaseDetails:
+    type: object
+    required:
+    - id
+    - source
+    - title
+    - artist
+    - track_count
+    - tracks
+    properties:
+      id:
+        type: string
+      source:
+        type: string
+        enum:
+        - deezer
+        - musicbrainz
+        - shazam
+      title:
+        type: string
+      artist:
+        type: string
+      cover_url:
+        type: string
+      year:
+        type: integer
+      date:
+        type: string
+      genre:
+        type: string
+      genres:
+        type: array
+        items:
+          type: string
+      label:
+        type: string
+      track_count:
+        type: integer
+      tracks:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/CatalogTrackDetail'
+  CatalogSourceResult:
+    type: object
+    required:
+    - count
+    - items
+    properties:
+      count:
+        type: integer
+      items:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/CatalogReleaseSummary'
+      error:
+        type: string
+  CatalogSearchResponse:
+    type: object
+    required:
+    - query
+    - deezer
+    - musicbrainz
+    - shazam
+    properties:
+      query:
+        type: string
+      deezer:
+        $ref: '#/x-schemas/CatalogSourceResult'
+      musicbrainz:
+        $ref: '#/x-schemas/CatalogSourceResult'
+      shazam:
+        $ref: '#/x-schemas/CatalogSourceResult'
