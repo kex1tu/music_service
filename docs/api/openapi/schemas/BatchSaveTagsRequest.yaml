@@ -1,0 +1,33 @@
+type: object
+required:
+- album
+- tracks
+- source_dir
+- reorganize
+properties:
+  target_album_path:
+    type: string
+  album:
+    type: object
+    properties:
+      album_artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+        nullable: true
+      genre:
+        type: string
+  tracks:
+    type: array
+    items:
+      $ref: TrackTags.yaml
+  source_dir:
+    type: string
+  cover_base64:
+    type: string
+  cover_url:
+    type: string
+  reorganize:
+    type: boolean

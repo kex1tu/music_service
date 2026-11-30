@@ -1,0 +1,33 @@
+type: object
+required:
+- success
+- destination_dir
+- tracks
+properties:
+  track_results:
+    type: array
+    items:
+      type: object
+      required:
+      - source_path
+      - status
+      properties:
+        source_path:
+          type: string
+        destination_path:
+          type: string
+        status:
+          type: string
+        error:
+          type: string
+  success:
+    type: boolean
+  destination_dir:
+    type: string
+  tracks:
+    type: array
+    nullable: true
+    items:
+      $ref: TrackTags.yaml
+  error:
+    type: string

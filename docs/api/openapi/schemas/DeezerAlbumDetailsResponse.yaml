@@ -1,0 +1,52 @@
+type: object
+required:
+- id
+- title
+- artist
+- year
+- genre
+- cover_url
+- tracks
+properties:
+  id:
+    type: string
+  title:
+    type: string
+  artist:
+    type: string
+  year:
+    type: integer
+  genre:
+    type: string
+  cover_url:
+    type: string
+  track_count:
+    type: integer
+  tracks:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - track_number
+      - disc_number
+      - title
+      - artist
+      - duration
+      properties:
+        track_number:
+          type: integer
+        disc_number:
+          type: integer
+        title:
+          type: string
+        artist:
+          type: string
+        duration:
+          type: integer
+        isrc:
+          type: string
+        contributors:
+          type: array
+          items:
+            type: string

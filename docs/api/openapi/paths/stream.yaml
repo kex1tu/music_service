@@ -2,42 +2,165 @@ x-path-items:
   api-library-stream-id-chunks-chunk:
     x-chi-path: /api/library/stream/{id}/chunks/*
     get:
-      summary: GET /api/library/stream/{id}/chunks/{chunk}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Потоковый стриминг трека по обфусцированному chunk-пути (RFC 7233 Range)
       parameters:
       - name: id
         in: path
         required: true
+        description: Идентификатор трека (числовой id или file_hash)
         schema:
           type: string
       - name: chunk
         in: path
         required: true
+        description: Произвольный суффикс сегмента (игнорируется обработчиком)
         schema:
           type: string
-  api-library-stream-id-chunks:
-    get:
-      summary: GET /api/library/stream/{id}/chunks
-      x-contract-status: route-only
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+          example: bytes=0-
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        '200':
+          description: Полный аудиофайл
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            ETag:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Диапазон байт аудио (Partial Content)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            Content-Range:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Содержимое не изменилось (If-None-Match / If-Modified-Since)
+        '400':
+          description: Отсутствует id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Трек/файл не найден или отклонён проверкой пути (ответ http.Error в text/plain; в коммите 2220e82 ResolveTrack возвращает ErrTrackNotFound)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '416':
+          description: Запрошенный диапазон байт недоступен
   api-stream:
     get:
-      summary: GET /api/stream
-      x-contract-status: route-only
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Потоковое воспроизведение аудио по относительному пути (RFC 7233 Range)
+      parameters:
+      - name: path
+        in: query
+        required: false
+        description: Относительный путь к аудиофайлу в MUSIC_DIR или TMP_DIR (обязателен, если не задан file)
+        schema:
+          type: string
+      - name: file
+        in: query
+        required: false
+        description: Резервный query-параметр относительного пути
+        schema:
+          type: string
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+          example: bytes=0-1023
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Полный аудиопоток MP3
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Диапазон байт аудио (Partial Content)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            Content-Range:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Содержимое не изменилось
+        '400':
+          description: Отсутствует path/file (JSON ErrorResponse) или путь указывает на директорию (text/plain)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Файл не найден или путь отклонён песочницей (ответ http.Error в text/plain; в коммите 2220e82 ResolvePath не пробрасывает sandbox.ErrPathTraversal через %w, поэтому возвращается 404 вместо 403)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '416':
+          description: Запрошенный диапазон байт недоступен
   api-tracks-id-stream:
     get:
       tags:

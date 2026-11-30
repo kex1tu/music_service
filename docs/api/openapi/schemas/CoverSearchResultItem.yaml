@@ -1,0 +1,24 @@
+type: object
+required:
+- source
+- title
+- artist
+- cover_url
+- width
+- height
+properties:
+  source:
+    type: string
+  title:
+    type: string
+  artist:
+    type: string
+  cover_url:
+    type: string
+  width:
+    type: integer
+  height:
+    type: integer
+  year:
+    type: integer
+    nullable: true

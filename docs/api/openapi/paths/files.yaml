@@ -1,64 +1,48 @@
 x-path-items:
-  api-files-redownload-jobID-confirm:
-    post:
-      summary: POST /api/files/redownload/{jobID}/confirm
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: jobID
-        in: path
-        required: true
-        schema:
-          type: string
-  api-files-redownload:
-    post:
-      summary: POST /api/files/redownload
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-files-rename:
-    post:
-      summary: POST /api/files/rename
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-files-search:
-    get:
-      summary: GET /api/files/search
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-files:
-    delete:
-      summary: DELETE /api/files
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-    get:
-      summary: GET /api/files
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   files-redownload-jobID-confirm:
     post:
-      summary: POST /files/redownload/{jobID}/confirm
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Подтверждение замены файлов после повторной загрузки
       parameters:
       - name: jobID
         in: path
         required: true
         schema:
           type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/ConfirmRedownloadRequest.yaml
+      responses:
+        '200':
+          description: Результаты подтверждения по каждой выбранной дорожке
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ConfirmRedownloadResponse.yaml
+        '400':
+          description: Некорректный JSON или пустой список track_ids
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Задача не найдена, конфликт состояния или ошибка применения замены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-redownload:
     post:
       tags:
@@ -128,27 +112,97 @@ x-path-items:
           description: Выход из песочницы
         '500':
           description: Ошибка источника или очереди; исходник сохранён
-  files-rename-pattern:
-    post:
-      summary: POST /files/rename-pattern
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   files-rename:
     post:
-      summary: POST /files/rename
-      x-contract-status: route-only
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Переименование или перемещение файла или каталога внутри MUSIC_DIR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/RenameFileRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Файл или каталог переименован
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/RenameFileResponse.yaml
+        '400':
+          description: Некорректный JSON или пустые oldPath/newPath
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Исходный файл или каталог не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Целевой файл уже существует или конфликт переименования
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: ../schemas/RenameFileResponse.yaml
+                - $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка переименования
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-reorganize:
     post:
-      summary: POST /files/reorganize
-      x-contract-status: route-only
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Реорганизация файлов медиатеки по каноническим путям
+      parameters:
+      - name: dry_run
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Статистика реорганизации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ReorganizeResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка реорганизации медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-search:
     get:
       tags:
@@ -165,13 +219,6 @@ x-path-items:
       responses:
         '200':
           description: Результаты поиска
-  files-stream:
-    get:
-      summary: GET /files/stream
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   files:
     delete:
       tags:

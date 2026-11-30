@@ -198,15 +198,15 @@ paths:
   /api/duplicates/resolve:
     $ref: paths/audit-3.yaml#/x-path-items/api-duplicates-resolve
   /api/files:
-    $ref: paths/files.yaml#/x-path-items/api-files
+    $ref: paths/files.yaml#/x-path-items/files
   /api/files/redownload:
-    $ref: paths/files.yaml#/x-path-items/api-files-redownload
+    $ref: paths/files.yaml#/x-path-items/files-redownload
   /api/files/redownload/{jobID}/confirm:
-    $ref: paths/files.yaml#/x-path-items/api-files-redownload-jobID-confirm
+    $ref: paths/files.yaml#/x-path-items/files-redownload-jobID-confirm
   /api/files/rename:
-    $ref: paths/files.yaml#/x-path-items/api-files-rename
+    $ref: paths/files.yaml#/x-path-items/files-rename
   /api/files/search:
-    $ref: paths/files.yaml#/x-path-items/api-files-search
+    $ref: paths/files.yaml#/x-path-items/files-search
   /api/health:
     $ref: paths/system.yaml#/x-path-items/api-health
   /api/library/audit/refresh:
@@ -216,15 +216,15 @@ paths:
   /api/library/audit/summary:
     $ref: paths/audit-3.yaml#/x-path-items/api-library-audit-summary
   /api/library/stream/{id}/chunks:
-    $ref: paths/stream.yaml#/x-path-items/api-library-stream-id-chunks
+    $ref: paths/stream.yaml#/x-path-items/api-tracks-id-stream
   /api/library/stream/{id}/chunks/{chunk}:
     $ref: paths/stream.yaml#/x-path-items/api-library-stream-id-chunks-chunk
   /api/library/tracks:
     $ref: paths/tracks.yaml#/x-path-items/api-library-tracks
   /api/puddletag/batch:
-    $ref: paths/puddletag.yaml#/x-path-items/api-puddletag-batch
+    $ref: paths/puddletag.yaml#/x-path-items/puddletag-batch
   /api/puddletag/rename-pattern:
-    $ref: paths/puddletag.yaml#/x-path-items/api-puddletag-rename-pattern
+    $ref: paths/puddletag.yaml#/x-path-items/puddletag-rename-pattern
   /api/radar/artists:
     $ref: paths/radar.yaml#/x-path-items/api-radar-artists
   /api/radar/artists/{name}/custom-links:
@@ -246,25 +246,25 @@ paths:
   /api/stream:
     $ref: paths/stream.yaml#/x-path-items/api-stream
   /api/tags:
-    $ref: paths/tags.yaml#/x-path-items/api-tags
+    $ref: paths/tags.yaml#/x-path-items/tags
   /api/tags/batch:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-batch
+    $ref: paths/tags.yaml#/x-path-items/tags-batch
   /api/tags/cover:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-cover
+    $ref: paths/tags.yaml#/x-path-items/tags-cover
   /api/tags/covers/search:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-covers-search
+    $ref: paths/tags.yaml#/x-path-items/tags-covers-search
   /api/tags/deezer/albums:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-deezer-albums
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-albums
   /api/tags/deezer/albums/{id}:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-deezer-albums-id
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-albums-id
   /api/tags/deezer/tracks:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-deezer-tracks
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-tracks
   /api/tags/deezer/tracks/{id}:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-deezer-tracks-id
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-tracks-id
   /api/tags/recognize-audio:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-recognize-audio
+    $ref: paths/tags.yaml#/x-path-items/tags-recognize-audio
   /api/tags/rename-pattern:
-    $ref: paths/tags.yaml#/x-path-items/api-tags-rename-pattern
+    $ref: paths/puddletag.yaml#/x-path-items/puddletag-rename-pattern
   /api/tracks/{id}/cover:
     $ref: paths/tracks.yaml#/x-path-items/api-tracks-id-cover
   /api/tracks/{id}/metadata:
@@ -430,13 +430,13 @@ paths:
   /files/rename:
     $ref: paths/files.yaml#/x-path-items/files-rename
   /files/rename-pattern:
-    $ref: paths/files.yaml#/x-path-items/files-rename-pattern
+    $ref: paths/puddletag.yaml#/x-path-items/puddletag-rename-pattern
   /files/reorganize:
     $ref: paths/files.yaml#/x-path-items/files-reorganize
   /files/search:
     $ref: paths/files.yaml#/x-path-items/files-search
   /files/stream:
-    $ref: paths/files.yaml#/x-path-items/files-stream
+    $ref: paths/stream.yaml#/x-path-items/api-stream
   /login:
     $ref: paths/system.yaml#/x-path-items/login
   /logout:
@@ -490,6 +490,6 @@ paths:
   /tags/recognize-audio:
     $ref: paths/tags.yaml#/x-path-items/tags-recognize-audio
   /tags/search-deezer-albums:
-    $ref: paths/tags.yaml#/x-path-items/tags-search-deezer-albums
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-albums
   /tags/search-deezer-tracks:
-    $ref: paths/tags.yaml#/x-path-items/tags-search-deezer-tracks
+    $ref: paths/tags.yaml#/x-path-items/tags-deezer-tracks

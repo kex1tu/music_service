@@ -1,0 +1,16 @@
+type: object
+required:
+- success
+- processed
+- renamed
+properties:
+  success:
+    type: boolean
+  processed:
+    type: integer
+  renamed:
+    type: integer
+  errors:
+    type: array
+    items:
+      type: string

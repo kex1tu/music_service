@@ -1,0 +1,94 @@
+type: object
+required:
+- tracks
+- albums
+- artists
+properties:
+  tracks:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - id
+      - title
+      - artist
+      - album
+      - duration
+      - bitrate
+      - file_path
+      - lyrics_status
+      - stream_url
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        artist:
+          type: string
+        album:
+          type: string
+        duration:
+          type: number
+        bitrate:
+          type: integer
+        file_path:
+          type: string
+        lyrics_status:
+          type: string
+        stream_url:
+          type: string
+  albums:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - id
+      - title
+      - artist
+      - folder_path
+      - track_count
+      - has_cover
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        artist:
+          type: string
+        album_artist:
+          type: string
+        year:
+          type: integer
+        folder_path:
+          type: string
+        track_count:
+          type: integer
+        has_cover:
+          type: boolean
+  artists:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - id
+      - name
+      - track_count
+      - folder_path
+      - first_path
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        track_count:
+          type: integer
+        folder_path:
+          type: string
+        first_path:
+          type: string

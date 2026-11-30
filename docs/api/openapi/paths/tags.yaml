@@ -1,98 +1,4 @@
 x-path-items:
-  api-tags-batch:
-    post:
-      summary: POST /api/tags/batch
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-    put:
-      summary: PUT /api/tags/batch
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-cover:
-    get:
-      summary: GET /api/tags/cover
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-covers-search:
-    get:
-      summary: GET /api/tags/covers/search
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-deezer-albums-id:
-    get:
-      summary: GET /api/tags/deezer/albums/{id}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-  api-tags-deezer-albums:
-    get:
-      summary: GET /api/tags/deezer/albums
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-deezer-tracks-id:
-    get:
-      summary: GET /api/tags/deezer/tracks/{id}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-  api-tags-deezer-tracks:
-    get:
-      summary: GET /api/tags/deezer/tracks
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-recognize-audio:
-    post:
-      summary: POST /api/tags/recognize-audio
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags-rename-pattern:
-    post:
-      summary: POST /api/tags/rename-pattern
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-tags:
-    get:
-      summary: GET /api/tags
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-    post:
-      summary: POST /api/tags
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   tags-batch:
     post:
       tags:
@@ -155,58 +61,236 @@ x-path-items:
           description: Список найденных обложек
   tags-deezer-album-details:
     get:
-      summary: GET /tags/deezer-album-details
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация об альбоме Deezer по query-параметру id
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Метаданные и треклист альбома Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerAlbumDetailsResponse.yaml
+        '400':
+          description: Отсутствует query-параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-deezer-albums-id:
     get:
-      summary: GET /tags/deezer/albums/{id}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация об альбоме Deezer по ID
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
+      responses:
+        '200':
+          description: Метаданные и треклист альбома Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerAlbumDetailsResponse.yaml
+        '400':
+          description: Пустой идентификатор альбома
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-deezer-albums:
     get:
-      summary: GET /tags/deezer/albums
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск альбомов в каталоге Deezer
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список найденных альбомов Deezer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/DeezerSearchAlbumItem.yaml
+        '400':
+          description: Отсутствует query-параметр query
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска в Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-deezer-track-details:
     get:
-      summary: GET /tags/deezer-track-details
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация о треке Deezer по query-параметру id
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Метаданные трека Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerTrackDetailsResponse.yaml
+        '400':
+          description: Отсутствует query-параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-deezer-tracks-id:
     get:
-      summary: GET /tags/deezer/tracks/{id}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация о треке Deezer по ID
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
+      responses:
+        '200':
+          description: Метаданные трека Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerTrackDetailsResponse.yaml
+        '400':
+          description: Пустой идентификатор трека
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-deezer-tracks:
     get:
-      summary: GET /tags/deezer/tracks
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск треков в каталоге Deezer
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список найденных треков Deezer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/DeezerSearchTrackItem.yaml
+        '400':
+          description: Отсутствует query-параметр query
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска треков в Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-recognize-audio:
     post:
       tags:
@@ -228,20 +312,6 @@ x-path-items:
       responses:
         '200':
           description: Результат распознавания
-  tags-search-deezer-albums:
-    get:
-      summary: GET /tags/search-deezer-albums
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-search-deezer-tracks:
-    get:
-      summary: GET /tags/search-deezer-tracks
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   tags:
     get:
       tags:
