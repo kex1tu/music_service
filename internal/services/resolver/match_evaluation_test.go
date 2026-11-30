@@ -135,3 +135,26 @@ func TestEvaluateTrackDurationBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, candidate string
+		want                    int
+	}{
+		{"added guest", "Vega", "Vega & Guest", 0},
+		{"missing guest", "Vega & Guest", "Vega", 0},
+		{"partly matching guests", "Vega & Guest & Another", "Vega & Guest & Different", 0},
+		{"equal credits in different order", "Vega & Guest & Another", "Vega feat. Another, Guest", 1},
+		{"same solo artist", "Vega", "Vega - Topic", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, got := assignTracklists(
+				[]ResolvedTrack{{Title: "Song", Artist: tc.target, Duration: 180}},
+				[]AlbumTrackCandidate{{Title: "Song", Artist: tc.candidate, Duration: 180, VideoID: "x"}},
+			)
+			if got != tc.want {
+				t.Fatalf("assigned %d source(s), want %d", got, tc.want)
+			}
+		})
+	}
+}

@@ -80,7 +80,6 @@ exit 0
 		1,
 		job.Tracks[0],
 		rawDir,
-		convertedDir,
 		[]byte("fake-cover-bytes"),
 		1,
 	)

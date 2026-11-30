@@ -257,3 +257,26 @@ func TestWatcherAndFullScanSkipExcludedSubtrees(t *testing.T) {
 	assertWatchedSearch(t, s, "Ignored song", "")
 	assertWatchedSearch(t, s, "Final control", visible)
 }
+
+func TestWatcherRemovesTracksWhenDirectoryBecomesFile(t *testing.T) {
+	s, _ := newIndexFixture(t)
+	const track = "Album/CD2/01. Studio song.mp3"
+	watcherTrack(t, s.musicSandbox, track, "Studio song", 1)
+	if n, err := s.ScanAll(t.Context()); err != nil || n != 1 {
+		t.Fatalf("initial scan indexed %d tracks: %v", n, err)
+	}
+	album := watcherPath(t, s.musicSandbox, "Album")
+	if err := safefs.Rename(album, watcherPath(t, s.musicSandbox, "Moved Album")); err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.WriteFile(album, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reconcile the final state of a single debounced event batch.
+	w := libraryWatcher{scanner: s}
+	if err := w.reconcile(t.Context(), "Album", true); err != nil {
+		t.Fatal(err)
+	}
+	assertWatchedSearch(t, s, "Studio song", "")
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/db"
@@ -98,7 +99,7 @@ func (s *Scanner) pathMissing(ctx context.Context, relPath string) (bool, error)
 		return false, err
 	}
 	_, err = safefs.Lstat(full)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return true, nil
 	}
 	return false, err

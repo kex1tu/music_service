@@ -63,6 +63,12 @@ func (s *Service) switchJobTrackSource(ctx context.Context, jobID, trackID, targ
 	if job == nil {
 		return nil, ErrJobNotFound
 	}
+	if draft.CleanupPending != "" {
+		return nil, errCleanupPending
+	}
+	if s.runningJobs[job.ID] {
+		return nil, errSelectionConflict
+	}
 	previous := draft.Status
 	switch previous {
 	case StatusQueued, StatusResolving, StatusDownloading, StatusConverting, StatusTagging:
@@ -126,7 +132,7 @@ func (s *Service) executeManualTrack(ctx context.Context, job, snapshot *Job) {
 	if meta.AlbumArtist == "" && snapshot.ArtistName != nil {
 		meta.AlbumArtist = *snapshot.ArtistName
 	}
-	processed := s.processSingleTrack(ctx, job, &meta, index+1, snapshot.Tracks[index], rawDir, convertedDir, coverBytes, len(snapshot.Tracks))
+	processed := s.processSingleTrack(ctx, job, &meta, index+1, snapshot.Tracks[index], rawDir, coverBytes, len(snapshot.Tracks))
 	if ctx.Err() != nil {
 		job.SetError("Загрузка отменена")
 		return
@@ -178,6 +184,12 @@ func (s *Service) SwitchReleaseSource(ctx context.Context, req SwitchReleaseSour
 			return nil, ErrJobNotFound
 		}
 		draft = existing.Snapshot()
+		if draft.CleanupPending != "" {
+			return nil, errCleanupPending
+		}
+		if s.runningJobs[existing.ID] {
+			return nil, errSelectionConflict
+		}
 		if draft.selectionCorrupt {
 			return nil, ErrCorruptJobSelection
 		}
