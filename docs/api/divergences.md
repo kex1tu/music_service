@@ -18,14 +18,14 @@
 
 - **Основание в требованиях:** `API-01` (документированные формы и тела ошибок), `SYS-05` (общие HTTP-хелперы).
 - **Наблюдаемое поведение:** `auth.Middleware` (`401`), `AuthHandler.Login` (`400`/`401`), `LyricsHandler` (`400`/`500`, кроме ветки `500` в `SaveLyrics`) и `StreamAudio`/`StreamTrack` (`400`/`403`/`404`) вызывают `http.Error` с JSON-строкой, из-за чего заголовок ответа — `text/plain; charset=utf-8`, а не `application/json` (`ErrorResponse`).
-- **Статус предложения:** перевод всех JSON-ошибок API на `httputil.RespondError` (`application/json`, `ErrorResponse`, кроме HTML-ответов вроде OAuth callback) является **предложением по унификации**, а не дефектом отдельного поля, и требует одновременного обновления обработчиков, тестов и `OpenAPI`.
+- **Статус решения:** перевод JSON-ошибок API на `httputil.RespondError` (`application/json`, `ErrorResponse`, кроме HTML-ответов вроде OAuth callback) **согласован владельцем** и включён в задачу по статусам с одновременным обновлением обработчиков, тестов и `OpenAPI`.
 - **Задача:** [Ошибки статусов API](../plans/backlog/api-error-statuses.md).
 
 ## 4. Multipart-загрузка `.torrent` (`POST /downloads/torrent`)
 
 - **Основание в требованиях:** `DL-01` (поддерживаемые типы входных данных), `SYS-02` (опциональный торрент-режим с `aria2c`), `API-01` (формы multipart, коды и тела ошибок).
 - **Наблюдаемое поведение:** `downloader.Module.UploadTorrent` проверяет multipart-форму и расширение `.torrent`, затем всегда отвечает `400 {"status":"error","message":"..."}` — нестандартным телом, отличным от `ErrorResponse`, и без разделения отключённой функции и ошибки клиента.
-- **Предложение и задача:** явно решить, включается ли загрузка `.torrent` в `DownloaderModule` при наличии `aria2c` либо режим остаётся отключённым; при сохранении заглушки предлагается отдавать `501` или `503` в формате `ErrorResponse`. См. [загрузку .torrent](../plans/backlog/torrent-upload.md).
+- **Решение и задача:** владельцем согласован Вариант 1 — поддержка `.torrent` пока не планируется; заглушку перевести на `501 Not Implemented` (либо `503`) в формате `ErrorResponse` вместо `400 {"status":"error",...}`. См. [загрузку .torrent](../plans/backlog/torrent-upload.md).
 
 ## 5. Повтор несуществующей задачи `POST /downloads/{id}/retry` даёт `400` вместо `404`
 

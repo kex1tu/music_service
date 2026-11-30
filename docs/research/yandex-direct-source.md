@@ -1,7 +1,7 @@
 # Исследовательская записка: Техническое решение по прямому получению аудио Яндекс Музыки
 
 **Дата:** 2026-11-10
-**Статус:** `RESEARCH / PROPOSAL` (Реализация заблокирована до снятия архитектурного конфликта с AGENTS.md §2.4)
+**Статус:** `APPROVED` (Вариант А согласован владельцем; исключение добавлено в `AGENTS.md §2.4`)
 **Связанные документы:** [`AGENTS.md`](../../AGENTS.md), [обзор архитектуры](../architecture/overview.md), [исходная архитектура (коммит `f99429a`)](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/Architecture.md), [прежний план (`f99429a`)](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/plan.md), [исторический журнал (`f99429a`)](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/PROGRESS.md)
 
 ---
