@@ -1,0 +1,24 @@
+type: object
+required:
+- track_mapping
+properties:
+  missing_only:
+    type: boolean
+    default: false
+  target_tracks:
+    type: array
+    items:
+      $ref: ResolvedTrack.yaml
+  version_policy:
+    $ref: VersionPolicy.yaml
+  job_id:
+    type: string
+  target_path:
+    type: string
+  source_url:
+    type: string
+  track_mapping:
+    type: object
+    additionalProperties:
+      type: string
+    description: Карта «индекс трека (строкой) -> URL аудиоисточника»

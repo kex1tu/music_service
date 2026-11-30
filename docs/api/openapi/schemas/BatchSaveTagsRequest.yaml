@@ -1,0 +1,36 @@
+type: object
+description: |
+  Запрос пакетного сохранения тегов. Условная обязательность:
+  - при len(tracks) == 1 отсутствующие поля `album` (`album_artist`, `album`, `year`, `genre`) автоматически выводятся из `tracks[0]`;
+  - при заданном `target_album_path` раскладка идёт через `MoveAlbumInto`, и `source_dir` не обязателен; при пустом `target_album_path` используется `source_dir`.
+properties:
+  target_album_path:
+    type: string
+    description: Относительный корень целевого альбома в MUSIC_DIR; при указании отменяет необходимость в source_dir
+  album:
+    type: object
+    description: Сводные метаданные альбома (необязательны для одиночного трека при наличии полей у tracks[0])
+    properties:
+      album_artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+        nullable: true
+      genre:
+        type: string
+  tracks:
+    type: array
+    items:
+      $ref: TrackTags.yaml
+  source_dir:
+    type: string
+    description: Исходная директория треков (не используется, если задан target_album_path)
+  cover_base64:
+    type: string
+  cover_url:
+    type: string
+  reorganize:
+    type: boolean
+    default: false

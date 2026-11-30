@@ -1,295 +1,124 @@
 x-path-items:
-  api-audit-summary:
-    get:
-      summary: GET /api/audit/summary
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-apply-catalog-album:
-    post:
-      summary: POST /api/audit/tag-issues/apply-catalog-album
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-apply-catalog:
-    post:
-      summary: POST /api/audit/tag-issues/apply-catalog
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-catalog-match-album:
-    get:
-      summary: GET /api/audit/tag-issues/catalog-match-album
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-catalog-match:
-    get:
-      summary: GET /api/audit/tag-issues/catalog-match
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-fix-all:
-    post:
-      summary: POST /api/audit/tag-issues/fix-all
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-fix-safe:
-    post:
-      summary: POST /api/audit/tag-issues/fix-safe
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-fix-selected:
-    post:
-      summary: POST /api/audit/tag-issues/fix-selected
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues-fix:
-    post:
-      summary: POST /api/audit/tag-issues/fix
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-audit-tag-issues:
-    get:
-      summary: GET /api/audit/tag-issues
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-duplicates-fix-all:
-    post:
-      summary: POST /api/duplicates/fix-all
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-duplicates-fix:
-    post:
-      summary: POST /api/duplicates/fix
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-duplicates-resolve:
-    post:
-      summary: POST /api/duplicates/resolve
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-duplicates:
-    get:
-      summary: GET /api/duplicates
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-library-audit-refresh:
-    post:
-      summary: POST /api/library/audit/refresh
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-library-audit-search:
-    get:
-      summary: GET /api/library/audit/search
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-library-audit-summary:
-    get:
-      summary: GET /api/library/audit/summary
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  backfill-covers-all:
-    post:
-      summary: POST /backfill/covers-all
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  backfill-covers:
-    post:
-      summary: POST /backfill/covers
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  backfill-download-missing:
-    post:
-      summary: POST /backfill/download-missing
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  backfill-editor-data:
-    get:
-      summary: GET /backfill/editor-data
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  duplicates-fix-all:
-    post:
-      summary: POST /duplicates/fix-all
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  duplicates-fix:
-    post:
-      summary: POST /duplicates/fix
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   duplicates-resolve:
-    post:
-      summary: POST /duplicates/resolve
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  duplicates:
-    get:
-      summary: GET /duplicates
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  files-audit-artist-conflicts-resolve:
-    post:
-      summary: POST /files/audit/artist-conflicts/resolve
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  files-audit-artist-conflicts:
-    get:
-      summary: GET /files/audit/artist-conflicts
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  files-audit-censorship-items-itemID-audio:
-    get:
-      summary: GET /files/audit/censorship-items/{itemID}/audio
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: itemID
-        in: path
-        required: true
-        schema:
-          type: string
-    head:
-      summary: HEAD /files/audit/censorship-items/{itemID}/audio
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: itemID
-        in: path
-        required: true
-        schema:
-          type: string
-  files-audit-censorship-items-itemID-decision:
-    post:
-      summary: POST /files/audit/censorship-items/{itemID}/decision
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: itemID
-        in: path
-        required: true
-        schema:
-          type: string
-  files-audit-censorship-items-itemID-relink:
-    post:
-      summary: POST /files/audit/censorship-items/{itemID}/relink
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: itemID
-        in: path
-        required: true
-        schema:
-          type: string
-  files-audit-censorship-runID-action:
-    post:
-      summary: POST /files/audit/censorship/{runID}/{action}
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: runID
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: action
-        in: path
-        required: true
-        schema:
-          type: string
-  files-audit-censorship-runID-items:
-    get:
-      summary: GET /files/audit/censorship/{runID}/items
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: runID
-        in: path
-        required: true
-        schema:
-          type: string
-  files-audit-censorship:
-    get:
-      summary: GET /files/audit/censorship
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-    post:
-      summary: POST /files/audit/censorship
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  files-audit-duplicates-fix-all:
     post:
       tags:
       - Audit
       security:
       - sessionCookie: []
-      summary: Автоматическое удаление всех дубликатов
+      summary: Ручное разрешение группы дубликатов с выбором оставляемого файла
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ResolveDuplicatesRequest
       responses:
         '200':
-          description: Все дубликаты очищены
+          description: Результат разрешения дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixDuplicatesResponse
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка разрешения дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-artist-conflicts-resolve:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Разрешение неоднозначности исполнителя для файла
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ResolveArtistConflictRequest
+      responses:
+        '200':
+          description: Выбор исполнителя применён
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '400':
+          description: Некорректный JSON, пустой path или artist_id <= 0
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Не удалось применить выбор (устаревший список конфликтов)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Индекс медиатеки недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-artist-conflicts:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список неоднозначных исполнителей в индексе медиатеки
+      responses:
+        '200':
+          description: Список конфликтов исполнителей
+          content:
+            application/json:
+              schema:
+                type: array
+                nullable: true
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/ArtistConflict
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения конфликтов из SQLite
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Индекс медиатеки недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

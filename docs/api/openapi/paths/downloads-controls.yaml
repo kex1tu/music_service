@@ -12,20 +12,13 @@ x-path-items:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                  cleared:
-                    type: integer
-                  count:
-                    type: integer
+                $ref: ../schemas/downloads.yaml#/x-schemas/ClearDownloadsResponse
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: ../schemas/ErrorResponse.yaml
+                type: string
   downloads-pause:
     post:
       summary: Приостановить очередь
@@ -35,22 +28,17 @@ x-path-items:
       - sessionCookie: []
       responses:
         '200':
-          description: Очередь обновлена
+          description: Очередь приостановлена
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                  is_paused:
-                    type: boolean
+                $ref: ../schemas/downloads.yaml#/x-schemas/QueuePauseResponse
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: ../schemas/ErrorResponse.yaml
+                type: string
   downloads-preflight:
     post:
       summary: Проверить релиз перед постановкой в очередь
@@ -72,17 +60,17 @@ x-path-items:
               schema:
                 $ref: ../schemas/DownloadPreflightResponse.yaml
         '400':
-          description: Некорректный запрос или релиз не удалось получить
+          description: Некорректный JSON или релиз не удалось получить
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: ../schemas/ErrorResponse.yaml
+                type: string
   downloads-preview:
     get:
       summary: Предпрослушать источник
@@ -110,14 +98,14 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '502':
           description: Аудиопоток недоступен
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/ErrorResponse.yaml
-        '401':
-          description: Требуется сессия
           content:
             application/json:
               schema:
@@ -131,19 +119,14 @@ x-path-items:
       - sessionCookie: []
       responses:
         '200':
-          description: Очередь обновлена
+          description: Очередь возобновлена
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                  is_paused:
-                    type: boolean
+                $ref: ../schemas/downloads.yaml#/x-schemas/QueuePauseResponse
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
-            application/json:
+            text/plain:
               schema:
-                $ref: ../schemas/ErrorResponse.yaml
+                type: string

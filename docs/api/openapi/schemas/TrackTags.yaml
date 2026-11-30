@@ -49,3 +49,6 @@ properties:
     - lrc
     - txt
     example: lrc
+  lyrics_path:
+    type: string
+    example: Discovery - Daft Punk/01. One More Time.lrc

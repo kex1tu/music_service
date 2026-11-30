@@ -8,6 +8,7 @@
 - [Исходные требования](reference/REQUIREMENTS.md)
 - [Старое руководство](reference/USERGUIDE.md)
 - [Прежний план](plans/plan.md)
+- [Сверка HTTP-контрактов (завершена)](plans/api-contracts.md)
 - [Исторический журнал](progress/PROGRESS.md)
 - [Аудиты и материалы проверок](audits/)
 - [Промпты](prompts/)

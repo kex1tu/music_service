@@ -1,44 +1,194 @@
 x-path-items:
   downloads-soundcloud-search:
     get:
-      summary: GET /downloads/soundcloud/search
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Поиск треков, альбомов и плейлистов в каталоге SoundCloud
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Поисковый запрос (от 1 до 200 символов после обрезки пробелов)
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - name: type
+        in: query
+        required: false
+        description: Фильтр типа выдачи (обнуляет остальные группы с offset=-1)
+        schema:
+          type: string
+          enum:
+          - track
+          - album
+          - playlist
+      - name: track_offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: -1
+          maximum: 10000
+          default: 0
+      - name: album_offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: -1
+          maximum: 10000
+          default: 0
+      - name: playlist_offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: -1
+          maximum: 10000
+          default: 0
+      - name: track_token
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+      - name: album_token
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+      - name: playlist_token
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Результаты поиска SoundCloud по группам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/SoundCloudSearchResponse.yaml
+        '400':
+          description: Невалидный q, offset, token или type
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '502':
+          description: SoundCloud временно недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис поиска SoundCloud не инициализирован
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-torrent:
     post:
-      summary: POST /downloads/torrent
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  downloads-tracks-trackId-bind-source:
-    post:
-      summary: POST /downloads/tracks/{trackId}/bind-source
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: trackId
-        in: path
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Загрузка .torrent-файла (в текущей версии возвращает 400 как отключённая функция)
+      requestBody:
         required: true
-        schema:
-          type: string
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Файл с расширением .torrent (до 10 МБ)
+      responses:
+        '400':
+          description: Ошибка валидации формы/расширения либо уведомление, что загрузка через .torrent временно недоступна
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: ../schemas/TorrentStubErrorResponse.yaml
+                - $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-tracks-trackId-switch-version:
     post:
-      summary: POST /downloads/tracks/{trackId}/switch-version
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Привязка или переключение источника для конкретного трека задачи
       parameters:
       - name: trackId
         in: path
         required: true
         schema:
           type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/SwitchVersionRequest.yaml
+      responses:
+        '200':
+          description: Источник трека обновлён, задача поставлена в очередь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/SwitchVersionResult.yaml
+        '400':
+          description: Отсутствует trackId/target_url, невалидный JSON или недопустимые URL/version_policy
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача или трек не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния задачи, неоднозначный trackId или подтверждённая перезагрузка
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads:
     get:
       tags:
@@ -48,13 +198,19 @@ x-path-items:
       summary: Список задач в очереди
       responses:
         '200':
-          description: Список задач
+          description: Список задач с детерминированной сортировкой по статусам
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: ../schemas/DownloadJob.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
     post:
       tags:
       - Downloads
@@ -69,8 +225,38 @@ x-path-items:
               $ref: ../schemas/CreateDownloadRequest.yaml
       responses:
         '200':
-          description: Задача создана
+          description: Задача создана и поставлена в очередь
           content:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '400':
+          description: Некорректный JSON или ошибка параметров задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Связанный объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт выбора треков или истёкший preflight_id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка хранилища очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

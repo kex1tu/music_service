@@ -5,66 +5,186 @@ x-path-items:
       - Lyrics
       security:
       - sessionCookie: []
-      summary: Онлайн-поиск текстов (LRCLIB + Genius)
+      summary: Онлайн-поиск текстов (Яндекс Музыка, LRCLIB, Genius)
       parameters:
       - name: artist
         in: query
-        required: true
+        required: false
         schema:
           type: string
       - name: title
         in: query
-        required: true
+        required: false
         schema:
           type: string
       - name: album
         in: query
+        required: false
         schema:
           type: string
       - name: duration
         in: query
+        required: false
         schema:
           type: integer
+          default: 0
+      - name: yandex_id
+        in: query
+        required: false
+        description: Необязательный ID трека Яндекс Музыки (приоритетнее catalog_track_id)
+        schema:
+          type: string
+      - name: catalog_track_id
+        in: query
+        required: false
+        description: Fallback ID трека каталога для поиска текста
+        schema:
+          type: string
       responses:
         '200':
-          description: Текст песни найден
+          description: Результат поиска текста (source=none при отсутствии совпадений)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/LyricsSearchResult
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска текста (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   lyrics:
     delete:
       tags:
       - Lyrics
       security:
       - sessionCookie: []
-      summary: Удаление файлов текстов песни
+      summary: Удаление файлов текстов песни рядом с треком
       parameters:
       - name: path
         in: query
-        required: true
+        required: false
+        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        schema:
+          type: string
+      - name: track_path
+        in: query
+        required: false
+        description: Альтернативный query-параметр пути к аудиофайлу
         schema:
           type: string
       responses:
         '200':
-          description: Файлы текста удалены
+          description: Результат удаления .lrc/.txt файлов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/DeleteLyricsResponse
+        '400':
+          description: Отсутствуют path и track_path (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка удаления или выход из песочницы (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
     get:
       tags:
       - Lyrics
       security:
       - sessionCookie: []
-      summary: Получение локального текста песни
+      summary: Получение локального текста песни (.lrc или .txt)
       parameters:
       - name: path
         in: query
-        required: true
+        required: false
+        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        schema:
+          type: string
+      - name: track_path
+        in: query
+        required: false
+        description: Альтернативный query-параметр пути к аудиофайлу
         schema:
           type: string
       responses:
         '200':
-          description: Текст песни
+          description: Статус и текст песни
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/LyricsResponse
+        '400':
+          description: Отсутствуют path и track_path (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения текста или выход из песочницы (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
     post:
       tags:
       - Lyrics
       security:
       - sessionCookie: []
       summary: Сохранение текста песни рядом с треком (.lrc / .txt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SaveLyricsRequest
       responses:
         '200':
-          description: Текст успешно сохранен
+          description: Текст успешно сохранён
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SaveLyricsResponse
+        '400':
+          description: Некорректный JSON (ответ http.Error в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка сохранения текста или пути (JSON)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
