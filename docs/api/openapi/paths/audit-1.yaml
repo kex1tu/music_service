@@ -34,17 +34,66 @@ x-path-items:
         '409':
           description: Аудио недоступно или отличается от проверенного
     head:
-      summary: HEAD /api/audit/censorship-items/{itemID}/audio
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Заголовки проверяемого MP3 или эталона (без тела)
       parameters:
       - name: itemID
         in: path
         required: true
         schema:
-          type: string
+          type: integer
+      - name: reference
+        in: query
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Заголовки аудиопотока (Accept-Ranges, Content-Length, Content-Type)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: private, no-store
+            Content-Type:
+              schema:
+                type: string
+                example: audio/mpeg
+        '206':
+          description: Заголовки диапазона аудиопотока
+        '400':
+          description: Некорректный itemID
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Завершённый элемент не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Аудио недоступно или отличается от проверенного
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-audit-censorship-items-itemID-decision:
     post:
       tags:

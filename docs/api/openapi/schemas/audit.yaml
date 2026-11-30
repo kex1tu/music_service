@@ -1,0 +1,782 @@
+x-schemas:
+  AuditSummary:
+    type: object
+    required:
+    - total_tracks
+    - total_albums
+    - missing_lyrics_count
+    - missing_covers_count
+    - duplicates_count
+    - incomplete_albums_count
+    - invalid_paths_count
+    - non_en_genres_count
+    - tag_issues_count
+    properties:
+      total_tracks:
+        type: integer
+      total_albums:
+        type: integer
+      missing_lyrics_count:
+        type: integer
+      missing_covers_count:
+        type: integer
+      duplicates_count:
+        type: integer
+      incomplete_albums_count:
+        type: integer
+      invalid_paths_count:
+        type: integer
+      non_en_genres_count:
+        type: integer
+      tag_issues_count:
+        type: integer
+  AuditSearchResult:
+    type: object
+    required:
+    - tracks
+    - albums
+    - artists
+    properties:
+      tracks:
+        type: array
+        nullable: true
+        items:
+          type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            title:
+              type: string
+            artist:
+              type: string
+            album:
+              type: string
+            year:
+              type: integer
+            duration:
+              type: number
+            path:
+              type: string
+            lyrics_status:
+              type: string
+            has_cover:
+              type: boolean
+            cover_path:
+              type: string
+      albums:
+        type: array
+        nullable: true
+        items:
+          type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            title:
+              type: string
+            artist:
+              type: string
+            year:
+              type: integer
+            has_cover:
+              type: boolean
+            cover_path:
+              type: string
+            path:
+              type: string
+      artists:
+        type: array
+        nullable: true
+        items:
+          type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            name:
+              type: string
+  ArtistConflict:
+    type: object
+    required:
+    - path
+    - name
+    - album_artist
+    - choices
+    properties:
+      path:
+        type: string
+      name:
+        type: string
+      album_artist:
+        type: boolean
+      choices:
+        type: array
+        nullable: true
+        items:
+          type: object
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: integer
+              format: int64
+            name:
+              type: string
+            deezer_id:
+              type: string
+  ResolveArtistConflictRequest:
+    type: object
+    required:
+    - path
+    - artist_id
+    properties:
+      path:
+        type: string
+      album_artist:
+        type: boolean
+        default: false
+      artist_id:
+        type: integer
+        format: int64
+        minimum: 1
+  InvalidPathRecord:
+    type: object
+    required:
+    - path
+    - suggested_path
+    - reason
+    properties:
+      path:
+        type: string
+      suggested_path:
+        type: string
+      reason:
+        type: string
+  FixPathRequest:
+    type: object
+    required:
+    - path
+    properties:
+      path:
+        type: string
+      overwrite:
+        type: boolean
+        default: false
+  FixPathResponse:
+    type: object
+    required:
+    - success
+    - source_path
+    - target_path
+    - message
+    properties:
+      success:
+        type: boolean
+      source_path:
+        type: string
+      target_path:
+        type: string
+      message:
+        type: string
+      detail:
+        type: string
+  FixAllPathsResponse:
+    type: object
+    required:
+    - success
+    - total_invalid
+    - fixed_count
+    - errors
+    properties:
+      success:
+        type: boolean
+      total_invalid:
+        type: integer
+      fixed_count:
+        type: integer
+      errors:
+        type: array
+        nullable: true
+        items:
+          type: string
+  ReorganizeLibraryResponse:
+    type: object
+    required:
+    - success
+    - total_tracks
+    - moved_tracks
+    - total_albums
+    - errors
+    properties:
+      success:
+        type: boolean
+      total_tracks:
+        type: integer
+      moved_tracks:
+        type: integer
+      total_albums:
+        type: integer
+      errors:
+        type: array
+        nullable: true
+        items:
+          type: string
+  NormalizeNavidromeResponse:
+    type: object
+    required:
+    - success
+    - report
+    properties:
+      success:
+        type: boolean
+      report:
+        type: object
+        required:
+        - directories_fixed
+        - files_perms_fixed
+        - tags_normalized
+        - singles_fixed
+        - total_scanned
+        properties:
+          directories_fixed:
+            type: integer
+          files_perms_fixed:
+            type: integer
+          tags_normalized:
+            type: integer
+          singles_fixed:
+            type: integer
+          total_scanned:
+            type: integer
+  DuplicatesResponse:
+    type: object
+    required:
+    - groups
+    - total_duplicate_files
+    properties:
+      groups:
+        type: array
+        items:
+          type: object
+          properties:
+            key:
+              type: string
+            title:
+              type: string
+            artist:
+              type: string
+            album_dir:
+              type: string
+            album:
+              type: string
+            tracks:
+              type: array
+              nullable: true
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  filename:
+                    type: string
+                  size_bytes:
+                    type: integer
+                    format: int64
+                    nullable: true
+                  duration:
+                    type: integer
+                    nullable: true
+                  bitrate:
+                    type: integer
+                    nullable: true
+                  modified_at:
+                    type: string
+      total_duplicate_files:
+        type: integer
+  FixDuplicatesRequest:
+    type: object
+    properties:
+      group_key:
+        type: string
+      album_path:
+        type: string
+      paths_to_delete:
+        type: array
+        items:
+          type: string
+  ResolveDuplicatesRequest:
+    type: object
+    properties:
+      group_key:
+        type: string
+      keep_path:
+        type: string
+      paths_to_delete:
+        type: array
+        items:
+          type: string
+  FixDuplicatesResponse:
+    type: object
+    required:
+    - success
+    - deleted_count
+    - deleted_files
+    - errors
+    properties:
+      review_groups:
+        type: integer
+      success:
+        type: boolean
+      deleted_count:
+        type: integer
+      deleted_files:
+        type: array
+        nullable: true
+        items:
+          type: string
+      errors:
+        type: array
+        nullable: true
+        items:
+          type: string
+  MissingLyricsItem:
+    type: object
+    required:
+    - path
+    - title
+    - artist
+    - album
+    - directory
+    properties:
+      path:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      directory:
+        type: string
+  BatchProgress:
+    type: object
+    required:
+    - is_running
+    - total
+    - current
+    - found
+    - failed
+    properties:
+      is_running:
+        type: boolean
+      total:
+        type: integer
+      current:
+        type: integer
+      found:
+        type: integer
+      failed:
+        type: integer
+      current_track:
+        type: string
+      current_album:
+        type: string
+  MissingCoverItem:
+    type: object
+    required:
+    - path
+    - title
+    - artist
+    - album
+    - is_album_dir
+    - track_count
+    properties:
+      path:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      is_album_dir:
+        type: boolean
+      track_count:
+        type: integer
+  BackfillCoverRequest:
+    type: object
+    properties:
+      folder_path:
+        type: string
+      album_id:
+        type: integer
+        format: int64
+  BackfillCoverResponse:
+    type: object
+    required:
+    - success
+    - folder_path
+    - tracks_updated
+    - album
+    - artist
+    properties:
+      success:
+        type: boolean
+      folder_path:
+        type: string
+      tracks_updated:
+        type: integer
+      album:
+        type: string
+      artist:
+        type: string
+  NonEnGenreItem:
+    type: object
+    required:
+    - path
+    - current_genre
+    - canonical_genre
+    - is_auto_fixed
+    properties:
+      path:
+        type: string
+      current_genre:
+        type: string
+      canonical_genre:
+        type: string
+      is_auto_fixed:
+        type: boolean
+  RetagGenresResponse:
+    type: object
+    required:
+    - success
+    - updated_count
+    - total_checked
+    - items
+    - errors
+    properties:
+      success:
+        type: boolean
+      updated_count:
+        type: integer
+      total_checked:
+        type: integer
+      items:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/NonEnGenreItem'
+      errors:
+        type: array
+        nullable: true
+        items:
+          type: string
+  IncompleteAlbumsResponse:
+    type: object
+    required:
+    - albums
+    - total_incomplete_albums
+    - total_missing_tracks
+    properties:
+      albums:
+        type: array
+        items:
+          type: object
+          properties:
+            path:
+              type: string
+            album:
+              type: string
+            artist:
+              type: string
+            year:
+              type: integer
+              nullable: true
+            has_cover:
+              type: boolean
+            cover_url:
+              type: string
+              nullable: true
+            present_count:
+              type: integer
+            expected_count:
+              type: integer
+            missing_tracks:
+              type: array
+              nullable: true
+              items:
+                type: object
+            missing_track_numbers:
+              type: array
+              nullable: true
+              items:
+                type: integer
+            completeness:
+              type: string
+            is_catalog_matched:
+              type: boolean
+            deezer_album_id:
+              type: string
+              nullable: true
+      total_incomplete_albums:
+        type: integer
+      total_missing_tracks:
+        type: integer
+  BackfillEditorDataResponse:
+    type: object
+    required:
+    - album
+    - tracks
+    - source_dir
+    - cover_path
+    - has_cover
+    - job_ids
+    - missing_count
+    - backfilled_count
+    properties:
+      album:
+        type: object
+        additionalProperties: true
+      tracks:
+        type: array
+        nullable: true
+        items:
+          type: object
+          additionalProperties: true
+      source_dir:
+        type: string
+      cover_path:
+        type: string
+      has_cover:
+        type: boolean
+      job_ids:
+        type: array
+        nullable: true
+        items:
+          type: string
+      missing_count:
+        type: integer
+      backfilled_count:
+        type: integer
+  DownloadMissingRequest:
+    type: object
+    properties:
+      positions:
+        type: array
+        items:
+          type: object
+          properties:
+            track_number:
+              type: integer
+            disc_number:
+              type: integer
+            deezer_id:
+              type: string
+      path:
+        type: string
+      deezer_album_id:
+        type: string
+        nullable: true
+      track_urls:
+        type: array
+        items:
+          type: string
+      track_numbers:
+        type: array
+        items:
+          type: integer
+  BackfillJobInfo:
+    type: object
+    required:
+    - id
+    - status
+    - is_backfill
+    properties:
+      id:
+        type: string
+      status:
+        type: string
+      is_backfill:
+        type: boolean
+      target_album_path:
+        type: string
+        nullable: true
+      album_title:
+        type: string
+        nullable: true
+      artist_name:
+        type: string
+        nullable: true
+  TagIssuesResponse:
+    type: object
+    required:
+    - issues
+    - total_count
+    properties:
+      issues:
+        type: array
+        items:
+          type: object
+      total_count:
+        type: integer
+  FixTagIssueRequest:
+    type: object
+    required:
+    - path
+    properties:
+      path:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+  FixTagIssueResponse:
+    type: object
+    required:
+    - success
+    - path
+    properties:
+      success:
+        type: boolean
+      path:
+        type: string
+      tags:
+        $ref: TrackTags.yaml
+  FixBatchResponse:
+    type: object
+    required:
+    - success
+    - fixed_count
+    - total_found
+    - errors
+    properties:
+      success:
+        type: boolean
+      fixed_count:
+        type: integer
+      total_found:
+        type: integer
+      errors:
+        type: array
+        nullable: true
+        items:
+          type: string
+  FixSelectedTagsRequest:
+    type: object
+    required:
+    - items
+    properties:
+      items:
+        type: array
+        items:
+          $ref: '#/x-schemas/FixTagIssueRequest'
+  TrackCatalogMatchResult:
+    type: object
+    required:
+    - current
+    - matches
+    properties:
+      current:
+        type: object
+        additionalProperties: true
+        nullable: true
+      matches:
+        type: array
+        nullable: true
+        items:
+          type: object
+  AlbumCatalogMatchResponse:
+    type: object
+    required:
+    - folder_path
+    - album_title
+    - album_artist
+    - catalog_album
+    - catalog_artist
+    - catalog_cover_url
+    - catalog_year
+    - catalog_genre
+    - source
+    - tracks
+    properties:
+      folder_path:
+        type: string
+      album_title:
+        type: string
+      album_artist:
+        type: string
+      catalog_album:
+        type: string
+      catalog_artist:
+        type: string
+      catalog_cover_url:
+        type: string
+      catalog_year:
+        type: integer
+      catalog_genre:
+        type: string
+      source:
+        type: string
+      tracks:
+        type: array
+        nullable: true
+        items:
+          type: object
+  ApplyCatalogTagsRequest:
+    type: object
+    required:
+    - path
+    properties:
+      path:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+      track_number:
+        type: integer
+      cover_url:
+        type: string
+  ApplyCatalogAlbumRequest:
+    type: object
+    required:
+    - folder_path
+    - tracks
+    properties:
+      folder_path:
+        type: string
+      album:
+        type: string
+      album_artist:
+        type: string
+      year:
+        type: integer
+      genre:
+        type: string
+      cover_url:
+        type: string
+      tracks:
+        type: array
+        items:
+          type: object
+          required:
+          - path
+          properties:
+            path:
+              type: string
+            title:
+              type: string
+            artist:
+              type: string
+            track_number:
+              type: integer

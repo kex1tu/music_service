@@ -14,8 +14,8 @@
 |---|---|---|---|---|
 | 1 | Авторизация, OAuth и загрузки (`route-only`) | 22 | Проверено | `TestContract_Group1_AuthAndMusicBrainzOAuth`, `TestContract_Group1_DownloadsRouteOnly`, `TestOpenAPIRoutes` |
 | 2 | Файлы, теги, пакетное редактирование и стриминг (`route-only`) | 38 | Проверено | `TestContract_Group2_FilesStreamAndConfirmRedownload`, `TestContract_Group2_TagsPuddletagAndDeezer`, `TestOpenAPIRoutes` |
-| 3 | Аудит медиатеки (`route-only`) | 84 | Ожидает | — |
-| 4 | Радар и каталоги (`route-only`) | 13 | Ожидает | — |
+| 3 | Аудит медиатеки (`route-only`) | 84 | Проверено | `TestContract_Group3_AuditRouteOnlyAndAliases`, `TestOpenAPIRoutes` |
+| 4 | Радар и каталоги (`route-only`) | 13 | В работе | — |
 | 5 | Перенесённые схемы и контракты | 72 | Ожидает | — |
 
 ### Группа 1 (22 операции)
@@ -29,5 +29,10 @@
 - `stream.yaml` (3): `GET /api/stream` (алиас `/files/stream`), `GET /api/library/stream/{id}/chunks` (алиас `/api/tracks/{id}/stream`) и wildcard `GET /api/library/stream/{id}/chunks/*` (`x-chi-path`). Зафиксировано расхождение по `SEC-01`/`API-01`: `ResolvePath`/`ResolveTrack` возвращают `404` вместо `403` при traversal на стриминге.
 - `puddletag.yaml` (4): `POST /puddletag|api/puddletag/batch` и 4-сторонний алиас `rename-pattern` (`/files/rename-pattern`, `/api/tags/rename-pattern`, `/puddletag/rename-pattern`, `/api/puddletag/rename-pattern`).
 - `tags.yaml` (20): `/api/tags*` сведены через `$ref` к `/tags*`, разделены path- и query-варианты Deezer details (`{id}` vs `?id=`).
+
+### Группа 3 (84 операции)
+
+- `audit-1.yaml` .. `audit-5.yaml`: все 84 `route-only` операции аудита сведены к 44 каноническим обработчикам через `$ref` в `openapi.yaml` (`/api/audit/*`, `/api/library/audit/*`, `/duplicates/*`, `/api/duplicates/*`, `/backfill/*`, `/tags/audit/*`), проверены `HEAD .../censorship-items/{itemID}/audio`, `artist-conflicts`, дубликаты, бэкфилл обложек и метаданных, жанры, Navidrome, исправление и сверка тегов.
+- Наблюдаемое поведение в `2220e82`: в `FixTagIssue`, `BackfillAlbumCover` и `CatalogMatchAlbumDetails` проверка отсутствующего пути внутри песочницы возвращает `500` (`os.ErrNotExist` / ошибка провайдера), тогда как `404` возвращается при ошибке `PathSandbox.Resolve` (не traversal).
 
 [Спецификация](../../api/openapi/openapi.yaml)

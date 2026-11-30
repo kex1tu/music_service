@@ -1,11 +1,54 @@
 x-path-items:
   files-audit-tag-issues-fix:
     post:
-      summary: POST /files/audit/tag-issues/fix
-      x-contract-status: route-only
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Исправление ID3-тегов одного проблемного трека
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/FixTagIssueRequest
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Теги трека исправлены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixTagIssueResponse
+        '400':
+          description: Некорректный JSON или отсутствует path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Файл отсутствует на диске или ошибка чтения/записи ID3-тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-audit-tag-issues:
     get:
       tags:
@@ -21,66 +64,3 @@ x-path-items:
       responses:
         '200':
           description: Дефекты тегов
-  tags-audit-apply-catalog-album:
-    post:
-      summary: POST /tags/audit/apply-catalog-album
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-apply-catalog:
-    post:
-      summary: POST /tags/audit/apply-catalog
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-catalog-match-album:
-    get:
-      summary: GET /tags/audit/catalog-match-album
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-catalog-match:
-    get:
-      summary: GET /tags/audit/catalog-match
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-fix-all:
-    post:
-      summary: POST /tags/audit/fix-all
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-fix-safe:
-    post:
-      summary: POST /tags/audit/fix-safe
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-fix-selected:
-    post:
-      summary: POST /tags/audit/fix-selected
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit-fix:
-    post:
-      summary: POST /tags/audit/fix
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  tags-audit:
-    get:
-      summary: GET /tags/audit
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

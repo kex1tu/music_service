@@ -78,75 +78,75 @@ paths:
   /api/audit/censorship/{runID}/{action}:
     $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-runID-action
   /api/audit/duplicates:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-duplicates
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates
   /api/audit/duplicates/fix:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-duplicates-fix
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix
   /api/audit/duplicates/fix-all:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-duplicates-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix-all
   /api/audit/duplicates/resolve:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-duplicates-resolve
+    $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /api/audit/fix-all-paths:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-fix-all-paths
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-fix-all-paths
   /api/audit/fix-path:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-fix-path
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-fix-path
   /api/audit/incomplete-albums:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-incomplete-albums
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums
   /api/audit/incomplete-albums/catalog-match:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-incomplete-albums-catalog-match
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-catalog-match
   /api/audit/incomplete-albums/download-missing:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-incomplete-albums-download-missing
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-download-missing
   /api/audit/incomplete-albums/editor-data:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-incomplete-albums-editor-data
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-editor-data
   /api/audit/invalid-paths:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-invalid-paths
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-invalid-paths
   /api/audit/missing-covers:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-covers
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers
   /api/audit/missing-covers/backfill:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-covers-backfill
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-backfill
   /api/audit/missing-covers/backfill-all:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-covers-backfill-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-backfill-all
   /api/audit/missing-covers/cancel:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-covers-cancel
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-cancel
   /api/audit/missing-covers/progress:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-covers-progress
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-progress
   /api/audit/missing-lyrics:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-lyrics
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-lyrics
   /api/audit/missing-lyrics/fetch-all:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-lyrics-fetch-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-lyrics-fetch-all
   /api/audit/missing-lyrics/progress:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-missing-lyrics-progress
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-lyrics-progress
   /api/audit/non-en-genres:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-non-en-genres
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-non-en-genres
   /api/audit/normalize-navidrome:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-normalize-navidrome
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-normalize-navidrome
   /api/audit/refresh:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-refresh
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-refresh
   /api/audit/reorganize:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-reorganize
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-reorganize
   /api/audit/retag-genres:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-retag-genres
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-retag-genres
   /api/audit/search:
-    $ref: paths/audit-2.yaml#/x-path-items/api-audit-search
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-search
   /api/audit/summary:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-summary
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-summary
   /api/audit/tag-issues:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues
+    $ref: paths/audit-5.yaml#/x-path-items/files-audit-tag-issues
   /api/audit/tag-issues/apply-catalog:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-apply-catalog
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-apply-catalog
   /api/audit/tag-issues/apply-catalog-album:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-apply-catalog-album
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-apply-catalog-album
   /api/audit/tag-issues/catalog-match:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-catalog-match
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-catalog-match
   /api/audit/tag-issues/catalog-match-album:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-catalog-match-album
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-catalog-match-album
   /api/audit/tag-issues/fix:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-fix
+    $ref: paths/audit-5.yaml#/x-path-items/files-audit-tag-issues-fix
   /api/audit/tag-issues/fix-all:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-all
   /api/audit/tag-issues/fix-safe:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-fix-safe
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-safe
   /api/audit/tag-issues/fix-selected:
-    $ref: paths/audit-3.yaml#/x-path-items/api-audit-tag-issues-fix-selected
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-selected
   /api/auth/login:
     $ref: paths/system.yaml#/x-path-items/login
   /api/auth/logout:
@@ -190,13 +190,13 @@ paths:
   /api/downloads/tracks/{trackId}/switch-version:
     $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-switch-version
   /api/duplicates:
-    $ref: paths/audit-3.yaml#/x-path-items/api-duplicates
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates
   /api/duplicates/fix:
-    $ref: paths/audit-3.yaml#/x-path-items/api-duplicates-fix
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix
   /api/duplicates/fix-all:
-    $ref: paths/audit-3.yaml#/x-path-items/api-duplicates-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix-all
   /api/duplicates/resolve:
-    $ref: paths/audit-3.yaml#/x-path-items/api-duplicates-resolve
+    $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /api/files:
     $ref: paths/files.yaml#/x-path-items/files
   /api/files/redownload:
@@ -210,11 +210,11 @@ paths:
   /api/health:
     $ref: paths/system.yaml#/x-path-items/api-health
   /api/library/audit/refresh:
-    $ref: paths/audit-3.yaml#/x-path-items/api-library-audit-refresh
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-refresh
   /api/library/audit/search:
-    $ref: paths/audit-3.yaml#/x-path-items/api-library-audit-search
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-search
   /api/library/audit/summary:
-    $ref: paths/audit-3.yaml#/x-path-items/api-library-audit-summary
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-summary
   /api/library/stream/{id}/chunks:
     $ref: paths/stream.yaml#/x-path-items/api-tracks-id-stream
   /api/library/stream/{id}/chunks/{chunk}:
@@ -272,13 +272,13 @@ paths:
   /api/tracks/{id}/stream:
     $ref: paths/stream.yaml#/x-path-items/api-tracks-id-stream
   /backfill/covers:
-    $ref: paths/audit-3.yaml#/x-path-items/backfill-covers
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-backfill
   /backfill/covers-all:
-    $ref: paths/audit-3.yaml#/x-path-items/backfill-covers-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-backfill-all
   /backfill/download-missing:
-    $ref: paths/audit-3.yaml#/x-path-items/backfill-download-missing
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-download-missing
   /backfill/editor-data:
-    $ref: paths/audit-3.yaml#/x-path-items/backfill-editor-data
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-editor-data
   /downloads:
     $ref: paths/downloads-2.yaml#/x-path-items/downloads
   /downloads/backfill/bind-source:
@@ -328,11 +328,11 @@ paths:
   /downloads/{id}/tracks:
     $ref: paths/downloads-1.yaml#/x-path-items/downloads-id-tracks
   /duplicates:
-    $ref: paths/audit-3.yaml#/x-path-items/duplicates
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates
   /duplicates/fix:
-    $ref: paths/audit-3.yaml#/x-path-items/duplicates-fix
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix
   /duplicates/fix-all:
-    $ref: paths/audit-3.yaml#/x-path-items/duplicates-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix-all
   /duplicates/resolve:
     $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /files:
@@ -342,23 +342,23 @@ paths:
   /files/audit/artist-conflicts/resolve:
     $ref: paths/audit-3.yaml#/x-path-items/files-audit-artist-conflicts-resolve
   /files/audit/censorship:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship
+    $ref: paths/audit-2.yaml#/x-path-items/api-audit-censorship
   /files/audit/censorship-items/{itemID}/audio:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship-items-itemID-audio
+    $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-items-itemID-audio
   /files/audit/censorship-items/{itemID}/decision:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship-items-itemID-decision
+    $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-items-itemID-decision
   /files/audit/censorship-items/{itemID}/relink:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship-items-itemID-relink
+    $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-items-itemID-relink
   /files/audit/censorship/{runID}/items:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship-runID-items
+    $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-runID-items
   /files/audit/censorship/{runID}/{action}:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-censorship-runID-action
+    $ref: paths/audit-1.yaml#/x-path-items/api-audit-censorship-runID-action
   /files/audit/duplicates:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates
   /files/audit/duplicates/fix:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix
   /files/audit/duplicates/fix-all:
-    $ref: paths/audit-3.yaml#/x-path-items/files-audit-duplicates-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-duplicates-fix-all
   /files/audit/fix-all-paths:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-fix-all-paths
   /files/audit/fix-path:
@@ -366,7 +366,7 @@ paths:
   /files/audit/incomplete-albums:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums
   /files/audit/incomplete-albums/backfill-editor-data:
-    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-backfill-editor-data
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-editor-data
   /files/audit/incomplete-albums/catalog-match:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-catalog-match
   /files/audit/incomplete-albums/download-missing:
@@ -452,23 +452,23 @@ paths:
   /tags:
     $ref: paths/tags.yaml#/x-path-items/tags
   /tags/audit:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit
+    $ref: paths/audit-5.yaml#/x-path-items/files-audit-tag-issues
   /tags/audit/apply-catalog:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-apply-catalog
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-apply-catalog
   /tags/audit/apply-catalog-album:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-apply-catalog-album
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-apply-catalog-album
   /tags/audit/catalog-match:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-catalog-match
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-catalog-match
   /tags/audit/catalog-match-album:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-catalog-match-album
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-catalog-match-album
   /tags/audit/fix:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-fix
+    $ref: paths/audit-5.yaml#/x-path-items/files-audit-tag-issues-fix
   /tags/audit/fix-all:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-fix-all
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-all
   /tags/audit/fix-safe:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-fix-safe
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-safe
   /tags/audit/fix-selected:
-    $ref: paths/audit-5.yaml#/x-path-items/tags-audit-fix-selected
+    $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-selected
   /tags/batch:
     $ref: paths/tags.yaml#/x-path-items/tags-batch
   /tags/cover:
