@@ -116,6 +116,10 @@ x-path-items:
               schema:
                 type: string
                 format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         '400':
           description: Отсутствует query-параметр path
           content:

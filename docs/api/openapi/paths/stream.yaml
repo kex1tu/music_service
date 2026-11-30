@@ -42,6 +42,22 @@ x-path-items:
               schema:
                 type: string
                 format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/opus:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
         '206':
           description: Диапазон байт аудио (Partial Content)
           headers:
@@ -57,6 +73,22 @@ x-path-items:
                 type: string
           content:
             audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/opus:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
               schema:
                 type: string
                 format: binary
@@ -207,6 +239,22 @@ x-path-items:
               schema:
                 type: string
                 format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/opus:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
         '206':
           description: Диапазон байт аудио (Partial Content)
           headers:
@@ -222,6 +270,22 @@ x-path-items:
                 type: string
           content:
             audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/opus:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
               schema:
                 type: string
                 format: binary

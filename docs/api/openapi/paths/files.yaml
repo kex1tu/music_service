@@ -68,13 +68,20 @@ x-path-items:
                   - file
                   - album
                   - directory
+                target_url:
+                  type: string
+                  description: Явный URL аудиоисточника (YouTube / SoundCloud; валидируется через PublicTrackSource) для одиночного трека; имеет приоритет над встроенным source_url трека и запускает загрузку сразу при choose_source=false
+                choose_source:
+                  type: boolean
+                  default: false
+                  description: При true для одиночного трека создаёт задачу в состоянии выбора источника без автозапуска, даже если задан target_url или встроенный source_url
                 delete_existing:
                   type: boolean
                   deprecated: true
                   description: Принимается для совместимости; исходники всегда сохраняются
       responses:
         '200':
-          description: Новая задача поставлена в очередь; deleted всегда false
+          description: Задача повторной загрузки создана; при ручном выборе источника source_url может отсутствовать, deleted всегда false
           content:
             application/json:
               schema:
@@ -82,8 +89,6 @@ x-path-items:
                 required:
                 - success
                 - message
-                - job_id
-                - source_url
                 - deleted
                 - type
                 properties:

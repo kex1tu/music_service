@@ -16,7 +16,7 @@
 | 2 | Файлы, теги, пакетное редактирование и стриминг (`route-only`) | 38 | Проверено | `TestContract_Group2_FilesStreamAndConfirmRedownload`, `TestContract_Group2_TagsPuddletagAndDeezer`, `TestOpenAPIRoutes` |
 | 3 | Аудит медиатеки (`route-only`) | 84 | Проверено | `TestContract_Group3_AuditRouteOnlyAndAliases`, `TestOpenAPIRoutes` |
 | 4 | Радар и каталоги (`route-only`) | 13 | Проверено | `TestContract_Group4_RadarAndCatalog`, `TestOpenAPIRoutes` |
-| 5 | Перенесённые схемы и контракты | 72 | Проверено | `TestContract_Group5_SystemAuthAndDownloads`, `TestContract_Group5_FilesTracksLyricsTagsAndAudit`, `TestOpenAPIRoutes` |
+| 5 | Перенесённые схемы и контракты | 72 | Проверено | `TestContract_Group5_SystemAuthAndDownloads`, `TestContract_Group5_FilesTracksLyricsTagsAndAudit`, `TestContract_ReviewFixes_ContractsAndTrailingSlash`, `TestOpenAPIRoutes` |
 
 ### Группа 1 (22 операции)
 
@@ -47,10 +47,15 @@
 - `files.yaml`, `tracks.yaml`, `stream.yaml`, `lyrics.yaml`, `tags.yaml` (19): добавлены схемы `tracks_lyrics.yaml`, поля `GET /api/tracks/{id}/metadata|cover|stream` (с `200`/`206`/`404`/`416`), форматы ошибок `LyricsHandler` (`text/plain`), `PUT/POST /tags/batch`, `TrackTags.lyrics_path`.
 - `audit-1.yaml`, `audit-2.yaml`, `audit-4.yaml`, `audit-5.yaml` (27): добавлены `IncompleteAlbumCatalogMatchReport`, `CensorshipRun`, `CensorshipItem`, заполнены все 20 операций `files-audit-*` и уточнены коды `401 text/plain`/`503` для аудита цензуры.
 
-## Приёмка
+## Приёмка и уровень доказательства
 
-- Все **214 путей / 229 операций** (157 `route-only` и 72 перенесённых) сверены с роутером и обработчиками коммита `2220e82`; `x-contract-status: route-only` полностью удалён.
-- `CheckOpenAPI` дополнен проверкой отклонения `route-only` и операций без описанных ответов (`TestCheckOpenAPI_RejectsRouteOnlyAndMissingResponses`, `TestOpenAPIRoutes`).
+- **Маршруты и CI:** `CheckOpenAPI` и `TestOpenAPIRoutes` проверяют все **214 путей / 229 операций** (124 уникальных канонических пары «метод + обработчик» с учётом `$ref`-алиасов) на регистрацию в роутере, отсутствие `x-contract-status: route-only` и наличие ответов (форму тела CI-проверка не сравнивает — она сверена по коду и HTTP-тестам).
+- **Дополнительные проверки по ревью:** исправлены `POST /files|api/files/redownload` (`target_url`, `choose_source`, необязательный `source_url`), потоковые MIME-типы `audio/flac|ogg|opus|mp4` на `/api/tracks/{id}/stream` и `/api/library/stream/{id}/chunks*`, `image/webp` для `GET /tags|api/tags/cover`, условная обязательность `BatchSaveTagsRequest.yaml`; проверены trailing-slash URL (`/files/`, `/api/files/`, `/tags/`, `/api/tags/`, `/lyrics/`, `/downloads/`, `/duplicates/`, `/api/duplicates/`, `/tags/audit/` — `200`/`400`/`404` по контракту; `/api/downloads/` — `404` в роутере) и авторизованные вызовы `POST /api/audit/fix-all-paths`, `POST /api/audit/missing-lyrics/fetch-all` (`TestContract_ReviewFixes_ContractsAndTrailingSlash`).
+- **Охвачено живым HTTP-вызовом через роутер:** **111 из 124** канонических обработчиков (для `$ref`-алиасов проверено совпадение обработчика в роутере и отказ `401` без сессии).
+- **Проверены только по коду обработчика/сервиса, роутеру и отказу `401` (без отдельного authenticated HTTP-вызова в `contract_*_test.go`, **13 канонических обработчиков / 28 операций с алиасами**):**
+  - Цензура (`audit-1.yaml`): `POST /api/audit/censorship-items/{itemID}/decision`, `POST .../relink`, `POST /api/audit/censorship/{runID}/{action}`, `GET /api/audit/censorship/{runID}/items` (и их `/files/audit/...` алиасы; логика проверяется модульными тестами `internal/features/audit`).
+  - Аудит (`audit-4.yaml`, `audit-5.yaml`): `POST /api/audit/fix-path`, `POST .../incomplete-albums/download-missing`, `POST .../missing-covers/backfill-all`, `POST /api/audit/reorganize`, `POST .../tag-issues/fix-all`, `fix-safe`, `fix-selected` (и их алиасы под `/files/audit/*`, `/backfill/*`, `/tags/audit/*`).
+  - Загрузки и тексты (`downloads-controls.yaml`, `lyrics.yaml`): `POST /downloads/clear-completed` (разделяет обработчик `ClearCompleted` с проверенным `DELETE /downloads/completed`), `GET /lyrics/search`.
 - Выявленные расхождения с требованиями занесены в [отдельную задачу бэклога](../../plans/backlog/api-contract-divergences.md) без изменения логики приложения.
 
 [Спецификация](../../api/openapi/openapi.yaml) | [Обзор API](../../api/README.md)
