@@ -198,13 +198,19 @@ x-path-items:
       summary: Список задач в очереди
       responses:
         '200':
-          description: Список задач
+          description: Список задач с детерминированной сортировкой по статусам
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: ../schemas/DownloadJob.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
     post:
       tags:
       - Downloads
@@ -219,8 +225,38 @@ x-path-items:
               $ref: ../schemas/CreateDownloadRequest.yaml
       responses:
         '200':
-          description: Задача создана
+          description: Задача создана и поставлена в очередь
           content:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '400':
+          description: Некорректный JSON или ошибка параметров задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Связанный объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт выбора треков или истёкший preflight_id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка хранилища очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

@@ -65,6 +65,40 @@ x-path-items:
       responses:
         '200':
           description: Задачи поставлены в очередь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/BatchJobResponse
+        '400':
+          description: Некорректный JSON или ошибка параметров пакетной загрузки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Связанный объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт параметров выбора
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения задач в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-candidates:
     get:
       tags:
@@ -143,17 +177,27 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Удаление завершенных задач
+      summary: Удаление завершённых задач
       responses:
         '200':
-          description: Задачи удалены
+          description: Количество очищенных задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/ClearDownloadsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-discography:
     get:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Получение дискографии артиста
+      summary: Получение дискографии артиста по внешней ссылке
       parameters:
       - name: url
         in: query
@@ -167,13 +211,43 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/DiscographyResponse.yaml
+        '400':
+          description: Отсутствует url, неподдерживаемая схема/домен или ошибка запроса профиля
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Релизы артиста не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '451':
+          description: Ограничение доступа провайдера по региону (Geoblock / HTTP 451 Яндекс Музыки)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка получения дискографии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id-retry:
     post:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Повторный запуск упавшей задачи
+      summary: Повторный запуск упавшей или отменённой задачи
       parameters:
       - name: id
         in: path
@@ -182,11 +256,41 @@ x-path-items:
           type: string
       responses:
         '200':
-          description: Результат запроса на повтор
+          description: Задача перезапущена
           content:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '400':
+          description: Задача не найдена в памяти очереди или не может быть перезапущена в текущем состоянии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния или выбора треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id-tracks:
     get:
       tags:
@@ -203,22 +307,60 @@ x-path-items:
       responses:
         '200':
           description: Метаданные и треклист задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/DownloadTracksResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id:
     delete:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Отмена или удаление задачи
+      summary: Отмена/удаление задачи или завершение импорта
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
+      - name: imported
+        in: query
+        required: false
+        description: 'При значении "true" вызывает FinishImport (при наличии оставшихся треков возвращает status pending)'
+        schema:
+          type: boolean
       responses:
         '200':
-          description: Задача удалена
+          description: Задача удалена (идемпотентно при отсутствии задачи) или ожидает импорта оставшихся треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/DeleteJobResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка удаления задачи в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
     get:
       tags:
       - Downloads
@@ -238,16 +380,38 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-queue-clear:
     post:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Очистка завершенных задач
+      summary: Очистка завершённых и упавших задач из очереди
       responses:
         '200':
-          description: Завершенные задачи удалены
+          description: Количество очищенных задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/ClearDownloadsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-queue-summary:
     get:
       tags:
@@ -262,6 +426,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/QueueSummary.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-release-candidates-parse-url:
     post:
       tags:

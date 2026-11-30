@@ -16,7 +16,7 @@
 | 2 | Файлы, теги, пакетное редактирование и стриминг (`route-only`) | 38 | Проверено | `TestContract_Group2_FilesStreamAndConfirmRedownload`, `TestContract_Group2_TagsPuddletagAndDeezer`, `TestOpenAPIRoutes` |
 | 3 | Аудит медиатеки (`route-only`) | 84 | Проверено | `TestContract_Group3_AuditRouteOnlyAndAliases`, `TestOpenAPIRoutes` |
 | 4 | Радар и каталоги (`route-only`) | 13 | Проверено | `TestContract_Group4_RadarAndCatalog`, `TestOpenAPIRoutes` |
-| 5 | Перенесённые схемы и контракты | 72 | В работе | — |
+| 5 | Перенесённые схемы и контракты | 72 | Проверено | `TestContract_Group5_SystemAuthAndDownloads`, `TestContract_Group5_FilesTracksLyricsTagsAndAudit`, `TestOpenAPIRoutes` |
 
 ### Группа 1 (22 операции)
 
@@ -39,5 +39,12 @@
 
 - `radar.yaml` (9): `GET /api/radar/feed` (`page<1 -> 1`, `limit<=0 -> 30`), `GET /api/radar/unread-count`, `GET /api/radar/artists`, `GET /api/radar/artists/{name}/discography`, `POST /api/radar/artists/{name}/custom-links` (при поиске только по `name` неизвестный артист даёт `500`, по отсутствующему `artist_id` — `404`), `POST /api/radar/scan` (`ScanArtistResult` или `{status:"started"}`), `GET /api/radar/progress`, `POST /api/radar/cancel`, `POST /api/radar/releases/{id}/status`.
 - `catalog.yaml` (4): `GET /api/catalog/search`, `GET /api/catalog/deezer/album/{id}`, `GET /api/catalog/musicbrainz/release/{id}`, `GET /api/catalog/shazam/track/{id}` (фактически возвращает `CatalogReleaseDetails` с одной дорожкой; `audio_path` traversal даёт `403`, отсутствующий файл — `404`, пустой `id`/`query` — `500`). Все 157 `route-only` закрыты.
+
+### Группа 5 (72 перенесённые операции и старые схемы)
+
+- `system.yaml`, `auth.yaml` (5): сверены `/api/health` (`GET`/`HEAD`), `/api/auth/login` (`400`/`401` как `text/plain` с JSON-строкой), `/api/auth/logout`, `/api/auth/me`.
+- `downloads-controls.yaml`, `downloads-1.yaml`, `downloads-2.yaml` (15): исправлены `DownloadJob.yaml` (`album_title`, `artist_name`, `current_step`, строковые даты вместо integer), `QueueSummary.yaml` (фактические поля `active_jobs`, `queued_jobs`, `completed_jobs`, `error_jobs`, `total_tracks`, `completed_tracks`, `overall_progress`, `is_paused`), `CreateDownloadRequest.yaml`; добавлены схемы `BatchJobResponse`, `DownloadTracksResponse`, `DeleteJobResponse`, `ClearDownloadsResponse`, `QueuePauseResponse`; исправлены `401` на `text/plain`, `RetryJob` (`400` для неизвестного ID в `queue.go`), `DeleteJob` (`200` идемпотентно), `GetDiscography` (`451` Яндекс Музыки).
+- `files.yaml`, `tracks.yaml`, `stream.yaml`, `lyrics.yaml`, `tags.yaml` (19): добавлены схемы `tracks_lyrics.yaml`, поля `GET /api/tracks/{id}/metadata|cover|stream` (с `200`/`206`/`404`/`416`), форматы ошибок `LyricsHandler` (`text/plain`), `PUT/POST /tags/batch`, `TrackTags.lyrics_path`.
+- `audit-1.yaml`, `audit-2.yaml`, `audit-4.yaml`, `audit-5.yaml` (27): добавлены `IncompleteAlbumCatalogMatchReport`, `CensorshipRun`, `CensorshipItem`, заполнены все 20 операций `files-audit-*` и уточнены коды `401 text/plain`/`503` для аудита цензуры.
 
 [Спецификация](../../api/openapi/openapi.yaml)

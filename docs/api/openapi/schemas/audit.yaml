@@ -780,3 +780,134 @@ x-schemas:
               type: string
             track_number:
               type: integer
+  IncompleteAlbumCatalogMatchReport:
+    type: object
+    required:
+    - path
+    - album
+    - present_count
+    - expected_count
+    - missing_track_numbers
+    - missing_tracks
+    - all_tracks
+    - is_catalog_matched
+    - completeness
+    properties:
+      path:
+        type: string
+      album:
+        type: string
+      artist:
+        type: string
+      year:
+        type: integer
+      has_cover:
+        type: boolean
+      cover_url:
+        type: string
+      present_count:
+        type: integer
+      expected_count:
+        type: integer
+      missing_track_numbers:
+        type: array
+        items:
+          type: integer
+      missing_tracks:
+        type: array
+        items:
+          type: object
+      all_tracks:
+        type: array
+        items:
+          type: object
+      is_catalog_matched:
+        type: boolean
+      completeness:
+        type: string
+        enum:
+        - complete
+        - incomplete
+        - unknown
+      deezer_album_id:
+        type: string
+  CensorshipRun:
+    type: object
+    properties:
+      id:
+        type: string
+      state:
+        type: string
+      provider:
+        type: string
+      created_at:
+        type: string
+      total:
+        type: integer
+      done:
+        type: integer
+      errors:
+        type: integer
+  CensorshipItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        format: int64
+      path:
+        type: string
+      reference:
+        type: string
+      current_path:
+        type: string
+      current_reference:
+        type: string
+      state:
+        type: string
+      verdict:
+        type: string
+      result:
+        type: object
+        properties:
+          audio_hash:
+            type: string
+          reference_audio_hash:
+            type: string
+          verdict:
+            type: string
+          algorithm:
+            type: string
+          coverage:
+            type: string
+          limitations:
+            type: array
+            items:
+              type: string
+          evidence:
+            type: array
+            items:
+              type: object
+          checked_windows:
+            type: integer
+          total_windows:
+            type: integer
+      error:
+        type: string
+      manual_decision:
+        type: string
+      manual_note:
+        type: string
+      decided_at:
+        type: string
+      decision_verified:
+        type: boolean
+      previous_decision:
+        type: object
+        nullable: true
+        properties:
+          run_id:
+            type: string
+          decision:
+            type: string
+          decided_at:
+            type: string

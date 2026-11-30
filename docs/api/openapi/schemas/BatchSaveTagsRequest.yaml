@@ -3,7 +3,6 @@ required:
 - album
 - tracks
 - source_dir
-- reorganize
 properties:
   target_album_path:
     type: string

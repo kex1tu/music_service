@@ -35,9 +35,9 @@ x-path-items:
                   runs:
                     type: array
                     items:
-                      type: object
+                      $ref: ../schemas/audit.yaml#/x-schemas/CensorshipRun
                   selected_run:
-                    type: object
+                    $ref: ../schemas/audit.yaml#/x-schemas/CensorshipRun
                   next_cursor:
                     type: string
                     description: Пустая строка на последней странице
@@ -68,10 +68,34 @@ x-path-items:
                           type: integer
         '400':
           description: Неверный курсор или размер страницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Запуск с указанным run_id не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка чтения истории запусков или квоты
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
     post:
       tags:
       - Audit
@@ -118,7 +142,19 @@ x-path-items:
                     format: uuid
         '400':
           description: Неверный выбор, путь или выключенный провайдер
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '503':
           description: Аудит цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

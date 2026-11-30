@@ -59,8 +59,32 @@ x-path-items:
       parameters:
       - name: filter
         in: query
+        required: false
         schema:
           type: string
+          default: all
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 200
       responses:
         '200':
-          description: Дефекты тегов
+          description: Дефекты тегов и статистика по фильтрам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/TagIssuesResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка сканирования тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

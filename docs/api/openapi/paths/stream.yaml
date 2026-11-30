@@ -167,23 +167,83 @@ x-path-items:
       - Tracks
       security:
       - sessionCookie: []
-      summary: Стриминг аудиофайла (RFC 7233 Range)
+      summary: Потоковый стриминг трека по ID или хэшу (RFC 7233 Range)
       parameters:
       - name: id
         in: path
         required: true
+        description: Идентификатор трека (числовой id или file_hash)
+        schema:
+          type: string
+      - name: id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: path
+        in: query
+        required: false
         schema:
           type: string
       - name: Range
         in: header
+        required: false
         schema:
           type: string
           example: bytes=0-
       responses:
-        '206':
-          description: Диапазон байт аудио
+        '200':
+          description: Полный аудиофайл
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            ETag:
+              schema:
+                type: string
           content:
             audio/mpeg:
               schema:
                 type: string
                 format: binary
+        '206':
+          description: Диапазон байт аудио (Partial Content)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            Content-Range:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Содержимое не изменилось
+        '400':
+          description: Отсутствует id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Трек/файл не найден или отклонён проверкой пути (ответ http.Error в text/plain; в коммите 2220e82 ResolveTrack возвращает ErrTrackNotFound)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '416':
+          description: Запрошенный диапазон байт недоступен

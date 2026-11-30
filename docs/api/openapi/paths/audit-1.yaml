@@ -12,27 +12,88 @@ x-path-items:
         required: true
         schema:
           type: integer
+          format: int64
       - name: reference
         in: query
         schema:
           type: boolean
           default: false
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+          example: bytes=0-
       responses:
         '200':
-          description: Аудиопоток
+          description: Аудиопоток MP3
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            Cache-Control:
+              schema:
+                type: string
+                example: private, no-store
           content:
             audio/mpeg:
               schema:
                 type: string
                 format: binary
         '206':
-          description: Диапазон аудиопотока
+          description: Диапазон аудиопотока (Partial Content)
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                example: bytes
+            Cache-Control:
+              schema:
+                type: string
+                example: private, no-store
+            Content-Range:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Содержимое не изменилось
+        '400':
+          description: Некорректный itemID
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Завершённый элемент не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '409':
           description: Аудио недоступно или отличается от проверенного
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '416':
+          description: Запрошенный диапазон байт недоступен
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
     head:
       tags:
       - Audit
@@ -127,14 +188,52 @@ x-path-items:
       responses:
         '200':
           description: Решение сохранено; MP3 и теги не изменены
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
         '400':
           description: Неверный идентификатор или решение
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Элемент не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '409':
           description: Для решения требуется завершённый элемент с аудиохэшем
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения решения
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-audit-censorship-items-itemID-relink:
     post:
       tags:
@@ -148,6 +247,7 @@ x-path-items:
         required: true
         schema:
           type: integer
+          format: int64
       requestBody:
         required: true
         content:
@@ -169,14 +269,52 @@ x-path-items:
       responses:
         '200':
           description: Путь обновлён
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
         '400':
-          description: Неверные роль или путь
+          description: Неверные роль, itemID или путь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Завершённый элемент не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '409':
           description: Аудио недоступно или отличается от проверенного
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка обновления пути
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-audit-censorship-runID-action:
     post:
       tags:
@@ -203,12 +341,40 @@ x-path-items:
       responses:
         '200':
           description: Действие выполнено
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Запуск не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '409':
           description: Действие недоступно в текущем состоянии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-audit-censorship-runID-items:
     get:
       tags:
@@ -252,10 +418,29 @@ x-path-items:
             application/json:
               schema:
                 type: object
+                required:
+                - items
                 properties:
                   items:
                     type: array
+                    nullable: true
                     items:
-                      type: object
+                      $ref: ../schemas/audit.yaml#/x-schemas/CensorshipItem
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения результатов аудита
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

@@ -105,13 +105,35 @@ x-path-items:
                     - track
                     - album
         '400':
-          description: Некорректный запрос или путь
+          description: Некорректный JSON, пустой path или неверный тип пути
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
         '403':
-          description: Выход из песочницы
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл или альбом не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка источника или очереди; исходник сохранён
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-rename:
     post:
       tags:
@@ -213,28 +235,104 @@ x-path-items:
       parameters:
       - name: q
         in: query
-        required: true
+        required: false
+        description: Поисковый запрос (имеет приоритет над query; при пустом значении возвращает пустые списки)
         schema:
           type: string
+      - name: query
+        in: query
+        required: false
+        description: Резервный параметр поискового запроса
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
       responses:
         '200':
-          description: Результаты поиска
+          description: Результаты поиска по трекам, альбомам и артистам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SearchLibraryResult
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка поиска
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files:
     delete:
       tags:
       - Files
       security:
       - sessionCookie: []
-      summary: Удаление файла или папки с очисткой БД
+      summary: Удаление файла, папки или пакета путей с очисткой БД
       parameters:
       - name: path
         in: query
-        required: true
+        required: false
+        description: Относительный путь для одиночного удаления
         schema:
           type: string
+      - name: file
+        in: query
+        required: false
+        description: Резервный параметр пути для одиночного удаления
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/DeleteFileRequest.yaml
       responses:
         '200':
-          description: Файл или папка удалены
+          description: Результат одиночного или пакетного удаления
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeleteFileResponse.yaml
+        '400':
+          description: Отсутствуют path/file и непустой paths
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Удаляемый файл или каталог не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка удаления
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
     get:
       tags:
       - Files
@@ -244,8 +342,49 @@ x-path-items:
       parameters:
       - name: path
         in: query
+        required: false
         schema:
           type: string
+      - name: dir
+        in: query
+        required: false
+        description: Резервный параметр относительной папки
+        schema:
+          type: string
+      - name: recursive
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
-          description: Листинг директории
+          description: Листинг директории и хлебные крошки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DirectoryListingResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Директория или файл не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка чтения каталога
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
