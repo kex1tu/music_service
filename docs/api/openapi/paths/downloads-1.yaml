@@ -44,7 +44,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Ошибка сохранения задачи или переключения источника
+          description: Ошибка сохранения задачи или незавершённая очистка временных файлов (`cleanup_pending`) или переключения источника
           content:
             application/json:
               schema:
@@ -262,7 +262,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
         '400':
-          description: Задача не найдена в памяти очереди или не может быть перезапущена в текущем состоянии
+          description: Задача не найдена в памяти очереди, не может быть перезапущена в текущем состоянии либо ожидает импорта готовых файлов в staging
           content:
             application/json:
               schema:
@@ -286,7 +286,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Ошибка сохранения задачи
+          description: Ошибка сохранения задачи или незавершённая очистка временных файлов (`cleanup_pending`)
           content:
             application/json:
               schema:
@@ -356,7 +356,7 @@ x-path-items:
               schema:
                 type: string
         '500':
-          description: Внутренняя ошибка удаления задачи в хранилище очереди
+          description: Внутренняя ошибка удаления задачи в хранилище очереди или незавершённая очистка временных файлов (`cleanup_pending`)
           content:
             application/json:
               schema:
@@ -608,7 +608,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Ошибка сохранения состояния очереди
+          description: Ошибка сохранения состояния очереди или незавершённая очистка временных файлов (`cleanup_pending`)
           content:
             application/json:
               schema:

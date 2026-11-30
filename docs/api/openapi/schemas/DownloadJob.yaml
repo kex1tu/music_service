@@ -49,6 +49,12 @@ properties:
   error:
     type: string
     nullable: true
+  cleanup_pending:
+    type: string
+    enum:
+    - CLEANUP_DELETE
+    - CLEANUP_RETRY
+    description: Незавершённая очистка временных файлов задачи (введена после 2220e82)
   target_album_path:
     type: string
     nullable: true

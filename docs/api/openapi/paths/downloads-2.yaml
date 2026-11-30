@@ -184,7 +184,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Ошибка сохранения в хранилище очереди
+          description: Ошибка сохранения в хранилище очереди или незавершённая очистка временных файлов (`cleanup_pending`)
           content:
             application/json:
               schema:
