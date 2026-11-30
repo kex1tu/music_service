@@ -47,4 +47,10 @@
 - `files.yaml`, `tracks.yaml`, `stream.yaml`, `lyrics.yaml`, `tags.yaml` (19): добавлены схемы `tracks_lyrics.yaml`, поля `GET /api/tracks/{id}/metadata|cover|stream` (с `200`/`206`/`404`/`416`), форматы ошибок `LyricsHandler` (`text/plain`), `PUT/POST /tags/batch`, `TrackTags.lyrics_path`.
 - `audit-1.yaml`, `audit-2.yaml`, `audit-4.yaml`, `audit-5.yaml` (27): добавлены `IncompleteAlbumCatalogMatchReport`, `CensorshipRun`, `CensorshipItem`, заполнены все 20 операций `files-audit-*` и уточнены коды `401 text/plain`/`503` для аудита цензуры.
 
-[Спецификация](../../api/openapi/openapi.yaml)
+## Приёмка
+
+- Все **214 путей / 229 операций** (157 `route-only` и 72 перенесённых) сверены с роутером и обработчиками коммита `2220e82`; `x-contract-status: route-only` полностью удалён.
+- `CheckOpenAPI` дополнен проверкой отклонения `route-only` и операций без описанных ответов (`TestCheckOpenAPI_RejectsRouteOnlyAndMissingResponses`, `TestOpenAPIRoutes`).
+- Выявленные расхождения с требованиями занесены в [отдельную задачу бэклога](../../plans/backlog/api-contract-divergences.md) без изменения логики приложения.
+
+[Спецификация](../../api/openapi/openapi.yaml) | [Обзор API](../../api/README.md)
