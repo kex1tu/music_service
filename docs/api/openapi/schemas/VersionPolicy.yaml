@@ -1,0 +1,7 @@
+type: string
+enum:
+- release
+- uncensored
+- clean
+default: release
+description: Политика выбора версии (release — как в релизе, uncensored — предпочитать без цензуры, clean — предпочитать clean)

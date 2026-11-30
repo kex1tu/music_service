@@ -1,0 +1,17 @@
+type: object
+required:
+- configured
+- connected
+properties:
+  configured:
+    type: boolean
+    example: true
+  connected:
+    type: boolean
+    example: false
+  username:
+    type: string
+    example: music_fan
+  expires_at:
+    type: string
+    format: date-time

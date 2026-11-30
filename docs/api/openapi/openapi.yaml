@@ -170,25 +170,25 @@ paths:
   /api/catalog/shazam/track/{id}:
     $ref: paths/catalog.yaml#/x-path-items/api-catalog-shazam-track-id
   /api/downloads/backfill/bind-source:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-backfill-bind-source
+    $ref: paths/downloads-1.yaml#/x-path-items/downloads-backfill-bind-source
   /api/downloads/candidates:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-candidates
+    $ref: paths/downloads-1.yaml#/x-path-items/downloads-candidates
   /api/downloads/preflight:
     $ref: paths/downloads-controls.yaml#/x-path-items/downloads-preflight
   /api/downloads/preview:
     $ref: paths/downloads-controls.yaml#/x-path-items/downloads-preview
   /api/downloads/release-candidates:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-release-candidates
+    $ref: paths/downloads-1.yaml#/x-path-items/downloads-release-candidates
   /api/downloads/release-candidates/parse-url:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-release-candidates-parse-url
+    $ref: paths/downloads-1.yaml#/x-path-items/downloads-release-candidates-parse-url
   /api/downloads/releases/switch-source:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-releases-switch-source
+    $ref: paths/downloads-1.yaml#/x-path-items/downloads-releases-switch-source
   /api/downloads/soundcloud/search:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-soundcloud-search
+    $ref: paths/downloads-2.yaml#/x-path-items/downloads-soundcloud-search
   /api/downloads/tracks/{trackId}/bind-source:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-tracks-trackId-bind-source
+    $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-switch-version
   /api/downloads/tracks/{trackId}/switch-version:
-    $ref: paths/downloads-1.yaml#/x-path-items/api-downloads-tracks-trackId-switch-version
+    $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-switch-version
   /api/duplicates:
     $ref: paths/audit-3.yaml#/x-path-items/api-duplicates
   /api/duplicates/fix:
@@ -318,7 +318,7 @@ paths:
   /downloads/torrent:
     $ref: paths/downloads-2.yaml#/x-path-items/downloads-torrent
   /downloads/tracks/{trackId}/bind-source:
-    $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-bind-source
+    $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-switch-version
   /downloads/tracks/{trackId}/switch-version:
     $ref: paths/downloads-2.yaml#/x-path-items/downloads-tracks-trackId-switch-version
   /downloads/{id}:

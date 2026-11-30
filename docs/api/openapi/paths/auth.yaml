@@ -13,29 +13,172 @@ x-path-items:
                 $ref: ../schemas/AuthMeResponse.yaml
   api-auth-musicbrainz-callback:
     get:
-      summary: GET /api/auth/musicbrainz/callback
-      x-contract-status: route-only
+      tags:
+      - Auth
+      summary: Callback OAuth 2.0 авторизации MusicBrainz
+      description: |
+        Публичный callback-маршрут (перенаправление от musicbrainz.org). Проверяет state-токен и cookie mb_oauth_state.
+      parameters:
+      - name: state
+        in: query
+        required: false
+        description: OAuth state, сверяемый с cookie mb_oauth_state
+        schema:
+          type: string
+      - name: code
+        in: query
+        required: false
+        description: Код авторизации MusicBrainz (обязателен при отсутствии error)
+        schema:
+          type: string
+      - name: error
+        in: query
+        required: false
+        description: Код ошибки OAuth провайдера
+        schema:
+          type: string
+      - name: error_description
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Успешное подключение MusicBrainz (HTML-страница закрытия окна)
+          headers:
+            Set-Cookie:
+              description: Сбрасывает cookie mb_oauth_state
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Отказ пользователя, отсутствует code или ошибка обмена токена (HTML-страница ошибки)
+          content:
+            text/html:
+              schema:
+                type: string
+        '403':
+          description: Невалидный или просроченный OAuth state
+          content:
+            text/plain:
+              schema:
+                type: string
   api-auth-musicbrainz-disconnect:
     post:
-      summary: POST /api/auth/musicbrainz/disconnect
-      x-contract-status: route-only
+      tags:
+      - Auth
+      summary: Отключение MusicBrainz OAuth и очистка сохранённых токенов
+      security:
+      - sessionCookie: []
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Токены сброшены
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка очистки токенов в хранилище
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-auth-musicbrainz-login:
     get:
-      summary: GET /api/auth/musicbrainz/login
-      x-contract-status: route-only
+      tags:
+      - Auth
+      summary: Инициация авторизации MusicBrainz OAuth 2.0
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: format
+        in: query
+        required: false
+        description: При значении json (или заголовке Accept с application/json) возвращает JSON вместо 302
+        schema:
+          type: string
+          enum:
+          - json
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: URL авторизации и redirect_uri (при format=json или Accept application/json)
+          headers:
+            Set-Cookie:
+              description: Устанавливает cookie mb_oauth_state (HttpOnly, SameSite=Lax, Max-Age=600)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                - redirect_uri
+                properties:
+                  url:
+                    type: string
+                  redirect_uri:
+                    type: string
+        '302':
+          description: Редирект на страницу авторизации MusicBrainz
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              description: Устанавливает cookie mb_oauth_state (HttpOnly, SameSite=Lax, Max-Age=600)
+              schema:
+                type: string
+        '400':
+          description: MusicBrainz OAuth не настроен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка генерации URL авторизации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-auth-musicbrainz-status:
     get:
-      summary: GET /api/auth/musicbrainz/status
-      x-contract-status: route-only
+      tags:
+      - Auth
+      summary: Статус подключения MusicBrainz OAuth 2.0
+      security:
+      - sessionCookie: []
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Статус конфигурации и подключения OAuth
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/MusicBrainzOAuthStatus.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string

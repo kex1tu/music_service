@@ -1,0 +1,43 @@
+type: object
+required:
+- search_incomplete
+- id
+- source
+- title
+- uploader
+- url
+- duration
+- delta_seconds
+- bitrate_info
+- is_topic
+- score
+- evaluation
+- version_policy
+properties:
+  search_incomplete:
+    type: boolean
+  id:
+    type: string
+  source:
+    type: string
+    example: soundcloud
+  title:
+    type: string
+  uploader:
+    type: string
+  url:
+    type: string
+  duration:
+    type: integer
+  delta_seconds:
+    type: integer
+  bitrate_info:
+    type: string
+  is_topic:
+    type: boolean
+  score:
+    type: integer
+  evaluation:
+    $ref: MatchEvaluation.yaml
+  version_policy:
+    $ref: VersionPolicy.yaml
