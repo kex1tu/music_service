@@ -8,4 +8,3 @@
 - [Разработка](development/README.md)
 - [Планы и открытые задачи](plans/README.md)
 - [Исследования](research/README.md)
-- [Архив](archive/README.md)

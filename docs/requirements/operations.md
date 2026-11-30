@@ -10,7 +10,7 @@
 
 1. В тестовой установке окружение задаёт документированные значения и единицы; обязательные параметры проверяются при запуске.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## OPS-02 — Деплой и откат
 
@@ -22,4 +22,4 @@
 
 1. Установка проходит после тестов и проверки артефакта. Искусственный отказ health приводит к проверяемому откату.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

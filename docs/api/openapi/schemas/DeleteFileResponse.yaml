@@ -1,0 +1,21 @@
+type: object
+required:
+- success
+- message
+properties:
+  success:
+    type: boolean
+  message:
+    type: string
+  deleted_tracks:
+    type: integer
+  path:
+    type: string
+  deleted_paths:
+    type: array
+    items:
+      type: string
+  failed_paths:
+    type: array
+    items:
+      type: string

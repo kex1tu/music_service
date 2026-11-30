@@ -1,0 +1,65 @@
+type: object
+required:
+- query
+- groups
+properties:
+  query:
+    type: string
+  groups:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - type
+      - items
+      - next_offset
+      properties:
+        type:
+          type: string
+          enum:
+          - track
+          - album
+          - playlist
+        items:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - artist
+            - uploader
+            - verified
+            - url
+            - duration
+            - track_count
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              artist:
+                type: string
+              uploader:
+                type: string
+              verified:
+                type: boolean
+              url:
+                type: string
+              duration:
+                type: integer
+                format: int64
+              track_count:
+                type: integer
+              artwork_url:
+                type: string
+              avatar_url:
+                type: string
+        next_offset:
+          type: integer
+        next_token:
+          type: string
+        error:
+          type: string

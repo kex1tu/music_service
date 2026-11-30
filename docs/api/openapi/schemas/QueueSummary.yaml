@@ -1,14 +1,27 @@
 type: object
+required:
+- active_jobs
+- queued_jobs
+- completed_jobs
+- error_jobs
+- total_tracks
+- completed_tracks
+- overall_progress
+- is_paused
 properties:
-  queued:
+  active_jobs:
     type: integer
-  processing:
+  queued_jobs:
     type: integer
-  ready:
+  completed_jobs:
     type: integer
-  error:
+  error_jobs:
     type: integer
-  cancelled:
+  total_tracks:
     type: integer
-  total:
+  completed_tracks:
     type: integer
+  overall_progress:
+    type: number
+  is_paused:
+    type: boolean

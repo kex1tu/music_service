@@ -1,0 +1,62 @@
+type: object
+required:
+- album
+- tracks
+- source_dir
+- cover_path
+- has_cover
+properties:
+  album:
+    type: object
+    properties:
+      album_artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+        nullable: true
+      genre:
+        type: string
+      disc_total:
+        type: integer
+      track_total:
+        type: integer
+  tracks:
+    type: array
+    nullable: true
+    items:
+      $ref: TrackTags.yaml
+  source_dir:
+    type: string
+  cover_path:
+    type: string
+    nullable: true
+  has_cover:
+    type: boolean
+  title:
+    type: string
+  artist:
+    type: string
+  album_artist:
+    type: string
+  path:
+    type: string
+  track_number:
+    type: integer
+  track_total:
+    type: integer
+  disc_number:
+    type: integer
+  disc_total:
+    type: integer
+  year:
+    type: integer
+  genre:
+    type: string
+  duration:
+    type: number
+  bitrate:
+    type: integer
+  lyrics_status:
+    type: string

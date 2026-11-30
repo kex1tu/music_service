@@ -1,0 +1,28 @@
+type: object
+required:
+- version_policy
+- selection
+- artist
+- title
+- query
+- candidates
+- total
+properties:
+  version_policy:
+    $ref: VersionPolicy.yaml
+  selection:
+    type: string
+    example: manual
+  artist:
+    type: string
+  title:
+    type: string
+  query:
+    type: string
+  candidates:
+    type: array
+    nullable: true
+    items:
+      $ref: CandidateTrackItem.yaml
+  total:
+    type: integer

@@ -1,0 +1,44 @@
+type: object
+required:
+- version_policy
+- selection
+- artist
+- album
+- is_cyrillic
+- target_tracks
+- candidates
+- has_more_soundcloud
+- album_offset
+- playlist_offset
+properties:
+  version_policy:
+    $ref: VersionPolicy.yaml
+  selection:
+    type: string
+    example: manual
+  artist:
+    type: string
+  album:
+    type: string
+  is_cyrillic:
+    type: boolean
+  target_tracks:
+    type: array
+    nullable: true
+    items:
+      $ref: ResolvedTrack.yaml
+  candidates:
+    type: array
+    nullable: true
+    items:
+      $ref: ReleaseCandidateItem.yaml
+  has_more_soundcloud:
+    type: boolean
+  album_offset:
+    type: integer
+  playlist_offset:
+    type: integer
+  album_token:
+    type: string
+  playlist_token:
+    type: string

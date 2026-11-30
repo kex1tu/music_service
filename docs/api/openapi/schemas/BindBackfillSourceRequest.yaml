@@ -1,0 +1,28 @@
+type: object
+required:
+- target_url
+properties:
+  isrc:
+    type: string
+    nullable: true
+  version_policy:
+    $ref: VersionPolicy.yaml
+  duration:
+    type: integer
+  path:
+    type: string
+  album_title:
+    type: string
+  artist_name:
+    type: string
+  track_title:
+    type: string
+  track_number:
+    type: integer
+  target_url:
+    type: string
+    example: https://soundcloud.com/artist/track
+  disc_number:
+    type: integer
+  deezer_id:
+    type: string

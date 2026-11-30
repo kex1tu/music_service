@@ -1,0 +1,122 @@
+type: object
+required:
+- track_id
+- track_number
+- disc_number
+- title
+- artist
+- album
+- album_artist
+- duration
+- audio_source_url
+- status
+properties:
+  version_claim:
+    type: string
+  version_policy:
+    $ref: VersionPolicy.yaml
+  track_id:
+    type: string
+  catalog_track_id:
+    type: string
+  yandex_track_id:
+    type: integer
+    format: int64
+  track_number:
+    type: integer
+  track_total:
+    type: integer
+    nullable: true
+  disc_number:
+    type: integer
+  disc_total:
+    type: integer
+    nullable: true
+  title:
+    type: string
+  artist:
+    type: string
+  album:
+    type: string
+  album_artist:
+    type: string
+  year:
+    type: integer
+    nullable: true
+  genre:
+    type: string
+    nullable: true
+  duration:
+    type: integer
+  isrc:
+    type: string
+    nullable: true
+  cover_url:
+    type: string
+    nullable: true
+  audio_source_url:
+    type: string
+  converted_path:
+    type: string
+    nullable: true
+  status:
+    type: string
+  error:
+    type: string
+    nullable: true
+  version_status:
+    type: string
+  candidates:
+    type: array
+    items:
+      type: object
+      properties:
+        url:
+          type: string
+        title:
+          type: string
+        uploader:
+          type: string
+        duration:
+          type: integer
+        delta:
+          type: integer
+        score:
+          type: integer
+        status:
+          type: string
+        upload_date:
+          type: string
+  audio_quality:
+    type: object
+    nullable: true
+    properties:
+      source_codec:
+        type: string
+      source_bitrate:
+        type: integer
+      cutoff_hz:
+        type: integer
+      quality_tier:
+        type: string
+      description:
+        type: string
+  quick_listen_spots:
+    type: array
+    items:
+      type: object
+      properties:
+        time_sec:
+          type: number
+        time_str:
+          type: string
+        word:
+          type: string
+        category:
+          type: string
+        line_text:
+          type: string
+  match_score:
+    type: number
+  is_low_match:
+    type: boolean

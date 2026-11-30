@@ -1,79 +1,54 @@
 x-path-items:
-  api-downloads-backfill-bind-source:
-    post:
-      summary: POST /api/downloads/backfill/bind-source
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-candidates:
-    get:
-      summary: GET /api/downloads/candidates
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-release-candidates-parse-url:
-    post:
-      summary: POST /api/downloads/release-candidates/parse-url
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-release-candidates:
-    get:
-      summary: GET /api/downloads/release-candidates
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-releases-switch-source:
-    post:
-      summary: POST /api/downloads/releases/switch-source
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-soundcloud-search:
-    get:
-      summary: GET /api/downloads/soundcloud/search
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-downloads-tracks-trackId-bind-source:
-    post:
-      summary: POST /api/downloads/tracks/{trackId}/bind-source
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: trackId
-        in: path
-        required: true
-        schema:
-          type: string
-  api-downloads-tracks-trackId-switch-version:
-    post:
-      summary: POST /api/downloads/tracks/{trackId}/switch-version
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-      parameters:
-      - name: trackId
-        in: path
-        required: true
-        schema:
-          type: string
   downloads-backfill-bind-source:
     post:
-      summary: POST /downloads/backfill/bind-source
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Привязка ручного источника к недостающему треку релиза (backfill)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/BindBackfillSourceRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Задача докачки создана или обновлена и поставлена в очередь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DownloadJob.yaml
+        '400':
+          description: Некорректный JSON, отсутствует или запрещён target_url, недопустимая version_policy
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния задачи при изменении выбора
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения задачи или переключения источника
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-batch:
     post:
       tags:
@@ -90,30 +65,139 @@ x-path-items:
       responses:
         '200':
           description: Задачи поставлены в очередь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/BatchJobResponse
+        '400':
+          description: Некорректный JSON или ошибка параметров пакетной загрузки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Связанный объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт параметров выбора
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения задач в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-candidates:
     get:
-      summary: GET /downloads/candidates
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Поиск альтернативных аудиокандидатов для трека
+      parameters:
+      - name: q
+        in: query
+        required: false
+        description: Произвольный поисковый запрос (обязателен, если не заданы artist и title)
+        schema:
+          type: string
+      - name: artist
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: title
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: duration
+        in: query
+        required: false
+        description: Ожидаемая длительность трека в секундах (по умолчанию 0)
+        schema:
+          type: integer
+          default: 0
+      - name: isrc
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: version_policy
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/VersionPolicy.yaml
+      - name: soundcloud_limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 30
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список отранжированных кандидатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/CandidatesResponse.yaml
+        '400':
+          description: Отсутствуют q и пара artist/title либо недопустимая version_policy
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска кандидатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-completed:
     delete:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Удаление завершенных задач
+      summary: Удаление завершённых задач
       responses:
         '200':
-          description: Задачи удалены
+          description: Количество очищенных задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/ClearDownloadsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-discography:
     get:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Получение дискографии артиста
+      summary: Получение дискографии артиста по внешней ссылке
       parameters:
       - name: url
         in: query
@@ -127,13 +211,43 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/DiscographyResponse.yaml
+        '400':
+          description: Отсутствует url, неподдерживаемая схема/домен или ошибка запроса профиля
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Релизы артиста не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '451':
+          description: Ограничение доступа провайдера по региону (Geoblock / HTTP 451 Яндекс Музыки)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка получения дискографии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id-retry:
     post:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Повторный запуск упавшей задачи
+      summary: Повторный запуск упавшей или отменённой задачи
       parameters:
       - name: id
         in: path
@@ -142,11 +256,41 @@ x-path-items:
           type: string
       responses:
         '200':
-          description: Результат запроса на повтор
+          description: Задача перезапущена
           content:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '400':
+          description: Задача не найдена в памяти очереди или не может быть перезапущена в текущем состоянии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния или выбора треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id-tracks:
     get:
       tags:
@@ -163,22 +307,60 @@ x-path-items:
       responses:
         '200':
           description: Метаданные и треклист задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/DownloadTracksResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-id:
     delete:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Отмена или удаление задачи
+      summary: Отмена/удаление задачи или завершение импорта
       parameters:
       - name: id
         in: path
         required: true
         schema:
           type: string
+      - name: imported
+        in: query
+        required: false
+        description: 'При значении "true" вызывает FinishImport (при наличии оставшихся треков возвращает status pending)'
+        schema:
+          type: boolean
       responses:
         '200':
-          description: Задача удалена
+          description: Задача удалена (идемпотентно при отсутствии задачи) или ожидает импорта оставшихся треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/DeleteJobResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка удаления задачи в хранилище очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
     get:
       tags:
       - Downloads
@@ -198,16 +380,38 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/DownloadJob.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-queue-clear:
     post:
       tags:
       - Downloads
       security:
       - sessionCookie: []
-      summary: Очистка завершенных задач
+      summary: Очистка завершённых и упавших задач из очереди
       responses:
         '200':
-          description: Завершенные задачи удалены
+          description: Количество очищенных задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/downloads.yaml#/x-schemas/ClearDownloadsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-queue-summary:
     get:
       tags:
@@ -222,31 +426,234 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/QueueSummary.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-release-candidates-parse-url:
     post:
-      summary: POST /downloads/release-candidates/parse-url
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Разбор произвольной ссылки на релиз и сопоставление с целевым треклистом
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/ParseReleaseURLRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Сопоставленный кандидат цельного релиза
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ReleaseCandidateItem.yaml
+        '400':
+          description: Некорректный JSON, отсутствует/запрещён url, неверная version_policy или ошибка парсинга
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-release-candidates:
     get:
-      summary: GET /downloads/release-candidates
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Поиск кандидатов цельных релизов (альбомов/сетов/плейлистов)
+      parameters:
+      - name: artist
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: album
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: job_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: path
+        in: query
+        required: false
+        description: Относительный путь папки релиза в MUSIC_DIR (обязателен при missing_only=true)
+        schema:
+          type: string
+      - name: missing_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: album_offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      - name: playlist_offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      - name: album_token
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: playlist_token
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: soundcloud_limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 30
+      - name: version_policy
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/VersionPolicy.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список кандидатов цельного релиза и целевой треклист
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ReleaseCandidatesResponse.yaml
+        '400':
+          description: Не указаны artist/album/job_id, неверный path при missing_only=true или неверная version_policy
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: При missing_only=true не найдены подтверждённые пропуски для докачки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка получения пропусков или поиска кандидатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-releases-switch-source:
     post:
-      summary: POST /downloads/releases/switch-source
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Применение выбранного цельного источника релиза и перезапуск очереди
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/SwitchReleaseSourceRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Источник релиза обновлён, задача поставлена в очередь
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/SwitchReleaseSourceResult.yaml
+        '400':
+          description: Некорректный JSON, пустой track_mapping, недопустимый URL/путь/индекс или задача не найдена по GetJob
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена в очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния задачи (активная обработка или неподтверждённая перезагрузка)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения состояния очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   downloads-retry-failed:
     post:
-      summary: POST /downloads/retry-failed
-      x-contract-status: route-only
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Массовый перезапуск всех упавших и отменённых задач
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Список перезапущенных задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/RetryFailedResponse.yaml
+        '400':
+          description: Ошибка перезапуска одной из задач
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Задача не найдена при повторном запуске
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Конфликт состояния или истёкший preflight
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка хранилища очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

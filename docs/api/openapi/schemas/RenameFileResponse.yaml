@@ -1,0 +1,22 @@
+type: object
+required:
+- success
+- oldPath
+- newPath
+properties:
+  success:
+    type: boolean
+  oldPath:
+    type: string
+  newPath:
+    type: string
+  affected_files:
+    type: array
+    items:
+      type: string
+  affected_tracks:
+    type: integer
+  error:
+    type: string
+  detail:
+    type: string

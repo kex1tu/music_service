@@ -1,0 +1,325 @@
+x-schemas:
+  LyricsResponse:
+    type: object
+    required:
+    - track_path
+    - lyrics
+    - content
+    - kind
+    - synced
+    properties:
+      track_path:
+        type: string
+      lyrics:
+        type: string
+        nullable: true
+      content:
+        type: string
+        nullable: true
+      kind:
+        type: string
+        enum:
+        - lrc
+        - txt
+        - none
+      synced:
+        type: boolean
+  LyricsSearchResult:
+    type: object
+    required:
+    - synced
+    - source
+    properties:
+      lyrics:
+        type: string
+      content:
+        type: string
+      synced:
+        type: boolean
+      source:
+        type: string
+        enum:
+        - lrclib
+        - genius
+        - none
+      track_name:
+        type: string
+      artist_name:
+        type: string
+  SaveLyricsRequest:
+    type: object
+    required:
+    - track_path
+    - content
+    properties:
+      track_path:
+        type: string
+      content:
+        type: string
+      kind:
+        type: string
+        enum:
+        - auto
+        - lrc
+        - txt
+        default: auto
+  SaveLyricsResponse:
+    type: object
+    required:
+    - success
+    properties:
+      success:
+        type: boolean
+        example: true
+  DeleteLyricsResponse:
+    type: object
+    required:
+    - success
+    - deleted
+    properties:
+      success:
+        type: boolean
+      deleted:
+        type: array
+        nullable: true
+        items:
+          type: string
+  TrackMetadataResponse:
+    type: object
+    required:
+    - id
+    - title
+    - artist
+    - album
+    - duration_sec
+    - bitrate_kbps
+    - sample_rate
+    - codec
+    - file_size
+    - has_cover
+    - stream_url
+    - cover_url
+    properties:
+      id:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      duration_sec:
+        type: integer
+      bitrate_kbps:
+        type: integer
+      sample_rate:
+        type: integer
+      track_number:
+        type: integer
+      year:
+        type: integer
+      genre:
+        type: string
+      codec:
+        type: string
+      file_size:
+        type: integer
+        format: int64
+      has_cover:
+        type: boolean
+      stream_url:
+        type: string
+      cover_url:
+        type: string
+      file_path:
+        type: string
+  LibraryTrackItem:
+    type: object
+    required:
+    - id
+    - file_hash
+    - title
+    - artist
+    - album
+    - duration
+    - bitrate
+    - file_path
+    - stream_url
+    - cover_url
+    properties:
+      id:
+        type: integer
+        format: int64
+      file_hash:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      duration:
+        type: number
+      bitrate:
+        type: integer
+      file_path:
+        type: string
+      stream_url:
+        type: string
+      cover_url:
+        type: string
+  LibraryTracksResponse:
+    type: object
+    required:
+    - tracks
+    - total
+    - limit
+    - offset
+    properties:
+      tracks:
+        type: array
+        items:
+          $ref: '#/x-schemas/LibraryTrackItem'
+      total:
+        type: integer
+      limit:
+        type: integer
+      offset:
+        type: integer
+  SearchTrackItem:
+    type: object
+    required:
+    - id
+    - title
+    - artist
+    - album
+    - duration
+    - bitrate
+    - file_path
+    - lyrics_status
+    - stream_url
+    properties:
+      id:
+        type: integer
+        format: int64
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      duration:
+        type: number
+      bitrate:
+        type: integer
+      file_path:
+        type: string
+      lyrics_status:
+        type: string
+      stream_url:
+        type: string
+  SearchAlbumItem:
+    type: object
+    required:
+    - id
+    - title
+    - artist
+    - folder_path
+    - track_count
+    - has_cover
+    properties:
+      id:
+        type: integer
+        format: int64
+      title:
+        type: string
+      artist:
+        type: string
+      album_artist:
+        type: string
+      year:
+        type: integer
+      folder_path:
+        type: string
+      track_count:
+        type: integer
+      has_cover:
+        type: boolean
+  SearchArtistItem:
+    type: object
+    required:
+    - id
+    - name
+    - track_count
+    - folder_path
+    - first_path
+    properties:
+      id:
+        type: integer
+        format: int64
+      name:
+        type: string
+      track_count:
+        type: integer
+      folder_path:
+        type: string
+      first_path:
+        type: string
+  SearchLibraryResult:
+    type: object
+    required:
+    - tracks
+    - albums
+    - artists
+    properties:
+      tracks:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/SearchTrackItem'
+      albums:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/SearchAlbumItem'
+      artists:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/SearchArtistItem'
+  RecognizeAudioRequest:
+    type: object
+    required:
+    - path
+    properties:
+      path:
+        type: string
+  RecognizeAudioResponse:
+    type: object
+    required:
+    - recognized
+    properties:
+      recognized:
+        type: boolean
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+      genre:
+        type: string
+      cover_url:
+        type: string
+  SaveTagsResponse:
+    type: object
+    required:
+    - success
+    - track
+    properties:
+      success:
+        type: boolean
+      track:
+        $ref: TrackTags.yaml

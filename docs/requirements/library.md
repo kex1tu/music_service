@@ -10,7 +10,7 @@
 
 1. Альбом перемещается по шаблону вместе с предусмотренными сопутствующими файлами.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-09 — Навигация по файлам
 
@@ -22,7 +22,7 @@
 
 1. Обновление сохраняет открытый каталог; допустимые изменения видны в списке файлов и поиске.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-10 — Обновление индекса
 
@@ -34,4 +34,4 @@
 
 1. После изменения файла индекс сходится с результатом полного сканирования, старые записи не остаются в поиске.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

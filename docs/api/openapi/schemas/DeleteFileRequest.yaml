@@ -1,0 +1,9 @@
+type: object
+properties:
+  path:
+    type: string
+  paths:
+    type: array
+    items:
+      type: string
+description: Путь для одиночного удаления или массив путей для пакетного удаления (либо query-параметр path/file)

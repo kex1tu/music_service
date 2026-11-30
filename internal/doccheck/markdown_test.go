@@ -85,9 +85,6 @@ func TestDocumentation(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if entry.IsDir() && name == "docs/archive" {
-				return fs.SkipDir
-			}
 			if !entry.IsDir() && strings.HasSuffix(name, ".md") {
 				files = append(files, name)
 			}

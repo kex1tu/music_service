@@ -1,29 +1,91 @@
 x-path-items:
-  api-puddletag-batch:
-    post:
-      summary: POST /api/puddletag/batch
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
-  api-puddletag-rename-pattern:
-    post:
-      summary: POST /api/puddletag/rename-pattern
-      x-contract-status: route-only
-      responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
   puddletag-batch:
     post:
-      summary: POST /puddletag/batch
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное сохранение тегов и перемещение альбома в медиатеку (Puddletag)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/BatchSaveTagsRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Результат пакетного сохранения и перемещения файлов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/BatchSaveTagsResponse.yaml
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка сохранения тегов, организации файлов или индекса
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   puddletag-rename-pattern:
     post:
-      summary: POST /puddletag/rename-pattern
-      x-contract-status: route-only
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/RenamePatternRequest.yaml
       responses:
-        default:
-          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+        '200':
+          description: Результаты переименования по каждому элементу
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/RenamePatternResult.yaml
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка переименования
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

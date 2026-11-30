@@ -1,0 +1,316 @@
+x-schemas:
+  RadarRelease:
+    type: object
+    required:
+    - id
+    - artist_name
+    - clean_artist_name
+    - title
+    - clean_title
+    - release_type
+    - release_date
+    - year
+    - cover_url
+    - track_count
+    - source_url
+    - status
+    - is_radar
+    - created_at
+    - updated_at
+    properties:
+      id:
+        type: integer
+        format: int64
+      artist_name:
+        type: string
+      clean_artist_name:
+        type: string
+      title:
+        type: string
+      clean_title:
+        type: string
+      release_type:
+        type: string
+        enum:
+        - album
+        - single
+        - ep
+        - compilation
+      release_date:
+        type: string
+      year:
+        type: integer
+      cover_url:
+        type: string
+      track_count:
+        type: integer
+      deezer_id:
+        type: string
+      musicbrainz_id:
+        type: string
+      shazam_id:
+        type: string
+      source_url:
+        type: string
+      status:
+        type: string
+        enum:
+        - new
+        - in_library
+        - version_exists
+        - downloaded
+        - ignored
+        - missing
+      is_radar:
+        type: boolean
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+  TrackedArtist:
+    type: object
+    required:
+    - id
+    - name
+    - clean_name
+    - album_count
+    - track_count
+    - gap_count
+    - created_at
+    - updated_at
+    properties:
+      id:
+        type: integer
+        format: int64
+      artist_id:
+        type: integer
+        format: int64
+      name:
+        type: string
+      clean_name:
+        type: string
+      custom_search_alias:
+        type: string
+      deezer_id:
+        type: string
+      musicbrainz_id:
+        type: string
+      yandex_id:
+        type: string
+      last_checked_at:
+        type: string
+        format: date-time
+        nullable: true
+      album_count:
+        type: integer
+      track_count:
+        type: integer
+      gap_count:
+        type: integer
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+  AggregatedRelease:
+    type: object
+    required:
+    - artist_name
+    - clean_artist
+    - title
+    - clean_title
+    - release_type
+    - release_date
+    - year
+    - cover_url
+    - track_count
+    - source_url
+    - status
+    - is_radar
+    properties:
+      artist_name:
+        type: string
+      clean_artist:
+        type: string
+      title:
+        type: string
+      clean_title:
+        type: string
+      release_type:
+        type: string
+      release_date:
+        type: string
+      year:
+        type: integer
+      cover_url:
+        type: string
+      track_count:
+        type: integer
+      deezer_id:
+        type: string
+      musicbrainz_id:
+        type: string
+      shazam_id:
+        type: string
+      source_url:
+        type: string
+      status:
+        type: string
+      is_radar:
+        type: boolean
+  ScanArtistResult:
+    type: object
+    required:
+    - artist_name
+    - total_discovered
+    - new_releases
+    - releases
+    properties:
+      artist_name:
+        type: string
+      total_discovered:
+        type: integer
+      new_releases:
+        type: integer
+      releases:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/AggregatedRelease'
+  ScanProgress:
+    type: object
+    required:
+    - is_running
+    - current_index
+    - total_artists
+    - current_artist
+    - started_at
+    - new_releases_found
+    properties:
+      is_running:
+        type: boolean
+      current_index:
+        type: integer
+      total_artists:
+        type: integer
+      current_artist:
+        type: string
+      started_at:
+        type: string
+        format: date-time
+      new_releases_found:
+        type: integer
+      last_error:
+        type: string
+  RadarFeedResponse:
+    type: object
+    required:
+    - items
+    - total
+    - page
+    - limit
+    - unread
+    properties:
+      items:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/RadarRelease'
+      total:
+        type: integer
+      page:
+        type: integer
+      limit:
+        type: integer
+      unread:
+        type: integer
+  RadarUnreadCountResponse:
+    type: object
+    required:
+    - unread
+    properties:
+      unread:
+        type: integer
+  TrackedArtistsResponse:
+    type: object
+    required:
+    - items
+    - total
+    properties:
+      items:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/TrackedArtist'
+      total:
+        type: integer
+  CustomLinksRequest:
+    type: object
+    properties:
+      artist_id:
+        type: integer
+        format: int64
+      alias:
+        type: string
+      deezer_id:
+        type: string
+      musicbrainz_id:
+        type: string
+      yandex_id:
+        type: string
+  ArtistDiscographyResponse:
+    type: object
+    required:
+    - artist
+    - releases
+    properties:
+      artist:
+        type: string
+      tracked:
+        $ref: '#/x-schemas/TrackedArtist'
+      releases:
+        type: array
+        nullable: true
+        items:
+          $ref: '#/x-schemas/RadarRelease'
+  RadarScanRequest:
+    type: object
+    properties:
+      artist_id:
+        type: integer
+        format: int64
+      artist:
+        type: string
+  RadarScanStartedResponse:
+    type: object
+    required:
+    - status
+    properties:
+      status:
+        type: string
+        example: started
+  SetReleaseStatusRequest:
+    type: object
+    required:
+    - status
+    properties:
+      status:
+        type: string
+        enum:
+        - new
+        - in_library
+        - version_exists
+        - downloaded
+        - ignored
+        - missing
+  RadarStatusResponse:
+    type: object
+    required:
+    - status
+    properties:
+      status:
+        type: string
+        example: ok

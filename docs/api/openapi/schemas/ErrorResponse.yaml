@@ -6,3 +6,6 @@ properties:
   detail:
     type: string
     example: Нераспознанный URL артиста
+  code:
+    type: integer
+    example: 400

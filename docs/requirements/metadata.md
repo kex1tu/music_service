@@ -10,7 +10,7 @@
 
 1. Записанные множественные значения читаются раздельно; повторное чтение подтверждает UTF-8, ID3v2.4 и номера в альбоме.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-02 — Артисты и жанры
 
@@ -22,7 +22,7 @@
 
 1. При нормализации жанров и Album Artist гостевые исполнители в тегах сохраняются.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-03 — Табличный редактор
 
@@ -34,7 +34,7 @@
 
 1. Пакетное изменение после фильтрации меняет только выбранные строки; повторное открытие показывает сохранённые теги.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-04 — Пакетные преобразования
 
@@ -46,7 +46,7 @@
 
 1. На выборке треков предпросмотр и применение дают ожидаемые преобразования, невыбранные записи не меняются.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-05 — Сверка с каталогами
 
@@ -58,7 +58,7 @@
 
 1. Тестовые ответы каталогов и распознавания дают ожидаемую кандидатуру; ошибка провайдера не перезаписывает исходные теги.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-06 — Обложки
 
@@ -70,7 +70,7 @@
 
 1. При отсутствии локальной обложки доступен APIC; запись новой обложки отражается при повторном открытии.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## LIB-07 — Тексты рядом с аудио
 
@@ -82,4 +82,4 @@
 
 1. Поиск и ручная запись дают внешний .lrc или .txt. В MP3 не появляется фрейм текста.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

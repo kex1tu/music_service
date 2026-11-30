@@ -10,7 +10,7 @@
 
 1. На viewport менее 768 CSS px все разделы доступны одним нажатием, а вход и поиск остаются доступны.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## MOB-02 — Мобильный плеер
 
@@ -22,7 +22,7 @@
 
 1. Плеер, навигация и очередь не перекрывают контент; таймкоды в одну строку, текст доступен из вкладки.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## MOB-03 — Мобильная медиатека
 
@@ -34,7 +34,7 @@
 
 1. Файлы, действия редактора и аудит доступны без горизонтального переполнения.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## MOB-04 — Визуальная проверка
 
@@ -46,4 +46,4 @@
 
 1. На всех заданных размерах выполнены перечисленные сценарии и сохранены скриншоты до и после.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

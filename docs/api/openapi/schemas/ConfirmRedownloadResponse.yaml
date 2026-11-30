@@ -1,0 +1,17 @@
+type: object
+required:
+- results
+properties:
+  results:
+    type: array
+    items:
+      type: object
+      required:
+      - track_id
+      properties:
+        track_id:
+          type: string
+        path:
+          type: string
+        error:
+          type: string

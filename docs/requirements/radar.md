@@ -10,7 +10,7 @@
 
 1. Артиста можно добавить обоими способами, изменения подписок и ссылок видны после повторного открытия.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).
 
 ## RADAR-02 — Подбор новых релизов
 
@@ -22,4 +22,4 @@
 
 1. Лента исключает дубликаты и релизы, уже имеющиеся в медиатеке, в том числе тестовые совместные релизы.
 
-Источник: [исходные требования](../archive/reference/REQUIREMENTS.md).
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

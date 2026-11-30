@@ -52,12 +52,23 @@ func CheckOpenAPI(root string, router chi.Routes) error {
 		if route, ok := item.Extensions["x-chi-path"].(string); ok {
 			path = route
 		}
-		for method := range item.Operations() {
+		if status, ok := item.Extensions["x-contract-status"].(string); ok && strings.EqualFold(strings.TrimSpace(status), "route-only") {
+			unexpected = append(unexpected, "route-only: "+path)
+		}
+		for method, op := range item.Operations() {
 			key := method + " " + strings.TrimRight(path, "/")
 			if !actual[key] {
 				unexpected = append(unexpected, "obsolete: "+key)
 			}
 			delete(actual, key)
+			if op == nil || op.Responses == nil || op.Responses.Len() == 0 {
+				unexpected = append(unexpected, "missing responses: "+key)
+			}
+			if op != nil {
+				if status, ok := op.Extensions["x-contract-status"].(string); ok && strings.EqualFold(strings.TrimSpace(status), "route-only") {
+					unexpected = append(unexpected, "route-only: "+key)
+				}
+			}
 		}
 	}
 	for route := range actual {
