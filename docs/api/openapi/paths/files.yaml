@@ -1,0 +1,396 @@
+x-path-items:
+  files-redownload-jobID-confirm:
+    post:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Подтверждение замены файлов после повторной загрузки
+      parameters:
+      - name: jobID
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/ConfirmRedownloadRequest.yaml
+      responses:
+        '200':
+          description: Результаты подтверждения по каждой выбранной дорожке
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ConfirmRedownloadResponse.yaml
+        '400':
+          description: Некорректный JSON или пустой список track_ids
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Задача не найдена, конфликт состояния или ошибка применения замены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-redownload:
+    post:
+      tags:
+      - Files
+      summary: Повторная загрузка с сохранением текущих файлов
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              properties:
+                path:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - track
+                  - file
+                  - album
+                  - directory
+                target_url:
+                  type: string
+                  description: Явный URL аудиоисточника (YouTube, SoundCloud или Bandcamp; валидируется через PublicTrackSource) для одиночного трека; имеет приоритет над встроенным source_url трека и запускает загрузку сразу при choose_source=false
+                choose_source:
+                  type: boolean
+                  default: false
+                  description: При true для одиночного трека создаёт задачу в состоянии выбора источника без автозапуска, даже если задан target_url или встроенный source_url
+                delete_existing:
+                  type: boolean
+                  deprecated: true
+                  description: Принимается для совместимости; исходники всегда сохраняются
+      responses:
+        '200':
+          description: Задача повторной загрузки создана; при ручном выборе источника source_url может отсутствовать, deleted всегда false
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - job_id
+                - deleted
+                - type
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  job_id:
+                    type: string
+                  source_url:
+                    type: string
+                  deleted:
+                    type: boolean
+                    enum:
+                    - false
+                  type:
+                    type: string
+                    enum:
+                    - track
+                    - album
+        '400':
+          description: Некорректный JSON, пустой path или неверный тип пути
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл или альбом не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка источника или очереди; исходник сохранён
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-rename:
+    post:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Переименование или перемещение файла или каталога внутри MUSIC_DIR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/RenameFileRequest.yaml
+      responses:
+        '200':
+          description: Файл или каталог переименован
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/RenameFileResponse.yaml
+        '400':
+          description: Некорректный JSON или пустые oldPath/newPath
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Исходный файл или каталог не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Целевой файл уже существует или конфликт переименования
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: ../schemas/RenameFileResponse.yaml
+                - $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка переименования
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-reorganize:
+    post:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Реорганизация файлов медиатеки по каноническим путям
+      parameters:
+      - name: dry_run
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Статистика реорганизации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ReorganizeResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка реорганизации медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-search:
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Глобальный полнотекстовый поиск (Ctrl+K)
+      parameters:
+      - name: q
+        in: query
+        required: false
+        description: Поисковый запрос (имеет приоритет над query; при пустом значении возвращает пустые списки)
+        schema:
+          type: string
+      - name: query
+        in: query
+        required: false
+        description: Резервный параметр поискового запроса
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      responses:
+        '200':
+          description: Результаты поиска по трекам, альбомам и артистам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SearchLibraryResult
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка поиска
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files:
+    delete:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Удаление файла, папки или пакета путей с очисткой БД
+      parameters:
+      - name: path
+        in: query
+        required: false
+        description: Относительный путь для одиночного удаления
+        schema:
+          type: string
+      - name: file
+        in: query
+        required: false
+        description: Резервный параметр пути для одиночного удаления
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/DeleteFileRequest.yaml
+      responses:
+        '200':
+          description: Результат одиночного или пакетного удаления
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeleteFileResponse.yaml
+        '400':
+          description: Отсутствуют path/file и непустой paths
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Удаляемый файл или каталог не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка удаления
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Дерево каталогов и файлов медиатеки
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: dir
+        in: query
+        required: false
+        description: Резервный параметр относительной папки
+        schema:
+          type: string
+      - name: recursive
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Листинг директории и хлебные крошки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DirectoryListingResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Директория или файл не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка чтения каталога
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

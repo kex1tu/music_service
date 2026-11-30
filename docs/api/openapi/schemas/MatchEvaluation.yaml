@@ -1,0 +1,36 @@
+type: object
+required:
+- score
+- compatible
+- title_similarity
+- artist_similarity
+- duration_known
+- conflicts
+- unknown
+- version_claim
+- evidence
+properties:
+  score:
+    type: integer
+  compatible:
+    type: boolean
+  title_similarity:
+    type: number
+  artist_similarity:
+    type: number
+  duration_known:
+    type: boolean
+  conflicts:
+    type: array
+    nullable: true
+    items:
+      type: string
+  unknown:
+    type: array
+    nullable: true
+    items:
+      type: string
+  version_claim:
+    type: string
+  evidence:
+    type: string

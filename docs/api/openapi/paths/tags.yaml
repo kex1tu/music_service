@@ -1,0 +1,559 @@
+x-path-items:
+  tags-batch:
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное сохранение тегов и перемещение в медиатеку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/BatchSaveTagsRequest.yaml
+      responses:
+        '200':
+          description: Результат пакетного сохранения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/BatchSaveTagsResponse.yaml
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка пакетного сохранения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+    put:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное обновление тегов (алиас POST)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/BatchSaveTagsRequest.yaml
+      responses:
+        '200':
+          description: Результат пакетного сохранения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/BatchSaveTagsResponse.yaml
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка пакетного сохранения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-cover:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Получение изображения обложки (APIC или cover.jpg)
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Изображение обложки
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=86400
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Отсутствует query-параметр path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл или обложка не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка чтения обложки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-covers-search:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск обложек высокого разрешения
+      parameters:
+      - name: query
+        in: query
+        required: false
+        description: Поисковый запрос (при пустом значении возвращает пустой массив)
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: Количество результатов (по умолчанию 12; значения <=0 или >50 приводятся к 12)
+        schema:
+          type: integer
+          default: 12
+      responses:
+        '200':
+          description: Список найденных обложек
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/CoverSearchResultItem.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка поиска обложек
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-album-details:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация об альбоме Deezer по query-параметру id
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные и треклист альбома Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerAlbumDetailsResponse.yaml
+        '400':
+          description: Отсутствует query-параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-albums-id:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация об альбоме Deezer по ID
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные и треклист альбома Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerAlbumDetailsResponse.yaml
+        '400':
+          description: Пустой идентификатор альбома
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-albums:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск альбомов в каталоге Deezer
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Список найденных альбомов Deezer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/DeezerSearchAlbumItem.yaml
+        '400':
+          description: Отсутствует query-параметр query
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска в Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-track-details:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация о треке Deezer по query-параметру id
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные трека Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerTrackDetailsResponse.yaml
+        '400':
+          description: Отсутствует query-параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-tracks-id:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Детальная информация о треке Deezer по ID
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные трека Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeezerTrackDetailsResponse.yaml
+        '400':
+          description: Пустой идентификатор трека
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запроса к Deezer API
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-deezer-tracks:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск треков в каталоге Deezer
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Список найденных треков Deezer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/DeezerSearchTrackItem.yaml
+        '400':
+          description: Отсутствует query-параметр query
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска треков в Deezer
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  tags-recognize-audio:
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Акустическое распознавание звука через Shazam (songrec)
+      description: 'При невалидном JSON, пустом path или ошибке распознавания безопасно возвращает 200 (recognized=false).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/RecognizeAudioRequest
+      responses:
+        '200':
+          description: Результат распознавания
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/RecognizeAudioResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+  tags:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Чтение ID3v2.4 тегов файла или альбома
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: as_album
+        in: query
+        required: false
+        description: Принудительно читать как каталог альбома
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Метаданные релиза или трека
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/GetTagsResponse.yaml
+        '400':
+          description: Отсутствует query-параметр path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл или каталог не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка чтения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Сохранение тегов одного трека
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/TrackTags.yaml
+      responses:
+        '200':
+          description: Теги успешно сохранены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SaveTagsResponse
+        '400':
+          description: Некорректный JSON или пустой path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка сохранения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

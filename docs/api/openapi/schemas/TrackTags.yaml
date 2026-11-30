@@ -1,0 +1,54 @@
+type: object
+properties:
+  path:
+    type: string
+    example: Discovery - Daft Punk/01. One More Time.mp3
+  title:
+    type: string
+    example: One More Time
+  artist:
+    type: string
+    example: Daft Punk
+  album:
+    type: string
+    example: Discovery
+  album_artist:
+    type: string
+    example: Daft Punk
+  year:
+    type: integer
+    example: 2001
+  genre:
+    type: string
+    example: Electronic
+  track_number:
+    type: integer
+    example: 1
+  track_total:
+    type: integer
+    example: 14
+  disc_number:
+    type: integer
+    example: 1
+  disc_total:
+    type: integer
+    example: 1
+  duration:
+    type: number
+    example: 320.5
+  bitrate:
+    type: integer
+    example: 320
+  has_cover:
+    type: boolean
+    example: true
+  lyrics_status:
+    type: string
+    enum:
+    - none
+    - lrc
+    - txt
+    example: lrc
+  lyrics_path:
+    type: string
+    example: Discovery - Daft Punk/01. One More Time.lrc

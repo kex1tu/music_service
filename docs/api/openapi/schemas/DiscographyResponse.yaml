@@ -1,0 +1,16 @@
+type: object
+properties:
+  artist_name:
+    type: string
+  artist_id:
+    type: integer
+  artist_avatar:
+    type: string
+  source:
+    type: string
+  total_releases:
+    type: integer
+  releases:
+    type: array
+    items:
+      $ref: ./DiscographyRelease.yaml

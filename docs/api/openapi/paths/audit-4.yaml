@@ -1,0 +1,1053 @@
+x-path-items:
+  files-audit-duplicates-fix-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Автоматическое удаление всех безопасных дубликатов
+      responses:
+        '200':
+          description: Результат пакетного удаления дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixDuplicatesResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка удаления дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-duplicates-fix:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Удаление выбранных дубликатов
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/FixDuplicatesRequest
+      responses:
+        '200':
+          description: Результат удаления дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixDuplicatesResponse
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка удаления дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-duplicates:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск файлов-дубликатов
+      responses:
+        '200':
+          description: Группы дубликатов и потенциальная экономия места
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/DuplicatesResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-fix-all-paths:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Пакетное исправление всех неканонических путей
+      responses:
+        '200':
+          description: Отчёт пакетного исправления путей
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixAllPathsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка исправления путей
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-fix-path:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Исправление неканонического пути одного файла
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/FixPathRequest
+      responses:
+        '200':
+          description: Путь исправлен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixPathResponse
+        '400':
+          description: Некорректный JSON или пустой path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Файл не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Целевой путь уже существует (res.Success == false при overwrite=false)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixPathResponse
+        '500':
+          description: Внутренняя ошибка исправления пути
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-incomplete-albums-catalog-match:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Онлайн-сверка неполного альбома с каталогом Deezer
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: deezer_album_id
+        in: query
+        required: false
+        description: Явный ID альбома в Deezer
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Детальный отчёт сверки треклиста
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/IncompleteAlbumCatalogMatchReport
+        '400':
+          description: Отсутствует query-параметр path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Альбом не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Не удалось однозначно определить исполнителя (db.ErrAmbiguousArtist)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Внутренняя ошибка сверки с каталогом
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-incomplete-albums-download-missing:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Дозагрузка недостающих треков (бэкфилл)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/DownloadMissingRequest
+      responses:
+        '200':
+          description: Созданные задачи дозагрузки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/BackfillJobInfo
+        '400':
+          description: Некорректный JSON или не указаны path/deezer_album_id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка постановки задач бэкфилла
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-incomplete-albums-editor-data:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Метаданные альбома и треков для редактора после докачки
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: job_id
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Данные альбома, треков и статус докачки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BackfillEditorDataResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка подготовки данных редактора
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-incomplete-albums:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список неполных релизов
+      responses:
+        '200':
+          description: Список неполных альбомов и недостающих треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/IncompleteAlbumsResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка чтения неполных релизов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-invalid-paths:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список треков с неканоническими путями
+      responses:
+        '200':
+          description: Список треков, чьи пути не совпадают с каноническим шаблоном
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/InvalidPathRecord
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка проверки путей
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-missing-covers-backfill-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Запуск фонового поиска и встраивания отсутствующих обложек
+      responses:
+        '200':
+          description: Текущий или запущенный прогресс фоновой задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BatchProgress
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запуска фоновой задачи обложек
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-missing-covers-backfill:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск и запись обложки для одного альбома без обложки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/BackfillCoverRequest
+      responses:
+        '200':
+          description: Обложка найдена и применена к альбому
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BackfillCoverResponse
+        '400':
+          description: Некорректный JSON или не указаны folder_path и album_id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Папка альбома не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка поиска или записи обложки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-missing-covers-cancel:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Отмена фонового сбора обложек
+      responses:
+        '200':
+          description: Отмена запрошена
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - cancelled
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  cancelled:
+                    type: boolean
+                    example: true
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+  files-audit-missing-covers-progress:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Опрос прогресса фонового сбора обложек
+      responses:
+        '200':
+          description: Текущий прогресс задачи обложек
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BatchProgress
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+  files-audit-missing-covers:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список релизов без обложек
+      responses:
+        '200':
+          description: Список альбомов без встроенной или локальной обложки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/MissingCoverItem
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска релизов без обложек
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-missing-lyrics-fetch-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Запуск фонового сбора текстов песен
+      responses:
+        '200':
+          description: Текущий или запущенный прогресс сбора текстов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BatchProgress
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка запуска фонового сбора текстов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-missing-lyrics-progress:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Опрос прогресса сбора текстов песен
+      responses:
+        '200':
+          description: Снимок прогресса фонового сбора текстов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/BatchProgress
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+  files-audit-missing-lyrics:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список треков без текстов
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 100
+      responses:
+        '200':
+          description: Список треков с отсутствующим локальным текстом
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/MissingLyricsItem
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка получения списка треков без текстов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-non-en-genres:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список треков с неанглийскими или неканоническими жанрами
+      responses:
+        '200':
+          description: Треки с ненормализованными жанрами
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/NonEnGenreItem
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка выборки жанров из медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-normalize-navidrome:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Нормализация структуры, прав доступа и тегов для совместимости с Navidrome
+      responses:
+        '200':
+          description: Отчёт о нормализации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/NormalizeNavidromeResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка нормализации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-refresh:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Принудительное пересканирование медиатеки
+      responses:
+        '200':
+          description: Обновлённый дашборд аудита
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/AuditSummary
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка пересканирования медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-reorganize:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Полная реорганизация файлов медиатеки по каноническим путям
+      responses:
+        '200':
+          description: Статистика реорганизации
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/ReorganizeLibraryResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка реорганизации медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-retag-genres:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Массовое приведение жанров к каноническим англоязычным названиям
+      responses:
+        '200':
+          description: Результат обновления жанров
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/RetagGenresResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка обновления жанров
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-search:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск треков, альбомов и артистов через индекс аудита
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ''
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      responses:
+        '200':
+          description: Результаты поиска по медиатеке
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/AuditSearchResult
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-summary:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Сводный дашборд состояния аудита медиатеки
+      responses:
+        '200':
+          description: Статистика аудита
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/AuditSummary
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка расчёта статистики
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-apply-catalog-album:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Применение каталожных тегов и обложки ко всему альбому
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ApplyCatalogAlbumRequest
+      responses:
+        '200':
+          description: Результат пакетного применения тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixBatchResponse
+        '400':
+          description: Некорректный JSON или отсутствует folder_path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка применения тегов альбома
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-apply-catalog:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Применение каталожных тегов и обложки к треку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ApplyCatalogTagsRequest
+      responses:
+        '200':
+          description: Теги применены
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '400':
+          description: Некорректный JSON или отсутствует path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы песочницы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Ошибка разрешения path внутри песочницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка применения тегов к файлу
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-catalog-match-album:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Сверка всех треков альбома с каталогами Deezer/Apple Music
+      parameters:
+      - name: folder_path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Сводка отличий локального альбома и каталога
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/AlbumCatalogMatchResponse
+        '400':
+          description: Отсутствует параметр folder_path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Каталог отсутствует на диске или ошибка сверки альбома
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-catalog-match:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск трека в 4 каталогах со скорингом MatchScore
+      parameters:
+      - name: path
+        in: query
+        schema:
+          type: string
+      - name: title
+        in: query
+        schema:
+          type: string
+      - name: artist
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Результаты Diff-сверки по каталогам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/TrackCatalogMatchResult
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка поиска совпадений в каталогах
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-fix-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Пакетное автоисправление всех дефектов тегов
+      responses:
+        '200':
+          description: Отчёт автоисправления тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixBatchResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка пакетного исправления тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-fix-safe:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Быстрое локальное автоисправление безопасных дефектов
+      responses:
+        '200':
+          description: Отчёт исправления безопасных дефектов тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixBatchResponse
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка безопасного исправления тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-tag-issues-fix-selected:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Применение исправлений к выбранным трекам
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/FixSelectedTagsRequest
+      responses:
+        '200':
+          description: Отчёт исправления выбранных треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixBatchResponse
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка исправления выбранных треков
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

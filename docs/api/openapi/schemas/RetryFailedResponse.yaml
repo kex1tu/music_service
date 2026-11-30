@@ -1,0 +1,19 @@
+type: object
+required:
+- status
+- count
+- retried_count
+- job_ids
+properties:
+  status:
+    type: string
+    example: retried
+  count:
+    type: integer
+  retried_count:
+    type: integer
+  job_ids:
+    type: array
+    nullable: true
+    items:
+      type: string

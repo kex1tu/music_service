@@ -1,0 +1,119 @@
+type: object
+required:
+- id
+- status
+- source
+- url
+- progress
+- current_step
+- total_tracks
+- completed_tracks
+- is_backfill
+- created_at
+properties:
+  id:
+    type: string
+    example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+  status:
+    type: string
+    enum:
+    - QUEUED
+    - WAITING_SOURCE
+    - RESOLVING
+    - DOWNLOADING
+    - CONVERTING
+    - TAGGING
+    - READY
+    - PARTIAL_READY
+    - ERROR
+    - CANCELLED
+    example: READY
+  source:
+    type: string
+    example: deezer
+  url:
+    type: string
+    example: https://www.deezer.com/album/302127
+  progress:
+    type: number
+    example: 100
+  current_step:
+    type: string
+    example: Готово к импорту
+  total_tracks:
+    type: integer
+    example: 1
+  completed_tracks:
+    type: integer
+    example: 1
+  error:
+    type: string
+    nullable: true
+  cleanup_pending:
+    type: string
+    enum:
+    - CLEANUP_DELETE
+    - CLEANUP_RETRY
+    description: Незавершённая очистка временных файлов задачи (введена после 2220e82)
+  target_album_path:
+    type: string
+    nullable: true
+  backfill:
+    type: object
+    nullable: true
+    properties:
+      deezer_album_id:
+        type: string
+      positions:
+        type: array
+        items:
+          type: object
+          properties:
+            disc_number:
+              type: integer
+            track_number:
+              type: integer
+      track_urls:
+        type: array
+        items:
+          type: string
+      track_numbers:
+        type: array
+        items:
+          type: integer
+  is_backfill:
+    type: boolean
+    example: false
+  is_redownload:
+    type: boolean
+    example: false
+  album_title:
+    type: string
+    nullable: true
+    example: Discovery
+  artist_name:
+    type: string
+    nullable: true
+    example: Daft Punk
+  created_at:
+    type: string
+    format: date-time
+    example: '2026-01-15T12:00:00Z'
+  updated_at:
+    type: string
+    format: date-time
+    example: '2026-01-15T12:01:00Z'
+  selected_track_indices:
+    type: array
+    items:
+      type: integer
+  tracks:
+    type: array
+    items:
+      type: object
+  skip_existing:
+    type: boolean
+  confirmed_redownload_tracks:
+    type: array
+    items:
+      type: string

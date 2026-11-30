@@ -1,0 +1,101 @@
+[
+  {
+    "paths": [
+      "internal/features/downloader/",
+      "internal/services/downloader/",
+      "internal/services/downloadmedia/",
+      "internal/services/resolver/"
+    ],
+    "documents": [
+      "docs/requirements/downloads.md",
+      "docs/architecture/downloads.md",
+      "docs/api/downloads.md",
+      "docs/user/downloads.md"
+    ]
+  },
+  {
+    "paths": [
+      "internal/features/filemanager/",
+      "internal/features/tageditor/",
+      "internal/services/scanner/",
+      "internal/services/organizer/",
+      "internal/services/lyrics/",
+      "internal/id3/"
+    ],
+    "documents": [
+      "docs/requirements/library.md",
+      "docs/requirements/metadata.md",
+      "docs/architecture/library-and-index.md",
+      "docs/api/library-and-tags.md",
+      "docs/user/tags-and-lyrics.md"
+    ]
+  },
+  {
+    "paths": [
+      "internal/features/audit/",
+      "internal/features/radar/"
+    ],
+    "documents": [
+      "docs/requirements/audit.md",
+      "docs/requirements/radar.md",
+      "docs/architecture/audit-and-radar.md",
+      "docs/api/audit-and-radar.md",
+      "docs/user/audit-and-radar.md"
+    ]
+  },
+  {
+    "paths": [
+      "internal/db/"
+    ],
+    "documents": [
+      "docs/requirements/constraints.md",
+      "docs/architecture/storage.md",
+      "docs/operations/backup-and-recovery.md"
+    ]
+  },
+  {
+    "paths": [
+      "internal/api/",
+      "cmd/server/"
+    ],
+    "documents": [
+      "docs/architecture/overview.md",
+      "docs/requirements/constraints.md",
+      "docs/api/openapi/openapi.yaml"
+    ]
+  },
+  {
+    "paths": [
+      "internal/core/",
+      "internal/config/"
+    ],
+    "documents": [
+      "docs/architecture/security.md",
+      "docs/requirements/constraints.md",
+      "docs/operations/configuration.md"
+    ]
+  },
+  {
+    "paths": [
+      "web/"
+    ],
+    "documents": [
+      "docs/requirements/interface.md",
+      "docs/architecture/frontend.md",
+      "docs/user/README.md"
+    ]
+  },
+  {
+    "paths": [
+      "scripts/deploy.sh",
+      ".github/workflows/deploy.yml",
+      "music-manager.service",
+      ".env.example"
+    ],
+    "documents": [
+      "docs/requirements/operations.md",
+      "docs/operations/deployment.md",
+      "docs/operations/configuration.md"
+    ]
+  }
+]

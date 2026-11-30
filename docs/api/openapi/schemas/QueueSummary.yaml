@@ -1,0 +1,27 @@
+type: object
+required:
+- active_jobs
+- queued_jobs
+- completed_jobs
+- error_jobs
+- total_tracks
+- completed_tracks
+- overall_progress
+- is_paused
+properties:
+  active_jobs:
+    type: integer
+  queued_jobs:
+    type: integer
+  completed_jobs:
+    type: integer
+  error_jobs:
+    type: integer
+  total_tracks:
+    type: integer
+  completed_tracks:
+    type: integer
+  overall_progress:
+    type: number
+  is_paused:
+    type: boolean

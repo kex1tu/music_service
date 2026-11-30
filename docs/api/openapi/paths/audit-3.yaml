@@ -1,0 +1,124 @@
+x-path-items:
+  duplicates-resolve:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Ручное разрешение группы дубликатов с выбором оставляемого файла
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ResolveDuplicatesRequest
+      responses:
+        '200':
+          description: Результат разрешения дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/audit.yaml#/x-schemas/FixDuplicatesResponse
+        '400':
+          description: Некорректный JSON
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка разрешения дубликатов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-artist-conflicts-resolve:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Разрешение неоднозначности исполнителя для файла
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/audit.yaml#/x-schemas/ResolveArtistConflictRequest
+      responses:
+        '200':
+          description: Выбор исполнителя применён
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '400':
+          description: Некорректный JSON, пустой path или artist_id <= 0
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Не удалось применить выбор (устаревший список конфликтов)
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Индекс медиатеки недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-audit-artist-conflicts:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список неоднозначных исполнителей в индексе медиатеки
+      responses:
+        '200':
+          description: Список конфликтов исполнителей
+          content:
+            application/json:
+              schema:
+                type: array
+                nullable: true
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/ArtistConflict
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения конфликтов из SQLite
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Индекс медиатеки недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

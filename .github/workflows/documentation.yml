@@ -1,0 +1,28 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check documents and route coverage
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            DOCS_CHANGED_PATHS="$(git diff --name-only "$BASE_SHA" HEAD)"
+            export DOCS_CHANGED_PATHS
+          fi
+          go test -v ./internal/doccheck ./internal/api -run 'TestDocumentation|TestOpenAPI'

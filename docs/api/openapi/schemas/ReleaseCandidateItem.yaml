@@ -1,0 +1,111 @@
+type: object
+required:
+- mapping_limited
+- version_policy
+- evaluation
+- track_evaluations
+- version_matches
+- mean_track_score
+- weakest_track_score
+- missing_tracks
+- extra_tracks
+- id
+- source
+- title
+- artist
+- url
+- track_count
+- cover_url
+- tracks
+- matched_count
+- total_count
+- matched_ratio
+- track_mapping
+- is_cyrillic
+- censor_status
+- censor_badge
+- score
+properties:
+  result_type:
+    type: string
+  mapping_limited:
+    type: boolean
+  version_policy:
+    $ref: VersionPolicy.yaml
+  evaluation:
+    $ref: MatchEvaluation.yaml
+  track_evaluations:
+    type: object
+    additionalProperties:
+      $ref: MatchEvaluation.yaml
+  ambiguous_tracks:
+    type: integer
+  version_matches:
+    type: integer
+  mean_track_score:
+    type: integer
+  weakest_track_score:
+    type: integer
+  missing_tracks:
+    type: integer
+  extra_tracks:
+    type: integer
+  id:
+    type: string
+  source:
+    type: string
+    example: ytmusic_album
+  title:
+    type: string
+  artist:
+    type: string
+  url:
+    type: string
+  track_count:
+    type: integer
+  cover_url:
+    type: string
+  tracks:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - video_id
+      - title
+      - artist
+      - duration
+      - index
+      properties:
+        video_id:
+          type: string
+        direct_url:
+          type: string
+        title:
+          type: string
+        artist:
+          type: string
+        duration:
+          type: integer
+        index:
+          type: integer
+        version_claim:
+          type: string
+  matched_count:
+    type: integer
+  total_count:
+    type: integer
+  matched_ratio:
+    type: number
+  track_mapping:
+    type: object
+    additionalProperties:
+      type: string
+  is_cyrillic:
+    type: boolean
+  censor_status:
+    type: string
+  censor_badge:
+    type: string
+  score:
+    type: integer

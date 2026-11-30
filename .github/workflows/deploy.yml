@@ -1,6 +1,8 @@
-name: CI/CD Auto-Deploy
+name: CI & Manual Deploy
 
 on:
+  pull_request:
+    branches: [ develop, main ]
   push:
     branches: [ main ]
   workflow_dispatch:
@@ -8,15 +10,17 @@ on:
       target:
         description: 'Deployment target'
         required: true
-        default: 'all'
         type: choice
         options:
-          - all
           - nl_music
           - server2
+          - all
+
+permissions:
+  contents: read
 
 concurrency:
-  group: deploy-production
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,14 +28,19 @@ jobs:
     name: Run Tests & Linters
     runs-on: ubuntu-latest
     steps:
+      - name: Enforce manual deploy only from main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "Manual deployment is allowed only from main (got $GITHUB_REF)" >&2
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@v5
 
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: 'stable'
-          check-latest: true
+          go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
 
@@ -50,6 +59,7 @@ jobs:
   build:
     name: Build Static Binary
     needs: test
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
       binary_sha256: ${{ steps.compile.outputs.binary_sha256 }}
@@ -60,8 +70,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: 'stable'
-          check-latest: true
+          go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
 
@@ -86,8 +95,21 @@ jobs:
   deploy:
     name: Deploy via scripts/deploy.sh
     needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Validate explicit deployment target
+        env:
+          DEPLOY_TARGET: ${{ inputs.target }}
+        run: |
+          case "$DEPLOY_TARGET" in
+            nl_music|server2|all) ;;
+            *)
+              echo "Explicit deployment target (nl_music, server2, or all) is required" >&2
+              exit 2
+              ;;
+          esac
+
       - name: Checkout code
         uses: actions/checkout@v5
 
@@ -107,6 +129,6 @@ jobs:
 
       - name: Deploy and verify
         env:
-          DEPLOY_TARGET: ${{ inputs.target || 'all' }}
+          DEPLOY_TARGET: ${{ inputs.target }}
           BINARY_SHA256: ${{ needs.build.outputs.binary_sha256 }}
         run: bash scripts/deploy.sh "$DEPLOY_TARGET" --prebuilt "$BINARY_SHA256"

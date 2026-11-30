@@ -1,0 +1,19 @@
+type: object
+required:
+- items
+properties:
+  items:
+    type: array
+    items:
+      type: object
+      required:
+      - current_path
+      - new_name
+      properties:
+        current_path:
+          type: string
+        new_name:
+          type: string
+  dry_run:
+    type: boolean
+    default: false
