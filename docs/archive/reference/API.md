@@ -333,6 +333,7 @@ callback без совпадающего, неистёкшего и ещё не 
 
 - **Сортировка:** По приоритету статуса (`queued` -> `resolving/downloading/converting/tagging` -> `ready` -> `error` -> `cancelled`), внутри статуса — по времени создания `created_at DESC`.
 - **Ответ `200 OK`:** Массив объектов `DownloadJob`.
+- В `tracks[].source_audio` передаются `source_codec`, необязательный `source_bitrate` (бит/с) и необязательный `spectral_rolloff_hz` (Гц). При недоступном исходнике поле `source_audio` отсутствует. Сохранённые оценки из прежнего поля `audio_quality` больше не выдаются.
 
 ---
 

@@ -1,0 +1,86 @@
+x-path-items:
+  files-audit-tag-issues-fix:
+    post:
+      summary: POST /files/audit/tag-issues/fix
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-tag-issues:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список дефектов тегов (клиповый мусор, feat., слеши)
+      parameters:
+      - name: filter
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Дефекты тегов
+  tags-audit-apply-catalog-album:
+    post:
+      summary: POST /tags/audit/apply-catalog-album
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-apply-catalog:
+    post:
+      summary: POST /tags/audit/apply-catalog
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-catalog-match-album:
+    get:
+      summary: GET /tags/audit/catalog-match-album
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-catalog-match:
+    get:
+      summary: GET /tags/audit/catalog-match
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-fix-all:
+    post:
+      summary: POST /tags/audit/fix-all
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-fix-safe:
+    post:
+      summary: POST /tags/audit/fix-safe
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-fix-selected:
+    post:
+      summary: POST /tags/audit/fix-selected
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit-fix:
+    post:
+      summary: POST /tags/audit/fix
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-audit:
+    get:
+      summary: GET /tags/audit
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

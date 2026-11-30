@@ -1,0 +1,70 @@
+x-path-items:
+  lyrics-search:
+    get:
+      tags:
+      - Lyrics
+      security:
+      - sessionCookie: []
+      summary: Онлайн-поиск текстов (LRCLIB + Genius)
+      parameters:
+      - name: artist
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: title
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: album
+        in: query
+        schema:
+          type: string
+      - name: duration
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Текст песни найден
+  lyrics:
+    delete:
+      tags:
+      - Lyrics
+      security:
+      - sessionCookie: []
+      summary: Удаление файлов текстов песни
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Файлы текста удалены
+    get:
+      tags:
+      - Lyrics
+      security:
+      - sessionCookie: []
+      summary: Получение локального текста песни
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Текст песни
+    post:
+      tags:
+      - Lyrics
+      security:
+      - sessionCookie: []
+      summary: Сохранение текста песни рядом с треком (.lrc / .txt)
+      responses:
+        '200':
+          description: Текст успешно сохранен

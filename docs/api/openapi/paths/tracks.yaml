@@ -1,0 +1,61 @@
+x-path-items:
+  api-library-tracks:
+    get:
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Список треков медиатеки с пагинацией и поиском
+      parameters:
+      - name: query
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+      - name: offset
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Список треков
+  api-tracks-id-cover:
+    get:
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Получение обложки трека по ID
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Изображение обложки
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+  api-tracks-id-metadata:
+    get:
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Быстрые метаданные трека из базы данных
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные трека

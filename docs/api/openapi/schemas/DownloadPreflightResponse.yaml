@@ -1,0 +1,82 @@
+type: object
+properties:
+  preflight_id:
+    type: string
+  release:
+    type: object
+    properties:
+      title:
+        type: string
+      artist:
+        type: string
+      year:
+        type: integer
+      genre:
+        type: string
+      cover_url:
+        type: string
+      total_tracks:
+        type: integer
+      fetched_tracks:
+        type: integer
+      skipped_tracks:
+        type: integer
+      is_playlist:
+        type: boolean
+  tracks:
+    type: array
+    items:
+      type: object
+      properties:
+        index:
+          type: integer
+        track_number:
+          type: integer
+        disc_number:
+          type: integer
+        title:
+          type: string
+        artist:
+          type: string
+        duration:
+          type: integer
+        status:
+          type: string
+          enum:
+          - NEW
+          - EXISTS_HIGH_QUALITY
+          - EXISTS_UPGRADE_AVAILABLE
+        existing_track:
+          type: object
+          properties:
+            track_id:
+              type: integer
+            title:
+              type: string
+            artist:
+              type: string
+            album:
+              type: string
+            file_path:
+              type: string
+            bitrate:
+              type: integer
+            quality_tier:
+              type: string
+        default_selected:
+          type: boolean
+  summary:
+    type: object
+    properties:
+      total_tracks:
+        type: integer
+      new_tracks_count:
+        type: integer
+      existing_high_quality_count:
+        type: integer
+      upgrade_available_count:
+        type: integer
+      fetched_tracks_count:
+        type: integer
+      skipped_tracks_count:
+        type: integer

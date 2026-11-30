@@ -1,0 +1,301 @@
+x-path-items:
+  files-audit-duplicates-fix:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Удаление выбранных дубликатов
+      responses:
+        '200':
+          description: Дубликаты удалены
+  files-audit-duplicates:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск файлов-дубликатов
+      responses:
+        '200':
+          description: Группы дубликатов
+  files-audit-fix-all-paths:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Пакетное исправление всех неканонических путей
+      responses:
+        '200':
+          description: Все пути исправлены
+  files-audit-fix-path:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Исправление неканонического пути одного файла
+      responses:
+        '200':
+          description: Путь исправлен
+  files-audit-incomplete-albums-backfill-editor-data:
+    get:
+      summary: GET /files/audit/incomplete-albums/backfill-editor-data
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-incomplete-albums-catalog-match:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Онлайн-сверка неполного альбома с каталогом Deezer
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Детальный отчет сверки треклиста
+  files-audit-incomplete-albums-download-missing:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Дозагрузка недостающих треков (бэкфилл)
+      responses:
+        '200':
+          description: Задачи загрузки созданы
+  files-audit-incomplete-albums-editor-data:
+    get:
+      summary: GET /files/audit/incomplete-albums/editor-data
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-incomplete-albums:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список неполных релизов
+      responses:
+        '200':
+          description: Неполные альбомы
+  files-audit-invalid-paths:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список треков с неканоническими путями
+      responses:
+        '200':
+          description: Неканонические пути
+  files-audit-missing-covers-backfill-all:
+    post:
+      summary: POST /files/audit/missing-covers/backfill-all
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-missing-covers-backfill:
+    post:
+      summary: POST /files/audit/missing-covers/backfill
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-missing-covers-cancel:
+    post:
+      summary: POST /files/audit/missing-covers/cancel
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-missing-covers-progress:
+    get:
+      summary: GET /files/audit/missing-covers/progress
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-missing-covers:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список релизов без обложек
+      responses:
+        '200':
+          description: Релизы без обложек
+  files-audit-missing-lyrics-fetch-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Запуск фонового сбора текстов песен
+      responses:
+        '200':
+          description: Процесс запущен
+  files-audit-missing-lyrics-progress:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Опрос прогресса сбора текстов песен
+      responses:
+        '200':
+          description: Текущий прогресс
+  files-audit-missing-lyrics:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Список треков без текстов
+      responses:
+        '200':
+          description: Треки без текстов
+  files-audit-non-en-genres:
+    get:
+      summary: GET /files/audit/non-en-genres
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-normalize-navidrome:
+    post:
+      summary: POST /files/audit/normalize-navidrome
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-refresh:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Принудительное пересканирование медиатеки
+      responses:
+        '200':
+          description: Обновленный дашборд аудита
+  files-audit-reorganize:
+    post:
+      summary: POST /files/audit/reorganize
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-retag-genres:
+    post:
+      summary: POST /files/audit/retag-genres
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-search:
+    get:
+      summary: GET /files/audit/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-summary:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Сводный дашборд состояния аудита медиатеки
+      responses:
+        '200':
+          description: Статистика аудита
+  files-audit-tag-issues-apply-catalog-album:
+    post:
+      summary: POST /files/audit/tag-issues/apply-catalog-album
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-tag-issues-apply-catalog:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Применение каталожных тегов и обложки к треку
+      responses:
+        '200':
+          description: Теги применены
+  files-audit-tag-issues-catalog-match-album:
+    get:
+      summary: GET /files/audit/tag-issues/catalog-match-album
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-audit-tag-issues-catalog-match:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Поиск трека в 4 каталогах со скорингом MatchScore
+      parameters:
+      - name: path
+        in: query
+        schema:
+          type: string
+      - name: title
+        in: query
+        schema:
+          type: string
+      - name: artist
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Результаты Diff-сверки
+  files-audit-tag-issues-fix-all:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Пакетное автоисправление всех дефектов тегов
+      responses:
+        '200':
+          description: Все дефекты исправлены
+  files-audit-tag-issues-fix-safe:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Быстрое локальное автоисправление безопасных дефектов
+      responses:
+        '200':
+          description: Безопасные дефекты исправлены
+  files-audit-tag-issues-fix-selected:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Применение исправлений к выбранным трекам
+      responses:
+        '200':
+          description: Выбранные треки исправлены

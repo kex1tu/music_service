@@ -1,0 +1,76 @@
+x-path-items:
+  downloads-soundcloud-search:
+    get:
+      summary: GET /downloads/soundcloud/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-torrent:
+    post:
+      summary: POST /downloads/torrent
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-tracks-trackId-bind-source:
+    post:
+      summary: POST /downloads/tracks/{trackId}/bind-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: trackId
+        in: path
+        required: true
+        schema:
+          type: string
+  downloads-tracks-trackId-switch-version:
+    post:
+      summary: POST /downloads/tracks/{trackId}/switch-version
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: trackId
+        in: path
+        required: true
+        schema:
+          type: string
+  downloads:
+    get:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Список задач в очереди
+      responses:
+        '200':
+          description: Список задач
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/DownloadJob.yaml
+    post:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Добавить задачу на скачивание
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/CreateDownloadRequest.yaml
+      responses:
+        '200':
+          description: Задача создана
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DownloadJob.yaml

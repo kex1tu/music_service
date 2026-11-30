@@ -1,0 +1,14 @@
+type: object
+required:
+- urls
+properties:
+  urls:
+    type: array
+    items:
+      type: string
+    example:
+    - https://www.deezer.com/album/302127
+    - https://music.youtube.com/playlist?list=PL...
+  source:
+    type: string
+    example: batch

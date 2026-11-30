@@ -1,0 +1,204 @@
+x-path-items:
+  api-files-redownload-jobID-confirm:
+    post:
+      summary: POST /api/files/redownload/{jobID}/confirm
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: jobID
+        in: path
+        required: true
+        schema:
+          type: string
+  api-files-redownload:
+    post:
+      summary: POST /api/files/redownload
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-files-rename:
+    post:
+      summary: POST /api/files/rename
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-files-search:
+    get:
+      summary: GET /api/files/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-files:
+    delete:
+      summary: DELETE /api/files
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+    get:
+      summary: GET /api/files
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-redownload-jobID-confirm:
+    post:
+      summary: POST /files/redownload/{jobID}/confirm
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: jobID
+        in: path
+        required: true
+        schema:
+          type: string
+  files-redownload:
+    post:
+      tags:
+      - Files
+      summary: Повторная загрузка с сохранением текущих файлов
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              properties:
+                path:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - track
+                  - file
+                  - album
+                  - directory
+                delete_existing:
+                  type: boolean
+                  deprecated: true
+                  description: Принимается для совместимости; исходники всегда сохраняются
+      responses:
+        '200':
+          description: Новая задача поставлена в очередь; deleted всегда false
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - job_id
+                - source_url
+                - deleted
+                - type
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  job_id:
+                    type: string
+                  source_url:
+                    type: string
+                  deleted:
+                    type: boolean
+                    enum:
+                    - false
+                  type:
+                    type: string
+                    enum:
+                    - track
+                    - album
+        '400':
+          description: Некорректный запрос или путь
+        '401':
+          description: Требуется сессия
+        '403':
+          description: Выход из песочницы
+        '500':
+          description: Ошибка источника или очереди; исходник сохранён
+  files-rename-pattern:
+    post:
+      summary: POST /files/rename-pattern
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-rename:
+    post:
+      summary: POST /files/rename
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-reorganize:
+    post:
+      summary: POST /files/reorganize
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files-search:
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Глобальный полнотекстовый поиск (Ctrl+K)
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Результаты поиска
+  files-stream:
+    get:
+      summary: GET /files/stream
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  files:
+    delete:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Удаление файла или папки с очисткой БД
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Файл или папка удалены
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Дерево каталогов и файлов медиатеки
+      parameters:
+      - name: path
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Листинг директории

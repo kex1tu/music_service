@@ -2,7 +2,7 @@
 
 **Дата:** 2026-11-10
 **Статус:** `RESEARCH / PROPOSAL` (Реализация заблокирована до снятия архитектурного конфликта с AGENTS.md §2.4)
-**Связанные документы:** [`AGENTS.md`](../AGENTS.md), [`Architecture.md`](../Architecture.md), [`plan.md`](../plan.md), [`PROGRESS.md`](../PROGRESS.md)
+**Связанные документы:** [`AGENTS.md`](../../AGENTS.md), [`Architecture.md`](../archive/reference/Architecture.md), [`plan.md`](../archive/plans/plan.md), [`PROGRESS.md`](../archive/progress/PROGRESS.md)
 
 ---
 

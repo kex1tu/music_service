@@ -1,0 +1,275 @@
+x-path-items:
+  api-tags-batch:
+    post:
+      summary: POST /api/tags/batch
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+    put:
+      summary: PUT /api/tags/batch
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-cover:
+    get:
+      summary: GET /api/tags/cover
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-covers-search:
+    get:
+      summary: GET /api/tags/covers/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-deezer-albums-id:
+    get:
+      summary: GET /api/tags/deezer/albums/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-tags-deezer-albums:
+    get:
+      summary: GET /api/tags/deezer/albums
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-deezer-tracks-id:
+    get:
+      summary: GET /api/tags/deezer/tracks/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-tags-deezer-tracks:
+    get:
+      summary: GET /api/tags/deezer/tracks
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-recognize-audio:
+    post:
+      summary: POST /api/tags/recognize-audio
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags-rename-pattern:
+    post:
+      summary: POST /api/tags/rename-pattern
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tags:
+    get:
+      summary: GET /api/tags
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+    post:
+      summary: POST /api/tags
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-batch:
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное сохранение тегов и перемещение в медиатеку
+      responses:
+        '200':
+          description: Альбом успешно сохранен в медиатеку
+    put:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Пакетное обновление тегов (алиас POST)
+      responses:
+        '200':
+          description: Альбом успешно сохранен в медиатеку
+  tags-cover:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Получение изображения обложки (APIC или cover.jpg)
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Изображение обложки
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+  tags-covers-search:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Поиск обложек высокого разрешения
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Список найденных обложек
+  tags-deezer-album-details:
+    get:
+      summary: GET /tags/deezer-album-details
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-deezer-albums-id:
+    get:
+      summary: GET /tags/deezer/albums/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  tags-deezer-albums:
+    get:
+      summary: GET /tags/deezer/albums
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-deezer-track-details:
+    get:
+      summary: GET /tags/deezer-track-details
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-deezer-tracks-id:
+    get:
+      summary: GET /tags/deezer/tracks/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  tags-deezer-tracks:
+    get:
+      summary: GET /tags/deezer/tracks
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-recognize-audio:
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Акустическое распознавание звука через Shazam (songrec)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              properties:
+                path:
+                  type: string
+      responses:
+        '200':
+          description: Результат распознавания
+  tags-search-deezer-albums:
+    get:
+      summary: GET /tags/search-deezer-albums
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags-search-deezer-tracks:
+    get:
+      summary: GET /tags/search-deezer-tracks
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  tags:
+    get:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Чтение ID3v2.4 тегов файла или альбома
+      parameters:
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные релиза или трека
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Сохранение тегов одного трека
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/TrackTags.yaml
+      responses:
+        '200':
+          description: Теги успешно сохранены

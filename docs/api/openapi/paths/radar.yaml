@@ -1,0 +1,82 @@
+x-path-items:
+  api-radar-artists-name-custom-links:
+    post:
+      summary: POST /api/radar/artists/{name}/custom-links
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+  api-radar-artists-name-discography:
+    get:
+      summary: GET /api/radar/artists/{name}/discography
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+  api-radar-artists:
+    get:
+      summary: GET /api/radar/artists
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-radar-cancel:
+    post:
+      summary: POST /api/radar/cancel
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-radar-feed:
+    get:
+      summary: GET /api/radar/feed
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-radar-progress:
+    get:
+      summary: GET /api/radar/progress
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-radar-releases-id-status:
+    post:
+      summary: POST /api/radar/releases/{id}/status
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-radar-scan:
+    post:
+      summary: POST /api/radar/scan
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-radar-unread-count:
+    get:
+      summary: GET /api/radar/unread-count
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

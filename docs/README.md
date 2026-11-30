@@ -1,0 +1,11 @@
+# Документация Music Manager
+
+- [Руководство пользователя](user/README.md)
+- [Требования](requirements/README.md)
+- [Архитектура](architecture/README.md)
+- [HTTP API](api/README.md)
+- [Установка и эксплуатация](operations/README.md)
+- [Разработка](development/README.md)
+- [Планы и открытые задачи](plans/README.md)
+- [Исследования](research/README.md)
+- [Архив](archive/README.md)

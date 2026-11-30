@@ -1,0 +1,47 @@
+x-path-items:
+  api-catalog-deezer-album-id:
+    get:
+      summary: GET /api/catalog/deezer/album/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-catalog-musicbrainz-release-id:
+    get:
+      summary: GET /api/catalog/musicbrainz/release/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-catalog-search:
+    get:
+      summary: GET /api/catalog/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-catalog-shazam-track-id:
+    get:
+      summary: GET /api/catalog/shazam/track/{id}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string

@@ -1,0 +1,14 @@
+type: object
+properties:
+  queued:
+    type: integer
+  processing:
+    type: integer
+  ready:
+    type: integer
+  error:
+    type: integer
+  cancelled:
+    type: integer
+  total:
+    type: integer

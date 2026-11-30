@@ -1,0 +1,17 @@
+type: object
+properties:
+  id:
+    type: integer
+  title:
+    type: string
+  type:
+    type: string
+    example: album
+  year:
+    type: integer
+  url:
+    type: string
+  cover_url:
+    type: string
+  track_count:
+    type: integer

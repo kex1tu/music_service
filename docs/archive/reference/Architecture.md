@@ -101,7 +101,6 @@ music-manager/
 │           ├── audit_handlers.go   # Дашборд аудита медиатеки
 │           ├── download_handlers.go# Задачи загрузки и повтор (retry)
 │           ├── tag_handlers.go     # Чтение тегов
-│           ├── tag_save_handlers.go# Сохранение пакетов тегов
 │           ├── tag_cover_handlers.go# Галерея обложек
 │           └── ...
 ├── web/

@@ -1,0 +1,29 @@
+x-path-items:
+  api-puddletag-batch:
+    post:
+      summary: POST /api/puddletag/batch
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-puddletag-rename-pattern:
+    post:
+      summary: POST /api/puddletag/rename-pattern
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  puddletag-batch:
+    post:
+      summary: POST /puddletag/batch
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  puddletag-rename-pattern:
+    post:
+      summary: POST /puddletag/rename-pattern
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

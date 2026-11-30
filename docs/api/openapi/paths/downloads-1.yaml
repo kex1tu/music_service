@@ -1,0 +1,252 @@
+x-path-items:
+  api-downloads-backfill-bind-source:
+    post:
+      summary: POST /api/downloads/backfill/bind-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-candidates:
+    get:
+      summary: GET /api/downloads/candidates
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-release-candidates-parse-url:
+    post:
+      summary: POST /api/downloads/release-candidates/parse-url
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-release-candidates:
+    get:
+      summary: GET /api/downloads/release-candidates
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-releases-switch-source:
+    post:
+      summary: POST /api/downloads/releases/switch-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-soundcloud-search:
+    get:
+      summary: GET /api/downloads/soundcloud/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-downloads-tracks-trackId-bind-source:
+    post:
+      summary: POST /api/downloads/tracks/{trackId}/bind-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: trackId
+        in: path
+        required: true
+        schema:
+          type: string
+  api-downloads-tracks-trackId-switch-version:
+    post:
+      summary: POST /api/downloads/tracks/{trackId}/switch-version
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: trackId
+        in: path
+        required: true
+        schema:
+          type: string
+  downloads-backfill-bind-source:
+    post:
+      summary: POST /downloads/backfill/bind-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-batch:
+    post:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Пакетное создание задач скачивания
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/CreateBatchDownloadRequest.yaml
+      responses:
+        '200':
+          description: Задачи поставлены в очередь
+  downloads-candidates:
+    get:
+      summary: GET /downloads/candidates
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-completed:
+    delete:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Удаление завершенных задач
+      responses:
+        '200':
+          description: Задачи удалены
+  downloads-discography:
+    get:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Получение дискографии артиста
+      parameters:
+      - name: url
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Список релизов артиста
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DiscographyResponse.yaml
+  downloads-id-retry:
+    post:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Повторный запуск упавшей задачи
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Результат запроса на повтор
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DownloadJob.yaml
+  downloads-id-tracks:
+    get:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Получение треков и метаданных задачи
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные и треклист задачи
+  downloads-id:
+    delete:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Отмена или удаление задачи
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Задача удалена
+    get:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Получение статуса задачи
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Текущее состояние задачи
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DownloadJob.yaml
+  downloads-queue-clear:
+    post:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Очистка завершенных задач
+      responses:
+        '200':
+          description: Завершенные задачи удалены
+  downloads-queue-summary:
+    get:
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      summary: Сводка состояния очереди
+      responses:
+        '200':
+          description: Статистика очереди
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/QueueSummary.yaml
+  downloads-release-candidates-parse-url:
+    post:
+      summary: POST /downloads/release-candidates/parse-url
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-release-candidates:
+    get:
+      summary: GET /downloads/release-candidates
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-releases-switch-source:
+    post:
+      summary: POST /downloads/releases/switch-source
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  downloads-retry-failed:
+    post:
+      summary: POST /downloads/retry-failed
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

@@ -1,0 +1,66 @@
+x-path-items:
+  api-library-stream-id-chunks-chunk:
+    x-chi-path: /api/library/stream/{id}/chunks/*
+    get:
+      summary: GET /api/library/stream/{id}/chunks/{chunk}
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: chunk
+        in: path
+        required: true
+        schema:
+          type: string
+  api-library-stream-id-chunks:
+    get:
+      summary: GET /api/library/stream/{id}/chunks
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  api-stream:
+    get:
+      summary: GET /api/stream
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-tracks-id-stream:
+    get:
+      tags:
+      - Tracks
+      security:
+      - sessionCookie: []
+      summary: Стриминг аудиофайла (RFC 7233 Range)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Range
+        in: header
+        schema:
+          type: string
+          example: bytes=0-
+      responses:
+        '206':
+          description: Диапазон байт аудио
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary

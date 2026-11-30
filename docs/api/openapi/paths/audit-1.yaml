@@ -1,0 +1,212 @@
+x-path-items:
+  api-audit-censorship-items-itemID-audio:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Прослушать проверяемый MP3 или эталон с поддержкой Range
+      parameters:
+      - name: itemID
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: reference
+        in: query
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Аудиопоток
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Диапазон аудиопотока
+        '401':
+          description: Требуется сессия
+        '404':
+          description: Завершённый элемент не найден
+        '409':
+          description: Аудио недоступно или отличается от проверенного
+    head:
+      summary: HEAD /api/audit/censorship-items/{itemID}/audio
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+      parameters:
+      - name: itemID
+        in: path
+        required: true
+        schema:
+          type: string
+  api-audit-censorship-items-itemID-decision:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Сохранить ручное решение отдельно от алгоритмического результата
+      parameters:
+      - name: itemID
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - ''
+                  - confirmed_censored
+                  - cleared
+                  - uncertain
+                note:
+                  type: string
+                  maxLength: 4000
+      responses:
+        '200':
+          description: Решение сохранено; MP3 и теги не изменены
+        '400':
+          description: Неверный идентификатор или решение
+        '401':
+          description: Требуется сессия
+        '404':
+          description: Элемент не найден
+        '409':
+          description: Для решения требуется завершённый элемент с аудиохэшем
+  api-audit-censorship-items-itemID-relink:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Привязать сохранённый результат к новому расположению того же аудио
+      parameters:
+      - name: itemID
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - role
+              - path
+              properties:
+                role:
+                  type: string
+                  enum:
+                  - target
+                  - reference
+                path:
+                  type: string
+                  description: Относительный путь MP3 внутри медиатеки
+      responses:
+        '200':
+          description: Путь обновлён
+        '400':
+          description: Неверные роль или путь
+        '401':
+          description: Требуется сессия
+        '404':
+          description: Завершённый элемент не найден
+        '409':
+          description: Аудио недоступно или отличается от проверенного
+  api-audit-censorship-runID-action:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Управление очередью аудита
+      parameters:
+      - name: runID
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - pause
+          - resume
+          - cancel
+          - retry
+      responses:
+        '200':
+          description: Действие выполнено
+        '401':
+          description: Требуется сессия
+        '404':
+          description: Запуск не найден
+        '409':
+          description: Действие недоступно в текущем состоянии
+  api-audit-censorship-runID-items:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Результаты аудита с доказательствами и ручными решениями
+      parameters:
+      - name: runID
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: verdict
+        in: query
+        schema:
+          type: string
+          enum:
+          - not_checked
+          - insufficient_data
+          - suspected
+          - checked_words_preserved
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: items содержит покрытие, ограничения, таймкоды, расшифровки и происхождение доказательств; результат
+            не доказывает отсутствие цензуры во всём треке
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          description: Требуется сессия

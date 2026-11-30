@@ -1,0 +1,55 @@
+type: object
+properties:
+  id:
+    type: string
+    example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+  status:
+    type: string
+    enum:
+    - QUEUED
+    - WAITING_SOURCE
+    - RESOLVING
+    - DOWNLOADING
+    - CONVERTING
+    - TAGGING
+    - READY
+    - PARTIAL_READY
+    - ERROR
+    - CANCELLED
+    example: READY
+  url:
+    type: string
+    example: https://music.youtube.com/watch?v=dQw4w9WgXcQ
+  source:
+    type: string
+    example: youtube
+  target_album_path:
+    type: string
+    example: ''
+  title:
+    type: string
+    example: Never Gonna Give You Up
+  artist:
+    type: string
+    example: Rick Astley
+  total_tracks:
+    type: integer
+    example: 1
+  completed_tracks:
+    type: integer
+    example: 1
+  progress:
+    type: number
+    example: 100
+  overall_progress:
+    type: number
+    example: 100
+  error:
+    type: string
+    example: ''
+  created_at:
+    type: integer
+    example: 1727376000
+  updated_at:
+    type: integer
+    example: 1727376000

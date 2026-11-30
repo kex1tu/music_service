@@ -1,0 +1,41 @@
+x-path-items:
+  api-auth-me:
+    get:
+      tags:
+      - Auth
+      summary: Проверка статуса авторизации
+      responses:
+        '200':
+          description: Текущий статус сессии
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/AuthMeResponse.yaml
+  api-auth-musicbrainz-callback:
+    get:
+      summary: GET /api/auth/musicbrainz/callback
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-auth-musicbrainz-disconnect:
+    post:
+      summary: POST /api/auth/musicbrainz/disconnect
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-auth-musicbrainz-login:
+    get:
+      summary: GET /api/auth/musicbrainz/login
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-auth-musicbrainz-status:
+    get:
+      summary: GET /api/auth/musicbrainz/status
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.

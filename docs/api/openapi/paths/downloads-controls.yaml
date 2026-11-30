@@ -1,0 +1,149 @@
+x-path-items:
+  downloads-clear-completed:
+    post:
+      summary: Очистить завершённые и упавшие задачи
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Количество очищенных задач
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  cleared:
+                    type: integer
+                  count:
+                    type: integer
+        '401':
+          description: Требуется сессия
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  downloads-pause:
+    post:
+      summary: Приостановить очередь
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Очередь обновлена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  is_paused:
+                    type: boolean
+        '401':
+          description: Требуется сессия
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  downloads-preflight:
+    post:
+      summary: Проверить релиз перед постановкой в очередь
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/DownloadPreflightRequest.yaml
+      responses:
+        '200':
+          description: Метаданные релиза, позиции треков и статусы по медиатеке
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DownloadPreflightResponse.yaml
+        '400':
+          description: Некорректный запрос или релиз не удалось получить
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  downloads-preview:
+    get:
+      summary: Предпрослушать источник
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: url
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Аудиопоток MP3
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Не указан URL или домен не разрешён
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '502':
+          description: Аудиопоток недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  downloads-resume:
+    post:
+      summary: Возобновить очередь
+      tags:
+      - Downloads
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Очередь обновлена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  is_paused:
+                    type: boolean
+        '401':
+          description: Требуется сессия
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

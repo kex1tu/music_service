@@ -1,0 +1,297 @@
+x-path-items:
+  api-audit-censorship:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: История запусков аудита цензуры и квота провайдеров
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Значение next_cursor предыдущей страницы
+      - name: run_id
+        in: query
+        schema:
+          type: string
+        description: ID запуска для прямого поиска
+      responses:
+        '200':
+          description: Страница истории и суточная квота UTC
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      type: object
+                  selected_run:
+                    type: object
+                  next_cursor:
+                    type: string
+                    description: Пустая строка на последней странице
+                  active:
+                    type: boolean
+                    description: В очереди есть запуски в состоянии running
+                  providers:
+                    type: array
+                    items:
+                      type: string
+                  daily_audio_seconds:
+                    type: integer
+                  quota:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider:
+                          type: string
+                        day:
+                          type: string
+                          format: date
+                        limit_seconds:
+                          type: integer
+                        reserved_seconds:
+                          type: integer
+                        remaining_seconds:
+                          type: integer
+        '400':
+          description: Неверный курсор или размер страницы
+        '401':
+          description: Требуется сессия
+        '404':
+          description: Запуск с указанным run_id не найден
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Запустить постоянный аудит MP3 без изменения медиатеки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
+                  description: Относительная папка; пусто означает всю медиатеку
+                paths:
+                  type: array
+                  description: Непустой список отдельных MP3 имеет приоритет над path
+                  items:
+                    type: string
+                references:
+                  type: object
+                  description: Относительный путь трека -> относительный путь MP3-эталона
+                  additionalProperties:
+                    type: string
+                provider:
+                  type: string
+                  enum:
+                  - local
+                  - gemini
+                  - deepgram
+                  default: local
+      responses:
+        '202':
+          description: Задание создано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          description: Неверный выбор, путь или выключенный провайдер
+        '401':
+          description: Требуется сессия
+  api-audit-duplicates-fix-all:
+    post:
+      summary: POST /api/audit/duplicates/fix-all
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-duplicates-fix:
+    post:
+      summary: POST /api/audit/duplicates/fix
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-duplicates-resolve:
+    post:
+      summary: POST /api/audit/duplicates/resolve
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-duplicates:
+    get:
+      summary: GET /api/audit/duplicates
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-fix-all-paths:
+    post:
+      summary: POST /api/audit/fix-all-paths
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-fix-path:
+    post:
+      summary: POST /api/audit/fix-path
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-incomplete-albums-catalog-match:
+    get:
+      summary: GET /api/audit/incomplete-albums/catalog-match
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-incomplete-albums-download-missing:
+    post:
+      summary: POST /api/audit/incomplete-albums/download-missing
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-incomplete-albums-editor-data:
+    get:
+      summary: GET /api/audit/incomplete-albums/editor-data
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-incomplete-albums:
+    get:
+      summary: GET /api/audit/incomplete-albums
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-invalid-paths:
+    get:
+      summary: GET /api/audit/invalid-paths
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-covers-backfill-all:
+    post:
+      summary: POST /api/audit/missing-covers/backfill-all
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-covers-backfill:
+    post:
+      summary: POST /api/audit/missing-covers/backfill
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-covers-cancel:
+    post:
+      summary: POST /api/audit/missing-covers/cancel
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-covers-progress:
+    get:
+      summary: GET /api/audit/missing-covers/progress
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-covers:
+    get:
+      summary: GET /api/audit/missing-covers
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-lyrics-fetch-all:
+    post:
+      summary: POST /api/audit/missing-lyrics/fetch-all
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-lyrics-progress:
+    get:
+      summary: GET /api/audit/missing-lyrics/progress
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-missing-lyrics:
+    get:
+      summary: GET /api/audit/missing-lyrics
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-non-en-genres:
+    get:
+      summary: GET /api/audit/non-en-genres
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-normalize-navidrome:
+    post:
+      summary: POST /api/audit/normalize-navidrome
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-refresh:
+    post:
+      summary: POST /api/audit/refresh
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-reorganize:
+    post:
+      summary: POST /api/audit/reorganize
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-retag-genres:
+    post:
+      summary: POST /api/audit/retag-genres
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
+  api-audit-search:
+    get:
+      summary: GET /api/audit/search
+      x-contract-status: route-only
+      responses:
+        default:
+          description: Метод и путь сверены с роутером. Формат ответа требует отдельной проверки.
