@@ -70,7 +70,7 @@ x-path-items:
                   - directory
                 target_url:
                   type: string
-                  description: Явный URL аудиоисточника (YouTube / SoundCloud; валидируется через PublicTrackSource) для одиночного трека; имеет приоритет над встроенным source_url трека и запускает загрузку сразу при choose_source=false
+                  description: Явный URL аудиоисточника (YouTube, SoundCloud или Bandcamp; валидируется через PublicTrackSource) для одиночного трека; имеет приоритет над встроенным source_url трека и запускает загрузку сразу при choose_source=false
                 choose_source:
                   type: boolean
                   default: false
@@ -89,6 +89,7 @@ x-path-items:
                 required:
                 - success
                 - message
+                - job_id
                 - deleted
                 - type
                 properties:

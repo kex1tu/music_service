@@ -43,6 +43,9 @@ func TestContract_ReviewFixes_ContractsAndTrailingSlash(t *testing.T) {
 	if err := json.Unmarshal(rawChoose, &chooseJSON); err != nil {
 		t.Fatal(err)
 	}
+	if jobID, ok := chooseJSON["job_id"].(string); !ok || jobID == "" {
+		t.Fatalf("expected job_id for waiting-source job, got %s", string(rawChoose))
+	}
 	if _, hasSourceURL := chooseJSON["source_url"]; hasSourceURL {
 		t.Fatalf("expected source_url to be omitted when choose_source=true and track has no source, got %s", string(rawChoose))
 	}
