@@ -549,7 +549,9 @@ func TestFailedConversionOrTaggingDoesNotPublishMP3(t *testing.T) {
 		{"tag error", "printf 'ID3\\004\\000\\000\\000\\000\\001\\000' > \"$last\"\n", "тег ID3 выходит за пределы"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(filepath.Join(fakeDir, "ffmpeg"), []byte("#!/bin/sh\nfor last do :; done\n"+tc.output), 0755); err != nil {
+			// The spectral probe writes to standard output. Simulate failures only for file output.
+			ffmpegScript := "#!/bin/sh\nfor last do :; done\n[ \"$last\" = - ] && exit 0\n" + tc.output
+			if err := os.WriteFile(filepath.Join(fakeDir, "ffmpeg"), []byte(ffmpegScript), 0755); err != nil {
 				t.Fatal(err)
 			}
 			svc, _, sb := cleanupFixture(t)

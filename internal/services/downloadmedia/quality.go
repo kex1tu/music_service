@@ -23,12 +23,13 @@ func AnalyzeSourceAudio(ctx context.Context, input string) *resolver.SourceAudio
 	defer cancel()
 
 	probe := mediaexec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "a:0",
-		"-show_entries", "stream=codec_name,bit_rate", "-of", "json", "-i", input)
+		"-show_entries", "stream=codec_name,bit_rate:format=duration", "-of", "json", "-i", input)
 	data, err := probe.Output()
 	if err != nil {
 		return nil
 	}
 	var result struct {
+		ffprobeFormatDurationOutput
 		Streams []struct {
 			Codec   string `json:"codec_name"`
 			Bitrate string `json:"bit_rate"`
@@ -46,19 +47,25 @@ func AnalyzeSourceAudio(ctx context.Context, input string) *resolver.SourceAudio
 	if err != nil || bitrate < 0 {
 		bitrate = 0
 	}
+	duration, _ := strconv.ParseFloat(strings.TrimSpace(result.Format.Duration), 64)
 	return &resolver.SourceAudioMetrics{
 		SourceCodec:       codec,
 		SourceBitrate:     bitrate,
-		SpectralRolloffHz: measureSpectralRolloff(ctx, input),
+		SpectralRolloffHz: measureSpectralRolloff(ctx, input, duration),
 	}
 }
 
 const rolloffKey = "lavfi.aspectralstats.1.rolloff"
 
 // measureSpectralRolloff returns the 90th percentile of the first channel's
-// frame rolloff on a five-second excerpt. Short tracks are sampled from the start.
-func measureSpectralRolloff(ctx context.Context, input string) int {
-	for _, start := range []string{"15", "0"} {
+// frame rolloff on a five-second excerpt. Skip the seek if it would pass the end of the file.
+func measureSpectralRolloff(ctx context.Context, input string, duration float64) int {
+	const sampleOffset = 15
+	starts := []string{strconv.Itoa(sampleOffset), "0"}
+	if duration > 0 && duration <= sampleOffset {
+		starts = starts[1:]
+	}
+	for _, start := range starts {
 		cmd := mediaexec.CommandContext(ctx, "ffmpeg", "-v", "error", "-ss", start, "-t", "5", "-i", input,
 			"-map", "0:a:0", "-af", "aspectralstats=measure=rolloff,ametadata=print:key="+rolloffKey+":file=-",
 			"-f", "null", "-")

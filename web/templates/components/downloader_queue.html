@@ -183,7 +183,7 @@
                     </div>
 
                     <!-- Колонка 3: Кнопки действий (всегда доступны в 1 клик без наведения) -->
-                    <div class="flex items-center space-x-1 shrink-0">
+                    <div class="flex flex-wrap items-center gap-1 max-w-full sm:flex-nowrap sm:shrink-0">
                         <!-- Кнопка выбора/смены источника цельного релиза -->
                         <template x-if="j.status !== 'CANCELLED' && (!j.is_redownload || (j.status === 'WAITING_SOURCE' && j.total_tracks > 1))">
                             <button
