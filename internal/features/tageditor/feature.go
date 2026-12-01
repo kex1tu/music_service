@@ -26,9 +26,9 @@ func (m *Module) Service() *Service {
 	return m.service
 }
 
-// RegisterRoutes регистрирует все 39 HTTP-маршрутов модуля в Chi-роутере.
+// RegisterRoutes регистрирует все 39 защищённых HTTP-маршрутов модуля в Chi-роутере.
 func (m *Module) RegisterRoutes(r chi.Router) {
-	// 1. Канонические маршруты /tags (17 эндпоинтов)
+	// 1. Канонические маршруты /tags (15 эндпоинтов)
 	r.Route("/tags", func(r chi.Router) {
 		r.Get("/", m.GetTags)
 		r.Post("/", m.SaveTags)
@@ -73,9 +73,8 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/shazam/track/{id}", m.GetCatalogShazamTrack)
 	})
 
-	// 4. MusicBrainz OAuth API /api/auth/musicbrainz (4 эндпоинта)
+	// 4. Защищённые маршруты MusicBrainz OAuth API /api/auth/musicbrainz (3 эндпоинта; публичный callback регистрируется в основном роутере)
 	r.Route("/api/auth/musicbrainz", func(r chi.Router) {
-		r.Get("/callback", m.MusicBrainzCallback) // Публичный редирект от musicbrainz.org
 		r.Get("/login", m.MusicBrainzLogin)
 		r.Get("/status", m.MusicBrainzStatus)
 		r.Post("/disconnect", m.MusicBrainzDisconnect)

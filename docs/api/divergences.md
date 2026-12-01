@@ -33,11 +33,11 @@
 - **Наблюдаемое поведение:** `downloader.Service.RetryJob` (`internal/features/downloader/queue.go`) при `!ok` возвращает `fmt.Errorf("задача %s не найдена", jobID)` без `ErrJobNotFound`, из-за чего `respondQueueChangeError` возвращает `400` вместо `404`.
 - **Задача:** [Ошибки статусов API](../plans/backlog/api-error-statuses.md).
 
-## 6. Дублирующая регистрация `GET /api/auth/musicbrainz/callback`
+## 6. Дублирующая регистрация `GET /api/auth/musicbrainz/callback` (закрыто)
 
 - **Основание в требованиях:** `SEC-03` (публичный OAuth-колбэк со state-защитой, т.к. `SameSite=Strict` cookie может отсутствовать при внешнем редиректе), `API-01` и `SYS-05` (однозначная регистрация маршрутов).
-- **Наблюдаемое поведение:** `GET /api/auth/musicbrainz/callback` зарегистрирован и на верхнем уровне `internal/api/router.go` (публично), и внутри группы `authMiddleware` в `TagEditorModule.RegisterRoutes` (`internal/features/tageditor/feature.go`). Публичность работает только за счёт приоритета первого маршрута в Chi; кроме того, `GET /` делегирует запросы с `?code=` в callback.
-- **Задача:** [Регистрация OAuth callback](../plans/backlog/oauth-callback-route.md).
+- **Было в `2220e82`:** `GET /api/auth/musicbrainz/callback` был зарегистрирован и на верхнем уровне `internal/api/router.go` (публично), и внутри группы `authMiddleware` в `TagEditorModule.RegisterRoutes` (`internal/features/tageditor/feature.go`).
+- **Статус:** **закрыто** (Issue [#32](https://github.com/kex1tu/music_service/issues/32), ветка `fix/musicbrainz-oauth-callback`). Дублирующая регистрация `GET /callback` удалена из `TagEditorModule.RegisterRoutes`; в `internal/api/router.go` сохранены единственный публичный `GET /api/auth/musicbrainz/callback` и `GET /?code=...`, а `/login`, `/status`, `/disconnect` оставлены под `authMiddleware`.
 
 ## 7. Неизвестный артист в `POST /api/radar/artists/{name}/custom-links` даёт `500` вместо `404`
 
