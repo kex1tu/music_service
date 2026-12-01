@@ -110,7 +110,7 @@ properties:
   tracks:
     type: array
     items:
-      type: object
+      $ref: ResolvedTrack.yaml
   skip_existing:
     type: boolean
   confirmed_redownload_tracks:
