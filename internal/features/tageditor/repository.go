@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	librarydb "music-manager/internal/db"
-	"music-manager/internal/id3"
 	"music-manager/internal/services/resolver"
 )
 
@@ -87,19 +85,10 @@ type TagRepository interface {
 	GetTracksByFolderPath(ctx context.Context, folderPath string) ([]TrackRecord, error)
 
 	// 2. Модификация тегов и путей
-	UpdateTrackTags(ctx context.Context, relPath string, tags TrackTags) error
-	BatchUpdateTrackTags(ctx context.Context, tracks []TrackTags) error
 	UpdateTrackFilePath(ctx context.Context, oldPath, newPath string) error
-
-	// 3. Индексация артистов и альбомов
-	GetOrCreateArtist(ctx context.Context, name string) (int64, error)
-	GetOrCreateAlbum(ctx context.Context, title string, artistID int64, albumArtistName string, year int, folderPath string, hasCover bool) (int64, error)
-	UpdateAlbumCover(ctx context.Context, folderPath, coverPath, mime string) error
-	UpdateAlbumStats(ctx context.Context, albumID int64) error
 
 	// 4. Связи жанров
 	GetTrackGenres(ctx context.Context, trackID int64) ([]string, error)
-	SetTrackGenres(ctx context.Context, trackID int64, genres []string) error
 
 	// 5. Системные настройки и MusicBrainz OAuth токены
 	GetSetting(ctx context.Context, key string) (string, error)
@@ -110,9 +99,6 @@ type TagRepository interface {
 	ClearMusicBrainzTokens(ctx context.Context) error
 	SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error
 	ClearTokens(ctx context.Context) error
-
-	// 6. Транзакционная поддержка
-	WithTx(tx DBTX) *Repository
 }
 
 // Repository реализует персистентный слой TagRepository поверх SQLite WAL.
@@ -123,11 +109,6 @@ type Repository struct {
 // NewRepository создает новый экземпляр репозитория TagEditor.
 func NewRepository(db DBTX) *Repository {
 	return &Repository{db: db}
-}
-
-// WithTx создает репозиторий, привязанный к переданной транзакции.
-func (r *Repository) WithTx(tx DBTX) *Repository {
-	return &Repository{db: tx}
 }
 
 // ----------------------------------------------------------------------------
@@ -279,127 +260,6 @@ func (r *Repository) GetTracksByFolderPath(ctx context.Context, folderPath strin
 // 2. Модификация тегов и путей
 // ----------------------------------------------------------------------------
 
-// UpdateTrackTags синхронизирует измененные теги с базой данных SQLite.
-func (r *Repository) UpdateTrackTags(ctx context.Context, relPath string, tags TrackTags) error {
-	if r == nil || r.db == nil {
-		return nil
-	}
-	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
-
-	// 1. Ищем существующий трек
-	var trackID int64
-	var currentAlbumID int64
-	err := r.db.QueryRowContext(ctx, "SELECT id, album_id FROM tracks WHERE file_path = ? OR file_path = ?;", relPath, cleanRel).Scan(&trackID, &currentAlbumID)
-	if errors.Is(err, sql.ErrNoRows) {
-		// Трек пока не проиндексирован в БД (например, находится во временной папке)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-
-	// 2. Получаем или создаем артиста трека
-	primaryArtist := resolver.ExtractPrimaryArtist(tags.Artist)
-	if primaryArtist == "" {
-		primaryArtist = "Unknown Artist"
-	}
-	artistID, err := r.GetOrCreateArtist(ctx, primaryArtist)
-	if err != nil {
-		return err
-	}
-
-	// 3. Получаем или создаем артиста альбома и альбом
-	effAlbumArtist := resolver.ExtractPrimaryArtist(tags.AlbumArtist)
-	if effAlbumArtist == "" {
-		effAlbumArtist = primaryArtist
-	}
-	albumArtistID, err := r.GetOrCreateArtist(ctx, effAlbumArtist)
-	if err != nil {
-		return err
-	}
-
-	albumTitle := strings.TrimSpace(tags.Album)
-	if albumTitle == "" || strings.EqualFold(albumTitle, "single") || strings.EqualFold(albumTitle, "singles") {
-		if strings.TrimSpace(tags.Title) != "" {
-			albumTitle = strings.TrimSpace(tags.Title)
-		} else {
-			albumTitle = "Unknown Album"
-		}
-	}
-
-	albumDir := filepath.ToSlash(filepath.Dir(cleanRel))
-	tags.DiscNumber = librarydb.LocalDiscNumber(albumDir, tags.DiscNumber)
-	displayAlbumArtist := strings.TrimSpace(tags.AlbumArtist)
-	albumID, err := r.GetOrCreateAlbum(ctx, albumTitle, albumArtistID, displayAlbumArtist, tags.Year, albumDir, tags.HasCover)
-	if err != nil {
-		return err
-	}
-
-	// 4. Обновляем строку в tracks
-	cleanTitle := strings.ToLower(tags.Title)
-	updateQuery := `
-	UPDATE tracks SET
-		album_id = ?,
-		artist_id = ?,
-		title = ?,
-		clean_title = ?,
-		track_number = ?,
-		track_total = ?,
-		disc_number = ?,
-		disc_total = ?,
-		duration = CASE WHEN ? > 0 THEN ? ELSE duration END,
-		bitrate = CASE WHEN ? > 0 THEN ? ELSE bitrate END,
-		has_embedded_cover = ?,
-		lyrics_status = CASE WHEN ? != '' THEN ? ELSE lyrics_status END,
-		updated_at = CURRENT_TIMESTAMP
-	WHERE id = ?;
-	`
-	_, err = r.db.ExecContext(ctx, updateQuery,
-		albumID, artistID, tags.Title, cleanTitle,
-		tags.TrackNumber, tags.TrackTotal, tags.DiscNumber, tags.DiscTotal,
-		tags.Duration, tags.Duration, tags.Bitrate, tags.Bitrate,
-		tags.HasCover, tags.LyricsStatus, tags.LyricsStatus,
-		trackID,
-	)
-	if err != nil {
-		return err
-	}
-
-	// 5. Обновляем жанры
-	if strings.TrimSpace(tags.Genre) != "" {
-		genres := id3.ParseGenres(tags.Genre)
-		if len(genres) == 0 {
-			genres = []string{strings.TrimSpace(tags.Genre)}
-		}
-		_ = r.SetTrackGenres(ctx, trackID, genres)
-	}
-
-	// 6. Снимаем проблему аудита по тегам
-	_, _ = r.db.ExecContext(ctx, `
-		UPDATE audit_issues
-		SET is_resolved = 1, updated_at = CURRENT_TIMESTAMP
-		WHERE entity_type = 'track' AND (entity_id = ? OR file_path = ?) AND issue_type IN ('tag_issue', 'non_en_genre');
-	`, trackID, cleanRel)
-
-	// 7. Обновляем агрегаты альбома
-	_ = r.UpdateAlbumStats(ctx, albumID)
-	if currentAlbumID > 0 && currentAlbumID != albumID {
-		_ = r.UpdateAlbumStats(ctx, currentAlbumID)
-	}
-
-	return nil
-}
-
-// BatchUpdateTrackTags обновляет пачку треков в едином цикле.
-func (r *Repository) BatchUpdateTrackTags(ctx context.Context, tracks []TrackTags) error {
-	for _, tr := range tracks {
-		if err := r.UpdateTrackTags(ctx, tr.Path, tr); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // UpdateTrackFilePath обновляет путь к файлу после переименования в Puddletag или Органайзере.
 func (r *Repository) UpdateTrackFilePath(ctx context.Context, oldPath, newPath string) error {
 	if r == nil || r.db == nil {
@@ -425,71 +285,6 @@ func (r *Repository) UpdateTrackFilePath(ctx context.Context, oldPath, newPath s
 	`, newClean, oldPath, oldClean)
 
 	return nil
-}
-
-// ----------------------------------------------------------------------------
-// 3. Индексация артистов и альбомов
-// ----------------------------------------------------------------------------
-
-// GetOrCreateArtist находит или вставляет артиста, поддерживая tracked_artists.
-func (r *Repository) GetOrCreateArtist(ctx context.Context, name string) (int64, error) {
-	return librarydb.GetOrCreateLibraryArtist(ctx, r.db, name)
-}
-
-// GetOrCreateAlbum находит или вставляет альбом.
-func (r *Repository) GetOrCreateAlbum(ctx context.Context, title string, artistID int64, albumArtistName string, year int, folderPath string, hasCover bool) (int64, error) {
-	return librarydb.UpsertLocalAlbum(ctx, r.db, title, artistID, albumArtistName, year, folderPath, hasCover)
-}
-
-// UpdateAlbumCover сохраняет путь к файлу обложки альбома.
-func (r *Repository) UpdateAlbumCover(ctx context.Context, folderPath, coverPath, mime string) error {
-	if r == nil || r.db == nil {
-		return nil
-	}
-	cleanFolder := filepath.ToSlash(filepath.Clean(folderPath))
-	query := `
-	UPDATE albums
-	SET cover_path = ?, cover_mime = ?, has_cover = 1, updated_at = CURRENT_TIMESTAMP
-	WHERE folder_path = ? OR folder_path = ?;
-	`
-	_, err := r.db.ExecContext(ctx, query, coverPath, mime, folderPath, cleanFolder)
-	if err != nil {
-		return err
-	}
-
-	trackQuery := `
-	UPDATE tracks
-	SET has_embedded_cover = 1, updated_at = CURRENT_TIMESTAMP
-	WHERE album_id IN (SELECT id FROM albums WHERE folder_path = ? OR folder_path = ?);
-	`
-	_, _ = r.db.ExecContext(ctx, trackQuery, folderPath, cleanFolder)
-	return nil
-}
-
-// UpdateAlbumStats актуализирует число треков и признак полноты альбома.
-func (r *Repository) UpdateAlbumStats(ctx context.Context, albumID int64) error {
-	if r == nil || r.db == nil {
-		return nil
-	}
-	if tx, ok := r.db.(*sql.Tx); ok {
-		_, err := librarydb.RefreshReleaseCompleteness(ctx, tx, albumID)
-		return err
-	}
-	conn, ok := r.db.(interface {
-		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
-	})
-	if !ok {
-		return errors.New("album statistics require a database transaction")
-	}
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := librarydb.RefreshReleaseCompleteness(ctx, tx, albumID); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // ----------------------------------------------------------------------------
@@ -522,53 +317,6 @@ func (r *Repository) GetTrackGenres(ctx context.Context, trackID int64) ([]strin
 		}
 	}
 	return genres, nil
-}
-
-// SetTrackGenres заменяет список жанров трека.
-func (r *Repository) SetTrackGenres(ctx context.Context, trackID int64, genres []string) error {
-	if r == nil || r.db == nil {
-		return nil
-	}
-	_, err := r.db.ExecContext(ctx, "DELETE FROM track_genres WHERE track_id = ?;", trackID)
-	if err != nil {
-		return err
-	}
-
-	for _, g := range genres {
-		trimmed := strings.TrimSpace(g)
-		if trimmed == "" {
-			continue
-		}
-
-		genreRes := id3.AnalyzeAndNormalizeGenre(trimmed)
-		rawName := trimmed
-		canonName := genreRes.CanonicalGenre
-		if canonName == "" {
-			canonName = trimmed
-		}
-		isValidEn := !genreRes.HasCyrillic && !genreRes.IsNonCanonical
-
-		var genreID int64
-		err := r.db.QueryRowContext(ctx, "SELECT id FROM genres WHERE name = ?;", rawName).Scan(&genreID)
-		if errors.Is(err, sql.ErrNoRows) {
-			res, insErr := r.db.ExecContext(ctx, `
-				INSERT INTO genres (name, is_valid_en, canonical_en_name)
-				VALUES (?, ?, ?);
-			`, rawName, isValidEn, canonName)
-			if insErr == nil {
-				genreID, _ = res.LastInsertId()
-			}
-		} else if err == nil {
-			_, _ = r.db.ExecContext(ctx, `
-				UPDATE genres SET is_valid_en = ?, canonical_en_name = ? WHERE id = ?;
-			`, isValidEn, canonName, genreID)
-		}
-
-		if genreID > 0 {
-			_, _ = r.db.ExecContext(ctx, "INSERT OR IGNORE INTO track_genres (track_id, genre_id) VALUES (?, ?);", trackID, genreID)
-		}
-	}
-	return nil
 }
 
 // ----------------------------------------------------------------------------

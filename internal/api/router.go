@@ -135,9 +135,6 @@ func NewRouter(p RouterParams) http.Handler {
 		r.Route("/tags", func(r chi.Router) {
 			r.Use(authMiddleware)
 			r.Get("/", p.TagHandler.GetTags)
-			r.Post("/", p.TagHandler.SaveTags)
-			r.Post("/batch", p.TagHandler.BatchSaveTags)
-			r.Put("/batch", p.TagHandler.BatchSaveTags)
 			r.Post("/recognize-audio", p.TagHandler.RecognizeAudio)
 			r.Get("/cover", p.TagHandler.GetCover)
 			r.Get("/covers/search", p.TagHandler.SearchCovers)

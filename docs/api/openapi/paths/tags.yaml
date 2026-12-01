@@ -528,7 +528,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SaveTagsResponse
         '400':
-          description: Некорректный JSON или пустой path
+          description: Некорректный JSON или path. Для сохранения укажите путь к обычному файлу с расширением .mp3.
           content:
             application/json:
               schema:

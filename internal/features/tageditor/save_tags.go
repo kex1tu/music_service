@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/organizer"
 )
@@ -18,10 +19,21 @@ func (s *Service) SaveTags(ctx context.Context, tags TrackTags) error {
 	if err != nil {
 		return err
 	}
+	if !strings.EqualFold(filepath.Ext(fullPath), ".mp3") {
+		return ErrInvalidPath
+	}
 
 	dirLock := s.getDirLock(filepath.Dir(fullPath))
 	dirLock.Lock()
 	defer dirLock.Unlock()
+
+	info, err := safefs.Stat(fullPath)
+	if err != nil {
+		return fmt.Errorf("check track file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return ErrInvalidPath
+	}
 
 	write := func() error {
 		if err := id3.WriteTags(fullPath, tags, nil); err != nil {
@@ -32,22 +44,20 @@ func (s *Service) SaveTags(ctx context.Context, tags TrackTags) error {
 	if isTmp {
 		return write()
 	}
-	if s.trackIndex != nil {
-		return s.trackIndex.ChangeTrack(ctx, fullPath, fullPath, false, write)
+	if s.trackIndex == nil {
+		return errors.New("library track index not configured")
 	}
-	if err := write(); err != nil {
-		return err
-	}
-	if s.repo != nil {
-		return s.repo.UpdateTrackTags(ctx, tags.Path, tags)
-	}
-	return nil
+	return s.trackIndex.ChangeTrack(ctx, fullPath, fullPath, false, write)
 }
 
 // BatchSaveTags выполняет согласованное сохранение метаданных и раскладку дорожек альбома.
 func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*BatchSaveResponse, error) {
 	if s.organizer == nil {
 		return nil, errors.New("organizer service not configured")
+	}
+
+	if !s.organizer.HasTrackChanger() {
+		return nil, errors.New("organizer track index not configured")
 	}
 
 	// Нормализация одиночного трека (сингла): подтягивание полей альбома из трека
@@ -132,12 +142,6 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 		TrackResults:   res.TrackResults,
 		DestinationDir: res.DestinationDir,
 		Tracks:         res.Tracks,
-	}
-	if s.trackIndex == nil && s.repo != nil && len(res.Tracks) > 0 {
-		if err := s.repo.BatchUpdateTrackTags(ctx, res.Tracks); err != nil {
-			response.Success = false
-			response.Error = err.Error()
-		}
 	}
 	return response, nil
 }
