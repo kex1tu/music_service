@@ -72,23 +72,38 @@ func TestIntegration_PreflightSelectionUsesProductionQueue(t *testing.T) {
 	catalog := httptestCatalog(t, album)
 	it.deezerClient.SetBaseURL(catalog.URL)
 	const sourceURL = "https://www.deezer.com/album/302127"
+	type selectionRequest struct {
+		URL            string `json:"url"`
+		Source         string `json:"source"`
+		PreflightID    string `json:"preflight_id"`
+		SelectedTracks []int  `json:"selected_track_indices"`
+	}
 	for _, prefix := range []string{"/downloads", "/api/downloads"} {
 		t.Run(prefix, func(t *testing.T) {
-			var preview downloader.PreflightResponse
-			integrationJSON(t, it, cookie, "POST", prefix+"/preflight", downloader.PreflightRequest{URL: sourceURL, Source: "deezer"}, &preview, 200)
+			var preview struct {
+				PreflightID string `json:"preflight_id"`
+				Tracks      []struct {
+					Title string `json:"title"`
+				} `json:"tracks"`
+			}
+			integrationJSON(t, it, cookie, "POST", prefix+"/preflight", map[string]string{
+				"url": sourceURL, "source": "deezer",
+			}, &preview, http.StatusOK)
 			if preview.PreflightID == "" || len(preview.Tracks) != 2 || preview.Tracks[1].Title != "Aerodynamic" {
 				t.Fatalf("unexpected preview: %+v", preview)
 			}
 			// Invalid selections must not leave a persisted or in-memory job.
+			selection := selectionRequest{URL: sourceURL, Source: "deezer", PreflightID: preview.PreflightID}
 			for _, indices := range [][]int{{2}, {1, 1}} {
-				integrationJSON(t, it, cookie, "POST", "/downloads/", downloader.CreateJobRequest{
-					URL: sourceURL, Source: "deezer", PreflightID: preview.PreflightID, SelectedTrackIndices: indices,
-				}, nil, 400)
+				selection.SelectedTracks = indices
+				integrationJSON(t, it, cookie, "POST", "/downloads", selection, nil, http.StatusBadRequest)
+			}
+			if stored, err := it.downloader.Repo().GetAllJobs(t.Context()); err != nil || len(stored) != 0 {
+				t.Fatalf("invalid requests left persisted jobs: %+v, %v", stored, err)
 			}
 			var job downloader.Job
-			integrationJSON(t, it, cookie, "POST", "/downloads/", downloader.CreateJobRequest{
-				URL: sourceURL, Source: "deezer", PreflightID: preview.PreflightID, SelectedTrackIndices: []int{1},
-			}, &job, 200)
+			selection.SelectedTracks = []int{1}
+			integrationJSON(t, it, cookie, "POST", "/downloads", selection, &job, http.StatusOK)
 			var polled downloader.Job
 			integrationJSON(t, it, cookie, "GET", "/downloads/"+job.ID, nil, &polled, 200)
 			stored, err := it.downloader.Repo().GetJob(t.Context(), job.ID)
@@ -174,7 +189,12 @@ func TestIntegration_RedownloadConfirmationUsesProductionModules(t *testing.T) {
 			it := setupIntegrationServer(t)
 			cookie := loginForCookie(t, it.server.URL)
 			const path = "Band/Album/01. Original.mp3"
-			original, err := testkit.CreateDummyMP3(it.musicSb, path, "Original", "Band", "Album")
+			const originalGenre = "Original custom genre"
+			original, err := testkit.CreateDummyMP3WithTags(it.musicSb, path, id3.TrackTags{
+				Title: "Original", Artist: "Band", Album: "Album", AlbumArtist: "Band",
+				TrackNumber: 1, TrackTotal: 1, DiscNumber: 1, DiscTotal: 1, Year: 2026,
+				Genre: originalGenre,
+			}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,30 +242,44 @@ func TestIntegration_RedownloadConfirmationUsesProductionModules(t *testing.T) {
 			if got, err := os.ReadFile(original); err != nil || !bytes.Equal(got, originalBytes) {
 				t.Fatalf("original changed before confirmation: %v", err)
 			}
-			var reply struct {
+			type confirmationResponse struct {
 				Results []struct {
 					TrackID string `json:"track_id"`
 					Path    string `json:"path"`
 					Error   string `json:"error"`
 				}
 			}
-			integrationJSON(t, it, cookie, "POST", confirmPath, confirm, &reply, 200)
-			if len(reply.Results) != 1 || reply.Results[0].TrackID != trackID || reply.Results[0].Error != "" || reply.Results[0].Path == "" {
+			var reply confirmationResponse
+			integrationJSON(t, it, cookie, "POST", confirmPath, confirm, &reply, http.StatusOK)
+			if len(reply.Results) != 1 || reply.Results[0].TrackID != trackID || reply.Results[0].Error != "" || reply.Results[0].Path != path {
 				t.Fatalf("confirmation failed: %+v", reply)
 			}
-			// Repeating confirmation returns the saved receipt without replacing again.
-			integrationJSON(t, it, cookie, "POST", confirmPath, confirm, nil, 200)
 			stored, err := it.downloader.Repo().GetJob(t.Context(), job.ID)
 			if err != nil || stored == nil || len(stored.RedownloadTargets) != 1 || !stored.RedownloadTargets[0].Confirmed {
 				t.Fatalf("confirmation receipt missing: %+v, %v", stored, err)
 			}
-			full, err := it.musicSb.Resolve(reply.Results[0].Path, false)
-			if err != nil {
+
+			// A repeated confirmation must return the receipt without writing it again.
+			if _, err := it.database.Conn().ExecContext(t.Context(), `
+				CREATE TRIGGER reject_confirmed_receipt_update
+				BEFORE UPDATE OF selection_json ON download_jobs
+				WHEN json_extract(OLD.selection_json, '$.redownload_targets[0].confirmed') = 1
+				BEGIN SELECT RAISE(ABORT, 'unexpected confirmation receipt rewrite'); END
+			`); err != nil {
 				t.Fatal(err)
 			}
-			tags, err := id3.ReadTags(full, reply.Results[0].Path)
+			var replay confirmationResponse
+			integrationJSON(t, it, cookie, "POST", confirmPath, confirm, &replay, http.StatusOK)
+			if len(replay.Results) != 1 || replay.Results[0] != reply.Results[0] {
+				t.Fatalf("repeated confirmation returned %+v, want %+v", replay.Results, reply.Results)
+			}
+
+			tags, err := id3.ReadTags(original, path)
 			if err != nil || tags.SourceURL != "https://soundcloud.com/fixture/replacement" || tags.Bitrate != 320 {
 				t.Fatalf("imported metadata: %+v, %v", tags, err)
+			}
+			if tags.Genre != originalGenre {
+				t.Fatalf("imported genre = %q, want %q", tags.Genre, originalGenre)
 			}
 			if got, err := os.ReadFile(lrc); err != nil || string(got) != "[00:00.00] Original lyrics" {
 				t.Fatalf("original lyrics lost: %q, %v", got, err)
