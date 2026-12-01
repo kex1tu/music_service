@@ -43,13 +43,11 @@ func IsAllowedURL(rawURL string) bool {
 	return false
 }
 
-// AudioQualityTelemetry содержит спектральные и кодековые метрики исходного аудиопотока.
-type AudioQualityTelemetry struct {
-	SourceCodec   string `json:"source_codec"`   // "opus", "aac", "mp3", "flac"
-	SourceBitrate int    `json:"source_bitrate"` // в bps: e.g. 128000, 160000, 320000
-	CutoffHz      int    `json:"cutoff_hz"`      // e.g. 15400, 18500, 20500
-	QualityTier   string `json:"quality_tier"`   // "true_320k", "hq_opus", "upscaled_128k", "lossless"
-	Description   string `json:"description"`    // e.g. "YouTube AAC 128k (Срез ~15.4 kHz)"
+// SourceAudioMetrics содержит измерения исходного аудиопотока до конвертации.
+type SourceAudioMetrics struct {
+	SourceCodec       string `json:"source_codec"`
+	SourceBitrate     int    `json:"source_bitrate,omitempty"` // бит/с
+	SpectralRolloffHz int    `json:"spectral_rolloff_hz,omitempty"`
 }
 
 // ResolvedTrack defines the standardized track model across all sources.
@@ -78,7 +76,7 @@ type ResolvedTrack struct {
 	Error            *string                       `json:"error,omitempty"`
 	VersionStatus    string                        `json:"version_status,omitempty"`
 	Candidates       []db.SoundCloudCandidateItem  `json:"candidates,omitempty"`
-	AudioQuality     *AudioQualityTelemetry        `json:"audio_quality,omitempty"`
+	SourceAudio      *SourceAudioMetrics           `json:"source_audio,omitempty"`
 	QuickListenSpots []censorcheck.QuickListenSpot `json:"quick_listen_spots,omitempty"`
 	MatchScore       float64                       `json:"match_score,omitempty"`
 	IsLowMatch       bool                          `json:"is_low_match,omitempty"`

@@ -131,6 +131,9 @@ func (s *Service) processSingleTrack(
 	total int,
 ) bool {
 	streamURL := track.AudioSourceURL
+	if track.SourceAudio != nil {
+		job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) { tr.SourceAudio = nil })
+	}
 
 	if streamURL == "" || strings.Contains(streamURL, "deezer.com") {
 		errStr := "Выберите источник трека или релиза вручную"
@@ -165,10 +168,9 @@ func (s *Service) processSingleTrack(
 		return false
 	}
 
-	// Анализ аудио-качества (telemetry)
-	quality := s.analyzeAudioQuality(ctx, rawAudioFile)
+	metrics := downloadmedia.AnalyzeSourceAudio(ctx, rawAudioFile)
 	job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
-		tr.AudioQuality = quality
+		tr.SourceAudio = metrics
 	})
 
 	// Конвертация в MP3 320 kbps CBR

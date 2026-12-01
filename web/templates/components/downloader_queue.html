@@ -329,20 +329,16 @@
                                     <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-full">
                                         <span class="text-xs font-mono tabular-nums text-content-muted" x-text="window.AppFormatters ? window.AppFormatters.formatDuration(track.duration) : track.duration + 'с'"></span>
 
-                                        <!-- Телеметрия качества звука (Cutoff & Spek) -->
-                                        <template x-if="track.audio_quality">
-                                            <span
-                                                class="badge-studio text-xs py-0.5 px-1.5 border shrink-0 transition"
-                                                :class="{
-                                                    'text-emerald-300 border-emerald-500/30': track.audio_quality.quality_tier === 'true_320k' || track.audio_quality.quality_tier === 'lossless',
-                                                    'text-sky-300 border-sky-500/30': track.audio_quality.quality_tier === 'hq_opus',
-                                                    'text-amber-300 border-amber-500/30': track.audio_quality.quality_tier === 'upscaled_128k'
-                                                }"
-                                                :title="track.audio_quality.description">
-                                                <span x-text="track.audio_quality.source_codec.toUpperCase() + (track.audio_quality.source_bitrate > 0 ? ' ' + Math.round(track.audio_quality.source_bitrate/1000) + 'k' : '')"></span>
-                                                <span>•</span>
-                                                <span x-text="'~' + (track.audio_quality.cutoff_hz/1000).toFixed(1) + ' kHz'"></span>
+                                        <template x-if="track.source_audio">
+                                            <span class="badge-studio flex flex-wrap gap-x-1 font-mono tabular-nums text-xs py-0.5 px-1.5 border border-surface-border text-content-secondary"
+                                                title="Исходный аудиопоток. Rolloff измерен на фрагменте первой звуковой дорожки.">
+                                                <span x-text="track.source_audio.source_codec.toUpperCase()"></span>
+                                                <span x-show="track.source_audio.source_bitrate" x-text="Math.round(track.source_audio.source_bitrate / 1000) + ' кбит/с'"></span>
+                                                <span x-text="track.source_audio.spectral_rolloff_hz ? 'Rolloff ' + (track.source_audio.spectral_rolloff_hz / 1000).toFixed(1).replace('.', ',') + ' кГц' : 'Спектр: нет данных'"></span>
                                             </span>
+                                        </template>
+                                        <template x-if="!track.source_audio && (track.converted_path || track.error || track.status === 'ready')">
+                                            <span class="text-xs text-content-muted">Исходник: нет данных</span>
                                         </template>
 
                                         <!-- Бейдж оригинальности -->

@@ -131,12 +131,17 @@ func (s *Service) SwitchTrackVersion(ctx context.Context, trackID, targetURL str
 				tr.Status = "waiting_source"
 				tr.Error = &errStr
 				tr.AudioSourceURL = targetURL
+				tr.SourceAudio = nil
 				tr.VersionStatus = "manual"
 			})
 		}
 		return nil, fmt.Errorf("failed to download audio from target URL: %w", dErr)
 	}
 	defer safefs.Remove(rawFile)
+	var metrics *resolver.SourceAudioMetrics
+	if foundJob != nil {
+		metrics = downloadmedia.AnalyzeSourceAudio(ctx, rawFile)
+	}
 
 	// 6. Перекодирование в MP3 320 kbps CBR
 	tmpMP3File := filepath.Join(s.tmpSandbox.Root(), fmt.Sprintf("switch_%d.mp3", time.Now().UnixNano()))
@@ -254,6 +259,7 @@ func (s *Service) SwitchTrackVersion(ctx context.Context, trackID, targetURL str
 		relConverted, _ := s.tmpSandbox.ToRelative(destPath)
 		foundJob.UpdateTrack(foundIdx, func(tr *resolver.ResolvedTrack) {
 			tr.AudioSourceURL = targetURL
+			tr.SourceAudio = metrics
 			tr.VersionStatus = "manual"
 			tr.Duration = candDuration
 			tr.ConvertedPath = &relConverted

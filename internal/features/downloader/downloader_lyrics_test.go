@@ -74,7 +74,16 @@ func main() {
 		realOut := strings.Replace(out, "%(ext)s", "mp3", 1)
 		_ = os.MkdirAll(filepath.Dir(realOut), 0755)
 		minimalMP3 := []byte{0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-		_ = os.WriteFile(realOut, minimalMP3, 0644)
+		if fixture := os.Getenv("MUSIC_MANAGER_TEST_RAW_FIXTURE"); fixture != "" {
+			var err error
+			minimalMP3, err = os.ReadFile(fixture)
+			if err != nil {
+				panic(err)
+			}
+		}
+		if err := os.WriteFile(realOut, minimalMP3, 0644); err != nil {
+			panic(err)
+		}
 	}
 }
 `
