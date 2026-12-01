@@ -218,23 +218,26 @@ func TestTagEditor_ReadTags_AlbumDirectory(t *testing.T) {
 func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
 
-	relPath := "Collabs/01. Hit.mp3"
+	relPath := "Collabs/01. Hit.MP3"
 	env.CreateDummyMP3(relPath, "Original Title", "Artist A", "Collab Album")
 
 	// Save tags with double backslash (UI representation)
 	savePayload := id3.TrackTags{
 		Path:        relPath,
-		Title:       "Updated Hit",
+		Title:       "Новый хит",
 		Artist:      "Artist A\\\\Artist B\\\\Artist C", // Multi-artist
 		Album:       "Collab Album",
 		AlbumArtist: "Artist A",
 		TrackNumber: 1,
-		TrackTotal:  1,
+		TrackTotal:  8,
+		DiscNumber:  2,
+		DiscTotal:   3,
 		Year:        2026,
 		Genre:       "Hip Hop\\\\Trap", // Multi-genre
 	}
 
 	resp := env.PostJSON("/tags", savePayload)
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d, body: %s", resp.StatusCode, string(env.ReadBody(resp)))
 	}
@@ -249,6 +252,9 @@ func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 		t.Fatalf("failed to read back tags: %v", err)
 	}
 
+	if readTags.Title != savePayload.Title || readTags.TrackNumber != 1 || readTags.TrackTotal != 8 || readTags.DiscNumber != 2 || readTags.DiscTotal != 3 {
+		t.Errorf("unexpected title or track/disc numbers: %+v", readTags)
+	}
 	if readTags.Artist != "Artist A\\\\Artist B\\\\Artist C" {
 		t.Errorf("expected UI-formatted artist, got %q", readTags.Artist)
 	}
@@ -263,20 +269,54 @@ func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 	}
 
 	// ID3v2.4 header check (ID3 + version 4.0)
-	if string(fileBytes[:3]) != "ID3" || fileBytes[3] != 4 {
+	if len(fileBytes) < 10 || string(fileBytes[:3]) != "ID3" || fileBytes[3] != 4 {
 		t.Fatalf("expected ID3v2.4 tag header")
 	}
 
 	// TPE1 (Lead performer) frame payload check: "Artist A\x00Artist B\x00Artist C"
-	expectedTPE1Payload := []byte("Artist A\x00Artist B\x00Artist C")
+	expectedTPE1Payload := []byte("\x03Artist A\x00Artist B\x00Artist C")
 	if !bytes.Contains(fileBytes, expectedTPE1Payload) {
-		t.Errorf("binary ID3 frame does not contain null-separated artists")
+		t.Errorf("binary ID3 frame does not contain UTF-8 null-separated artists")
 	}
 
 	// Verify no lyrics frames (USLT / SYLT) exist
 	if bytes.Contains(fileBytes, []byte("USLT")) || bytes.Contains(fileBytes, []byte("SYLT")) {
 		t.Errorf("forbidden lyrics frame (USLT/SYLT) found embedded in MP3")
 	}
+}
+
+func TestTagEditor_SaveTagsRejectsNonMP3(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	libraryFile := env.CreateDummyFile(env.MusicSandbox, "Album/song.lrc", []byte("[00:01.00]Library lyrics"))
+	stagingFile := env.CreateDummyFile(env.TmpSandbox, "job/song.txt", []byte("Staged lyrics"))
+
+	for _, tc := range []struct {
+		path string
+		full string
+	}{
+		{"Album/song.lrc", libraryFile},
+		{"tmp_downloads/job/song.txt", stagingFile},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			before, err := os.ReadFile(tc.full)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := env.PostJSON("/tags", id3.TrackTags{Path: tc.path, Title: "Unexpected tag"})
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("save status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
+			}
+			after, err := os.ReadFile(tc.full)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Error("tag save changed the lyrics file")
+			}
+		})
+	}
+	assertSQLCount(t, env, 0, "SELECT count(*) FROM library_index_pending")
 }
 
 // 5. Batch Tag Save with Single Track Propagation

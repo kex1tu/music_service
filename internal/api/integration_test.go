@@ -19,10 +19,12 @@ import (
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
+	featureAudit "music-manager/internal/features/audit"
+	"music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureRadar "music-manager/internal/features/radar"
 	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/internal/id3"
-	"music-manager/internal/services/downloader"
 	"music-manager/internal/services/lyrics"
 	"music-manager/internal/services/organizer"
 	"music-manager/internal/services/radar"
@@ -31,18 +33,27 @@ import (
 )
 
 type integrationContext struct {
-	server       *httptest.Server
-	router       http.Handler
-	cfg          *config.Config
-	database     *db.DB
-	musicSb      *sandbox.PathSandbox
-	tmpSb        *sandbox.PathSandbox
-	scanner      *scanner.Scanner
-	downloader   *downloader.Service
-	deezerClient *resolver.DeezerClient
+	server           *httptest.Server
+	router           http.Handler
+	cfg              *config.Config
+	database         *db.DB
+	musicSb          *sandbox.PathSandbox
+	tmpSb            *sandbox.PathSandbox
+	scanner          *scanner.Scanner
+	downloader       *downloader.Service
+	downloaderModule *downloader.Module
+	deezerClient     *resolver.DeezerClient
 }
 
 func setupIntegrationServer(t *testing.T) *integrationContext {
+	t.Helper()
+	return setupIntegrationServerWithPassword(t, "integration_pass")
+}
+
+// Keep the feature modules and their library/queue dependencies aligned with
+// main. Workers start paused; tests explicitly resume them when media is mocked.
+func setupIntegrationServerWithPassword(t *testing.T, password string) *integrationContext {
+	t.Helper()
 	tempDir := t.TempDir()
 	musicDir := filepath.Join(tempDir, "music")
 	tmpDir := filepath.Join(tempDir, "tmp")
@@ -58,7 +69,10 @@ func setupIntegrationServer(t *testing.T) *integrationContext {
 		t.Fatal(err)
 	}
 
-	pwHash, _ := auth.HashPassword("integration_pass")
+	pwHash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cfg := &config.Config{
 		Host:                   "127.0.0.1",
 		Port:                   8010,
@@ -77,90 +91,113 @@ func setupIntegrationServer(t *testing.T) *integrationContext {
 	}
 	t.Cleanup(func() { database.Close() })
 
-	deezerClient := resolver.NewDeezerClient()
+	// Force the test transport even if the host has a Deezer proxy configured.
+	deezerClient := resolver.NewDeezerClient(http.DefaultTransport)
 	matcher := resolver.NewAudioMatcher("")
+	matcher.SetConfig(cfg)
+	itunesClient := resolver.NewITunesClient(nil)
+	matcher.SetCatalogClients(deezerClient, itunesClient)
 	res := resolver.NewSourceResolver(deezerClient, matcher, "")
-
-	jobMgr := downloader.NewJobManager(database)
-	downSvc := downloader.NewService(context.Background(), jobMgr, res, tmpSb, musicSb, "", 2)
-	downSvc.PauseQueue() // pause queue during tests so we control async jobs
-	t.Cleanup(downSvc.Close)
 
 	orgSvc := organizer.NewService(musicSb, tmpSb)
 	lyrSvc := lyrics.NewService(musicSb)
+	yandexClient := resolver.NewYandexMusicClient("", "")
+	lyrSvc.SetYandexClient(yandexClient)
 	scannerSvc := scanner.NewScanner(musicSb, database, deezerClient, tmpSb)
 	orgSvc.SetTrackChanger(scannerSvc)
 
-	agg := resolver.NewDiscographyAggregator(deezerClient, nil, nil, database)
+	downSvc := downloader.NewService(downloader.ServiceConfig{
+		Repo: downloader.NewRepository(database.Conn()), Resolver: res, Matcher: matcher,
+		Lyrics: lyrSvc, TmpSandbox: tmpSb, MusicSandbox: musicSb,
+		MaxConcurrent: cfg.MaxConcurrentDownloads,
+	})
+	downSvc.PauseQueue()
+	if err := downSvc.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = downSvc.Close() })
+	downModule := downloader.NewModule(downSvc, deezerClient)
+
+	mbClient := resolver.NewMusicBrainzClient("")
+	agg := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
 	radarSvc := radar.NewService(database, agg, cfg)
 
 	authHandler := handlers.NewAuthHandler(cfg)
-	downHandler := handlers.NewDownloadHandler(downSvc, deezerClient)
-	tagHandler := handlers.NewTagHandler(musicSb, tmpSb, orgSvc, deezerClient)
-	fileHandler := handlers.NewFileHandler(handlers.FileHandlerParams{
-		MusicSandbox: musicSb,
-		TmpSandbox:   tmpSb,
-		Database:     database,
-		Downloader:   downSvc,
-		Organizer:    orgSvc,
-		Deezer:       deezerClient,
-		Lyrics:       lyrSvc,
-		Scanner:      scannerSvc,
-	})
 	lyrHandler := handlers.NewLyricsHandler(lyrSvc)
-	radarHandler := handlers.NewRadarHandler(radarSvc, database)
+	tagRepo := featureTagEditor.NewRepository(database.Conn())
+	tagModule := featureTagEditor.NewModule(featureTagEditor.NewService(featureTagEditor.ServiceConfig{
+		MusicSandbox: musicSb, TmpSandbox: tmpSb, Repo: tagRepo, TrackIndex: scannerSvc,
+		Organizer: orgSvc, Deezer: deezerClient, MusicBrainz: mbClient,
+		Shazam: resolver.NewShazamProvider(itunesClient), Lyrics: lyrSvc,
+		Enricher: res.Enricher(), TokenStore: tagRepo,
+	}))
+	censorship, err := featureAudit.NewCensorshipAudit(database.Conn(), musicSb, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobStarter := &testDownloaderJobStarter{downSvc: downSvc}
+	auditSvc := featureAudit.NewService(featureAudit.ServiceConfig{
+		Censorship: censorship, MusicSandbox: musicSb, TmpSandbox: tmpSb,
+		Repo: featureAudit.NewRepository(database.Conn()), DB: database.Conn(),
+		JobStarter: jobStarter, BackfillStarter: jobStarter, Organizer: orgSvc,
+		Scanner: scannerSvc, TrackIndex: scannerSvc, DeletionIndex: scannerSvc,
+		Lyrics: lyrSvc, Enricher: res.Enricher(), Deezer: deezerClient, Yandex: yandexClient,
+		YTMusic: resolver.NewYouTubeMusicClient(""), ITunes: itunesClient,
+	})
+	t.Cleanup(func() { _ = auditSvc.Close() })
+	radarModule := featureRadar.NewModule(featureRadar.NewService(featureRadar.ServiceConfig{
+		Repo: featureRadar.NewRepository(database.Conn()), Scanner: radarSvc,
+	}))
 
 	fileManagerRepo := featureFileManager.NewRepository(database.Conn())
 	fileManagerSvc := featureFileManager.NewService(featureFileManager.ServiceConfig{
-		MusicSandbox: musicSb,
-		TmpSandbox:   tmpSb,
-		Repo:         fileManagerRepo,
-		Organizer:    &testFileManagerOrganizerAdapter{sb: musicSb},
-		Scanner:      &testFileManagerScannerAdapter{scanner: scannerSvc, sb: musicSb},
-		JobCreator:   &testFileManagerJobCreator{downSvc: downSvc},
-		SourceFinder: &testFileManagerSourceFinder{deezer: deezerClient},
+		MusicSandbox:        musicSb,
+		TmpSandbox:          tmpSb,
+		Repo:                fileManagerRepo,
+		Organizer:           &testFileManagerOrganizerAdapter{sb: musicSb, index: scannerSvc},
+		LibraryIndex:        scannerSvc,
+		Scanner:             &testFileManagerScannerAdapter{scanner: scannerSvc, sb: musicSb},
+		RedownloadQueue:     downSvc,
+		RedownloadOrganizer: orgSvc,
 	})
 	fileManagerModule := featureFileManager.NewModule(fileManagerSvc)
-
-	tagRepo := featureTagEditor.NewRepository(database.Conn())
-	tagEditorSvc := featureTagEditor.NewService(featureTagEditor.ServiceConfig{
-		MusicSandbox: musicSb,
-		TmpSandbox:   tmpSb,
-		Repo:         tagRepo,
-		TrackIndex:   scannerSvc,
-		Organizer:    orgSvc,
-		Deezer:       deezerClient,
-		Lyrics:       lyrSvc,
-		TokenStore:   tagRepo,
-	})
-	tagEditorModule := featureTagEditor.NewModule(tagEditorSvc)
 
 	router := NewRouter(RouterParams{
 		Config:            cfg,
 		AuthHandler:       authHandler,
-		DownloadHandler:   downHandler,
-		TagEditorModule:   tagEditorModule,
-		TagHandler:        tagHandler,
-		FileHandler:       fileHandler,
+		DownloaderModule:  downModule,
+		TagEditorModule:   tagModule,
+		AuditModule:       featureAudit.NewModule(auditSvc),
 		FileManagerModule: fileManagerModule,
 		LyricsHandler:     lyrHandler,
-		RadarHandler:      radarHandler,
+		RadarModule:       radarModule,
 	})
 
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
 	return &integrationContext{
-		server:       server,
-		router:       router,
-		cfg:          cfg,
-		database:     database,
-		musicSb:      musicSb,
-		tmpSb:        tmpSb,
-		scanner:      scannerSvc,
-		downloader:   downSvc,
-		deezerClient: deezerClient,
+		server:           server,
+		router:           router,
+		cfg:              cfg,
+		database:         database,
+		musicSb:          musicSb,
+		tmpSb:            tmpSb,
+		scanner:          scannerSvc,
+		downloader:       downSvc,
+		downloaderModule: downModule,
+		deezerClient:     deezerClient,
 	}
+}
+
+// Completed media is supplied as a fixture; persistence and queue registration
+// still use the production repository and service, with no legacy JobManager.
+func seedDownloadJob(t *testing.T, it *integrationContext, job *downloader.Job) {
+	t.Helper()
+	if err := it.downloader.Repo().SaveJob(t.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+	it.downloader.AddJob(job)
 }
 
 func loginForCookie(t *testing.T, serverURL string) *http.Cookie {
@@ -577,7 +614,8 @@ func TestIntegration_FullDownloadFlow(t *testing.T) {
 }
 
 type testFileManagerOrganizerAdapter struct {
-	sb *sandbox.PathSandbox
+	sb    *sandbox.PathSandbox
+	index organizer.TrackChanger
 }
 
 func (a *testFileManagerOrganizerAdapter) RenameFile(oldRel, newRel string) ([]string, error) {
@@ -589,12 +627,12 @@ func (a *testFileManagerOrganizerAdapter) RenameFile(oldRel, newRel string) ([]s
 	if err != nil {
 		return nil, err
 	}
-	target, err := organizer.MoveTrackWithCompanions(oldFull, newFull, false)
-	if err != nil {
+	target, err := organizer.MoveIndexedTrack(context.Background(), a.index, oldFull, newFull, false, nil)
+	if target == "" {
 		return nil, err
 	}
 	relTarget, _ := a.sb.ToRelative(target)
-	return []string{relTarget}, nil
+	return []string{relTarget}, err
 }
 
 func (a *testFileManagerOrganizerAdapter) SyncCompanions(oldBaseRel, newBaseRel string) error {
@@ -618,38 +656,22 @@ func (a *testFileManagerScannerAdapter) RemoveFile(ctx context.Context, relPath 
 	return a.scanner.RemoveFile(relPath)
 }
 
-type testFileManagerJobCreator struct {
+type testDownloaderJobStarter struct {
 	downSvc *downloader.Service
 }
 
-func (j *testFileManagerJobCreator) CreateJob(ctx context.Context, rawURL, source string) (string, error) {
-	job, err := j.downSvc.CreateJob(rawURL, source)
+func (j *testDownloaderJobStarter) CreateJob(ctx context.Context, rawURL, source string) (string, error) {
+	job, err := j.downSvc.CreateJob(ctx, rawURL, source)
 	if err != nil {
 		return "", err
 	}
 	return job.ID, nil
 }
 
-type testFileManagerSourceFinder struct {
-	deezer *resolver.DeezerClient
-}
-
-func (f *testFileManagerSourceFinder) FindTrackURL(ctx context.Context, artist, title, album string, duration int) (string, error) {
-	if f.deezer != nil && (artist != "" || title != "") {
-		tracks, err := f.deezer.SearchTracks(ctx, fmt.Sprintf("%s %s", artist, title))
-		if err == nil && len(tracks) > 0 {
-			return fmt.Sprintf("https://www.deezer.com/track/%d", tracks[0].ID), nil
-		}
+func (j *testDownloaderJobStarter) CreateBackfillJob(ctx context.Context, folder, album, artist, deezerID string, urls []string, numbers []int, positions ...db.BackfillSelection) (string, error) {
+	job, err := j.downSvc.CreateBackfillJob(ctx, folder, album, artist, deezerID, urls, numbers, positions...)
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("source not found for track %s - %s", artist, title)
-}
-
-func (f *testFileManagerSourceFinder) FindAlbumURL(ctx context.Context, artist, album string) (string, error) {
-	if f.deezer != nil && (artist != "" || album != "") {
-		albums, err := f.deezer.SearchAlbums(ctx, fmt.Sprintf("%s %s", artist, album))
-		if err == nil && len(albums) > 0 {
-			return fmt.Sprintf("https://www.deezer.com/album/%d", albums[0].ID), nil
-		}
-	}
-	return "", fmt.Errorf("source not found for album %s - %s", artist, album)
+	return job.ID, nil
 }

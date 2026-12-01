@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/organizer"
 )
@@ -18,10 +19,21 @@ func (s *Service) SaveTags(ctx context.Context, tags TrackTags) error {
 	if err != nil {
 		return err
 	}
+	if !strings.EqualFold(filepath.Ext(fullPath), ".mp3") {
+		return ErrInvalidPath
+	}
 
 	dirLock := s.getDirLock(filepath.Dir(fullPath))
 	dirLock.Lock()
 	defer dirLock.Unlock()
+
+	info, err := safefs.Stat(fullPath)
+	if err != nil {
+		return fmt.Errorf("check track file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return ErrInvalidPath
+	}
 
 	write := func() error {
 		if err := id3.WriteTags(fullPath, tags, nil); err != nil {

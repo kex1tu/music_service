@@ -28,7 +28,7 @@ func TestLibraryArtistAlbumConcurrentCreation(t *testing.T) {
 
 			artID, err := db.GetOrCreateLibraryArtist(ctx, env.DB.Conn(), artistName)
 			if err != nil {
-				t.Errorf("GetOrCreateArtist failed: %v", err)
+				t.Errorf("GetOrCreateLibraryArtist failed: %v", err)
 				return
 			}
 			if artID <= 0 {
@@ -38,7 +38,7 @@ func TestLibraryArtistAlbumConcurrentCreation(t *testing.T) {
 
 			albID, err := db.UpsertLocalAlbum(ctx, env.DB.Conn(), albumTitle, artID, artistName, 2026, "Parallel Symphony", false)
 			if err != nil {
-				t.Errorf("GetOrCreateAlbum failed: %v", err)
+				t.Errorf("UpsertLocalAlbum failed: %v", err)
 				return
 			}
 			if albID <= 0 {
@@ -52,8 +52,12 @@ func TestLibraryArtistAlbumConcurrentCreation(t *testing.T) {
 
 	// Verify exactly one artist and one album were created
 	var artistCount, albumCount int
-	_ = env.DB.Conn().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM artists WHERE name = ?", artistName).Scan(&artistCount)
-	_ = env.DB.Conn().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM albums WHERE title = ?", albumTitle).Scan(&albumCount)
+	if err := env.DB.Conn().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM artists WHERE name = ?", artistName).Scan(&artistCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.DB.Conn().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM albums WHERE title = ?", albumTitle).Scan(&albumCount); err != nil {
+		t.Fatal(err)
+	}
 
 	if artistCount != 1 {
 		t.Errorf("expected exactly 1 artist row, found %d", artistCount)
@@ -73,20 +77,23 @@ func TestLibraryArtistCreationRollback(t *testing.T) {
 		t.Fatalf("failed to begin tx: %v", err)
 	}
 
+	defer tx.Rollback()
+
 	artistID, err := db.GetOrCreateLibraryArtist(ctx, tx, "Rollback Artist")
 	if err != nil {
-		t.Fatalf("tx GetOrCreateArtist failed: %v", err)
+		t.Fatalf("tx GetOrCreateLibraryArtist failed: %v", err)
 	}
 	if artistID <= 0 {
 		t.Fatalf("invalid artistID: %d", artistID)
 	}
 
-	// Rollback transaction
-	_ = tx.Rollback()
-
-	// Check that artist does NOT exist in the main database
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 	var count int
-	_ = env.DB.Conn().QueryRowContext(ctx, "SELECT COUNT(*) FROM artists WHERE name = 'Rollback Artist'").Scan(&count)
+	if err := env.DB.Conn().QueryRowContext(ctx, "SELECT COUNT(*) FROM artists WHERE name = 'Rollback Artist'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
 	if count != 0 {
 		t.Errorf("expected 0 artists after rollback, found %d", count)
 	}

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -124,6 +126,20 @@ func TestTagEditorSingleIndexMatchesScan(t *testing.T) {
 				if indexed {
 					assertSQLCount(t, env, 1, "SELECT count(*) FROM tracks WHERE id=? AND file_path=?", oldID, path)
 				}
+				updated, err := env.DB.SearchLibrary(t.Context(), "Edited", 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(updated.Tracks) != 1 || updated.Tracks[0].Path != path || updated.Tracks[0].Title != tags.Title {
+					t.Fatalf("updated track missing from search: %+v", updated.Tracks)
+				}
+				stale, err := env.DB.SearchLibrary(t.Context(), "Old", 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(stale.Tracks) != 0 {
+					t.Fatalf("old title remains in search: %+v", stale.Tracks)
+				}
 				assertScanUnchanged(t, env, 1)
 			}
 		})
@@ -141,6 +157,8 @@ func TestTagEditorBatchIndexMatchesScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const lyrics = "[00:01.00]First line"
+	stagingLyrics := env.CreateDummyFile(env.TmpSandbox, "job/one.lrc", []byte(lyrics))
 	_, err = testkit.CreateDummyMP3(env.TmpSandbox, "job/two.mp3", "Two", "Artist", "Album")
 	if err != nil {
 		t.Fatal(err)
@@ -155,8 +173,21 @@ func TestTagEditorBatchIndexMatchesScan(t *testing.T) {
 	if !res.Success || len(res.Tracks) != 2 {
 		t.Fatalf("batch failed: %+v", res)
 	}
-	if res.Tracks[0].Path == "Album - Artist/01. Song.mp3" {
-		t.Fatal("collision overwrote occupied path")
+	const occupied = "Album - Artist/01. Song.mp3"
+	if res.Tracks[0].Path == occupied || res.Tracks[1].Path != "Album - Artist/02. Second.mp3" {
+		t.Fatalf("unexpected paths after canonical move with collision: %+v", res.Tracks)
+	}
+	assertSQLCount(t, env, 1, "SELECT count(*) FROM tracks WHERE file_path=? AND title='Occupied'", occupied)
+	movedTrack := res.Tracks[0].Path
+	movedLyrics, err := env.MusicSandbox.Resolve(strings.TrimSuffix(movedTrack, filepath.Ext(movedTrack))+".lrc", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(movedLyrics); err != nil || string(data) != lyrics {
+		t.Fatalf("companion lyrics were not moved with the track: %q, %v", data, err)
+	}
+	if _, err := os.Stat(stagingLyrics); !os.IsNotExist(err) {
+		t.Fatalf("staging lyrics still exist: %v", err)
 	}
 	if _, err := os.Stat(first); !os.IsNotExist(err) {
 		t.Fatalf("staging source still exists: %v", err)
