@@ -20,6 +20,7 @@ import (
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/downloader"
 	"music-manager/internal/services/lyrics"
@@ -87,7 +88,8 @@ func setupIntegrationServer(t *testing.T) *integrationContext {
 
 	orgSvc := organizer.NewService(musicSb, tmpSb)
 	lyrSvc := lyrics.NewService(musicSb)
-	scannerSvc := scanner.NewScanner(musicSb, database, deezerClient)
+	scannerSvc := scanner.NewScanner(musicSb, database, deezerClient, tmpSb)
+	orgSvc.SetTrackChanger(scannerSvc)
 
 	agg := resolver.NewDiscographyAggregator(deezerClient, nil, nil, database)
 	radarSvc := radar.NewService(database, agg, cfg)
@@ -120,10 +122,24 @@ func setupIntegrationServer(t *testing.T) *integrationContext {
 	})
 	fileManagerModule := featureFileManager.NewModule(fileManagerSvc)
 
+	tagRepo := featureTagEditor.NewRepository(database.Conn())
+	tagEditorSvc := featureTagEditor.NewService(featureTagEditor.ServiceConfig{
+		MusicSandbox: musicSb,
+		TmpSandbox:   tmpSb,
+		Repo:         tagRepo,
+		TrackIndex:   scannerSvc,
+		Organizer:    orgSvc,
+		Deezer:       deezerClient,
+		Lyrics:       lyrSvc,
+		TokenStore:   tagRepo,
+	})
+	tagEditorModule := featureTagEditor.NewModule(tagEditorSvc)
+
 	router := NewRouter(RouterParams{
 		Config:            cfg,
 		AuthHandler:       authHandler,
 		DownloadHandler:   downHandler,
+		TagEditorModule:   tagEditorModule,
 		TagHandler:        tagHandler,
 		FileHandler:       fileHandler,
 		FileManagerModule: fileManagerModule,

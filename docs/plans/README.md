@@ -2,7 +2,6 @@
 
 | Задача | Статус | Примечание |
 | --- | --- | --- |
-| [Единый индекс тегов](active/tag-index.md) | active | Вынесено в worktree `feat/tag-index` |
 | [Интеграционные тесты API](active/api-integration.md) | active | Вынесено в worktree `feat/api-integration` |
 | [Качество аудио](active/source-quality.md) | active | Вынесено в worktree `feat/source-quality` |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
