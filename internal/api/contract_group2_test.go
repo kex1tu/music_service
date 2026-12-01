@@ -335,6 +335,14 @@ func TestContract_Group2_TagsPuddletagAndDeezer(t *testing.T) {
 		t.Fatalf("POST /api/tags expected 200, got %d", postResp.StatusCode)
 	}
 
+	for _, endpoint := range []string{"/tags", "/api/tags"} {
+		resp := env.doReq(t, http.MethodPost, endpoint, []byte(`{"path":"TagArtist/TagAlbum/01. Track.lrc"}`), env.adminCookie)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("POST %s with a non-MP3 path returned %d, want 400", endpoint, resp.StatusCode)
+		}
+	}
+
 	// 3. BatchSaveTags parity: POST/PUT /api/tags/batch, POST /puddletag/batch, POST /api/puddletag/batch
 	batchPayload, _ := json.Marshal(map[string]any{
 		"source_dir": "TagArtist/TagAlbum",

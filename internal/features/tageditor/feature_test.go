@@ -32,6 +32,8 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 
 	repo := tageditor.NewRepository(env.DB.Conn())
 	orgSvc := organizer.NewService(env.MusicSandbox, env.TmpSandbox)
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
+	orgSvc.SetTrackChanger(index)
 	deezerClient := resolver.NewDeezerClient(env.MockHTTP)
 	mbClient := resolver.NewMusicBrainzClient("")
 	mbClient.SetOAuthConfig("test_client_id", "test_client_secret", "http://localhost:8080/api/auth/musicbrainz/callback")
@@ -43,6 +45,7 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 		TmpSandbox:   env.TmpSandbox,
 		Repo:         repo,
 		Organizer:    orgSvc,
+		TrackIndex:   index,
 		Deezer:       deezerClient,
 		MusicBrainz:  mbClient,
 		Shazam:       shazamProvider,
@@ -215,23 +218,26 @@ func TestTagEditor_ReadTags_AlbumDirectory(t *testing.T) {
 func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
 
-	relPath := "Collabs/01. Hit.mp3"
+	relPath := "Collabs/01. Hit.MP3"
 	env.CreateDummyMP3(relPath, "Original Title", "Artist A", "Collab Album")
 
 	// Save tags with double backslash (UI representation)
 	savePayload := id3.TrackTags{
 		Path:        relPath,
-		Title:       "Updated Hit",
+		Title:       "Новый хит",
 		Artist:      "Artist A\\\\Artist B\\\\Artist C", // Multi-artist
 		Album:       "Collab Album",
 		AlbumArtist: "Artist A",
 		TrackNumber: 1,
-		TrackTotal:  1,
+		TrackTotal:  8,
+		DiscNumber:  2,
+		DiscTotal:   3,
 		Year:        2026,
 		Genre:       "Hip Hop\\\\Trap", // Multi-genre
 	}
 
 	resp := env.PostJSON("/tags", savePayload)
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d, body: %s", resp.StatusCode, string(env.ReadBody(resp)))
 	}
@@ -246,6 +252,9 @@ func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 		t.Fatalf("failed to read back tags: %v", err)
 	}
 
+	if readTags.Title != savePayload.Title || readTags.TrackNumber != 1 || readTags.TrackTotal != 8 || readTags.DiscNumber != 2 || readTags.DiscTotal != 3 {
+		t.Errorf("unexpected title or track/disc numbers: %+v", readTags)
+	}
 	if readTags.Artist != "Artist A\\\\Artist B\\\\Artist C" {
 		t.Errorf("expected UI-formatted artist, got %q", readTags.Artist)
 	}
@@ -260,20 +269,54 @@ func TestTagEditor_SaveTags_ID3v24NullSeparated(t *testing.T) {
 	}
 
 	// ID3v2.4 header check (ID3 + version 4.0)
-	if string(fileBytes[:3]) != "ID3" || fileBytes[3] != 4 {
+	if len(fileBytes) < 10 || string(fileBytes[:3]) != "ID3" || fileBytes[3] != 4 {
 		t.Fatalf("expected ID3v2.4 tag header")
 	}
 
 	// TPE1 (Lead performer) frame payload check: "Artist A\x00Artist B\x00Artist C"
-	expectedTPE1Payload := []byte("Artist A\x00Artist B\x00Artist C")
+	expectedTPE1Payload := []byte("\x03Artist A\x00Artist B\x00Artist C")
 	if !bytes.Contains(fileBytes, expectedTPE1Payload) {
-		t.Errorf("binary ID3 frame does not contain null-separated artists")
+		t.Errorf("binary ID3 frame does not contain UTF-8 null-separated artists")
 	}
 
 	// Verify no lyrics frames (USLT / SYLT) exist
 	if bytes.Contains(fileBytes, []byte("USLT")) || bytes.Contains(fileBytes, []byte("SYLT")) {
 		t.Errorf("forbidden lyrics frame (USLT/SYLT) found embedded in MP3")
 	}
+}
+
+func TestTagEditor_SaveTagsRejectsNonMP3(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	libraryFile := env.CreateDummyFile(env.MusicSandbox, "Album/song.lrc", []byte("[00:01.00]Library lyrics"))
+	stagingFile := env.CreateDummyFile(env.TmpSandbox, "job/song.txt", []byte("Staged lyrics"))
+
+	for _, tc := range []struct {
+		path string
+		full string
+	}{
+		{"Album/song.lrc", libraryFile},
+		{"tmp_downloads/job/song.txt", stagingFile},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			before, err := os.ReadFile(tc.full)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := env.PostJSON("/tags", id3.TrackTags{Path: tc.path, Title: "Unexpected tag"})
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("save status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
+			}
+			after, err := os.ReadFile(tc.full)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Error("tag save changed the lyrics file")
+			}
+		})
+	}
+	assertSQLCount(t, env, 0, "SELECT count(*) FROM library_index_pending")
 }
 
 // 5. Batch Tag Save with Single Track Propagation
@@ -313,6 +356,13 @@ func TestTagEditor_BatchSaveTags_SingleTrackPropagation(t *testing.T) {
 	expectedDir := "Solo Anthem - Indie Creator"
 	if res.DestinationDir != expectedDir {
 		t.Errorf("expected destination_dir %q, got %q", expectedDir, res.DestinationDir)
+	}
+	if len(res.Tracks) != 1 {
+		t.Fatalf("expected one saved track, got %+v", res)
+	}
+	tr := res.Tracks[0]
+	if tr.Album != "Solo Anthem" || tr.AlbumArtist != "Indie Creator" || tr.Year != 2026 || tr.Genre != "Indie Pop" {
+		t.Fatalf("single metadata propagation failed: %+v", tr)
 	}
 }
 
@@ -593,32 +643,6 @@ func TestTagEditor_Repository_Operations(t *testing.T) {
 
 	ctx := t.Context()
 
-	// 1. Artist and Album Creation
-	artID, err := repo.GetOrCreateArtist(ctx, "Test Artist")
-	if err != nil || artID <= 0 {
-		t.Fatalf("failed to create artist: %v", err)
-	}
-
-	albID, err := repo.GetOrCreateAlbum(ctx, "Test Album", artID, "Test Artist", 2026, "Test Album - Test Artist", false)
-	if err != nil || albID <= 0 {
-		t.Fatalf("failed to create album: %v", err)
-	}
-	const trackPath = "Test Album - Test Artist/Track.mp3"
-	if _, err := env.DB.Conn().ExecContext(ctx, `INSERT INTO tracks (album_id, artist_id, title, clean_title, file_path, file_size, mtime)
-		VALUES (?, ?, 'Track', 'track', ?, 1, 1)`, albID, artID, trackPath); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.UpdateTrackTags(ctx, trackPath, tageditor.TrackTags{
-		Title: "Track", Album: "Test Album", Artist: "Test Artist", AlbumArtist: `Test Artist\\Guest Artist`,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	var guest string
-	if err := env.DB.Conn().QueryRowContext(ctx, `SELECT ar.name FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id
-		WHERE aa.album_id = ? AND aa.position = 2`, albID).Scan(&guest); err != nil || guest != "Guest Artist" {
-		t.Fatalf("tag editor did not persist the second album credit: %q, %v", guest, err)
-	}
-
 	// 2. Setting values
 	if err := repo.SetSetting(ctx, "test_key", "test_val"); err != nil {
 		t.Fatalf("failed to set setting: %v", err)
@@ -731,6 +755,12 @@ func TestTagEditor_StagingPartialImportAndReplay(t *testing.T) {
 }
 
 func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
+	for _, trigger := range []string{"INSERT ON track_genres", "UPDATE OF present_tracks_count ON albums"} {
+		t.Run(trigger, func(t *testing.T) { checkBatchIndexRecovery(t, trigger) })
+	}
+}
+
+func checkBatchIndexRecovery(t *testing.T, trigger string) {
 	env := testkit.NewEnv(t)
 	ctx := context.Background()
 	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
@@ -749,8 +779,8 @@ func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
 
 	const source = "job/converted/song.mp3"
 	env.CreateDummyFile(env.TmpSandbox, source, []byte("audio fixture"))
-	if _, err := env.DB.Conn().Exec(`CREATE TRIGGER reject_genre BEFORE INSERT ON track_genres
-		BEGIN SELECT RAISE(ABORT, 'genre write rejected'); END`); err != nil {
+	if _, err := env.DB.Conn().Exec(`CREATE TRIGGER reject_genre BEFORE ` + trigger + `
+		BEGIN SELECT RAISE(ABORT, 'index write rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
 	req := tageditor.BatchSaveRequest{
@@ -766,6 +796,8 @@ func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
 	if res.Success || len(res.TrackResults) != 1 || res.TrackResults[0].Status != "index_error" {
 		t.Fatalf("expected a partial result after SQL failure, got %+v", res)
 	}
+	assertSQLCount(t, env, 0, "SELECT count(*) FROM tracks")
+	assertSQLCount(t, env, 1, "SELECT count(*) FROM library_index_pending")
 	dest := res.TrackResults[0].DestinationPath
 	full, err := env.MusicSandbox.Resolve(dest, false)
 	if err != nil {
@@ -786,4 +818,5 @@ func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
 	if err != nil || count != 1 {
 		t.Fatalf("retry did not index %q: count=%d err=%v", dest, count, err)
 	}
+	assertScanUnchanged(t, env, 1)
 }

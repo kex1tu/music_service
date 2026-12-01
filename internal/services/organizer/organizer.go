@@ -83,6 +83,11 @@ func (s *Service) SetTrackChanger(index TrackChanger) {
 	s.trackIndex = index
 }
 
+// HasTrackChanger reports whether library mutations can update the index.
+func (s *Service) HasTrackChanger() bool {
+	return s.trackIndex != nil
+}
+
 // SaveBatch organizes and saves a batch of tracks according to the BatchSaveRequest specification.
 func (s *Service) SaveBatch(req BatchSaveRequest) (*OrganizerResult, error) {
 	fallbackAlbum := req.Album.Album

@@ -59,7 +59,9 @@ func (m *Module) SaveTags(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := m.service.SaveTags(r.Context(), tags); err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
+		if errors.Is(err, ErrInvalidPath) {
+			httputil.RespondError(w, http.StatusBadRequest, "track path must point to a regular MP3 file")
+		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied: invalid path")
 		} else if errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "file not found")

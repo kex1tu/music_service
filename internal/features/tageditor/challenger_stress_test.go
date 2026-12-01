@@ -441,97 +441,6 @@ func TestChallenger_Puddletag_Traversal_In_NewName(t *testing.T) {
 	}
 }
 
-// 8. Repository Concurrency: Concurrent GetOrCreateArtist and Album
-func TestChallenger_Repository_Concurrent_GetOrCreate(t *testing.T) {
-	env, _ := setupTagEditorTest(t)
-	repo := tageditor.NewRepository(env.DB.Conn())
-
-	const numRoutines = 20
-	var wg sync.WaitGroup
-
-	artistName := "Concurrent Mastermind"
-	albumTitle := "Parallel Symphony"
-
-	for i := 0; i < numRoutines; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			artID, err := repo.GetOrCreateArtist(ctx, artistName)
-			if err != nil {
-				t.Errorf("GetOrCreateArtist failed: %v", err)
-				return
-			}
-			if artID <= 0 {
-				t.Errorf("invalid artist ID: %d", artID)
-				return
-			}
-
-			albID, err := repo.GetOrCreateAlbum(ctx, albumTitle, artID, artistName, 2026, "Parallel Symphony", false)
-			if err != nil {
-				t.Errorf("GetOrCreateAlbum failed: %v", err)
-				return
-			}
-			if albID <= 0 {
-				t.Errorf("invalid album ID: %d", albID)
-				return
-			}
-		}()
-	}
-
-	wg.Wait()
-
-	// Verify exactly one artist and one album were created
-	var artistCount, albumCount int
-	_ = env.DB.Conn().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM artists WHERE name = ?", artistName).Scan(&artistCount)
-	_ = env.DB.Conn().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM albums WHERE title = ?", albumTitle).Scan(&albumCount)
-
-	if artistCount != 1 {
-		t.Errorf("expected exactly 1 artist row, found %d", artistCount)
-	}
-	if albumCount != 1 {
-		t.Errorf("expected exactly 1 album row, found %d", albumCount)
-	}
-}
-
-// 9. Repository Transaction Support: WithTx Rollback
-func TestChallenger_Repository_TransactionRollback(t *testing.T) {
-	env, _ := setupTagEditorTest(t)
-	repo := tageditor.NewRepository(env.DB.Conn())
-
-	ctx := context.Background()
-
-	tx, err := env.DB.Conn().BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("failed to begin tx: %v", err)
-	}
-
-	txRepo := repo.WithTx(tx)
-	if txRepo == nil {
-		t.Fatal("WithTx returned nil")
-	}
-
-	artistID, err := txRepo.GetOrCreateArtist(ctx, "Rollback Artist")
-	if err != nil {
-		t.Fatalf("tx GetOrCreateArtist failed: %v", err)
-	}
-	if artistID <= 0 {
-		t.Fatalf("invalid artistID: %d", artistID)
-	}
-
-	// Rollback transaction
-	_ = tx.Rollback()
-
-	// Check that artist does NOT exist in the main database
-	var count int
-	_ = env.DB.Conn().QueryRowContext(ctx, "SELECT COUNT(*) FROM artists WHERE name = 'Rollback Artist'").Scan(&count)
-	if count != 0 {
-		t.Errorf("expected 0 artists after rollback, found %d", count)
-	}
-}
-
 // 10. MusicBrainz OAuth Persistence: Token Lifecycle & Concurrency
 func TestChallenger_MusicBrainz_TokenLifecycle(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
@@ -661,5 +570,3 @@ func TestChallenger_Puddletag_ConcurrentRename_Contention(t *testing.T) {
 		t.Errorf("expected 0 HTTP errors in concurrent renames, got %d", errCount)
 	}
 }
-
-

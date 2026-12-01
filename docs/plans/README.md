@@ -2,8 +2,6 @@
 
 | Задача | Статус | Примечание |
 | --- | --- | --- |
-| [Единый индекс тегов](active/tag-index.md) | active | Вынесено в worktree `feat/tag-index` |
-| [Интеграционные тесты API](active/api-integration.md) | active | Вынесено в worktree `feat/api-integration` |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
 | [Регистрация OAuth callback](backlog/oauth-callback-route.md) | proposed | По итогам сверки OpenAPI |

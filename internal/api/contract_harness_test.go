@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -194,8 +193,6 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		Organizer:           &contractFMOrganizer{sb: musicSb, index: scannerSvc},
 		LibraryIndex:        scannerSvc,
 		Scanner:             &contractFMScanner{scanner: scannerSvc, sb: musicSb},
-		JobCreator:          dlAdapter,
-		SourceFinder:        &contractFMSourceFinder{deezer: deezerClient, matcher: audioMatcher},
 		RedownloadQueue:     downloaderSvc,
 		RedownloadOrganizer: organizerSvc,
 	})
@@ -372,31 +369,6 @@ func (a *contractFMScanner) IndexFile(ctx context.Context, relPath string) error
 
 func (a *contractFMScanner) RemoveFile(ctx context.Context, relPath string) error {
 	return a.scanner.RemoveFile(relPath)
-}
-
-type contractFMSourceFinder struct {
-	deezer  *resolver.DeezerClient
-	matcher *resolver.AudioMatcher
-}
-
-func (f *contractFMSourceFinder) FindTrackURL(ctx context.Context, artist, title, album string, duration int) (string, error) {
-	if f.deezer != nil && (artist != "" || title != "") {
-		tracks, err := f.deezer.SearchTracks(ctx, fmt.Sprintf("%s %s", artist, title))
-		if err == nil && len(tracks) > 0 {
-			return fmt.Sprintf("https://www.deezer.com/track/%d", tracks[0].ID), nil
-		}
-	}
-	return "", fmt.Errorf("source not found for track %s - %s", artist, title)
-}
-
-func (f *contractFMSourceFinder) FindAlbumURL(ctx context.Context, artist, album string) (string, error) {
-	if f.deezer != nil && (artist != "" || album != "") {
-		albums, err := f.deezer.SearchAlbums(ctx, fmt.Sprintf("%s %s", artist, album))
-		if err == nil && len(albums) > 0 {
-			return fmt.Sprintf("https://www.deezer.com/album/%d", albums[0].ID), nil
-		}
-	}
-	return "", fmt.Errorf("source not found for album %s - %s", artist, album)
 }
 
 var _ censorcheck.Transcriber = nil
