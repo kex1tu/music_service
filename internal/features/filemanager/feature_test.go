@@ -2,7 +2,6 @@ package filemanager_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 
 	"music-manager/internal/core/auth"
 	"music-manager/internal/db"
+	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
 	"music-manager/internal/testkit"
 )
@@ -31,36 +31,6 @@ func (m *mockOrganizer) RenameFile(oldRel, newRel string) ([]string, error) {
 
 func (m *mockOrganizer) SyncCompanions(oldBaseRel, newBaseRel string) error {
 	return nil
-}
-
-type mockJobCreator struct {
-	createdURL string
-	createdJob string
-}
-
-func (m *mockJobCreator) CreateJob(ctx context.Context, rawURL, source string) (string, error) {
-	m.createdURL = rawURL
-	m.createdJob = "job-mock-uuid"
-	return "job-mock-uuid", nil
-}
-
-type mockSourceFinder struct {
-	trackURL string
-	albumURL string
-}
-
-func (m *mockSourceFinder) FindTrackURL(ctx context.Context, artist, title, album string, duration int) (string, error) {
-	if m.trackURL != "" {
-		return m.trackURL, nil
-	}
-	return "https://www.deezer.com/track/12345", nil
-}
-
-func (m *mockSourceFinder) FindAlbumURL(ctx context.Context, artist, album string) (string, error) {
-	if m.albumURL != "" {
-		return m.albumURL, nil
-	}
-	return "https://www.deezer.com/album/67890", nil
 }
 
 func setupFileManagerEnv(t *testing.T) (*testkit.TestEnv, *filemanager.Module) {
@@ -498,17 +468,18 @@ func TestFileManager_ListLibraryTracks(t *testing.T) {
 	}
 }
 
-func setupFileManagerWithRedownloadEnv(t *testing.T, jobCreator *mockJobCreator, finder *mockSourceFinder) (*testkit.TestEnv, *filemanager.Module) {
+func setupFileManagerWithRedownloadEnv(t *testing.T) (*testkit.TestEnv, *downloader.Service) {
 	t.Helper()
 	env := testkit.NewEnv(t)
+	queue := downloader.NewService(downloader.ServiceConfig{Repo: downloader.NewRepository(env.DB.Conn()), MusicSandbox: env.MusicSandbox, TmpSandbox: env.TmpSandbox})
+	t.Cleanup(func() { _ = queue.Close() })
 
 	repo := filemanager.NewRepository(env.DB.Conn())
 	svc := filemanager.NewService(filemanager.ServiceConfig{
-		MusicSandbox: env.MusicSandbox,
-		TmpSandbox:   env.TmpSandbox,
-		Repo:         repo,
-		JobCreator:   jobCreator,
-		SourceFinder: finder,
+		MusicSandbox:    env.MusicSandbox,
+		TmpSandbox:      env.TmpSandbox,
+		Repo:            repo,
+		RedownloadQueue: queue,
 	})
 
 	mod := filemanager.NewModule(svc)
@@ -522,13 +493,11 @@ func setupFileManagerWithRedownloadEnv(t *testing.T, jobCreator *mockJobCreator,
 	env.Mount(r)
 	env.SetAuthUser("admin")
 
-	return env, mod
+	return env, queue
 }
 
 func TestFileManager_Redownload_Track(t *testing.T) {
-	jobCreator := &mockJobCreator{}
-	finder := &mockSourceFinder{}
-	env, _ := setupFileManagerWithRedownloadEnv(t, jobCreator, finder)
+	env, queue := setupFileManagerWithRedownloadEnv(t)
 
 	// Создаем тестовый файл на диске
 	env.CreateDummyMP3("Linkin Park/Meteora/01. Foreword.mp3", "Foreword", "Linkin Park", "Meteora")
@@ -558,11 +527,9 @@ func TestFileManager_Redownload_Track(t *testing.T) {
 	if !res.Success {
 		t.Errorf("expected success true, got false")
 	}
-	if res.JobID != "job-mock-uuid" {
-		t.Errorf("expected jobID 'job-mock-uuid', got %q", res.JobID)
-	}
-	if !strings.Contains(res.SourceURL, "5678") {
-		t.Errorf("expected sourceURL to contain deezer track ID 5678, got %q", res.SourceURL)
+	job, ok := queue.GetJob(res.JobID)
+	if !ok || !job.Snapshot().IsRedownload || job.Snapshot().Status != downloader.StatusWaitingSource {
+		t.Fatalf("expected staged redownload waiting for source, got %+v", job)
 	}
 	if res.Deleted {
 		t.Errorf("original must remain until acceptance")
@@ -576,14 +543,17 @@ func TestFileManager_Redownload_Track(t *testing.T) {
 }
 
 func TestFileManager_Redownload_Album(t *testing.T) {
-	jobCreator := &mockJobCreator{}
-	finder := &mockSourceFinder{}
-	env, _ := setupFileManagerWithRedownloadEnv(t, jobCreator, finder)
+	env, queue := setupFileManagerWithRedownloadEnv(t)
 
 	// Создаем тестовую директорию альбома
 	env.CreateDummyMP3("Queen/A Night at the Opera/01. Bohemian Rhapsody.mp3", "Bohemian Rhapsody", "Queen", "A Night at the Opera")
 	_, _ = env.DB.Conn().Exec("INSERT INTO artists (id, name, clean_name) VALUES (1, 'Queen', 'queen')")
 	_, _ = env.DB.Conn().Exec("INSERT INTO albums (id, title, clean_title, artist_id, folder_path, deezer_id) VALUES (1, 'A Night at the Opera', 'a night at the opera', 1, 'Queen/A Night at the Opera', '9999')")
+	_, err := env.DB.Conn().Exec(`INSERT INTO tracks (album_id, artist_id, title, clean_title, file_path, file_size, mtime)
+		VALUES (1, 1, 'Bohemian Rhapsody', 'bohemian rhapsody', 'Queen/A Night at the Opera/01. Bohemian Rhapsody.mp3', 100, 100)`)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Повторное скачивание альбома
 	payload := map[string]interface{}{
@@ -604,8 +574,9 @@ func TestFileManager_Redownload_Album(t *testing.T) {
 	if !res.Success {
 		t.Errorf("expected success true")
 	}
-	if !strings.Contains(res.SourceURL, "9999") {
-		t.Errorf("expected sourceURL to contain album deezer ID 9999, got %q", res.SourceURL)
+	job, ok := queue.GetJob(res.JobID)
+	if !ok || !job.Snapshot().IsRedownload || job.Snapshot().Status != downloader.StatusWaitingSource {
+		t.Fatalf("expected album redownload waiting for source, got %+v", job)
 	}
 	if res.Type != "album" {
 		t.Errorf("expected type 'album', got %q", res.Type)
@@ -613,9 +584,7 @@ func TestFileManager_Redownload_Album(t *testing.T) {
 }
 
 func TestFileManager_Redownload_PathTraversalSecurity(t *testing.T) {
-	jobCreator := &mockJobCreator{}
-	finder := &mockSourceFinder{}
-	env, _ := setupFileManagerWithRedownloadEnv(t, jobCreator, finder)
+	env, _ := setupFileManagerWithRedownloadEnv(t)
 
 	payload := map[string]interface{}{
 		"path":            "../../etc/passwd",

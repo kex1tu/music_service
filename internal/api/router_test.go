@@ -2,98 +2,20 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
-	"music-manager/internal/core/sandbox"
-	"music-manager/internal/db"
-	"music-manager/internal/services/downloader"
-	"music-manager/internal/services/lyrics"
-	"music-manager/internal/services/organizer"
-	"music-manager/internal/services/resolver"
-	"music-manager/internal/services/scanner"
 )
 
 func setupTestRouter(t *testing.T) (http.Handler, *config.Config) {
-	tempDir := t.TempDir()
-	musicDir := filepath.Join(tempDir, "music")
-	tmpDir := filepath.Join(tempDir, "tmp")
-	_ = os.MkdirAll(musicDir, 0755)
-	_ = os.MkdirAll(tmpDir, 0755)
-
-	musicSb, err := sandbox.NewPathSandbox(musicDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpSb, err := sandbox.NewPathSandbox(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	pwHash, _ := auth.HashPassword("admin_pass")
-	cfg := &config.Config{
-		Host:                   "127.0.0.1",
-		Port:                   8010,
-		MusicDir:               musicDir,
-		TmpDir:                 tmpDir,
-		DatabasePath:           filepath.Join(tempDir, "test.db"),
-		SecretKey:              "test_secret_key_long_enough_123456",
-		AdminLogin:             "admin",
-		AdminPasswordHash:      pwHash,
-		MaxConcurrentDownloads: 2,
-	}
-
-	database, err := db.Open(cfg.DatabasePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { database.Close() })
-
-	deezerClient := resolver.NewDeezerClient()
-	matcher := resolver.NewAudioMatcher("")
-	res := resolver.NewSourceResolver(deezerClient, matcher, "")
-
-	jobMgr := downloader.NewJobManager(database)
-	downSvc := downloader.NewService(context.Background(), jobMgr, res, tmpSb, musicSb, "", 2)
-	t.Cleanup(downSvc.Close)
-	orgSvc := organizer.NewService(musicSb, tmpSb)
-	lyrSvc := lyrics.NewService(musicSb)
-	scannerSvc := scanner.NewScanner(musicSb, database, deezerClient)
-
-	authHandler := handlers.NewAuthHandler(cfg)
-	downHandler := handlers.NewDownloadHandler(downSvc, deezerClient)
-	tagHandler := handlers.NewTagHandler(musicSb, tmpSb, orgSvc, deezerClient)
-	fileHandler := handlers.NewFileHandler(handlers.FileHandlerParams{
-		MusicSandbox: musicSb,
-		TmpSandbox:   tmpSb,
-		Database:     database,
-		Downloader:   downSvc,
-		Organizer:    orgSvc,
-		Deezer:       deezerClient,
-		Lyrics:       lyrSvc,
-		Scanner:      scannerSvc,
-	})
-	lyrHandler := handlers.NewLyricsHandler(lyrSvc)
-
-	router := NewRouter(RouterParams{
-		Config:          cfg,
-		AuthHandler:     authHandler,
-		DownloadHandler: downHandler,
-		TagHandler:      tagHandler,
-		FileHandler:     fileHandler,
-		LyricsHandler:   lyrHandler,
-	})
-
-	return router, cfg
+	t.Helper()
+	it := setupIntegrationServerWithPassword(t, "admin_pass")
+	return it.router, it.cfg
 }
 
 func TestRouter_HealthAndIndex(t *testing.T) {
@@ -330,4 +252,3 @@ func TestRouter_RetryDownloadEndpoint(t *testing.T) {
 		t.Errorf("expected 400 Bad Request for non-existent job, got %d", recNonExistent.Code)
 	}
 }
-

@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"music-manager/internal/db"
+	"music-manager/internal/features/downloader"
 	"music-manager/internal/id3"
-	"music-manager/internal/services/downloader"
 )
 
 // TestUserJourney_RadarDeduplicationAndDownload:
@@ -211,7 +211,7 @@ func TestUserJourney_PuddletagDownloaderModeAcceptance(t *testing.T) {
 	// Имитируем задачу в очереди загрузок
 	artistName := "Electronic Masters"
 	albumTitle := "Synthetics"
-	it.downloader.Jobs().Add(&downloader.DownloadJob{
+	seedDownloadJob(t, it, &downloader.Job{
 		ID:         jobID,
 		Status:     downloader.StatusReady,
 		ArtistName: &artistName,
@@ -339,7 +339,7 @@ func TestUserJourney_DirectOneClickAccept(t *testing.T) {
 
 	artistName := "Retro Wave"
 	albumTitle := "Highway 80s"
-	it.downloader.Jobs().Add(&downloader.DownloadJob{
+	seedDownloadJob(t, it, &downloader.Job{
 		ID:         jobID,
 		Status:     downloader.StatusReady,
 		ArtistName: &artistName,
@@ -729,8 +729,8 @@ func TestUserJourney_DeleteTrackFolderAndBatch(t *testing.T) {
 
 // TestUserJourney_RedownloadTrackAndRelease:
 // Пользовательский сценарий повторного скачивания трека и альбома:
-// 1. Повторное скачивание одиночного трека с удалением существующего файла и сопутствующего .lrc
-// 2. Повторное скачивание целого альбома с удалением существующей папки альбома
+// 1. Подготовка повторного скачивания трека с сохранением исходника и .lrc
+// 2. Подготовка повторного скачивания альбома с сохранением его файлов
 // 3. Проверка постановки задачи в очередь и параметров ответа
 func TestUserJourney_RedownloadTrackAndRelease(t *testing.T) {
 	it := setupIntegrationServer(t)
@@ -745,12 +745,13 @@ func TestUserJourney_RedownloadTrackAndRelease(t *testing.T) {
 	lrcPath := filepath.Join(albumDir, "01. Intro.lrc")
 	_ = os.WriteFile(trkPath, []byte("muse-intro-audio"), 0644)
 	_ = os.WriteFile(lrcPath, []byte("[00:01.00] Intro"), 0644)
-	_ = id3.WriteTags(trkPath, id3.TrackTags{Title: "Intro", Artist: "Muse", Album: "Absolution"}, nil)
+	if err := id3.WriteTags(trkPath, id3.TrackTags{Title: "Intro", Artist: "Muse", Album: "Absolution", AlbumArtist: "Muse", TrackNumber: 1, SourceURL: "https://soundcloud.com/fixture/intro"}, nil); err != nil {
+		t.Fatal(err)
+	}
 
-	_, _ = it.scanner.ScanAll(ctx)
-	// Добавляем deezer_id в tracks и albums
-	_, _ = it.database.Conn().Exec("UPDATE albums SET deezer_id = '8888' WHERE folder_path LIKE '%Absolution%'")
-	_, _ = it.database.Conn().Exec("UPDATE tracks SET deezer_id = '7777' WHERE file_path LIKE '%Intro.mp3'")
+	if _, err := it.scanner.ScanAll(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	// Шаг 1: Повторное скачивание трека (POST /files/redownload)
 	bodyTrack, _ := json.Marshal(map[string]interface{}{
@@ -782,6 +783,12 @@ func TestUserJourney_RedownloadTrackAndRelease(t *testing.T) {
 	if resTrk["type"] != "track" {
 		t.Errorf("expected type track, got %v", resTrk["type"])
 	}
+	trackJobID, _ := resTrk["job_id"].(string)
+	var trackJob downloader.Job
+	integrationJSON(t, it, cookie, "GET", "/downloads/"+trackJobID, nil, &trackJob, http.StatusOK)
+	if !trackJob.IsRedownload || trackJob.Status != downloader.StatusQueued || len(trackJob.Tracks) != 1 || trackJob.Tracks[0].AudioSourceURL != "https://soundcloud.com/fixture/intro" {
+		t.Fatalf("track did not enter the production redownload queue: %+v", &trackJob)
+	}
 	// Original remains available while the replacement is staged.
 	if _, err := os.Stat(trkPath); err != nil {
 		t.Errorf("исходный трек потерян после redownload")
@@ -809,6 +816,12 @@ func TestUserJourney_RedownloadTrackAndRelease(t *testing.T) {
 	_ = json.NewDecoder(respAlb.Body).Decode(&resAlb)
 	if resAlb["type"] != "album" {
 		t.Errorf("expected type album, got %v", resAlb["type"])
+	}
+	albumJobID, _ := resAlb["job_id"].(string)
+	var albumJob downloader.Job
+	integrationJSON(t, it, cookie, "GET", "/downloads/"+albumJobID, nil, &albumJob, http.StatusOK)
+	if !albumJob.IsRedownload || albumJob.Status != downloader.StatusWaitingSource || len(albumJob.Tracks) != 1 || albumJob.Tracks[0].Title != "Intro" {
+		t.Fatalf("album did not enter the production redownload queue: %+v", &albumJob)
 	}
 	if _, err := os.Stat(albumDir); err != nil {
 		t.Errorf("исходный альбом потерян после redownload")

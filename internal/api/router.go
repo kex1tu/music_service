@@ -22,7 +22,6 @@ import (
 type RouterParams struct {
 	Config            *config.Config
 	AuthHandler       *handlers.AuthHandler
-	DownloadHandler   *handlers.DownloadHandler
 	DownloaderModule  *downloader.Module
 	AuditModule       *featureAudit.Module
 	TagEditorModule   *featureTagEditor.Module
@@ -122,40 +121,6 @@ func NewRouter(p RouterParams) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware)
 			p.DownloaderModule.RegisterRoutes(r)
-		})
-	} else if p.DownloadHandler != nil {
-		r.Route("/downloads", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Post("/", p.DownloadHandler.CreateDownload)
-			r.Post("/batch", p.DownloadHandler.CreateBatchDownload)
-			r.Get("/discography", p.DownloadHandler.GetDiscography)
-			r.Post("/torrent", p.DownloadHandler.UploadTorrent)
-			r.Get("/", p.DownloadHandler.ListDownloads)
-			r.Get("/queue/summary", p.DownloadHandler.GetQueueSummary)
-			r.Post("/queue/clear", p.DownloadHandler.ClearQueue)
-			r.Delete("/completed", p.DownloadHandler.ClearCompleted)
-			r.Post("/clear-completed", p.DownloadHandler.ClearCompleted)
-			r.Post("/retry-failed", p.DownloadHandler.RetryAllFailed)
-			r.Post("/pause", p.DownloadHandler.PauseQueue)
-			r.Post("/resume", p.DownloadHandler.ResumeQueue)
-			r.Get("/{id}", p.DownloadHandler.GetDownload)
-			r.Delete("/{id}", p.DownloadHandler.DeleteDownload)
-			r.Post("/{id}/retry", p.DownloadHandler.RetryDownload)
-			r.Get("/{id}/tracks", p.DownloadHandler.GetDownloadTracks)
-			r.Post("/tracks/{trackId}/switch-version", p.DownloadHandler.SwitchTrackVersion)
-			r.Post("/tracks/{trackId}/bind-source", p.DownloadHandler.SwitchTrackVersion)
-			r.Get("/candidates", p.DownloadHandler.GetCandidates)
-			r.Get("/preview", p.DownloadHandler.PreviewAudio)
-			r.Post("/backfill/bind-source", p.DownloadHandler.BindBackfillSource)
-		})
-
-		r.Route("/api/downloads", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Post("/tracks/{trackId}/switch-version", p.DownloadHandler.SwitchTrackVersion)
-			r.Post("/tracks/{trackId}/bind-source", p.DownloadHandler.SwitchTrackVersion)
-			r.Get("/candidates", p.DownloadHandler.GetCandidates)
-			r.Get("/preview", p.DownloadHandler.PreviewAudio)
-			r.Post("/backfill/bind-source", p.DownloadHandler.BindBackfillSource)
 		})
 	}
 
