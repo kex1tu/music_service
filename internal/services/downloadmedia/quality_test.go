@@ -56,3 +56,45 @@ func TestAnalyzeSourceAudio_Silence(t *testing.T) {
 		t.Fatalf("source audio = %+v, want WAV stream metadata and no spectral rolloff", got)
 	}
 }
+
+func TestSourceAudioMatchesTranscodedStream(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is required", tool)
+		}
+	}
+	tempDir := t.TempDir()
+	tempSandbox, err := sandbox.NewPathSandbox(tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := tempSandbox.Resolve("two-streams.mka", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := tempSandbox.Resolve("track.mp3", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error",
+		"-f", "lavfi", "-i", "aevalsrc=0|0.2*sin(2*PI*3500*t):s=44100:d=0.5",
+		"-f", "lavfi", "-i", "sine=frequency=8000:duration=0.5",
+		"-map", "0:a", "-map", "1:a", "-c:a:0", "flac", "-c:a:1", "aac", "-ac:a:1", "2",
+		"-disposition:a:0", "0", "-disposition:a:1", "default", input)
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generate two-stream fixture: %v: %s", err, data)
+	}
+
+	source := AnalyzeSourceAudio(t.Context(), input)
+	if source == nil || source.SourceCodec != "flac" || source.SpectralRolloffHz < 3300 || source.SpectralRolloffHz > 3800 {
+		t.Fatalf("source metrics = %+v, want the first stream's right-channel tone at 3500 Hz", source)
+	}
+	if err := TranscodeToMP3(t.Context(), input, output); err != nil {
+		t.Fatal(err)
+	}
+	converted := AnalyzeSourceAudio(t.Context(), output)
+	if converted == nil || converted.SourceCodec != "mp3" || converted.SourceBitrate != 320000 ||
+		converted.SpectralRolloffHz < 3300 || converted.SpectralRolloffHz > 3800 {
+		t.Fatalf("converted metrics = %+v, want MP3 at 320 kbps with the first stream's tone", converted)
+	}
+}

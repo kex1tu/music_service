@@ -22,7 +22,7 @@ func AnalyzeSourceAudio(ctx context.Context, input string) *resolver.SourceAudio
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	probe := mediaexec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "a:0",
+	probe := mediaexec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", sourceAudioStream,
 		"-show_entries", "stream=codec_name,bit_rate:format=duration", "-of", "json", "-i", input)
 	data, err := probe.Output()
 	if err != nil {
@@ -55,10 +55,8 @@ func AnalyzeSourceAudio(ctx context.Context, input string) *resolver.SourceAudio
 	}
 }
 
-const rolloffKey = "lavfi.aspectralstats.1.rolloff"
-
-// measureSpectralRolloff returns the 90th percentile of the first channel's
-// frame rolloff on a five-second excerpt. Skip the seek if it would pass the end of the file.
+// measureSpectralRolloff takes the maximum channel rolloff in each frame,
+// then returns the 90th percentile across non-silent frames of a five-second excerpt.
 func measureSpectralRolloff(ctx context.Context, input string, duration float64) int {
 	const sampleOffset = 15
 	starts := []string{strconv.Itoa(sampleOffset), "0"}
@@ -67,22 +65,34 @@ func measureSpectralRolloff(ctx context.Context, input string, duration float64)
 	}
 	for _, start := range starts {
 		cmd := mediaexec.CommandContext(ctx, "ffmpeg", "-v", "error", "-ss", start, "-t", "5", "-i", input,
-			"-map", "0:a:0", "-af", "aspectralstats=measure=rolloff,ametadata=print:key="+rolloffKey+":file=-",
+			"-map", "0:"+sourceAudioStream, "-af", "aspectralstats=measure=rolloff,ametadata=print:file=-",
 			"-f", "null", "-")
 		data, err := cmd.Output()
 		if err != nil {
 			return 0
 		}
 		var values []float64
+		var frameMax float64
 		scanner := bufio.NewScanner(bytes.NewReader(data))
 		for scanner.Scan() {
-			value, ok := strings.CutPrefix(scanner.Text(), rolloffKey+"=")
-			if !ok {
+			line := scanner.Text()
+			if strings.HasPrefix(line, "frame:") {
+				if frameMax > 0 {
+					values = append(values, frameMax)
+					frameMax = 0
+				}
 				continue
 			}
-			if hz, err := strconv.ParseFloat(value, 64); err == nil && hz > 0 && !math.IsInf(hz, 0) {
-				values = append(values, hz)
+			key, value, ok := strings.Cut(line, "=")
+			if !ok || !strings.HasPrefix(key, "lavfi.aspectralstats.") || !strings.HasSuffix(key, ".rolloff") {
+				continue
 			}
+			if hz, err := strconv.ParseFloat(value, 64); err == nil && hz > frameMax && !math.IsInf(hz, 0) {
+				frameMax = hz
+			}
+		}
+		if frameMax > 0 {
+			values = append(values, frameMax)
 		}
 		if len(values) > 0 && scanner.Err() == nil {
 			sort.Float64s(values)

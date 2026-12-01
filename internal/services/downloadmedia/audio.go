@@ -145,11 +145,14 @@ func findDownloadedFile(outputTemplate string) (string, error) {
 	return matches[0], nil
 }
 
+const sourceAudioStream = "a:0"
+
 func buildFfmpegArgs(inputRaw, outputMP3 string) []string {
 	return []string{
 		"-y",
 		"-threads", "0",
 		"-i", inputRaw,
+		"-map", "0:" + sourceAudioStream,
 		"-vn",
 		"-codec:a", "libmp3lame",
 		"-b:a", "320k",
@@ -160,7 +163,7 @@ func buildFfmpegArgs(inputRaw, outputMP3 string) []string {
 	}
 }
 
-// TranscodeToMP3 writes stereo MP3 at 320 kbps and 44.1 kHz.
+// TranscodeToMP3 writes the first audio stream to stereo MP3 at 320 kbps and 44.1 kHz.
 func TranscodeToMP3(ctx context.Context, inputRaw, outputMP3 string) error {
 	args := buildFfmpegArgs(inputRaw, outputMP3)
 
