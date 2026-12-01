@@ -24,20 +24,29 @@ func ReadTags(filePath string, relPath string) (*TrackTags, error) {
 }
 
 func ReadTagsContext(ctx context.Context, filePath, relPath string) (*TrackTags, error) {
+	return readTagsAtPath(ctx, filePath, relPath, true)
+}
+
+// ReadMetadata reads ID3 tags without probing the MP3 audio stream.
+func ReadMetadata(ctx context.Context, filePath, relPath string) (*TrackTags, error) {
+	return readTagsAtPath(ctx, filePath, relPath, false)
+}
+
+func readTagsAtPath(ctx context.Context, filePath, relPath string, probeAudio bool) (*TrackTags, error) {
 	file, err := safefs.Open(filePath)
 	if err != nil {
 		return nil, fmt.Errorf("не удалось открыть файл '%s': %w", filePath, err)
 	}
 	defer file.Close()
-	return readTagsFromFile(ctx, file, relPath)
+	return readTagsFromFile(ctx, file, relPath, probeAudio)
 }
 
 // ReadTagsFromFile reads tags from an open MP3 positioned at the start.
 func ReadTagsFromFile(file *os.File, relPath string) (*TrackTags, error) {
-	return readTagsFromFile(context.Background(), file, relPath)
+	return readTagsFromFile(context.Background(), file, relPath, true)
 }
 
-func readTagsFromFile(ctx context.Context, file *os.File, relPath string) (*TrackTags, error) {
+func readTagsFromFile(ctx context.Context, file *os.File, relPath string, probeAudio bool) (*TrackTags, error) {
 	if _, err := file.Stat(); err != nil {
 		return nil, err
 	}
@@ -60,7 +69,9 @@ func readTagsFromFile(ctx context.Context, file *os.File, relPath string) (*Trac
 	if err == nil && n == len(header) && string(header[:3]) == "ID3" {
 		parseFrames(file, header[3], header[5], decodeSynchsafe(header[6:10]), tags, nil)
 	}
-	probeMP3(ctx, file, tags)
+	if probeAudio {
+		probeMP3(ctx, file, tags)
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

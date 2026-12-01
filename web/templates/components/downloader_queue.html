@@ -34,7 +34,6 @@
             <button
                 type="button"
                 @click="$store.app.queue.isPaused ? $store.app.queue.resumeQueue() : $store.app.queue.pauseQueue()"
-                :aria-label="$store.app.queue.isPaused ? 'Возобновить обработку очереди' : 'Приостановить запуск новых задач'"
                 class="px-2.5 py-1 rounded-md text-xs font-medium transition flex items-center space-x-1 border focus-visible:ring-2 focus-visible:ring-white/30"
                 :class="$store.app.queue.isPaused ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25' : 'bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white border-surface-border'"
                 :title="$store.app.queue.isPaused ? 'Возобновить обработку очереди' : 'Приостановить запуск новых задач'">
@@ -56,7 +55,7 @@
                 <button
                     type="button"
                     @click="$store.app.queue.retryAllFailed()"
-                    aria-label="Перезапустить все задачи с ошибкой"
+                    :aria-label="`Ошибки (${$store.app.queue.errorCount}) — повторить все`"
                     class="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-md text-xs font-medium transition flex items-center space-x-1 focus-visible:ring-2 focus-visible:ring-amber-300"
                     title="Перезапустить все задачи с ошибкой">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -71,7 +70,6 @@
                 <button
                     type="button"
                     @click="$store.app.queue.acceptAllReadyJobs()"
-                    aria-label="Принять все готовые релизы в медиатеку в один клик"
                     class="px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-md text-xs font-bold transition flex items-center space-x-1 shadow-xs focus-visible:ring-2 focus-visible:ring-emerald-400"
                     title="Принять все готовые релизы в медиатеку сразу">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -86,7 +84,6 @@
                 <button
                     type="button"
                     @click="$store.app.queue.openAllReadyJobsInTagEditor()"
-                    aria-label="Открыть все готовые релизы в редакторе тегов"
                     class="px-3 py-1 bg-white hover:bg-zinc-200 text-zinc-950 rounded-md text-xs font-semibold transition flex items-center space-x-1 shadow-xs focus-visible:ring-2 focus-visible:ring-white/40"
                     title="Открыть все готовые релизы в редакторе тегов">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -100,7 +97,6 @@
             <button
                 type="button"
                 @click="$store.app.queue.clearCompleted()"
-                aria-label="Очистить завершенные задачи из очереди"
                 class="px-2.5 py-1 bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white border border-surface-border rounded-md text-xs font-medium transition flex items-center space-x-1 focus-visible:ring-2 focus-visible:ring-white/30"
                 title="Очистить завершенные и ошибочные задачи">
                 <svg class="w-3.5 h-3.5 text-content-muted" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

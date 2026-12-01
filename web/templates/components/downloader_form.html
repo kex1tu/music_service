@@ -61,6 +61,7 @@
                 <input
                     type="text"
                     inputmode="url"
+                    x-ref="downloadUrl"
                     x-model="url"
                     aria-label="Ссылка на трек или альбом для скачивания"
                     placeholder="Вставьте ссылку на трек, альбом (SoundCloud, Deezer, Spotify, YT, ЯМ) или magnet:..."
@@ -69,9 +70,9 @@
                     <button
                         type="button"
                         x-show="url"
-                        @click="url = ''"
+                        @click="url = ''; $refs.downloadUrl.focus()"
                         aria-label="Очистить строку ссылки"
-                        class="p-1 rounded text-content-muted hover:text-white hover:bg-surface-hover transition focus-visible:ring-2 focus-visible:ring-white/30"
+                        class="w-6 h-6 inline-flex items-center justify-center rounded text-content-muted hover:text-white hover:bg-surface-hover transition focus-visible:ring-2 focus-visible:ring-white/30"
                         title="Очистить поле">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d="m12 13.4l2.9 2.9q.275.275.7.275t.7-.275t.275-.7t-.275-.7L13.4 12l2.9-2.9q.275-.275.275-.7t-.275-.7t-.7-.275t-.7.275L12 10.6L9.1 7.7q-.275-.275-.7-.275t-.7.275t-.275.7t.275.7l2.9 2.9l-2.9 2.9q-.275.275-.275.7t.275.7t.7.275t.7-.275zm0 8.6q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22"/>

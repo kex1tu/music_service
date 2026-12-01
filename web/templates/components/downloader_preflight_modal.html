@@ -201,7 +201,7 @@
                                 <template x-for="track in $store.preflight.visibleTracks" :key="track.index">
                                     <tr
                                         class="hover:bg-surface-hover/50 transition cursor-pointer"
-                                        :class="!$store.preflight.isSelected(track.index) ? 'opacity-55 bg-surface-base/20' : 'bg-transparent'"
+                                        :class="!$store.preflight.isSelected(track.index) ? 'bg-surface-base/20' : 'bg-transparent'"
                                         @click="$store.preflight.toggleTrack(track.index)">
                                         
                                         <!-- Чекбокс выбора -->
