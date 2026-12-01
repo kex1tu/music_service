@@ -19,7 +19,7 @@
     <template x-if="!incompleteLoading && incompleteAlbums.length > 0">
         <div class="space-y-4">
             <template x-for="alb in incompleteAlbums" :key="alb.path">
-                <div class="bg-surface-panel border border-surface-border rounded-xl p-5 shadow-panel space-y-4 transition hover:border-sky-500/40">
+                <div class="bg-surface-panel border border-surface-border rounded-xl p-3.5 sm:p-5 shadow-panel space-y-4 transition hover:border-sky-500/40">
                     <!-- Шапка релиза -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-border pb-4">
                         <div class="flex items-center space-x-4 min-w-0">
@@ -48,7 +48,7 @@
                         </div>
 
                         <!-- Кнопки действий -->
-                        <div class="flex items-center space-x-2 shrink-0 self-end sm:self-center">
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
                             <!-- Кнопка Выбрать источник релиза -->
                             <button
                                 type="button"
@@ -123,8 +123,8 @@
 
                     <!-- Прогресс заполненности и бейдж недостающих -->
                     <div class="space-y-1.5">
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="text-content-secondary font-medium flex items-center space-x-2">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                            <span class="text-content-secondary font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span>Полнота релиза:</span>
                                 <strong class="text-white font-mono" x-text="`${alb.present_count} из ${alb.expected_count} треков`"></strong>
                                 <span class="text-sky-400 font-mono text-xs" x-text="`(${Math.round(alb.present_count / (alb.expected_count || 1) * 100)}%)`"></span>
@@ -160,8 +160,8 @@
                         </div>
 
                         <!-- Таблица треков релиза -->
-                        <div class="bg-surface-base rounded-lg border border-surface-border overflow-hidden">
-                            <table class="w-full text-left text-xs border-collapse">
+                        <div class="bg-surface-base rounded-lg border border-surface-border overflow-x-auto">
+                            <table class="w-full min-w-[540px] text-left text-xs border-collapse">
                                 <thead class="bg-surface-elevated text-content-secondary uppercase tracking-wider font-semibold border-b border-surface-border font-mono text-xs">
                                     <tr>
                                         <th class="p-2.5 w-12 text-center">#</th>

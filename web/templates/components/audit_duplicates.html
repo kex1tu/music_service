@@ -36,26 +36,26 @@
     <template x-if="!isLoading && duplicatesData.groups && duplicatesData.groups.length > 0">
         <div class="space-y-4">
             <template x-for="(grp, gIdx) in duplicatesData.groups" :key="gIdx">
-                <div class="bg-surface-panel border border-surface-border rounded-xl p-5 shadow-panel space-y-3">
-                    <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                        <div class="flex items-center space-x-3">
-                            <span class="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center font-bold text-xs">
+                <div class="bg-surface-panel border border-surface-border rounded-xl p-3.5 sm:p-5 shadow-panel space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-border pb-3">
+                        <div class="flex items-start sm:items-center space-x-3 min-w-0 flex-1">
+                            <span class="w-7 h-7 shrink-0 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center font-bold text-xs">
                                 #<span x-text="gIdx + 1"></span>
                             </span>
-                            <div>
-                                <div class="flex items-center space-x-2">
-                                    <h4 class="text-sm font-bold text-content-primary">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                                    <h4 class="text-sm font-bold text-content-primary break-words">
                                         <span x-text="grp.artist"></span> — <span class="text-brand" x-text="grp.title"></span>
                                     </h4>
                                     <template x-if="grp.album || grp.album_dir">
-                                        <span class="text-xs bg-surface-elevated text-content-secondary px-2 py-0.5 rounded border border-surface-border font-mono"
+                                        <span class="text-xs bg-surface-elevated text-content-secondary px-2 py-0.5 rounded border border-surface-border font-mono max-w-full truncate"
                                               x-text="grp.album || grp.album_dir"></span>
                                     </template>
                                 </div>
-                                <p class="text-xs text-content-muted" x-text="`Обнаружено копий: ${grp.tracks.length}`"></p>
+                                <p class="text-xs text-content-muted mt-0.5" x-text="`Обнаружено копий: ${grp.tracks.length}`"></p>
                             </div>
                         </div>
-                        <div class="flex items-center space-x-2">
+                        <div class="flex items-center space-x-2 shrink-0 self-start sm:self-center">
                             <button
                                 @click="fixDuplicateGroup(grp)"
                                 :disabled="grp._isFixing"

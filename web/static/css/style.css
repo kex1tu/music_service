@@ -174,13 +174,99 @@ input[type="range"]::-moz-range-thumb {
     transition-duration: 120ms;
 }
 
-/* Безопасные зоны мобильных устройств (Safe Area insets для iOS/Android) */
+/* Нижние панели занимают отдельное место под прокручиваемой областью на мобильных. */
 .pb-safe {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .bottom-safe {
     bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.app-shell {
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.app-shell > header {
+    flex-shrink: 0;
+}
+
+.app-main {
+    min-height: 0;
+    overflow-y: auto;
+    scroll-padding-block: 0.75rem;
+}
+
+.app-dock {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.queue-dock {
+    margin: 0.5rem 0.75rem;
+}
+
+.queue-panel {
+    max-height: min(32rem, 40dvh);
+}
+
+.toast-dock {
+    position: absolute;
+    right: 0.75rem;
+    bottom: calc(100% + 0.5rem);
+    max-width: calc(100% - 1.5rem);
+}
+
+@media (min-width: 768px) {
+    :root {
+        --mm-mini-player-height: 0px;
+        --mm-queue-pill-height: 2.5rem;
+    }
+
+    .app-shell {
+        height: auto;
+        min-height: 100%;
+        padding: 0;
+    }
+
+    .app-main {
+        overflow: visible;
+    }
+
+    main.app-main {
+        padding-bottom: calc(var(--mm-mini-player-height) + var(--mm-queue-pill-height) + 2rem);
+    }
+
+    html {
+        scroll-padding-top: 4rem;
+        scroll-padding-bottom: calc(var(--mm-mini-player-height) + var(--mm-queue-pill-height) + 2rem);
+    }
+
+    .player-dock,
+    .queue-dock,
+    .toast-dock {
+        position: fixed;
+    }
+
+    .player-dock {
+        bottom: 0;
+    }
+
+    .queue-dock {
+        bottom: calc(var(--mm-mini-player-height) + 1rem);
+        margin: 0;
+    }
+
+    .queue-panel {
+        max-height: min(32rem, calc(100dvh - var(--mm-mini-player-height) - 9rem));
+    }
+
+    .toast-dock {
+        right: 1rem;
+        bottom: calc(var(--mm-mini-player-height) + var(--mm-queue-pill-height) + 1.5rem);
+    }
 }
 
 /* Компактный режим таблицы (Dense Grid) */

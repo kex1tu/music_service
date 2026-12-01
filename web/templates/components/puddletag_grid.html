@@ -94,10 +94,10 @@
                         <div class="col-resize-handle" @mousedown="startColResize('genre', $event)"></div>
                     </th>
                     <th class="hidden md:table-cell py-2 px-2 text-right w-14 font-mono" title="Битрейт">Кбит</th>
-                    <th class="py-2 px-1 w-12 md:px-2 md:w-[var(--track-duration-width,3.5rem)] text-right font-mono cursor-pointer hover:text-white transition relative group/th"
-                        :style="colWidths['duration'] ? { '--track-duration-width': colWidths['duration'] } : { width: '3.5rem' }"
+                    <th class="py-2 px-1.5 w-14 md:px-2 md:w-[var(--track-duration-width,3.5rem)] text-right font-mono cursor-pointer hover:text-white transition relative group/th"
+                        :style="colWidths['duration'] ? { '--track-duration-width': colWidths['duration'] } : {}"
                         @click="sortColumn = 'duration'; sortAsc = !sortAsc">
-                        Время
+                        Время <span x-show="sortColumn === 'duration'" x-text="sortAsc ? '▲' : '▼'"></span>
                         <div class="col-resize-handle" @mousedown="startColResize('duration', $event)"></div>
                     </th>
                     <th class="hidden sm:table-cell py-2 px-2 text-center w-12 font-mono" title="Текст песни">LRC</th>
@@ -535,14 +535,14 @@
         </div>
         <button type="button"
                 @click="openMobileTagInspector()"
-                class="touch-target-44 sm:h-8 px-2.5 sm:px-3 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition flex items-center space-x-1.5 shadow-xs"
+                class="touch-target-44 md:min-w-0 md:min-h-0 md:h-8 px-2.5 sm:px-3 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition flex items-center space-x-1.5 shadow-xs"
                 title="Редактировать теги выбранных треков">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="m21.4 14.25l-7.15 7.15q-.3.3-.675.45t-.75.15t-.75-.15t-.675-.45l-8.825-8.825q-.275-.275-.425-.637T2 11.175V4q0-.825.588-1.412T4 2h7.175q.4 0 .775.163t.65.437l8.8 8.825q.3.3.438.675t.137.75t-.137.738t-.438.662M6.5 8q.625 0 1.063-.437T8 6.5t-.437-1.062T6.5 5t-1.062.438T5 6.5t.438 1.063T6.5 8"/></svg>
             <span>Теги</span>
         </button>
         <button type="button"
                 @click="promptDeleteSelected()"
-                class="touch-target-44 sm:h-8 px-2.5 sm:px-3 rounded-md bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-semibold text-xs border border-rose-500/40 transition flex items-center space-x-1.5"
+                class="touch-target-44 md:min-w-0 md:min-h-0 md:h-8 px-2.5 sm:px-3 rounded-md bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-semibold text-xs border border-rose-500/40 transition flex items-center space-x-1.5"
                 title="Удалить выбранные треки с диска">
             <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="currentColor"><path d="M7 21q-.825 0-1.412-.587T5 19V6q-.425 0-.712-.288T4 5t.288-.712T5 4h4q0-.425.288-.712T10 3h4q.425 0 .713.288T15 4h4q.425 0 .713.288T20 5t-.288.713T19 6v13q0 .825-.587 1.413T17 21zm3.713-4.288Q11 16.426 11 16V9q0-.425-.288-.712T10 8t-.712.288T9 9v7q0 .425.288.713T10 17t.713-.288m4 0Q15 16.426 15 16V9q0-.425-.288-.712T14 8t-.712.288T13 9v7q0 .425.288.713T14 17t.713-.288"/></svg>
             <span class="hidden sm:inline">Удалить</span>
@@ -550,7 +550,7 @@
         </button>
         <button type="button"
                 @click="clearTrackSelection()"
-                class="touch-target-44 sm:h-8 px-2 text-content-muted hover:text-white text-xs transition"
+                class="touch-target-44 md:min-w-0 md:min-h-0 md:h-8 px-2 text-content-muted hover:text-white text-xs transition"
                 title="Снять выбор">
             ✕
         </button>

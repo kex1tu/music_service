@@ -73,9 +73,9 @@
                     <div class="py-1">
                         <span class="text-xs font-mono font-bold text-content-muted uppercase tracking-wider px-2">Альбомы</span>
                         <div class="mt-0.5 space-y-0.5">
-                            <template x-for="alb in results.albums" :key="alb.path || alb.id">
+                            <template x-for="alb in results.albums" :key="alb.folder_path || alb.path || alb.id">
                                 <button
-                                    @click="navigateToDir(alb.path)"
+                                    @click="navigateToDir(alb.folder_path || alb.path)"
                                     class="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-hover flex items-center justify-between transition text-content-secondary hover:text-white focus-visible:ring-2 focus-visible:ring-white/30">
                                     <div class="truncate mr-2">
                                         <span class="font-medium text-white" x-text="alb.album || alb.title"></span>
@@ -93,40 +93,39 @@
                     <div class="py-1">
                         <span class="text-xs font-mono font-bold text-content-muted uppercase tracking-wider px-2">Треки</span>
                         <div class="mt-0.5 space-y-0.5">
-                            <template x-for="trk in results.tracks" :key="trk.path || trk.id">
-                                <button
-                                    @click="navigateToDir(getTrackDir(trk.path))"
-                                    class="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-hover flex items-center justify-between transition text-content-secondary hover:text-white focus-visible:ring-2 focus-visible:ring-white/30">
-                                    <div class="truncate mr-2">
+                            <template x-for="trk in results.tracks" :key="trk.file_path || trk.path || trk.id">
+                                <div class="flex items-center gap-1 px-2 py-1 rounded-sm hover:bg-surface-hover text-content-secondary hover:text-white">
+                                    <button
+                                        type="button"
+                                        @click="navigateToDir(getTrackDir(trk.file_path || trk.path))"
+                                        class="flex-1 min-w-0 text-left truncate focus-visible:ring-2 focus-visible:ring-white/30">
                                         <span class="font-medium text-content-primary" x-text="trk.title"></span>
                                         <span class="text-content-muted text-xs" x-text="trk.artist ? ` • ${trk.artist}` : ''"></span>
-                                    </div>
-                                    <div class="flex items-center space-x-1 shrink-0">
-                                        <button
-                                            type="button"
-                                            @click.stop="$store.player.playTrack(trk, results.tracks)"
-                                            aria-label="Слушать трек"
-                                            title="Слушать трек"
-                                            class="p-1 hover:text-white text-content-muted transition rounded-sm focus-visible:ring-2 focus-visible:ring-white/30">
-                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                <path d="M8 5v14l11-7z"/>
-                                            </svg>
-                                        </button>
-                                        <template x-if="trk.lyrics_status === 'lrc'">
-                                            <span class="badge-studio text-xs py-0.5 px-1.5 text-purple-300 border-purple-500/30">LRC</span>
-                                        </template>
-                                        <template x-if="trk.lyrics_status === 'txt'">
-                                            <span class="badge-studio text-xs py-0.5 px-1.5 text-sky-300 border-sky-500/30">TXT</span>
-                                        </template>
-                                    </div>
-                                </button>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="$store.player.playTrack(trk, results.tracks)"
+                                        aria-label="Слушать трек"
+                                        title="Слушать трек"
+                                        class="shrink-0 p-1 hover:text-white text-content-muted transition rounded-sm focus-visible:ring-2 focus-visible:ring-white/30">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                            <path d="M8 5v14l11-7z" />
+                                        </svg>
+                                    </button>
+                                    <template x-if="trk.lyrics_status === 'lrc'">
+                                        <span class="badge-studio text-xs py-0.5 px-1.5 text-purple-300 border-purple-500/30">LRC</span>
+                                    </template>
+                                    <template x-if="trk.lyrics_status === 'txt'">
+                                        <span class="badge-studio text-xs py-0.5 px-1.5 text-sky-300 border-sky-500/30">TXT</span>
+                                    </template>
+                                </div>
                             </template>
                         </div>
                     </div>
                 </template>
 
                 <!-- Если ничего не найдено -->
-                <template x-if="!isLoading && results.total_matches === 0">
+                <template x-if="!isLoading && !hasSearchResults">
                     <div class="py-3 text-center text-content-muted text-xs">
                         <span>Ничего не найдено</span>
                     </div>
@@ -206,17 +205,17 @@
             </button>
             <template x-if="$store.app.user">
                 <div class="flex items-center space-x-1.5">
-                    <div class="flex items-center space-x-1 text-xs text-content-secondary bg-surface-elevated px-2 py-1 rounded-md border border-surface-border">
-                        <svg class="w-3.5 h-3.5 text-content-muted" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <div class="flex items-center space-x-1 text-xs text-content-secondary bg-surface-elevated min-h-[44px] md:min-h-0 px-2.5 py-1.5 md:px-2 md:py-1 rounded-md border border-surface-border">
+                        <svg class="w-3.5 h-3.5 text-content-muted shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
                         </svg>
-                        <span class="font-medium text-white max-w-[80px] sm:max-w-[120px] truncate" x-text="$store.app.user"></span>
+                        <span class="font-medium text-white max-w-[76px] sm:max-w-[120px] truncate" x-text="$store.app.user"></span>
                     </div>
                     <button
                         @click="$store.app.logout()"
                         aria-label="Выйти из учетной записи"
                         title="Выйти из учетной записи"
-                        class="text-xs p-1.5 sm:px-2 sm:py-1 rounded-md bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white transition flex items-center space-x-1 border border-surface-border focus-visible:ring-2 focus-visible:ring-white/30">
+                        class="text-xs min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 p-2 md:px-2 md:py-1 rounded-md bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white transition flex items-center justify-center space-x-1 border border-surface-border focus-visible:ring-2 focus-visible:ring-white/30">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d="M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h6q.425 0 .713.288T12 4t-.288.713T11 5H5v14h6q.425 0 .713.288T12 20t-.288.713T11 21zm12.175-8H10q-.425 0-.712-.288T9 12t.288-.712T10 11h7.175L15.3 9.125q-.275-.275-.275-.675t.275-.7t.7-.313t.725.288L20.3 11.3q.3.3.3.7t-.3.7l-3.575 3.575q-.3.3-.712.288t-.713-.313q-.275-.3-.262-.712t.287-.688z"/>
                         </svg>
@@ -228,7 +227,7 @@
                 <button
                     @click.stop="$store.app.openLoginModal()"
                     aria-label="Войти в систему"
-                    class="h-8 px-3 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition flex items-center space-x-1.5 shadow-xs active:scale-95 focus-visible:ring-2 focus-visible:ring-white/30">
+                    class="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:h-8 px-3.5 md:px-3 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition flex items-center justify-center space-x-1.5 shadow-xs active:scale-95 focus-visible:ring-2 focus-visible:ring-white/30">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                         <path d="M13 21q-.425 0-.712-.288T12 20t.288-.712T13 19h6V5h-6q-.425 0-.712-.288T12 4t.288-.712T13 3h6q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm-1.825-8H4q-.425 0-.712-.288T3 12t.288-.712T4 11h7.175L9.3 9.125q-.275-.275-.275-.675t.275-.7t.7-.313t.725.288L14.3 11.3q.3.3.3.7t-.3.7l-3.575 3.575q-.3.3-.712.288T9.3 16.25q-.275-.3-.262-.712t.287-.688z"/>
                     </svg>
@@ -259,12 +258,13 @@
                 aria-label="Мобильный поиск по медиатеке"
                 @input.debounce.250ms="performSearch()"
                 placeholder="Поиск по исполнителям, альбомам, трекам..."
-                class="w-full bg-surface-input border border-surface-border rounded-md pl-8 pr-8 py-2 text-base text-content-primary placeholder-content-muted focus:outline-none focus:border-white/30">
+                class="w-full min-h-[44px] bg-surface-input border border-surface-border rounded-md pl-8 pr-11 py-2 text-base text-content-primary placeholder-content-muted focus:outline-none focus:border-white/30">
             <button
                 type="button"
                 x-show="searchQuery"
+                aria-label="Очистить поиск"
                 @click="searchQuery = ''; isOpen = false"
-                class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-content-muted hover:text-white touch-target-44">
+                class="absolute inset-y-0 right-0 flex items-center justify-center text-content-muted hover:text-white touch-target-44">
                 ✕
             </button>
         </div>
@@ -281,7 +281,7 @@
                         <template x-for="art in results.artists" :key="art.name || art.title">
                             <button
                                 @click="navigateToDir(art.folder_path || art.first_path || ''); $store.app.closeMobileSearch()"
-                                class="w-full text-left px-2 py-1.5 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
+                                class="w-full min-h-[44px] text-left px-2 py-2 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
                                 <span class="font-medium truncate mr-2" x-text="art.name || art.title"></span>
                                 <span class="text-xs font-mono text-content-muted shrink-0" x-text="`${art.track_count || 0} тр.`"></span>
                             </button>
@@ -293,10 +293,10 @@
                 <div class="py-1">
                     <span class="text-xs font-mono font-bold text-content-muted uppercase tracking-wider px-2">Альбомы</span>
                     <div class="mt-0.5 space-y-0.5">
-                        <template x-for="alb in results.albums" :key="alb.path || alb.id">
+                        <template x-for="alb in results.albums" :key="alb.folder_path || alb.path || alb.id">
                             <button
-                                @click="navigateToDir(alb.path); $store.app.closeMobileSearch()"
-                                class="w-full text-left px-2 py-1.5 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
+                                @click="navigateToDir(alb.folder_path || alb.path); $store.app.closeMobileSearch()"
+                                class="w-full min-h-[44px] text-left px-2 py-2 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
                                 <div class="truncate mr-2">
                                     <span class="font-medium text-white" x-text="alb.album || alb.title"></span>
                                     <span class="text-content-muted text-xs" x-text="(alb.album_artist || alb.artist) ? ` — ${alb.album_artist || alb.artist}` : ''"></span>
@@ -311,21 +311,21 @@
                 <div class="py-1">
                     <span class="text-xs font-mono font-bold text-content-muted uppercase tracking-wider px-2">Треки</span>
                     <div class="mt-0.5 space-y-0.5">
-                        <template x-for="trk in results.tracks" :key="trk.path || trk.id">
+                        <template x-for="trk in results.tracks" :key="trk.file_path || trk.path || trk.id">
                             <button
-                                @click="navigateToDir(getTrackDir(trk.path)); $store.app.closeMobileSearch()"
-                                class="w-full text-left px-2 py-1.5 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
+                                @click="navigateToDir(getTrackDir(trk.file_path || trk.path)); $store.app.closeMobileSearch()"
+                                class="w-full min-h-[44px] text-left px-2 py-2 rounded-sm hover:bg-surface-hover flex items-center justify-between text-content-secondary hover:text-white">
                                 <div class="truncate mr-2">
                                     <span class="font-medium text-content-primary" x-text="trk.title"></span>
                                     <span class="text-content-muted text-xs" x-text="trk.artist ? ` • ${trk.artist}` : ''"></span>
                                 </div>
-                                <span class="text-xs font-mono text-content-muted shrink-0" x-text="trk.duration ? `${Math.floor(trk.duration/60)}:${String(trk.duration%60).padStart(2,'0')}` : ''"></span>
+                                <span class="text-xs font-mono tabular-nums text-content-muted shrink-0" x-text="trk.duration ? `${Math.floor(trk.duration/60)}:${String(Math.floor(trk.duration%60)).padStart(2,'0')}` : ''"></span>
                             </button>
                         </template>
                     </div>
                 </div>
             </template>
-            <template x-if="!isLoading && results.total_matches === 0">
+            <template x-if="!isLoading && !hasSearchResults">
                 <div class="py-3 text-center text-content-muted text-xs">
                     <span>Ничего не найдено</span>
                 </div>

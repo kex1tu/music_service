@@ -294,3 +294,33 @@ for (const { mode, track, index, position, plays, playing } of [
     });
   });
 }
+
+test('На узком экране мини-плеер показывает таймкоды и не перекрывает управление', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await installControlledAudio(page);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const tracks = [fixture.track('A'), fixture.track('B')];
+    fixture.player.playTrack(tracks[0], tracks);
+  });
+
+  const mini = page.locator('div[x-show="$store.player.isVisible"]');
+  const timeline = mini.getByRole('slider', { name: 'Перемотка трека' }).locator('..');
+  await expect(timeline.locator('span')).toHaveText(['0:00', '0:30']);
+  const offsets = await timeline.locator('span').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+  expect(offsets[0]).toBe(offsets[1]);
+
+  const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
+  await nav.getByRole('button', { name: 'Плеер', exact: true }).click();
+  await page.getByRole('button', { name: 'Панель очереди загрузок' }).click();
+  const queue = page.getByRole('region', { name: 'Очередь фоновых загрузок' });
+  await expect(queue).toBeVisible();
+
+  const content = await page.locator('main').boundingBox();
+  const queueBox = await queue.boundingBox();
+  expect(content!.y + content!.height).toBeLessThanOrEqual(queueBox!.y);
+
+  const fullPlayer = page.locator('section[x-show="$store.app.activeTab === \'player\'"]');
+  await fullPlayer.getByRole('button', { name: 'Следующий трек', exact: true }).click();
+  await expect.poll(() => snapshot(page)).toMatchObject({ track: 'B', index: 1, playing: true });
+});
