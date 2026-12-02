@@ -1,0 +1,110 @@
+{{ define "downloader_preflight" }}
+<section x-show="$store.preflight.isOpen" x-cloak class="release-preview"
+         aria-labelledby="preflight-title"
+         x-init="$watch('$store.preflight.isLoading', loading => {
+             if (!loading && $store.preflight.isOpen && document.activeElement === $refs.preflightTitle &&
+                 window.matchMedia('(max-width: 767px)').matches) {
+                 $nextTick(() => $el.scrollIntoView({ block: 'start' }));
+             }
+         })"
+         x-effect="if ($store.preflight.isOpen) $nextTick(() => {
+             $refs.preflightTitle.focus({ preventScroll: true });
+             if (window.matchMedia('(max-width: 767px)').matches) $el.scrollIntoView({ block: 'start' });
+         })">
+    <header class="release-preview-header">
+        <h2 id="preflight-title" x-ref="preflightTitle" tabindex="-1" class="text-xl font-semibold tracking-tight">Предпросмотр релиза</h2>
+        <button type="button" class="release-button shrink-0 whitespace-nowrap" :disabled="$store.preflight.isStartingDownload"
+                @click="$store.preflight.close(); $refs.releaseUrl.focus()">К ссылке</button>
+    </header>
+
+    <p x-show="$store.preflight.isLoading" role="status" class="release-preview-message">Проверяем треклист и совпадения в медиатеке…</p>
+    <div x-show="$store.preflight.error" class="release-preview-message space-y-3">
+        <p role="alert" x-text="$store.preflight.error"></p>
+        <button type="button" class="release-button" @click="$store.preflight.fetchPreflight()">Повторить проверку</button>
+    </div>
+
+    <template x-if="!$store.preflight.isLoading && $store.preflight.release">
+        <div class="release-preview-content">
+            <div class="release-identity">
+                <div class="release-cover">
+                    <img x-show="$store.preflight.release.cover_url" :src="$store.preflight.release.cover_url || null"
+                         @error="$event.target.hidden = true" alt="" class="h-full w-full object-cover">
+                    <svg x-show="!$store.preflight.release.cover_url" class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <p class="break-words text-sm text-content-secondary" x-text="$store.preflight.release.artist || 'Неизвестный исполнитель'"></p>
+                    <h3 class="break-words text-xl md:text-2xl font-semibold tracking-tight" x-text="$store.preflight.release.title || 'Без названия'"></h3>
+                    <p class="mt-1 text-sm text-content-secondary">
+                        <span class="font-mono tabular-nums" x-text="$store.preflight.tracks.length"></span> в треклисте
+                        <span x-show="$store.preflight.release.is_playlist"> · Плейлист</span>
+                        <span x-show="$store.preflight.release.year" x-text="' · ' + $store.preflight.release.year"></span>
+                    </p>
+                    <p class="mt-1 text-sm text-content-secondary" x-show="$store.preflight.sourceLabel"
+                       x-text="'Источник: ' + $store.preflight.sourceLabel"></p>
+                    <p class="mt-2 text-sm" x-show="$store.preflight.summary?.skipped_tracks_count"
+                       x-text="'Недоступно в каталоге: ' + $store.preflight.summary?.skipped_tracks_count"></p>
+                </div>
+            </div>
+
+            <div class="min-w-0">
+                <div class="release-preview-filters">
+                    <label class="release-button">
+                        <input type="checkbox" class="accent-white" aria-label="Выбрать все видимые треки"
+                               :checked="$store.preflight.isAllSelected" :indeterminate="$store.preflight.isIndeterminate"
+                               @change="$store.preflight.toggleSelectAll($event.target.checked)">
+                        Все
+                    </label>
+                    <button type="button" class="release-button" @click="$store.preflight.selectOnlyNewAndUpgrade()">Новые и улучшения</button>
+                    <button type="button" class="release-button" @click="$store.preflight.selectOnlyNew()">Только новые</button>
+                    <label x-show="$store.preflight.summary?.existing_high_quality_count" class="release-button">
+                        <input type="checkbox" x-model="$store.preflight.hideExisting320k" class="accent-white"> Скрыть имеющиеся
+                    </label>
+                </div>
+                <ul class="release-tracklist" aria-label="Треклист релиза">
+                    <template x-for="track in $store.preflight.visibleTracks" :key="track.index">
+                        <li class="release-track">
+                            <label class="release-track-choice">
+                                <input type="checkbox" class="h-4 w-4 accent-white shrink-0"
+                                       :checked="$store.preflight.isSelected(track.index)"
+                                       @change="$store.preflight.toggleTrack(track.index)"
+                                       :aria-label="'Выбрать трек ' + track.title">
+                                <span class="min-w-0">
+                                    <span class="block break-words font-medium" x-text="track.title"></span>
+                                    <span class="block break-words text-sm text-content-secondary" x-text="track.artist"></span>
+                                </span>
+                            </label>
+                            <span class="release-track-status" :title="track.existing_track?.file_path || ''"
+                                  x-text="$store.preflight.trackStatus(track.status)"></span>
+                            <span class="release-track-time font-mono tabular-nums" x-text="window.AppFormatters.formatDuration(track.duration)"></span>
+                            <button type="button" class="release-button release-track-play" x-show="track.existing_track?.file_path"
+                                    @click="$store.preflight.playLibraryTrack(track)"
+                                    :aria-label="($store.preflight.isLibraryTrackPlaying(track) ? 'Пауза: ' : 'Слушать из медиатеки: ') + track.title"
+                                    x-text="$store.preflight.isLibraryTrackPlaying(track) ? 'Пауза' : 'Слушать'"></button>
+                        </li>
+                    </template>
+                </ul>
+                <p x-show="!$store.preflight.visibleTracks.length" class="py-4 text-sm text-content-secondary">Нет треков для отображения.</p>
+                <div class="release-listen" x-show="$store.preflight.playingLibraryTrack">
+                    <span class="truncate text-sm" x-text="'Из медиатеки: ' + ($store.player.currentTrack?.title || '')"></span>
+                    <input type="range" min="0" step="1" :max="$store.player.duration || 0" :value="$store.player.currentTime || 0"
+                           @input="$store.player.seek(Number($event.target.value))" aria-label="Перемотка копии из медиатеки" class="w-full min-w-0 accent-white">
+                    <span class="font-mono tabular-nums text-xs whitespace-nowrap" x-text="$store.player.formatDuration($store.player.currentTime) + ' / ' + $store.player.formatDuration($store.player.duration)"></span>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <footer x-show="$store.preflight.release" class="release-preview-footer">
+        <div class="min-w-0">
+            <p class="text-sm text-content-secondary" role="status"
+               x-text="'Выбрано ' + $store.preflight.selectedCount + ' из ' + $store.preflight.tracks.length"></p>
+            <p x-show="$store.preflight.downloadError" role="alert" class="mt-1 text-sm" x-text="$store.preflight.downloadError"></p>
+        </div>
+        <button type="button" class="release-button release-button-primary" @click="$store.preflight.startDownload()"
+                :disabled="!$store.preflight.selectedCount || $store.preflight.isStartingDownload"
+                x-text="$store.preflight.isStartingDownload ? 'Добавляем в очередь…' : 'Скачать треки (' + $store.preflight.selectedCount + ')'"></button>
+    </footer>
+</section>
+{{ end }}

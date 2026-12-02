@@ -34,6 +34,7 @@ function downloaderComponent() {
                         this.url = '';
                     }
                     this.startPolling(e.detail.job.id);
+                    Alpine.store('app').queue.wakeUpPolling();
                 }
             });
         },
@@ -83,6 +84,8 @@ function downloaderComponent() {
         },
 
         async submitDownload() {
+            const preflight = Alpine.store('preflight');
+            if (this.isSubmitting || preflight.isLoading || preflight.isStartingDownload) return;
             if (this.inputMode === 'batch') {
                 return this.submitBatchDownloads();
             }
@@ -205,16 +208,12 @@ function downloaderComponent() {
             }
         },
 
-        async openTagEditorForJob(jobId) {
-            if (window.DownloaderPolling) {
-                return window.DownloaderPolling.openTagEditorForJob(jobId);
-            }
+        openTagEditorForJob(jobId) {
+            return Alpine.store('app').queue.openJobInTagEditor(jobId);
         },
 
-        async acceptJobDirectly(jobId) {
-            if (window.DownloaderPolling) {
-                return window.DownloaderPolling.acceptJobDirectly(jobId);
-            }
+        acceptJobDirectly(jobId) {
+            return Alpine.store('app').queue.acceptJobDirectly(jobId);
         },
 
         async retryJob(jobId) {
@@ -300,19 +299,7 @@ function downloaderComponent() {
         },
 
         getHumanStatus(status) {
-            switch (status) {
-                case 'QUEUED': return 'В очереди';
-                case 'RESOLVING': return 'Поиск релиза';
-                case 'WAITING_SOURCE': return 'Ожидание источника';
-                case 'DOWNLOADING': return 'Скачивание';
-                case 'CONVERTING': return 'Конвертация MP3';
-                case 'TAGGING': return 'Проверка тегов';
-                case 'READY': return 'Готово к сохранению';
-                case 'PARTIAL_READY': return 'Готово частично';
-                case 'CANCELLED': return 'Отменено';
-                case 'ERROR': return 'Ошибка';
-                default: return status || '—';
-            }
+            return Alpine.store('app').queue.statusLabel(status);
         },
 
         getHumanError(errorText) {

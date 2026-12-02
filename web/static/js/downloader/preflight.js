@@ -10,6 +10,10 @@ document.addEventListener('alpine:init', () => {
         url: '',
         source: 'auto',
         preflightId: '',
+        requestId: 0,
+        error: '',
+        downloadError: '',
+        auditionIndex: null,
         release: null,
         tracks: [],
         summary: null,
@@ -17,6 +21,7 @@ document.addEventListener('alpine:init', () => {
         hideExisting320k: false,
 
         open(rawUrl, source = 'auto') {
+            if (this.isStartingDownload) return;
             this.reset();
             this.url = (rawUrl || '').trim();
             this.source = source || 'auto';
@@ -31,6 +36,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         reset() {
+            this.requestId++;
+            this.error = '';
+            this.downloadError = '';
+            this.auditionIndex = null;
             this.isLoading = false;
             this.isStartingDownload = false;
             this.release = null;
@@ -42,6 +51,8 @@ document.addEventListener('alpine:init', () => {
         },
 
         close() {
+            this.requestId++;
+            this.isLoading = false;
             this.isOpen = false;
         },
 
@@ -54,18 +65,16 @@ document.addEventListener('alpine:init', () => {
             this.tracks = data.tracks || [];
             this.summary = data.summary || null;
 
-            const sel = {};
-            for (const tr of this.tracks) {
-                if (tr.default_selected) {
-                    sel[tr.index] = true;
-                }
-            }
-            this.selectedIndices = sel;
+            this.selectedIndices = Object.fromEntries(
+                this.tracks.filter(track => track.default_selected).map(track => [track.index, true])
+            );
             this.isOpen = true;
         },
 
         async fetchPreflight() {
-            if (!this.url) return;
+            if (!this.url || this.isLoading) return;
+            const requestId = ++this.requestId;
+            this.error = '';
             this.isLoading = true;
             try {
                 const resp = await window.api.raw('/downloads/preflight', {
@@ -73,34 +82,62 @@ document.addEventListener('alpine:init', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url: this.url, source: this.source }),
                 });
-
-                if (!resp.ok) {
-                    const err = await resp.json().catch(() => ({}));
-                    throw new Error(err.message || err.error || 'Не удалось получить предпросмотр релиза');
-                }
-
-                const data = await resp.json();
-                this.preflightId = data.preflight_id;
-                this.release = data.release;
-                this.tracks = data.tracks || [];
-                this.summary = data.summary;
-
-                // По умолчанию отмечены NEW и EXISTS_UPGRADE_AVAILABLE
-                const sel = {};
-                for (const tr of this.tracks) {
-                    if (tr.default_selected) {
-                        sel[tr.index] = true;
-                    }
-                }
-                this.selectedIndices = sel;
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(data.message || data.error || 'Не удалось проверить релиз');
+                if (!data.release) throw new Error('В источнике не найден треклист релиза');
+                if (requestId === this.requestId) this.setPreflightData(this.url, this.source, data);
             } catch (err) {
-                if (Alpine.store('app')) {
-                    Alpine.store('app').toast(err.message, 'error');
-                }
-                this.close();
+                if (requestId === this.requestId) this.error = err.message;
             } finally {
-                this.isLoading = false;
+                if (requestId === this.requestId) this.isLoading = false;
             }
+        },
+
+        get sourceLabel() {
+            if (this.source !== 'auto') {
+                return {
+                    soundcloud: 'SoundCloud', deezer: 'Deezer', spotify: 'Spotify',
+                    applemusic: 'Apple Music', youtube: 'YouTube / YT Music', yandex: 'Яндекс Музыка',
+                    torrent: 'Торрент / Magnet',
+                }[this.source] || this.source;
+            }
+            try {
+                return new URL(this.url.includes('://') ? this.url : 'https://' + this.url).hostname.replace(/^www\./, '');
+            } catch {
+                return '';
+            }
+        },
+
+        trackStatus(status) {
+            return {
+                NEW: 'Новый',
+                EXISTS_UPGRADE_AVAILABLE: 'Можно улучшить',
+                EXISTS_HIGH_QUALITY: 'Уже в медиатеке',
+            }[status] || 'Статус неизвестен';
+        },
+
+        get playingLibraryTrack() {
+            const player = Alpine.store('player');
+            const path = player.currentTrack?.path || player.currentTrack?.file_path;
+            return !!path && this.tracks.some(track => track.existing_track?.file_path === path);
+        },
+
+        isLibraryTrackPlaying(track) {
+            const player = Alpine.store('player');
+            const path = player.currentTrack?.path || player.currentTrack?.file_path;
+            return !!path && player.isPlaying && this.auditionIndex === track.index && path === track.existing_track?.file_path;
+        },
+
+        playLibraryTrack(track) {
+            const existing = track.existing_track;
+            if (!existing?.file_path) return;
+            this.auditionIndex = track.index;
+            Alpine.store('player').playTrack({
+                path: existing.file_path,
+                title: existing.title || track.title,
+                artist: existing.artist || track.artist,
+                stream_url: '/api/stream?path=' + encodeURIComponent(existing.file_path),
+            });
         },
 
         get visibleTracks() {
@@ -115,21 +152,18 @@ document.addEventListener('alpine:init', () => {
         },
 
         get isAllSelected() {
-            if (this.tracks.length === 0) return false;
-            return this.tracks.every(t => this.selectedIndices[t.index]);
+            return this.visibleTracks.length > 0 && this.visibleTracks.every(track => this.isSelected(track.index));
         },
 
         get isIndeterminate() {
-            const count = this.selectedCount;
-            return count > 0 && count < this.tracks.length;
+            return !this.isAllSelected && this.visibleTracks.some(track => this.isSelected(track.index));
         },
 
         toggleSelectAll(checked) {
-            const next = {};
-            if (checked) {
-                for (const tr of this.tracks) {
-                    next[tr.index] = true;
-                }
+            const next = { ...this.selectedIndices };
+            for (const track of this.visibleTracks) {
+                if (checked) next[track.index] = true;
+                else delete next[track.index];
             }
             this.selectedIndices = next;
         },
@@ -169,6 +203,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         async startDownload() {
+            if (this.isStartingDownload || !this.release) return;
             const selected = Object.keys(this.selectedIndices)
                 .filter(k => this.selectedIndices[k])
                 .map(k => parseInt(k, 10))
@@ -182,6 +217,7 @@ document.addEventListener('alpine:init', () => {
             }
 
             this.isStartingDownload = true;
+            this.downloadError = '';
             try {
                 const resp = await window.api.raw('/downloads', {
                     method: 'POST',
@@ -213,9 +249,7 @@ document.addEventListener('alpine:init', () => {
                     detail: { job, url: this.url }
                 }));
             } catch (err) {
-                if (Alpine.store('app')) {
-                    Alpine.store('app').toast(err.message, 'error');
-                }
+                this.downloadError = err.message;
             } finally {
                 this.isStartingDownload = false;
             }

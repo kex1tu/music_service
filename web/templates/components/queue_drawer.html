@@ -7,7 +7,7 @@
             x-show="$store.app.queue.isOpen"
             x-cloak
             role="region"
-            aria-label="Очередь фоновых загрузок"
+            id="queue-drawer-panel" aria-label="Очередь фоновых загрузок"
             class="pointer-events-auto bg-surface-panel/95 backdrop-blur-md border border-surface-border rounded-lg shadow-2xl self-stretch md:self-auto w-auto md:w-96 max-w-full mb-3 overflow-hidden flex flex-col queue-panel">
             
             <!-- Шапка панели -->
@@ -42,7 +42,7 @@
                         @click="$store.app.queue.clearCompleted()"
                         title="Очистить завершенные"
                         aria-label="Очистить завершенные задачи из очереди"
-                        class="text-xs text-content-secondary hover:text-white px-2 py-1 rounded bg-surface-elevated hover:bg-surface-hover border border-surface-border transition focus-visible:ring-2 focus-visible:ring-white/30">
+                        class="release-button">
                         Очистить
                     </button>
                     <button
@@ -65,7 +65,7 @@
                     <div class="p-2.5 mb-1 bg-surface-elevated border border-white/[0.1] rounded-md flex items-center justify-between gap-2 shadow-xs">
                         <div class="min-w-0">
                             <div class="text-xs font-semibold text-white flex items-center space-x-1.5">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-white/10"></span>
                                 <span>Готово к тегированию:</span>
                                 <span class="text-white font-mono" x-text="`${$store.app.queue.readyCount} рел.`"></span>
                             </div>
@@ -88,19 +88,9 @@
                     <div class="p-2.5 rounded bg-surface-input border border-surface-borderSubtle hover:border-surface-border transition space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center space-x-1.5 min-w-0">
-                                <span class="text-xs font-mono font-medium px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0"
-                                    :class="{
-                                        'bg-amber-500/10 text-amber-300 border border-amber-500/20': j.status === 'QUEUED' || j.status === 'RESOLVING',
-                                        'bg-blue-500/10 text-blue-300 border border-blue-500/20': j.status === 'DOWNLOADING',
-                                        'bg-purple-500/10 text-purple-300 border border-purple-500/20': j.status === 'CONVERTING',
-                                        'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20': j.status === 'TAGGING',
-                                        'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20': j.status === 'READY',
-                                        'bg-rose-500/10 text-rose-300 border border-rose-500/20': j.status === 'ERROR',
-                                    }"
-                                    x-text="j.status">
-                                </span>
+                                <span class="text-xs font-medium text-content-secondary" x-text="$store.app.queue.statusLabel(j.status)"></span>
                                 <template x-if="j.is_backfill">
-                                    <span class="text-xs font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20 uppercase tracking-wider shrink-0">
+                                    <span class="text-xs font-mono px-1.5 py-0.5 rounded bg-white/10 text-content-secondary border border-surface-border uppercase tracking-wider shrink-0">
                                         Дозагрузка
                                     </span>
                                 </template>
@@ -119,13 +109,13 @@
                         </div>
 
                         <div class="flex items-center justify-between text-xs text-content-secondary">
-                            <span class="truncate mr-2 text-content-muted font-mono" x-text="j.current_step"></span>
+                            <span class="min-w-0 break-words mr-2 text-content-secondary" x-text="j.status === 'ERROR' ? (j.error || j.current_step) : j.current_step"></span>
                             <div class="flex items-center space-x-1 shrink-0">
                                 <template x-if="j.status === 'READY'">
                                     <button
                                         type="button"
                                         @click="$store.app.queue.acceptJobDirectly(j.id)"
-                                        class="px-2 py-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded text-xs transition focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                        class="release-button"
                                         title="Принять в медиатеку">
                                         Принять
                                     </button>
@@ -136,16 +126,16 @@
                                         @click="$store.app.queue.openBackfillJobInTagEditor(j)"
                                         class="px-2 py-1 bg-white text-zinc-950 hover:bg-zinc-200 rounded text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-white/40"
                                         title="Редактировать теги всего релиза">
-                                        В теги
+                                        Проверить теги
                                     </button>
                                 </template>
-                                <template x-if="j.status === 'READY' && !j.is_backfill">
+                                <template x-if="['READY', 'PARTIAL_READY'].includes(j.status) && !j.is_backfill && !j.is_redownload">
                                     <button
                                         type="button"
                                         @click="$store.app.queue.openJobInTagEditor(j.id)"
                                         class="px-2 py-1 bg-white text-zinc-950 hover:bg-zinc-200 rounded text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-white/40"
                                         title="Редактировать теги перед переносом">
-                                        В теги
+                                        Проверить теги
                                     </button>
                                 </template>
                                 <button
@@ -159,7 +149,7 @@
                                     <button
                                         type="button"
                                         @click="$store.app.queue.cancelJob(j.id)"
-                                        class="px-2 py-1 bg-rose-950/60 hover:bg-rose-900 text-rose-200 rounded text-xs transition border border-rose-800/40 focus-visible:ring-2 focus-visible:ring-rose-400">
+                                        class="px-2 py-1 bg-white/10 hover:bg-white/10 text-content-secondary rounded text-xs transition border border-surface-border focus-visible:ring-2 focus-visible:ring-white/50">
                                         Отмена
                                     </button>
                                 </template>
@@ -167,7 +157,7 @@
                                     <button
                                         type="button"
                                         @click="$store.app.queue.retryJob(j.id)"
-                                        class="px-2 py-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-amber-300"
+                                        class="px-2 py-1 bg-white/10 hover:bg-white/10 text-zinc-950 rounded text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-white/50"
                                         title="Повторить загрузку">
                                         Повторить
                                     </button>
@@ -193,11 +183,11 @@
             id="queue-pill-toggle"
             type="button"
             @click="$store.app.queue.isOpen = !$store.app.queue.isOpen"
-            :aria-expanded="$store.app.queue.isOpen"
+            :aria-expanded="$store.app.queue.isOpen" aria-controls="queue-drawer-panel"
             aria-label="Панель очереди загрузок"
             class="pointer-events-auto min-h-[44px] md:min-h-0 px-3.5 py-2 bg-surface-panel hover:bg-surface-elevated border border-surface-border hover:border-white/20 rounded-md shadow-panel transition flex items-center space-x-2.5 text-xs font-medium text-content-secondary hover:text-white group focus-visible:ring-2 focus-visible:ring-white/30">
             <div class="w-2 h-2 rounded-full"
-                :class="$store.app.queue.activeCount > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-surface-border'"
+                :class="$store.app.queue.activeCount > 0 ? 'bg-white' : 'bg-surface-border'"
                 aria-hidden="true"></div>
             <div class="flex items-center space-x-1.5">
                 <svg class="w-3.5 h-3.5 text-content-secondary group-hover:text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -206,7 +196,7 @@
                 <span>Очередь:</span>
                 <span class="text-white font-mono" x-text="`${$store.app.queue.activeCount} акт.`"></span>
                 <template x-if="$store.app.queue.readyCount > 0">
-                    <span class="text-emerald-400 font-mono text-xs font-semibold" x-text="`• ${$store.app.queue.readyCount} готов.`"></span>
+                    <span class="text-white font-mono text-xs font-semibold" x-text="`• ${$store.app.queue.readyCount} готов.`"></span>
                 </template>
                 <template x-if="$store.app.queue.totalCount > 0 && $store.app.queue.activeCount > 0">
                     <span class="text-content-muted text-xs font-mono" x-text="`(${$store.app.queue.percent}%)`"></span>

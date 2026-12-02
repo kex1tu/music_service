@@ -1,6 +1,12 @@
 const puddletagWorkstationGrid = {
     // ==================== ВЫДЕЛЕНИЕ И НАВИГАЦИЯ ====================
 
+    sortTracksBy(column) {
+        this.sortAsc = this.sortColumn === column ? !this.sortAsc : true;
+        this.sortColumn = column;
+        this.currentPage = 1;
+    },
+
     toggleSelectAll() {
         if (this.isAllSelected) {
             this.selectedIndices = [];
@@ -227,6 +233,10 @@ const puddletagWorkstationGrid = {
     },
 
     openMobileTagInspector() {
+        if (this.isReleaseEditor) {
+            this.focusReleaseTagForm();
+            return;
+        }
         this.showMobileTagInspector = true;
     },
 
@@ -247,8 +257,9 @@ const puddletagWorkstationGrid = {
     },
 
     openTrackInInspector(trackIndex, event) {
+        if (this.isReleaseEditor) this.setReleaseTagView('track');
         this.selectRow(trackIndex, event);
-        this.showMobileTagInspector = true;
+        this.openMobileTagInspector();
         this.mobileTrackMenuIndex = null;
     },
 

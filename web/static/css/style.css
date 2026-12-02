@@ -361,3 +361,221 @@ input[type="range"]::-moz-range-thumb {
     align-items: center;
     justify-content: center;
 }
+
+/* Загрузка релиза и редактор используют нейтральные поверхности и общие действия. */
+.release-workspace {
+    max-width: 90rem;
+    margin-inline: auto;
+    display: grid;
+    gap: 1.25rem;
+}
+
+.release-preview,
+.release-queue {
+    color: #fafafa;
+    background: #191919;
+    border: 1px solid #383838;
+    border-radius: 0.5rem;
+    min-width: 0;
+}
+
+.release-preview-header,
+.release-preview-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem;
+}
+
+.release-preview-header { border-bottom: 1px solid #383838; }
+.release-preview-footer { border-top: 1px solid #383838; }
+.release-preview-message { padding: 1rem; }
+
+.release-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid #555;
+    border-radius: 0.375rem;
+    background: #252525;
+    color: #f5f5f5;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.release-button:not(:disabled):hover { background: #343434; }
+.release-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.release-button-primary { background: #fafafa; color: #141414; border-color: #fafafa; }
+.release-button-primary:not(:disabled):hover { background: #ddd; }
+.release-button:focus-visible,
+.release-preview :is(input, button):focus-visible,
+.release-editor :is(input, button, select, summary, th[tabindex]):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.release-preview-content {
+    display: grid;
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.release-identity {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 0.875rem;
+    align-content: start;
+    align-items: center;
+}
+
+.release-cover {
+    display: grid;
+    width: 100%;
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: 0.375rem;
+    overflow: hidden;
+    background: #252525;
+    color: #c4c4c4;
+}
+
+.release-preview-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.release-track {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0 0.5rem;
+    border-top: 1px solid #383838;
+    padding-block: 0.35rem;
+}
+
+.release-track-choice {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.release-track-status { grid-column: 2; grid-row: 2; text-align: right; }
+.release-track-time { grid-column: 2; grid-row: 1; text-align: right; }
+.release-track-play { grid-column: 3; grid-row: 1 / span 2; }
+.release-track-status, .release-track-time { font-size: 0.75rem; color: #c4c4c4; }
+.release-track-status { max-width: 8rem; }
+.release-listen { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; padding-top: 0.75rem; border-top: 1px solid #383838; }
+.release-listen > span:first-child { grid-column: 1 / -1; }
+.release-queue { display: none; padding: 1rem; align-self: start; }
+.release-queue-list > li { border-top: 1px solid #383838; padding-block: 0.75rem; margin-top: 0.5rem; }
+.release-queue progress { accent-color: white; }
+#release-queue-details { scroll-margin-top: 4.5rem; max-width: 90rem; margin-inline: auto; }
+
+@media (min-width: 768px) {
+    .release-preview-content { grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 2fr); gap: 1.5rem; padding: 1.5rem; }
+    .release-identity { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .release-cover { max-width: 16rem; }
+    .release-track-choice, .release-track-status, .release-track-time, .release-track-play { grid-row: 1; }
+    .release-track { grid-template-columns: minmax(0, 1fr) minmax(4rem, 7rem) max-content max-content; }
+    .release-track-time { grid-column: 3; }
+    .release-track-play { grid-column: 4; }
+}
+
+@media (min-width: 1152px) {
+    .release-workspace { grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem); }
+    .release-queue { display: block; }
+}
+
+@media (max-width: 420px) {
+    .release-preview-footer { flex-wrap: wrap; }
+    .release-preview-footer .release-button-primary { width: 100%; }
+    .release-track-status { max-width: 5.75rem; }
+}
+
+.release-editor-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100dvh;
+    min-width: 0;
+    background: #191919;
+    color: #fafafa;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.release-editor-header,
+.release-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    flex-shrink: 0;
+}
+
+.release-editor-header { border-bottom: 1px solid #383838; }
+.release-editor-footer {
+    border-top: 1px solid #383838;
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));
+}
+
+.release-editor-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem;
+}
+
+.release-editor-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.release-editor-tabs .release-button[aria-pressed="true"] { border-color: #aaa; background: #404040; }
+.release-editor-body { display: grid; align-items: start; gap: 1rem; }
+.release-mobile-track-picker { display: none; }
+.release-editor .release-editor-form aside { width: 100%; }
+.release-editor-form input:not([type="file"]) { min-height: 44px; }
+.release-editor-notice { margin-top: 1rem; padding: 0.75rem; border: 1px solid #555; border-radius: 0.375rem; overflow-wrap: anywhere; }
+.release-editor-notice summary { display: list-item; padding-block: 0.625rem; cursor: pointer; }
+
+@media (min-width: 768px) {
+    .release-editor-shell {
+        width: min(96vw, 88rem);
+        height: auto;
+        max-height: 92dvh;
+        border: 1px solid #383838;
+        border-radius: 0.625rem;
+    }
+
+    .release-editor-body { grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.45fr); }
+    .release-editor-form { grid-column: 2; grid-row: 1; }
+    .release-editor-grid { grid-column: 1; grid-row: 1; }
+}
+
+@media (max-width: 767px) {
+    .release-mobile-track-picker { display: grid; gap: 0.4rem; margin-bottom: 1rem; font-size: 0.875rem; }
+    .release-mobile-track-picker select { min-width: 0; width: 100%; text-align: left; }
+    .release-editor .release-grid-play { width: 44px; height: 44px; }
+    .release-editor-footer { flex-wrap: wrap; gap: 0.4rem; }
+    .release-editor-footer .release-button-primary { width: 100%; }
+}
+
+.release-paste-button,
+.release-discography-button { padding-inline: 0.5rem; }
+
+.queue-panel button { min-height: 44px; }
+
+@media (min-width: 1152px) {
+    .app-shell.downloader-view .queue-dock > button:not([aria-expanded="true"]) { display: none; }
+}

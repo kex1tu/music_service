@@ -48,6 +48,14 @@ function puddletagWorkstationComponent(isTagEditor = false) {
 
         // Мобильный инспектор тегов и меню трека
         showMobileTagInspector: false,
+        isReleaseEditor: isTagEditor,
+        releaseTagView: 'common',
+        commonTagSelection: [],
+        unavailableTracks: [],
+        importErrors: [],
+        saveError: '',
+        releaseAlbum: {},
+        editorOpener: null,
         mobileTrackMenuIndex: null,
 
         // Плотность сетки и ширина колонок (ПК & Mobile)
@@ -281,6 +289,72 @@ function puddletagWorkstationComponent(isTagEditor = false) {
             return this.dirtyIndices.size > 0;
         },
 
+        get tagChanges() {
+            const labels = {
+                title: 'Название', artist: 'Исполнитель трека', album_artist: 'Исполнитель альбома',
+                album: 'Альбом', year: 'Год', genre: 'Жанр', track_number: 'Номер дорожки',
+                track_total: 'Всего дорожек', disc_number: 'Номер диска', disc_total: 'Всего дисков',
+                cover_preview_url: 'Обложка',
+            };
+            return Array.from(this.dirtyIndices).flatMap(index => {
+                const track = this.tracks[index];
+                if (!track) return [];
+                const fields = Object.keys(labels).filter(field => this.isCellDirty(index, field)).map(field => ({
+                    label: labels[field],
+                    from: field === 'cover_preview_url' ? (this.originalTracks[index]?.has_cover ? 'Была' : 'Нет') : this.originalTracks[index]?.[field],
+                    to: field === 'cover_preview_url' ? (track.has_cover ? 'Обновлена' : 'Удалена') : track[field],
+                }));
+                return fields.length ? [{ index, title: this.originalTracks[index]?.title || track.title, fields }] : [];
+            });
+        },
+
+        setReleaseTagView(view) {
+            if (view === this.releaseTagView) return;
+            if (view === 'track') {
+                this.commonTagSelection = this.selectedIndices.slice();
+                const index = this.selectedIndices[0] ?? this.displayTracks[0]?._trackIndex;
+                if (index !== undefined) this.selectRow(index, {});
+            } else {
+                this.selectedIndices = this.commonTagSelection.slice();
+                this._selectedSet = new Set(this.selectedIndices);
+                this.lastClickedIndex = null;
+                this.syncTagPanel();
+            }
+            this.releaseTagView = view;
+        },
+
+        toggleEditorTrack(index) {
+            this.selectedIndices = this.isTrackSelected(index)
+                ? this.selectedIndices.filter(selected => selected !== index)
+                : [...this.selectedIndices, index];
+            this._selectedSet = new Set(this.selectedIndices);
+            this.syncTagPanel();
+        },
+
+        focusReleaseTagForm() {
+            this.$nextTick(() => this.$refs.releaseTagForm?.focus());
+        },
+
+        trapEditorFocus(event) {
+            const modal = Array.from(this.$el.querySelectorAll('[role="dialog"]'))
+                .filter(dialog => dialog.getClientRects().length).at(-1) || this.$el;
+            const controls = Array.from(modal.querySelectorAll(
+                'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]'
+            )).filter(control => control.getClientRects().length && control.tabIndex >= 0);
+            const first = controls[0];
+            const last = controls.at(-1);
+            const active = document.activeElement;
+            if (!first || (event.shiftKey ? active === first : active === last) || !modal.contains(active)) {
+                event.preventDefault();
+                ((event.shiftKey ? last : first) || this.$refs.releaseEditorTitle).focus();
+            }
+        },
+
+        closeEditorOnEscape() {
+            if (Array.from(this.$el.querySelectorAll('[role="dialog"]')).some(dialog => dialog.getClientRects().length)) return;
+            this.promptCloseTagEditor();
+        },
+
         init() {
             // Предупреждение о потере данных при закрытии/перезагрузке страницы
             window.addEventListener('beforeunload', (e) => {
@@ -319,7 +393,21 @@ function puddletagWorkstationComponent(isTagEditor = false) {
 
             if (isTagEditor) {
                 this.$watch('$store.app.tagEditorData', (data) => {
-                    if (data) this.loadJobData(data);
+                    if (data) {
+                        this.editorOpener = document.activeElement;
+                        this.loadJobData(data);
+                        this.$nextTick(() => this.$refs.releaseEditorTitle?.focus());
+                    } else {
+                        this.$nextTick(() => {
+                            const opener = this.editorOpener;
+                            if (opener?.isConnected && opener.getClientRects().length) opener.focus();
+                            else {
+                                const queueToggle = document.getElementById('queue-pill-toggle');
+                                const fallback = queueToggle?.getClientRects().length ? queueToggle : document.getElementById('release-url');
+                                fallback?.focus();
+                            }
+                        });
+                    }
                 });
                 const data = Alpine.store('app').tagEditorData;
                 if (data) this.loadJobData(data);

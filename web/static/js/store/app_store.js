@@ -28,8 +28,8 @@ document.addEventListener('alpine:init', () => {
             });
             this.queue = window.createQueueManager();
             Alpine.store('queue', this.queue);
-            this.checkAuth();
-            this.queue.init();
+            // До завершения проверки сессии менеджер очереди пропускает первый запрос.
+            void this.checkAuth().then(() => this.queue.init());
             this.observeDesktopDockHeight();
         },
 

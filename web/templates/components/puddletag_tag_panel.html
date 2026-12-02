@@ -1,11 +1,12 @@
 {{ define "puddletag_tag_panel" }}
 <!-- ==================== БОКОВАЯ ПАНЕЛЬ ТЕГОВ (STUDIO TAG INSPECTOR) ==================== -->
-<aside aria-labelledby="tag-inspector-title" class="w-full lg:w-72 xl:w-80 bg-surface-panel border border-surface-border rounded-lg p-3 sm:p-4 flex flex-col space-y-3 shadow-panel shrink-0 select-none">
+<aside :aria-labelledby="isReleaseEditor ? 'release-tag-inspector-title' : 'tag-inspector-title'" class="w-full lg:w-72 xl:w-80 bg-surface-panel border border-surface-border rounded-lg p-3 sm:p-4 flex flex-col space-y-3 shadow-panel shrink-0 select-none">
     <!-- Заголовок панели тегов и счетчик выбора -->
     <div class="flex items-center justify-between border-b border-surface-borderSubtle pb-2">
         <div class="flex items-center space-x-2">
             <span class="w-2 h-2 rounded-full bg-white" :class="hasDirtyChanges ? 'animate-pulse' : ''"></span>
-            <h2 id="tag-inspector-title" class="text-xs font-semibold uppercase tracking-wider text-content-primary">Инспектор тегов</h2>
+            <h2 :id="isReleaseEditor ? 'release-tag-inspector-title' : 'tag-inspector-title'" class="text-sm font-semibold text-content-primary"
+                x-text="isReleaseEditor ? (releaseTagView === 'common' ? 'Поля релиза' : 'Поля трека') : 'Инспектор тегов'"></h2>
         </div>
         <div class="text-xs font-mono tabular-nums text-content-muted">
             <span x-text="selectedTracksCount > 0 ? `Выбрано: ${selectedTracksCount}` : 'Нет выбора'"></span>
@@ -41,29 +42,16 @@
                 </div>
             </template>
 
-            <!-- Оверлей при наведении -->
-            <div class="absolute inset-0 bg-black/75 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition p-2 text-center text-xs text-white space-y-1">
-                <button
-                    type="button"
-                    @click.stop="openCoverGallery()"
-                    class="px-2 py-1 bg-brand hover:bg-brand-hover text-zinc-950 font-semibold rounded text-xs transition shadow-xs flex items-center space-x-1">
-                    <svg class="w-3.5 h-3.5 text-zinc-950" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M9.5 16q-2.725 0-4.612-1.888T3 9.5t1.888-4.612T9.5 3t4.613 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l5.6 5.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-5.6-5.6q-.75.6-1.725.95T9.5 16m0-2q1.875 0 3.188-1.312T14 9.5t-1.312-3.187T9.5 5T6.313 6.313T5 9.5t1.313 3.188T9.5 14"/>
-                    </svg>
-                    <span>Найти онлайн</span>
-                </button>
-                <span class="text-[10px] text-content-muted">или клик / Drop</span>
-            </div>
         </div>
 
         <!-- Кнопки управления обложкой -->
-        <div class="flex items-center space-x-1.5 mt-2" @click.stop>
+        <div class="flex flex-wrap justify-center items-center gap-1.5 mt-2" @click.stop>
             <button
                 type="button"
                 @click="openCoverGallery()"
-                class="px-2.5 sm:px-2 py-1.5 sm:py-0.5 bg-brand hover:bg-brand-hover text-zinc-950 font-semibold rounded-sm text-xs font-mono transition flex items-center space-x-1 shadow-xs touch-target-44 sm:h-auto"
+                class="release-button"
                 title="Поиск обложки высокого разрешения в онлайн-базах">
-                <svg class="w-3 h-3 text-zinc-950" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M9.5 16q-2.725 0-4.612-1.888T3 9.5t1.888-4.612T9.5 3t4.613 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l5.6 5.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-5.6-5.6q-.75.6-1.725.95T9.5 16m0-2q1.875 0 3.188-1.312T14 9.5t-1.312-3.187T9.5 5T6.313 6.313T5 9.5t1.313 3.188T9.5 14"/>
                 </svg>
                 <span>Поиск</span>
@@ -71,7 +59,7 @@
             <button
                 type="button"
                 @click="$refs.coverFileInput.click()"
-                class="px-2.5 sm:px-2 py-1.5 sm:py-0.5 bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white rounded-sm text-xs font-mono border border-surface-border transition touch-target-44 sm:h-auto"
+                class="release-button"
                 title="Загрузить изображение с диска">
                 Загрузить
             </button>
@@ -79,7 +67,7 @@
                 <button
                     type="button"
                     @click="removeCover()"
-                    class="px-2.5 sm:px-2 py-1.5 sm:py-0.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 rounded-sm text-xs font-mono border border-rose-500/25 transition touch-target-44 sm:h-auto"
+                    class="release-button"
                     title="Удалить обложку">
                     Удалить
                 </button>
@@ -89,11 +77,11 @@
 
     <!-- ПОЛЯ ВВОДА ТЕГОВ -->
     <div class="space-y-2 overflow-y-auto flex-1 pr-0.5 text-xs">
-        <!-- Название (Title) -->
-        <div>
-            <label for="tag-panel-title" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Название (Title)</label>
+        <!-- Название -->
+        <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+            <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-title'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Название</label>
             <input
-                id="tag-panel-title"
+                :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-title'"
                 type="text"
                 :value="tagPanel.title"
                 @input="onTagPanelInput('title', $event.target.value)"
@@ -103,39 +91,39 @@
                 :class="tagPanelDiff.title ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
         </div>
 
-        <!-- Исполнитель (Artist) -->
-        <div>
-            <label for="tag-panel-artist" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Исполнитель (Artist)</label>
+        <!-- Исполнитель трека -->
+        <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+            <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-artist'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Исполнитель трека</label>
             <input
-                id="tag-panel-artist"
+                :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-artist'"
                 type="text"
                 :value="tagPanel.artist"
                 @input="onTagPanelInput('artist', $event.target.value)"
                 :placeholder="tagPanelDiff.artist ? '<Разные значения>' : 'Исполнитель'"
-                aria-label="Исполнитель"
+                aria-label="Исполнитель трека"
                 class="w-full bg-surface-input border border-surface-border rounded-sm px-2 py-1.5 sm:py-1 text-content-primary focus:border-white/30 focus:ring-1 focus:ring-white/20 outline-none transition text-base sm:text-xs"
                 :class="tagPanelDiff.artist ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
         </div>
 
-        <!-- Альбомный артист (Album Artist) -->
+        <!-- Исполнитель альбома (Album Artist) -->
         <div>
-            <label for="tag-panel-album-artist" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Альбомный артист</label>
+            <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-album-artist'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Исполнитель альбома</label>
             <input
-                id="tag-panel-album-artist"
+                :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-album-artist'"
                 type="text"
                 :value="tagPanel.album_artist"
                 @input="onTagPanelInput('album_artist', $event.target.value)"
                 :placeholder="tagPanelDiff.album_artist ? '<Разные значения>' : 'Основной автор релиза'"
-                aria-label="Альбомный артист"
+                aria-label="Исполнитель альбома"
                 class="w-full bg-surface-input border border-surface-border rounded-sm px-2 py-1.5 sm:py-1 text-content-primary focus:border-white/30 focus:ring-1 focus:ring-white/20 outline-none transition text-base sm:text-xs"
                 :class="tagPanelDiff.album_artist ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
         </div>
 
-        <!-- Альбом (Album) -->
+        <!-- Альбом -->
         <div>
-            <label for="tag-panel-album" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Альбом (Album)</label>
+            <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-album'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Альбом</label>
             <input
-                id="tag-panel-album"
+                :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-album'"
                 type="text"
                 :value="tagPanel.album"
                 @input="onTagPanelInput('album', $event.target.value)"
@@ -148,9 +136,9 @@
         <!-- Год и Жанр в 2 колонки -->
         <div class="grid grid-cols-2 gap-1.5">
             <div>
-                <label for="tag-panel-year" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Год</label>
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-year'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Год</label>
                 <input
-                    id="tag-panel-year"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-year'"
                     type="number"
                     :value="tagPanel.year"
                     @input="onTagPanelInput('year', $event.target.value)"
@@ -160,9 +148,9 @@
                     :class="tagPanelDiff.year ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
             </div>
             <div>
-                <label for="tag-panel-genre" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Жанр</label>
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-genre'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Жанр</label>
                 <input
-                    id="tag-panel-genre"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-genre'"
                     type="text"
                     :value="tagPanel.genre"
                     @input="onTagPanelInput('genre', $event.target.value)"
@@ -175,10 +163,10 @@
 
         <!-- Номер дорожки и Всего треков -->
         <div class="grid grid-cols-2 gap-1.5">
-            <div>
-                <label for="tag-panel-track-number" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Дорожка #</label>
+            <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-track-number'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Дорожка #</label>
                 <input
-                    id="tag-panel-track-number"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-track-number'"
                     type="number"
                     :value="tagPanel.track_number"
                     @input="onTagPanelInput('track_number', $event.target.value)"
@@ -187,10 +175,10 @@
                     class="w-full bg-surface-input border border-surface-border rounded-sm px-2 py-1.5 sm:py-1 text-content-primary focus:border-white/30 focus:ring-1 focus:ring-white/20 outline-none transition text-base sm:text-xs font-mono tabular-nums"
                     :class="tagPanelDiff.track_number ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
             </div>
-            <div>
-                <label for="tag-panel-track-total" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Всего треков</label>
+            <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-track-total'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Всего треков</label>
                 <input
-                    id="tag-panel-track-total"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-track-total'"
                     type="number"
                     :value="tagPanel.track_total"
                     @input="onTagPanelInput('track_total', $event.target.value)"
@@ -203,10 +191,10 @@
 
         <!-- Диск # и Всего дисков -->
         <div class="grid grid-cols-2 gap-1.5">
-            <div>
-                <label for="tag-panel-disc-number" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Диск #</label>
+            <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-disc-number'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Диск #</label>
                 <input
-                    id="tag-panel-disc-number"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-disc-number'"
                     type="number"
                     :value="tagPanel.disc_number"
                     @input="onTagPanelInput('disc_number', $event.target.value)"
@@ -215,10 +203,10 @@
                     class="w-full bg-surface-input border border-surface-border rounded-sm px-2 py-1.5 sm:py-1 text-content-primary focus:border-white/30 focus:ring-1 focus:ring-white/20 outline-none transition text-base sm:text-xs font-mono tabular-nums"
                     :class="tagPanelDiff.disc_number ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
             </div>
-            <div>
-                <label for="tag-panel-disc-total" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Всего дисков</label>
+            <div x-show="!isReleaseEditor || releaseTagView === 'track'">
+                <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-disc-total'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Всего дисков</label>
                 <input
-                    id="tag-panel-disc-total"
+                    :id="(isReleaseEditor ? 'release-' : '') + 'tag-panel-disc-total'"
                     type="number"
                     :value="tagPanel.disc_total"
                     @input="onTagPanelInput('disc_total', $event.target.value)"

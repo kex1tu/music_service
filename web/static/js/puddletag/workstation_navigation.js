@@ -107,12 +107,22 @@ const puddletagWorkstationNavigation = {
      */
     loadJobData(payload) {
         if (!payload) return;
-        this.isDownloaderMode = true;
+        this.releaseAlbum = payload.album || {};
         this.saveStatus = 'idle';
         this.jobIds = payload.jobIds || payload.job_ids || (payload.jobId ? [payload.jobId] : (payload.job_id ? [payload.job_id] : []));
+        this.isDownloaderMode = this.jobIds.length > 0;
         this.jobId = payload.jobId || payload.job_id || (this.jobIds && this.jobIds[0]) || null;
         this.releases = payload.releases || [];
         this.activeReleaseTab = 'all';
+        this.releaseTagView = 'common';
+        this.commonTagSelection = [];
+        this.importErrors = [];
+        this.saveError = '';
+        this.unavailableTracks = payload.unavailableTracks || [];
+        this.mobileTrackMenuIndex = null;
+        this.lastClickedIndex = null;
+        this.searchFilter = '';
+        this.currentPage = 1;
         this.currentPath = payload.sourceDir || payload.source_dir || '';
         this.dirtyIndices.clear();
         this.selectedIndices = [];
@@ -142,6 +152,7 @@ const puddletagWorkstationNavigation = {
                 disc_number: t.disc_number || 1,
                 disc_total: t.disc_total || 1,
                 duration: t.duration || 0,
+                stream_url: trackPath ? '/api/stream?path=' + encodeURIComponent(trackPath) : '',
                 bitrate: t.bitrate || 320,
                 lyrics_status: t.lyrics_status || 'none',
                 has_cover: !!(t.has_cover || trackCover || hasCover),
@@ -152,6 +163,8 @@ const puddletagWorkstationNavigation = {
         });
 
         this.tracks = validTracks;
+        this.selectedIndices = validTracks.map(track => track._trackIndex);
+        this._selectedSet = new Set(this.selectedIndices);
         this.originalTracks = JSON.parse(JSON.stringify(validTracks));
         this.syncTagPanel();
     },

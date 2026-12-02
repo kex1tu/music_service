@@ -36,6 +36,13 @@ window.createQueueManager = function() {
         get completedCount() {
             return (this.jobs || []).filter((j) => j.status === 'READY' || j.status === 'PARTIAL_READY' || j.status === 'ERROR' || j.status === 'CANCELLED').length;
         },
+        statusLabel(status) {
+            return {
+                QUEUED: 'В очереди', RESOLVING: 'Поиск релиза', WAITING_SOURCE: 'Ожидание источника',
+                DOWNLOADING: 'Скачивание', CONVERTING: 'Конвертация MP3', TAGGING: 'Проверка тегов',
+                READY: 'Готово к импорту', PARTIAL_READY: 'Готово частично', CANCELLED: 'Отменено', ERROR: 'Ошибка',
+            }[status] || status || '—';
+        },
         get isPaused() {
             return !!this.summary?.is_paused;
         },

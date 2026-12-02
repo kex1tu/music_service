@@ -32,9 +32,9 @@ window.DownloaderPolling = {
                         'warning'
                     );
                 } else {
-                    Alpine.store('app').toast('Загрузка завершена! Открываем редактор тегов...', 'success');
+                    Alpine.store('app').toast('Загрузка завершена. Релиз готов к проверке тегов в очереди.', 'success');
                 }
-                if (!currentJob.is_redownload) await this.openTagEditorForJob(jobId);
+                void Alpine.store('app').queue.fetchQueue();
             } else if (currentJob.status === 'ERROR') {
                 if (downloader.pollInterval) {
                     clearInterval(downloader.pollInterval);
@@ -68,89 +68,6 @@ window.DownloaderPolling = {
         const interval = setInterval(tick, 1000);
         downloader.pollInterval = interval;
         tick();
-    },
-
-    async openTagEditorForJob(jobId) {
-        try {
-            const res = await window.api.raw(`/downloads/${jobId}/tracks`);
-            if (!res.ok) {
-                throw new Error('Не удалось получить подготовленные треки задачи');
-            }
-
-            const data = await res.json();
-
-            const album = {
-                album_artist: data.album_artist || '',
-                album: data.album || '',
-                year: data.year || null,
-                genre: data.genre || '',
-                disc_total: data.disc_total || null,
-                track_total: data.track_total || null,
-                cover_url: data.cover_url || null,
-                cover_path: data.cover_path || `tmp_downloads/${jobId}/cover.jpg`,
-            };
-
-            const validTracks = (data.tracks || []).filter(
-                (t) => t.status !== 'error' && (t.converted_path || t.status === 'ok' || t.status === 'ready')
-            );
-
-            if (validTracks.length === 0) {
-                Alpine.store('app').toast('Нет успешно загруженных треков для редактирования тегов', 'warning');
-                return;
-            }
-
-            if (validTracks.length === 1) {
-                const single = validTracks[0];
-                if (!album.album_artist && single.artist) album.album_artist = single.artist;
-                if ((!album.album || album.album.toLowerCase() === 'single' || album.album.toLowerCase() === 'singles') && single.title) {
-                    album.album = single.title;
-                }
-                if (!album.year && single.year) album.year = single.year;
-                if (!album.genre && single.genre) album.genre = single.genre;
-            }
-
-            const coverPath = data.cover_path || `tmp_downloads/${jobId}/cover.jpg`;
-            const coverPreview = data.cover_url || `/tags/cover?path=${encodeURIComponent(coverPath)}&t=${Date.now()}`;
-            const hasCover = !!data.cover_url || !!data.cover_path;
-
-            const tracks = validTracks.map((t) => ({
-                path: t.converted_path || `tmp_downloads/${jobId}/converted/${t.track_number}.mp3`,
-                track_number: t.track_number !== undefined && t.track_number !== null ? t.track_number : 1,
-                track_total: t.track_total || data.track_total || validTracks.length,
-                disc_number: t.disc_number || 1,
-                disc_total: t.disc_total || data.disc_total || 1,
-                title: t.title,
-                artist: t.artist,
-                album: t.album || album.album,
-                album_artist: t.album_artist || album.album_artist,
-                year: t.year || album.year,
-                genre: t.genre || album.genre,
-                duration: t.duration,
-                lyrics_status: 'none',
-                has_cover: hasCover,
-                cover_url: t.cover_url || data.cover_url || null,
-                cover_path: coverPath,
-                cover_preview_url: t.cover_url || coverPreview,
-                job_id: jobId,
-                track_id: t.track_id,
-                version_status: t.version_status,
-                candidates: t.candidates,
-                audio_source_url: t.audio_source_url,
-            }));
-
-            const sourceDir = `tmp_downloads/${jobId}/converted`;
-
-            Alpine.store('app').openTagEditor({
-                album,
-                tracks,
-                sourceDir,
-                coverPath,
-                hasCover,
-                jobIds: [jobId],
-            });
-        } catch (err) {
-            Alpine.store('app').toast(`Ошибка открытия редактора: ${err.message}`, 'error');
-        }
     },
 
     async acceptJobDirectly(jobId) {

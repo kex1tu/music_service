@@ -3,6 +3,12 @@
  * Загружает метаданные завершенных задач и формирует модель для TagEditor.
  */
 window.QueueEditorBridge = {
+    unavailableTrackTitles(tracks, readyTracks) {
+        const ready = new Set(readyTracks);
+        return (tracks || []).filter(track => !ready.has(track))
+            .map(track => track.title || 'Дорожка ' + (track.track_number || 'без номера'));
+    },
+
     async openJobInTagEditor(queueMgr, jobId) {
         try {
             const job = (queueMgr.jobs || []).find((j) => j.id === jobId);
@@ -98,6 +104,7 @@ window.QueueEditorBridge = {
                 sourceDir: `tmp_downloads/${jobId}/converted`,
                 coverPath: coverPath,
                 hasCover: hasCover,
+                unavailableTracks: this.unavailableTrackTitles(data.tracks, validTracks),
                 jobIds: [jobId],
                 releases: releases,
             });
@@ -210,6 +217,7 @@ window.QueueEditorBridge = {
             let hasAnyCover = false;
             let primarySourceDir = 'tmp_downloads';
             const releases = [];
+            const unavailableTracks = [];
 
             responses.forEach((item, index) => {
                 if (!item || !item.data) return;
@@ -280,6 +288,8 @@ window.QueueEditorBridge = {
                         (t) => t.status !== 'error' && (t.converted_path || t.status === 'ok' || t.status === 'ready')
                     );
 
+                    unavailableTracks.push(...this.unavailableTrackTitles(data.tracks, validTracks)
+                        .map(title => data.album ? data.album + ' / ' + title : title));
                     if (validTracks.length === 1) {
                         const single = validTracks[0];
                         if (!album.album_artist && single.artist) album.album_artist = single.artist;
@@ -362,6 +372,7 @@ window.QueueEditorBridge = {
                 coverPath: firstCoverPath || (allTracks[0]?.cover_path || null),
                 hasCover: hasAnyCover,
                 jobIds: allJobIds,
+                unavailableTracks,
                 releases: releases,
             });
             queueMgr.isOpen = false;
