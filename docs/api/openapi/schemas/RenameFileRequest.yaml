@@ -1,0 +1,9 @@
+type: object
+required:
+- oldPath
+- newPath
+properties:
+  oldPath:
+    type: string
+  newPath:
+    type: string

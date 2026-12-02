@@ -1,0 +1,11 @@
+type: object
+required:
+- target_url
+properties:
+  job_id:
+    type: string
+  version_policy:
+    $ref: VersionPolicy.yaml
+  target_url:
+    type: string
+    example: https://soundcloud.com/artist/track

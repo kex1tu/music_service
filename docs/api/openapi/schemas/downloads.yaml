@@ -1,0 +1,100 @@
+x-schemas:
+  BatchJobResponse:
+    type: object
+    required:
+    - job_ids
+    - jobs
+    - total_queued
+    properties:
+      job_ids:
+        type: array
+        items:
+          type: string
+      jobs:
+        type: array
+        items:
+          $ref: DownloadJob.yaml
+      total_queued:
+        type: integer
+  DownloadTracksResponse:
+    type: object
+    required:
+    - job_id
+    - album_artist
+    - album
+    - disc_total
+    - track_total
+    - tracks
+    properties:
+      job_id:
+        type: string
+      album_artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+        nullable: true
+      genre:
+        type: string
+        nullable: true
+      disc_total:
+        type: integer
+      track_total:
+        type: integer
+      cover_url:
+        type: string
+        nullable: true
+      cover_path:
+        type: string
+        nullable: true
+      tracks:
+        type: array
+        nullable: true
+        items:
+          $ref: ResolvedTrack.yaml
+      is_backfill:
+        type: boolean
+      target_album_path:
+        type: string
+        nullable: true
+  DeleteJobResponse:
+    type: object
+    required:
+    - status
+    - job_id
+    properties:
+      status:
+        type: string
+        enum:
+        - deleted
+        - pending
+      job_id:
+        type: string
+  ClearDownloadsResponse:
+    type: object
+    required:
+    - status
+    - cleared
+    - count
+    properties:
+      status:
+        type: string
+        example: cleared
+      cleared:
+        type: integer
+      count:
+        type: integer
+  QueuePauseResponse:
+    type: object
+    required:
+    - status
+    - is_paused
+    properties:
+      status:
+        type: string
+        enum:
+        - paused
+        - resumed
+      is_paused:
+        type: boolean

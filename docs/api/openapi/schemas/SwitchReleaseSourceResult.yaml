@@ -1,0 +1,16 @@
+type: object
+required:
+- job_id
+- updated_count
+- total_tracks
+- status
+properties:
+  job_id:
+    type: string
+  updated_count:
+    type: integer
+  total_tracks:
+    type: integer
+  status:
+    type: string
+    example: queued

@@ -2,98 +2,29 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 
 	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
-	"music-manager/internal/core/sandbox"
-	"music-manager/internal/db"
-	"music-manager/internal/services/downloader"
-	"music-manager/internal/services/lyrics"
-	"music-manager/internal/services/organizer"
-	"music-manager/internal/services/resolver"
-	"music-manager/internal/services/scanner"
+	"music-manager/internal/features/audit"
+	"music-manager/internal/features/downloader"
+	"music-manager/internal/features/filemanager"
+	"music-manager/internal/features/radar"
+	"music-manager/internal/features/tageditor"
 )
 
 func setupTestRouter(t *testing.T) (http.Handler, *config.Config) {
-	tempDir := t.TempDir()
-	musicDir := filepath.Join(tempDir, "music")
-	tmpDir := filepath.Join(tempDir, "tmp")
-	_ = os.MkdirAll(musicDir, 0755)
-	_ = os.MkdirAll(tmpDir, 0755)
-
-	musicSb, err := sandbox.NewPathSandbox(musicDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpSb, err := sandbox.NewPathSandbox(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	pwHash, _ := auth.HashPassword("admin_pass")
-	cfg := &config.Config{
-		Host:                   "127.0.0.1",
-		Port:                   8010,
-		MusicDir:               musicDir,
-		TmpDir:                 tmpDir,
-		DatabasePath:           filepath.Join(tempDir, "test.db"),
-		SecretKey:              "test_secret_key_long_enough_123456",
-		AdminLogin:             "admin",
-		AdminPasswordHash:      pwHash,
-		MaxConcurrentDownloads: 2,
-	}
-
-	database, err := db.Open(cfg.DatabasePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { database.Close() })
-
-	deezerClient := resolver.NewDeezerClient()
-	matcher := resolver.NewAudioMatcher("")
-	res := resolver.NewSourceResolver(deezerClient, matcher, "")
-
-	jobMgr := downloader.NewJobManager(database)
-	downSvc := downloader.NewService(context.Background(), jobMgr, res, tmpSb, musicSb, "", 2)
-	t.Cleanup(downSvc.Close)
-	orgSvc := organizer.NewService(musicSb, tmpSb)
-	lyrSvc := lyrics.NewService(musicSb)
-	scannerSvc := scanner.NewScanner(musicSb, database, deezerClient)
-
-	authHandler := handlers.NewAuthHandler(cfg)
-	downHandler := handlers.NewDownloadHandler(downSvc, deezerClient)
-	tagHandler := handlers.NewTagHandler(musicSb, tmpSb, orgSvc, deezerClient)
-	fileHandler := handlers.NewFileHandler(handlers.FileHandlerParams{
-		MusicSandbox: musicSb,
-		TmpSandbox:   tmpSb,
-		Database:     database,
-		Downloader:   downSvc,
-		Organizer:    orgSvc,
-		Deezer:       deezerClient,
-		Lyrics:       lyrSvc,
-		Scanner:      scannerSvc,
-	})
-	lyrHandler := handlers.NewLyricsHandler(lyrSvc)
-
-	router := NewRouter(RouterParams{
-		Config:          cfg,
-		AuthHandler:     authHandler,
-		DownloadHandler: downHandler,
-		TagHandler:      tagHandler,
-		FileHandler:     fileHandler,
-		LyricsHandler:   lyrHandler,
-	})
-
-	return router, cfg
+	t.Helper()
+	it := setupIntegrationServerWithPassword(t, "admin_pass")
+	return it.router, it.cfg
 }
 
 func TestRouter_HealthAndIndex(t *testing.T) {
@@ -331,3 +262,65 @@ func TestRouter_RetryDownloadEndpoint(t *testing.T) {
 	}
 }
 
+func TestRouter_MusicBrainzOAuthCallbackRegisteredOnce(t *testing.T) {
+	const callbackPath = "/api/auth/musicbrainz/callback"
+
+	cfg := &config.Config{}
+	fullRouter := NewRouter(RouterParams{
+		Config:            cfg,
+		AuthHandler:       handlers.NewAuthHandler(cfg),
+		DownloaderModule:  &downloader.Module{},
+		AuditModule:       &audit.Module{},
+		FileManagerModule: &filemanager.Module{},
+		RadarModule:       &radar.Module{},
+		TagEditorModule:   &tageditor.Module{},
+		LyricsHandler:     &handlers.LyricsHandler{},
+	})
+
+	fullCounts := map[string]int{}
+	if err := chi.Walk(fullRouter.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + strings.TrimRight(route, "/")
+		fullCounts[key]++
+		return nil
+	}); err != nil {
+		t.Fatalf("chi.Walk on full router failed: %v", err)
+	}
+
+	if got := fullCounts[http.MethodGet+" "+callbackPath]; got != 1 {
+		t.Fatalf("expected %s %s exactly once in full router, got %d", http.MethodGet, callbackPath, got)
+	}
+	for _, protected := range []string{
+		"GET /api/auth/musicbrainz/login",
+		"GET /api/auth/musicbrainz/status",
+		"POST /api/auth/musicbrainz/disconnect",
+	} {
+		if got := fullCounts[protected]; got != 1 {
+			t.Fatalf("expected %s once in full router, got %d", protected, got)
+		}
+	}
+
+	moduleRouter := chi.NewRouter()
+	(&tageditor.Module{}).RegisterRoutes(moduleRouter)
+
+	moduleCounts := map[string]int{}
+	if err := chi.Walk(moduleRouter, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + strings.TrimRight(route, "/")
+		moduleCounts[key]++
+		return nil
+	}); err != nil {
+		t.Fatalf("chi.Walk on tageditor.Module failed: %v", err)
+	}
+
+	if got := moduleCounts[http.MethodGet+" "+callbackPath]; got != 0 {
+		t.Fatalf("expected %s %s to be absent from tageditor.Module.RegisterRoutes, got %d", http.MethodGet, callbackPath, got)
+	}
+	for _, protected := range []string{
+		"GET /api/auth/musicbrainz/login",
+		"GET /api/auth/musicbrainz/status",
+		"POST /api/auth/musicbrainz/disconnect",
+	} {
+		if got := moduleCounts[protected]; got != 1 {
+			t.Fatalf("expected %s once in tageditor.Module.RegisterRoutes, got %d", protected, got)
+		}
+	}
+}

@@ -9,7 +9,12 @@ function headerSearchComponent() {
         isOpen: false,
         isLoading: false,
         searchGeneration: 0,
-        results: { query: '', artists: [], albums: [], tracks: [], total_matches: 0 },
+        results: { artists: [], albums: [], tracks: [] },
+
+        get hasSearchResults() {
+            const { artists, albums, tracks } = this.results;
+            return Boolean(artists?.length || albums?.length || tracks?.length);
+        },
 
         async performSearch() {
             const generation = ++this.searchGeneration;
@@ -17,7 +22,7 @@ function headerSearchComponent() {
             if (!q) {
                 this.isOpen = false;
                 this.isLoading = false;
-                this.results = { query: '', artists: [], albums: [], tracks: [], total_matches: 0 };
+                this.results = { artists: [], albums: [], tracks: [] };
                 return;
             }
             this.isLoading = true;
@@ -45,7 +50,7 @@ function headerSearchComponent() {
         navigateToDir(path) {
             this.isOpen = false;
             Alpine.store('app').activeTab = 'files';
-            window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: path || '' }));
+            window.dispatchEvent(new CustomEvent('puddletag-load-path', { detail: path || '' }));
         }
     };
 }

@@ -1,0 +1,199 @@
+x-path-items:
+  api-catalog-deezer-album-id:
+    get:
+      tags:
+      - Catalog
+      security:
+      - sessionCookie: []
+      summary: Получить полные метаданные и треклист альбома из Deezer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Идентификатор альбома в Deezer
+        schema:
+          type: string
+      - name: id
+        in: query
+        required: false
+        description: Fallback ID альбома, если параметр пути пустой
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Полные метаданные альбома Deezer с треклистом
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/catalog.yaml#/x-schemas/CatalogReleaseDetails
+        '400':
+          description: Не передан параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка клиента Deezer или чтения релиза
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  api-catalog-musicbrainz-release-id:
+    get:
+      tags:
+      - Catalog
+      security:
+      - sessionCookie: []
+      summary: Получить полные метаданные и треклист релиза из MusicBrainz
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: MBID релиза MusicBrainz
+        schema:
+          type: string
+      - name: id
+        in: query
+        required: false
+        description: Fallback ID релиза, если параметр пути пустой
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Полные метаданные релиза MusicBrainz с треклистом
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/catalog.yaml#/x-schemas/CatalogReleaseDetails
+        '400':
+          description: Не передан параметр id
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка клиента MusicBrainz или чтения релиза
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  api-catalog-search:
+    get:
+      tags:
+      - Catalog
+      security:
+      - sessionCookie: []
+      summary: Параллельный поиск метаданных в Deezer, MusicBrainz и Shazam
+      parameters:
+      - name: query
+        in: query
+        required: false
+        description: Текстовый поисковый запрос (обязателен, если не указан audio_path)
+        schema:
+          type: string
+      - name: audio_path
+        in: query
+        required: false
+        description: Относительный путь к аудиофайлу внутри MUSIC_DIR для распознавания Shazam
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Агрегированные результаты поиска по каталогам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/catalog.yaml#/x-schemas/CatalogSearchResponse
+        '400':
+          description: Не указан ни query, ни audio_path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Внутренняя ошибка поиска по каталогам
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  api-catalog-shazam-track-id:
+    get:
+      tags:
+      - Catalog
+      security:
+      - sessionCookie: []
+      summary: Получить данные трека из Shazam по ID, запросу или аудиофайлу
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Идентификатор или поисковый ключ трека Shazam
+        schema:
+          type: string
+      - name: id
+        in: query
+        required: false
+        description: Fallback идентификатора, если параметр пути пустой
+        schema:
+          type: string
+      - name: audio_path
+        in: query
+        required: false
+        description: Относительный путь к аудиофайлу в MUSIC_DIR (имеет приоритет над текстовым поиском)
+        schema:
+          type: string
+      - name: query
+        in: query
+        required: false
+        description: Текстовый запрос для поиска трека в Shazam (имеет приоритет над id)
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Метаданные трека Shazam в формате релиза с одной дорожкой
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/catalog.yaml#/x-schemas/CatalogReleaseDetails
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Нарушение PathSandbox для audio_path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Аудиофайл или совпадение в Shazam не найдены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка клиента Shazam, распознавания или отсутствие параметров id/query/audio_path
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

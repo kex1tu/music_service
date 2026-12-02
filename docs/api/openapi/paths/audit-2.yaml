@@ -1,0 +1,160 @@
+x-path-items:
+  api-audit-censorship:
+    get:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: История запусков аудита цензуры и квота провайдеров
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        description: Значение next_cursor предыдущей страницы
+      - name: run_id
+        in: query
+        schema:
+          type: string
+        description: ID запуска для прямого поиска
+      responses:
+        '200':
+          description: Страница истории и суточная квота UTC
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      $ref: ../schemas/audit.yaml#/x-schemas/CensorshipRun
+                  selected_run:
+                    $ref: ../schemas/audit.yaml#/x-schemas/CensorshipRun
+                  next_cursor:
+                    type: string
+                    description: Пустая строка на последней странице
+                  active:
+                    type: boolean
+                    description: В очереди есть запуски в состоянии running
+                  providers:
+                    type: array
+                    items:
+                      type: string
+                  daily_audio_seconds:
+                    type: integer
+                  quota:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider:
+                          type: string
+                        day:
+                          type: string
+                          format: date
+                        limit_seconds:
+                          type: integer
+                        reserved_seconds:
+                          type: integer
+                        remaining_seconds:
+                          type: integer
+        '400':
+          description: Неверный курсор или размер страницы
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Запуск с указанным run_id не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка чтения истории запусков или квоты
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '503':
+          description: Сервис аудита цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Запустить постоянный аудит MP3 без изменения медиатеки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
+                  description: Относительная папка; пусто означает всю медиатеку
+                paths:
+                  type: array
+                  description: Непустой список отдельных MP3 имеет приоритет над path
+                  items:
+                    type: string
+                references:
+                  type: object
+                  description: Относительный путь трека -> относительный путь MP3-эталона
+                  additionalProperties:
+                    type: string
+                provider:
+                  type: string
+                  enum:
+                  - local
+                  - gemini
+                  - deepgram
+                  default: local
+      responses:
+        '202':
+          description: Задание создано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          description: Неверный выбор, путь или выключенный провайдер
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Аудит цензуры недоступен
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

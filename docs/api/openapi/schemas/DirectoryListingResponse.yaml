@@ -1,0 +1,119 @@
+type: object
+required:
+- current_path
+- parent_path
+- breadcrumbs
+- items
+- total_directories
+- total_files
+properties:
+  current_path:
+    type: string
+  parent_path:
+    type: string
+    nullable: true
+  breadcrumbs:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - name
+      - path
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+  items:
+    type: array
+    nullable: true
+    items:
+      type: object
+      required:
+      - name
+      - path
+      - type
+      - is_dir
+      - has_cover
+      - lyrics_status
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+        type:
+          type: string
+          enum:
+          - directory
+          - file
+        is_dir:
+          type: boolean
+        size:
+          type: integer
+          format: int64
+          nullable: true
+        mod_time:
+          type: string
+        extension:
+          type: string
+        track_count:
+          type: integer
+          nullable: true
+        track_number:
+          type: integer
+          nullable: true
+        track_total:
+          type: integer
+          nullable: true
+        disc_number:
+          type: integer
+          nullable: true
+        disc_total:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        artist:
+          type: string
+        album:
+          type: string
+        album_artist:
+          type: string
+        year:
+          type: integer
+          nullable: true
+        genre:
+          type: string
+        duration:
+          type: integer
+          nullable: true
+        bitrate:
+          type: integer
+        has_cover:
+          type: boolean
+        has_lyrics:
+          type: boolean
+        lyrics_status:
+          type: string
+        id:
+          type: string
+          nullable: true
+        stream_url:
+          type: string
+          nullable: true
+        track_id:
+          type: integer
+          format: int64
+        track_hash:
+          type: string
+        deezer_id:
+          type: string
+        source_url:
+          type: string
+        album_deezer_id:
+          type: string
+  total_directories:
+    type: integer
+  total_files:
+    type: integer

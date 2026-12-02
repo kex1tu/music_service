@@ -1,0 +1,9 @@
+type: object
+required:
+- track_ids
+properties:
+  track_ids:
+    type: array
+    minItems: 1
+    items:
+      type: string

@@ -1,0 +1,18 @@
+type: object
+required:
+- recognized
+properties:
+  recognized:
+    type: boolean
+  title:
+    type: string
+  artist:
+    type: string
+  album:
+    type: string
+  year:
+    type: integer
+  genre:
+    type: string
+  cover_url:
+    type: string

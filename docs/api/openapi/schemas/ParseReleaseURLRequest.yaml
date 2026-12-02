@@ -1,0 +1,17 @@
+type: object
+required:
+- url
+properties:
+  version_policy:
+    $ref: VersionPolicy.yaml
+  url:
+    type: string
+    example: https://soundcloud.com/artist/sets/album
+  artist:
+    type: string
+  album:
+    type: string
+  target_tracks:
+    type: array
+    items:
+      $ref: ResolvedTrack.yaml

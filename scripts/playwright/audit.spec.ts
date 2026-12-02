@@ -3,6 +3,29 @@ import type { Page } from '@playwright/test';
 
 const BASE = process.env.BASE_URL || 'http://localhost:8080';
 
+test('Длинный заголовок дубликата переносится на мобильном экране', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 812 });
+  const title = 'LongTitle'.repeat(12);
+  await page.route(url => url.pathname === '/files/audit/duplicates', route => route.fulfill({
+    json: { groups: [{
+      artist: 'Fixture Artist', title,
+      tracks: [{ path: 'one.mp3', filename: 'one.mp3' }, { path: 'two.mp3', filename: 'two.mp3' }],
+    }] },
+  }));
+  await loginHelper(page);
+  await page.goto(BASE);
+  await page.getByRole('navigation', { name: 'Мобильная навигация' }).getByRole('button', { name: 'Аудит', exact: true }).click();
+  await page.getByRole('button', { name: /^Дубликаты песен/ }).click();
+  const heading = page.getByRole('heading', { name: new RegExp(title) });
+  await expect(heading).toBeVisible();
+  const sizes = await heading.evaluate(element => ({
+    heading: element.getBoundingClientRect().width,
+    parent: element.parentElement!.clientWidth,
+  }));
+  expect(sizes.heading).toBeLessThanOrEqual(sizes.parent);
+  expect(await page.locator('main').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 // ── Аутентификация ────────────────────────────────────────────────
 test('login API → cookie сессии установлен', async ({ page }) => {
   const password = process.env.MM_PASSWORD || 'admin';
@@ -112,6 +135,25 @@ test('Поиск в библиотеке показывает совпадени
   await searchInput.fill(missing);
   await expect(emptyState).toBeVisible();
   await expect(result).toBeHidden();
+});
+
+test('На границе десктопной навигации результат поиска с LRC открывает медиатеку', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 812 });
+  const title = 'Fixture track';
+  await page.route(url => url.pathname === '/files/search', route => route.fulfill({
+    json: { artists: [], albums: [], tracks: [{ title, artist: 'Fixture Artist', file_path: 'fixture.mp3', lyrics_status: 'lrc' }] },
+  }));
+  await loginHelper(page);
+  await page.goto(BASE);
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' });
+  await nav.getByRole('button', { name: 'Аудит', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Поиск по медиатеке (исполнители, альбомы, треки)' }).fill(title);
+  const result = page.getByRole('button', { name: /^Fixture track/ });
+  await expect(result).toBeVisible();
+  const box = await result.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  await result.click();
+  await expect(nav.getByRole('button', { name: 'Файлы', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 for (const nextAction of ['new query', 'clear query'] as const) {

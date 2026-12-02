@@ -33,6 +33,11 @@ const puddletagWorkstationNavigation = {
                 } else if (item.type === 'file' && (item.extension === '.mp3' || !item.extension)) {
                     audioTracks.push({
                         _trackIndex: audioTracks.length,
+                        id: item.id || item.track_hash || null,
+                        track_hash: item.track_hash || item.id || null,
+                        type: item.type || 'file',
+                        extension: item.extension || '.mp3',
+                        stream_url: item.stream_url || null,
                         path: item.path,
                         name: item.name,
                         title: item.title || item.name.replace(/\.[^/.]+$/, ''),

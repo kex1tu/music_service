@@ -38,8 +38,6 @@ type ServiceConfig struct {
 	Repo                Repository
 	Organizer           Organizer
 	Scanner             Scanner
-	JobCreator          JobCreator
-	SourceFinder        SourceFinder
 	RedownloadQueue     RedownloadQueue
 	RedownloadOrganizer RedownloadOrganizer
 }
@@ -52,8 +50,6 @@ type Service struct {
 	repo                Repository
 	organizer           Organizer
 	scanner             Scanner
-	jobCreator          JobCreator
-	sourceFinder        SourceFinder
 	redownloadQueue     RedownloadQueue
 	redownloadOrganizer RedownloadOrganizer
 	trackCache          sync.Map
@@ -68,8 +64,6 @@ func NewService(cfg ServiceConfig) *Service {
 		organizer:           cfg.Organizer,
 		scanner:             cfg.Scanner,
 		libraryIndex:        cfg.LibraryIndex,
-		jobCreator:          cfg.JobCreator,
-		sourceFinder:        cfg.SourceFinder,
 		redownloadQueue:     cfg.RedownloadQueue,
 		redownloadOrganizer: cfg.RedownloadOrganizer,
 	}

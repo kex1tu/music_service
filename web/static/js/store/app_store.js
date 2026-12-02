@@ -30,6 +30,24 @@ document.addEventListener('alpine:init', () => {
             Alpine.store('queue', this.queue);
             this.checkAuth();
             this.queue.init();
+            this.observeDesktopDockHeight();
+        },
+
+        observeDesktopDockHeight() {
+            const panels = [
+                ['mini-audio-player', '--mm-mini-player-height'],
+                ['queue-pill-toggle', '--mm-queue-pill-height'],
+            ];
+            const observer = new ResizeObserver((entries) => {
+                for (const { target } of entries) {
+                    const [, property] = panels.find(([id]) => id === target.id);
+                    document.documentElement.style.setProperty(property, `${target.offsetHeight}px`);
+                }
+            });
+            for (const [id] of panels) {
+                const panel = document.getElementById(id);
+                if (panel) observer.observe(panel);
+            }
         },
 
         async checkAuth() {

@@ -15,6 +15,7 @@ func hasManualSource(tracks []resolver.ResolvedTrack) bool {
 
 func selectManualSource(track *resolver.ResolvedTrack, sourceURL string, policy resolver.VersionPolicy) {
 	track.AudioSourceURL = sourceURL
+	track.SourceAudio = nil
 	track.VersionStatus = "manual"
 	track.VersionPolicy = policy
 	track.Status = "pending"

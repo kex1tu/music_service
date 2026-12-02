@@ -1,0 +1,29 @@
+type: object
+required:
+- id
+- title
+- artist
+- album
+- album_artist
+- cover_url
+- duration
+- year
+properties:
+  id:
+    type: string
+  title:
+    type: string
+  artist:
+    type: string
+  album:
+    type: string
+  album_artist:
+    type: string
+  cover_url:
+    type: string
+    nullable: true
+  duration:
+    type: integer
+  year:
+    type: integer
+    nullable: true

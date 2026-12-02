@@ -1,0 +1,8 @@
+type: object
+properties:
+  login:
+    type: string
+    example: admin
+  authenticated:
+    type: boolean
+    example: true

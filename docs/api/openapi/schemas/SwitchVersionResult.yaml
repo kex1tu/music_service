@@ -1,0 +1,19 @@
+type: object
+required:
+- track_id
+- target_url
+- status
+- duration
+- file_path
+properties:
+  track_id:
+    type: string
+  target_url:
+    type: string
+  status:
+    type: string
+    example: manual
+  duration:
+    type: integer
+  file_path:
+    type: string

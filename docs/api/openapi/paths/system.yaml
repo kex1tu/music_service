@@ -1,0 +1,75 @@
+x-path-items:
+  api-health:
+    get:
+      tags:
+      - System
+      summary: Проверка работоспособности сервиса
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/HealthResponse.yaml
+    head:
+      tags:
+      - System
+      summary: Легковесный пинг сервера
+      responses:
+        '200':
+          description: Сервис доступен
+  login:
+    post:
+      tags:
+      - Auth
+      summary: Вход в систему и установка cookie сессии
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/LoginRequest.yaml
+      responses:
+        '200':
+          description: Успешная авторизация
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                example: music_manager_session=<token>; Path=/; HttpOnly; Max-Age=604800; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/LoginResponse.yaml
+        '401':
+          description: Неверные учетные данные
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: Некорректный JSON
+          content:
+            text/plain:
+              schema:
+                type: string
+  logout:
+    post:
+      tags:
+      - Auth
+      summary: Выход из системы
+      responses:
+        '200':
+          description: Сессия очищена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+          headers:
+            Set-Cookie:
+              description: Удаляет cookie сессии
+              schema:
+                type: string

@@ -2,45 +2,33 @@ package filemanager
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"music-manager/internal/core/sandbox"
+	"music-manager/internal/features/downloader"
 	"music-manager/internal/services/scanner"
 	"music-manager/internal/testkit"
 )
 
-type failingJobCreator struct{}
-
-func (failingJobCreator) CreateJob(context.Context, string, string) (string, error) {
-	return "", errors.New("queue unavailable")
-}
-
-type fixtureFinder struct{}
-
-func (fixtureFinder) FindTrackURL(context.Context, string, string, string, int) (string, error) {
-	return "https://www.deezer.com/track/1", nil
-}
-func (fixtureFinder) FindAlbumURL(context.Context, string, string) (string, error) {
-	return "https://www.deezer.com/album/1", nil
-}
 func TestRedownloadQueueFailurePreservesOriginal(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join(root, "track.mp3")
-	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	sb, err := sandbox.NewPathSandbox(root)
+	env := testkit.NewEnv(t)
+	path := env.CreateDummyMP3("track.mp3", "Original", "Artist", "Album")
+	original, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(ServiceConfig{MusicSandbox: sb, JobCreator: failingJobCreator{}, SourceFinder: fixtureFinder{}})
+	if _, err := env.DB.Conn().Exec(`CREATE TRIGGER fail_enqueue BEFORE INSERT ON download_jobs BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	queue := downloader.NewService(downloader.ServiceConfig{Repo: downloader.NewRepository(env.DB.Conn())})
+	t.Cleanup(func() { _ = queue.Close() })
+	svc := NewService(ServiceConfig{MusicSandbox: env.MusicSandbox, RedownloadQueue: queue})
 	if _, err := svc.Redownload(context.Background(), RedownloadRequest{Path: "track.mp3", Type: "track", DeleteExisting: true}); err == nil {
 		t.Fatal("expected queue failure")
 	}
-	if b, err := os.ReadFile(path); err != nil || string(b) != "original" {
+	if b, err := os.ReadFile(path); err != nil || string(b) != string(original) {
 		t.Fatalf("lost original: %q %v", b, err)
 	}
 }

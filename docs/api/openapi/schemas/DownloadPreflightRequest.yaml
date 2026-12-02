@@ -1,0 +1,8 @@
+type: object
+properties:
+  url:
+    type: string
+  source:
+    type: string
+required:
+- url

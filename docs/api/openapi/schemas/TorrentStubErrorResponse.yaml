@@ -1,0 +1,11 @@
+type: object
+required:
+- status
+- message
+properties:
+  status:
+    type: string
+    example: error
+  message:
+    type: string
+    example: Загрузка через .torrent временно недоступна в текущей версии.
