@@ -2,7 +2,7 @@
 <html lang="ru" class="h-full">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Music Downloader & Tag Manager</title>
 
     <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
@@ -71,7 +71,7 @@
     </script>
 
     <!-- Кастомные стили -->
-    <link rel="stylesheet" href="/static/css/style.css?v=20261111_wave1">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261201_mobile_dock">
 
     <!-- Утилиты -->
     <script src="/static/js/utils/formatters.js?v=20260917_02"></script>
@@ -83,11 +83,11 @@
     <!-- Состояние приложения (Store, Player & Queue) -->
     <script src="/static/js/store/queue_editor_bridge.js?v=20261118_release"></script>
     <script src="/static/js/store/queue_manager.js?v=20261108_audit01"></script>
-    <script src="/static/js/store/app_store.js?v=20261121_navigation"></script>
-    <script src="/static/js/player.js?v=20261122_playback"></script>
+    <script src="/static/js/store/app_store.js?v=20261201_mobile"></script>
+    <script src="/static/js/player.js?v=20261201_mobile"></script>
 
     <!-- Компоненты навигации и аутентификации -->
-    <script src="/static/js/header_search.js?v=20261108_audit01"></script>
+    <script src="/static/js/header_search.js?v=20261201_mobile"></script>
     <script src="/static/js/login_modal.js?v=20261108_audit01"></script>
 
     <!-- Модули загрузчика -->
@@ -119,7 +119,7 @@
     <script src="/static/js/puddletag/patterns.js?v=20261014_01"></script>
     <script src="/static/js/puddletag/actions.js?v=20261014_01"></script>
     <script src="/static/js/puddletag/sources.js?v=20261108_audit01"></script>
-    <script src="/static/js/puddletag/workstation_navigation.js?v=20261116_refactor"></script>
+    <script src="/static/js/puddletag/workstation_navigation.js?v=20261201_mobile"></script>
     <script src="/static/js/puddletag/workstation_grid.js?v=20261116_refactor"></script>
     <script src="/static/js/puddletag/workstation_covers.js?v=20261116_refactor"></script>
     <script src="/static/js/puddletag/workstation_actions.js?v=20261116_refactor"></script>
@@ -147,12 +147,12 @@
     <!-- Alpine.js CDN -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-surface-base text-content-primary min-h-full flex flex-col font-sans selection:bg-white/20 selection:text-white overflow-x-hidden" x-data>
+<body class="app-shell bg-surface-base text-content-primary flex flex-col font-sans selection:bg-white/20 selection:text-white overflow-x-hidden" x-data>
 
     {{ template "header" . }}
 
     <!-- Основная рабочая область -->
-    <main class="flex-1 max-w-[1920px] w-full mx-auto p-3 sm:p-5 lg:p-6 pb-32 sm:pb-36">
+    <main class="flex-1 max-w-[1920px] w-full mx-auto p-3 sm:p-5 lg:p-6 app-main">
         {{ template "downloader" . }}
         {{ template "file_manager" . }}
         {{ template "audit" . }}
@@ -169,83 +169,85 @@
     {{ template "downloader_soundcloud_picker_modal" . }}
     {{ template "downloader_preflight_modal" . }}
     {{ template "radar_discography_modal" . }}
-    {{ template "queue_drawer" . }}
-    {{ template "toasts" . }}
-    {{ template "audio_player" . }}
+    <div class="app-dock">
+        {{ template "queue_drawer" . }}
+        {{ template "toasts" . }}
+        {{ template "audio_player" . }}
 
-    <!-- ==================== МОБИЛЬНАЯ НИЖНЯЯ НАВИГАЦИЯ (< md) ==================== -->
-    <nav aria-label="Мобильная навигация" class="fixed bottom-0 inset-x-0 z-40 bg-surface-panel/95 backdrop-blur-lg border-t border-surface-border md:hidden pb-safe">
-        <div class="grid grid-cols-5 h-14">
-            <!-- 1. Загрузка -->
-            <button
-                type="button"
-                @click="$store.app.activeTab = 'downloader'"
-                :aria-current="$store.app.activeTab === 'downloader' ? 'page' : false"
-                :class="$store.app.activeTab === 'downloader' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
-                class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95">
-                <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M11.625 15.513q-.175-.063-.325-.213l-3.6-3.6q-.3-.3-.288-.7t.288-.7q.3-.3.713-.312t.712.287L11 12.15V5q0-.425.288-.712T12 4t.713.288T13 5v7.15l1.875-1.875q.3-.3.713-.288t.712.313q.275.3.288.7t-.288.7l-3.6 3.6q-.15.15-.325.213t-.375.062t-.375-.062M6 20q-.825 0-1.412-.587T4 18v-2q0-.425.288-.712T5 15t.713.288T6 16v2h12v-2q0-.425.288-.712T19 15t.713.288T20 16v2q0 .825-.587 1.413T18 20z"/>
-                </svg>
-                <span class="text-[11px] leading-none truncate max-w-full px-0.5">Загрузка</span>
-            </button>
+        <!-- ==================== МОБИЛЬНАЯ НИЖНЯЯ НАВИГАЦИЯ (< md) ==================== -->
+        <nav aria-label="Мобильная навигация" class="bg-surface-panel/95 backdrop-blur-lg border-t border-surface-border md:hidden pb-safe">
+            <div class="grid grid-cols-5 h-14">
+                <!-- 1. Загрузка -->
+                <button
+                    type="button"
+                    @click="$store.app.activeTab = 'downloader'"
+                    :aria-current="$store.app.activeTab === 'downloader' ? 'page' : false"
+                    :class="$store.app.activeTab === 'downloader' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
+                    class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11.625 15.513q-.175-.063-.325-.213l-3.6-3.6q-.3-.3-.288-.7t.288-.7q.3-.3.713-.312t.712.287L11 12.15V5q0-.425.288-.712T12 4t.713.288T13 5v7.15l1.875-1.875q.3-.3.713-.288t.712.313q.275.3.288.7t-.288.7l-3.6 3.6q-.15.15-.325.213t-.375.062t-.375-.062M6 20q-.825 0-1.412-.587T4 18v-2q0-.425.288-.712T5 15t.713.288T6 16v2h12v-2q0-.425.288-.712T19 15t.713.288T20 16v2q0 .825-.587 1.413T18 20z"/>
+                    </svg>
+                    <span class="text-[11px] leading-none truncate max-w-full px-0.5">Загрузка</span>
+                </button>
 
-            <!-- 2. Медиатека -->
-            <button
-                type="button"
-                @click="$store.app.activeTab = 'files'"
-                :aria-current="$store.app.activeTab === 'files' ? 'page' : false"
-                :class="$store.app.activeTab === 'files' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
-                class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95">
-                <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M4 20q-.825 0-1.412-.587T2 18V6q0-.825.588-1.412T4 4h5.175q.4 0 .763.15t.637.425L12 6h8q.825 0 1.413.588T22 8v10q0 .825-.587 1.413T20 20zm0-2h16V8h-8.825l-2-2H4zm0 0V6z"/>
-                </svg>
-                <span class="text-[11px] leading-none truncate max-w-full px-0.5">Медиатека</span>
-            </button>
+                <!-- 2. Медиатека -->
+                <button
+                    type="button"
+                    @click="$store.app.activeTab = 'files'"
+                    :aria-current="$store.app.activeTab === 'files' ? 'page' : false"
+                    :class="$store.app.activeTab === 'files' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
+                    class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M4 20q-.825 0-1.412-.587T2 18V6q0-.825.588-1.412T4 4h5.175q.4 0 .763.15t.637.425L12 6h8q.825 0 1.413.588T22 8v10q0 .825-.587 1.413T20 20zm0-2h16V8h-8.825l-2-2H4zm0 0V6z"/>
+                    </svg>
+                    <span class="text-[11px] leading-none truncate max-w-full px-0.5">Медиатека</span>
+                </button>
 
-            <!-- 3. Радар -->
-            <button
-                type="button"
-                @click="$store.app.activeTab = 'radar'; if ($store.radar) { $store.radar.fetchFeed(1); $store.radar.fetchUnreadCount(); }"
-                :aria-current="$store.app.activeTab === 'radar' ? 'page' : false"
-                :class="$store.app.activeTab === 'radar' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
-                class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
-                <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/>
-                </svg>
-                <span class="text-[11px] leading-none truncate max-w-full px-0.5">Радар</span>
-                <template x-if="$store.radar && $store.radar.unreadCount > 0">
-                    <span class="absolute top-1.5 right-[calc(50%-14px)] w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                </template>
-            </button>
+                <!-- 3. Радар -->
+                <button
+                    type="button"
+                    @click="$store.app.activeTab = 'radar'; if ($store.radar) { $store.radar.fetchFeed(1); $store.radar.fetchUnreadCount(); }"
+                    :aria-current="$store.app.activeTab === 'radar' ? 'page' : false"
+                    :class="$store.app.activeTab === 'radar' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
+                    class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/>
+                    </svg>
+                    <span class="text-[11px] leading-none truncate max-w-full px-0.5">Радар</span>
+                    <template x-if="$store.radar && $store.radar.unreadCount > 0">
+                        <span class="absolute top-1.5 right-[calc(50%-14px)] w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    </template>
+                </button>
 
-            <!-- 4. Плеер -->
-            <button
-                type="button"
-                @click="$store.app.activeTab = 'player'; $store.player.onTabOpened()"
-                :aria-current="$store.app.activeTab === 'player' ? 'page' : false"
-                :class="$store.app.activeTab === 'player' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
-                class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
-                <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
-                </svg>
-                <span class="text-[11px] leading-none truncate max-w-full px-0.5">Плеер</span>
-                <span x-show="$store.player && $store.player.isPlaying" class="absolute top-1.5 right-[calc(50%-14px)] w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            </button>
+                <!-- 4. Плеер -->
+                <button
+                    type="button"
+                    @click="$store.app.activeTab = 'player'; $store.player.onTabOpened()"
+                    :aria-current="$store.app.activeTab === 'player' ? 'page' : false"
+                    :class="$store.app.activeTab === 'player' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
+                    class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                    </svg>
+                    <span class="text-[11px] leading-none truncate max-w-full px-0.5">Плеер</span>
+                    <span x-show="$store.player && $store.player.isPlaying" class="absolute top-1.5 right-[calc(50%-14px)] w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                </button>
 
-            <!-- 5. Аудит -->
-            <button
-                type="button"
-                @click="$store.app.activeTab = 'audit'; $dispatch('refresh-audit')"
-                :aria-current="$store.app.activeTab === 'audit' ? 'page' : false"
-                :class="$store.app.activeTab === 'audit' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
-                class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
-                <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10H7v-2h10v2zm0-4H7V7h10v2z"/>
-                </svg>
-                <span class="text-[11px] leading-none truncate max-w-full px-0.5">Аудит</span>
-            </button>
-        </div>
-    </nav>
+                <!-- 5. Аудит -->
+                <button
+                    type="button"
+                    @click="$store.app.activeTab = 'audit'; $dispatch('refresh-audit')"
+                    :aria-current="$store.app.activeTab === 'audit' ? 'page' : false"
+                    :class="$store.app.activeTab === 'audit' ? 'text-white font-semibold' : 'text-content-muted hover:text-white'"
+                    class="flex flex-col items-center justify-center space-y-1 touch-target-44 transition active:scale-95 relative">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10H7v-2h10v2zm0-4H7V7h10v2z"/>
+                    </svg>
+                    <span class="text-[11px] leading-none truncate max-w-full px-0.5">Аудит</span>
+                </button>
+            </div>
+        </nav>
+    </div>
 
 </body>
 </html>
