@@ -402,6 +402,9 @@ trackLoop:
 			default:
 			}
 
+			if track.SourceAudio != nil {
+				job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) { tr.SourceAudio = nil })
+			}
 			if track.AudioSourceURL == "" || strings.Contains(track.AudioSourceURL, "deezer.com") {
 				errStr := "Выберите источник трека или релиза вручную"
 				job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) { tr.Status = "waiting_source"; tr.Error = &errStr })
@@ -426,12 +429,11 @@ trackLoop:
 			}
 			defer safefs.Remove(rawAudioFile)
 
-			// Analyze audio quality telemetry (codec, bitrate, cutoff frequency)
-			qualityTelemetry := s.analyzeAudioQuality(ctx, rawAudioFile)
+			metrics := downloadmedia.AnalyzeSourceAudio(ctx, rawAudioFile)
 			job.UpdateTrack(trackIdx-1, func(tr *resolver.ResolvedTrack) {
-				tr.AudioQuality = qualityTelemetry
+				tr.SourceAudio = metrics
 			})
-			track.AudioQuality = qualityTelemetry
+			track.SourceAudio = metrics
 
 			// Transcode to MP3 320 kbps CBR
 			job.SetStepAndStatus(fmt.Sprintf("Конвертация трека %d/%d: %s в MP3 320k", trackIdx, total, track.Title), StatusConverting)

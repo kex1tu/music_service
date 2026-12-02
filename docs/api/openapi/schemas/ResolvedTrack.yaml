@@ -87,20 +87,21 @@ properties:
           type: string
         upload_date:
           type: string
-  audio_quality:
+  source_audio:
     type: object
-    nullable: true
+    description: Измеренные параметры исходного аудиопотока до перекодирования в MP3 320 kbps CBR (отсутствует, если измерение недоступно).
+    required:
+    - source_codec
     properties:
       source_codec:
         type: string
+        description: Имя кодека первого аудиопотока исходника.
       source_bitrate:
         type: integer
-      cutoff_hz:
+        description: Битрейт исходного потока в бит/с (передаётся при наличии).
+      spectral_rolloff_hz:
         type: integer
-      quality_tier:
-        type: string
-      description:
-        type: string
+        description: Приблизительный частотный срез (spectral rolloff) в Гц на фрагменте исходного потока (передаётся при наличии).
   quick_listen_spots:
     type: array
     items:

@@ -120,7 +120,7 @@
                             <div class="flex items-center justify-between text-amber-300">
                                 <span class="flex items-center gap-1">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                                    <span>Апгрейд:</span>
+                                    <span>Кандидаты на улучшение:</span>
                                 </span>
                                 <span class="font-mono font-semibold" x-text="$store.preflight.summary ? $store.preflight.summary.upgrade_available_count : 0"></span>
                             </div>
@@ -141,13 +141,13 @@
                     <!-- Панель быстрых фильтров (Anti-Clutter) -->
                     <div class="p-2.5 sm:p-3 border-b border-surface-border bg-surface-elevated/30 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <!-- Фильтр: Новые + Апгрейд -->
+                            <!-- Фильтр: Новые + кандидаты -->
                             <button
                                 type="button"
                                 @click="$store.preflight.selectOnlyNewAndUpgrade()"
                                 class="px-2.5 py-1 rounded-sm text-xs font-medium border transition flex items-center gap-1.5 bg-surface-input hover:bg-surface-hover text-zinc-200 border-surface-border">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                <span>Новые + Апгрейд</span>
+                                <span>Новые + кандидаты</span>
                                 <span class="font-mono text-zinc-400 text-xs" x-text="$store.preflight.summary ? `(${$store.preflight.summary.new_tracks_count + $store.preflight.summary.upgrade_available_count})` : ''"></span>
                             </button>
 
@@ -238,12 +238,12 @@
                                                 </span>
                                             </template>
 
-                                            <!-- Статус: АПГРЕЙД -->
+                                            <!-- Статус: кандидат на улучшение -->
                                             <template x-if="track.status === 'EXISTS_UPGRADE_AVAILABLE'">
                                                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm font-mono text-xs tabular-nums font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20"
-                                                    :title="track.existing_track ? `Текущий файл: ${track.existing_track.file_path}` : 'Низкий битрейт'">
+                                                    :title="track.existing_track ? `Текущий файл: ${track.existing_track.file_path}` : 'Качество исходника уточнится после загрузки'">
                                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
-                                                    <span x-text="`АПГРЕЙД (${track.existing_track && track.existing_track.bitrate > 0 ? (track.existing_track.bitrate >= 1000 ? Math.round(track.existing_track.bitrate / 1000) : track.existing_track.bitrate) : 128}k → 320k)`"></span>
+                                                    <span>Кандидат на улучшение</span>
                                                 </span>
                                             </template>
 

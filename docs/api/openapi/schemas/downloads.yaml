@@ -52,7 +52,7 @@ x-schemas:
         type: array
         nullable: true
         items:
-          type: object
+          $ref: ResolvedTrack.yaml
       is_backfill:
         type: boolean
       target_album_path:

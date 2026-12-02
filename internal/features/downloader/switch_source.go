@@ -273,6 +273,7 @@ func (s *Service) SwitchReleaseSource(ctx context.Context, req SwitchReleaseSour
 		} else {
 			// Unmatched tracks wait for another explicit source choice.
 			track.AudioSourceURL = ""
+			track.SourceAudio = nil
 			track.VersionStatus = ""
 			track.Status = "pending"
 			track.Error = nil
