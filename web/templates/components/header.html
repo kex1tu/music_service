@@ -49,7 +49,7 @@
             <div
                 x-show="isOpen && searchQuery.trim().length > 0"
                 x-transition
-                class="absolute left-0 right-0 top-full mt-1.5 bg-surface-panel/95 backdrop-blur-xl border border-surface-border rounded-lg shadow-panel z-50 max-h-96 overflow-y-auto divide-y divide-surface-borderSubtle p-1.5 text-xs"
+                class="absolute left-0 right-0 top-full mt-1.5 min-w-64 bg-surface-panel/95 backdrop-blur-xl border border-surface-border rounded-lg shadow-panel z-50 max-h-96 overflow-y-auto divide-y divide-surface-borderSubtle p-1.5 text-xs"
                 x-cloak>
                 <!-- Секция: Артисты -->
                 <template x-if="results.artists && results.artists.length > 0">

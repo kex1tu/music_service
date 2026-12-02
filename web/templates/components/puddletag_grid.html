@@ -36,8 +36,7 @@
         <table class="w-full text-left text-xs text-content-secondary border-collapse table-fixed md:table-auto md:min-w-[900px] transition-colors"
                :class="gridDensity === 'compact' ? 'table-dense' : ''">
             <!-- Липкая шапка таблицы (Sticky Header) -->
-            <thead :class="isDownloaderMode ? 'top-0' : 'top-[calc(3.5rem+1px)] md:top-0'"
-                   class="sticky z-20 bg-surface-panel/95 backdrop-blur-md text-xs font-mono uppercase tracking-wider text-content-muted border-b border-surface-border">
+            <thead class="track-grid-header sticky top-0 z-20 bg-surface-panel/95 backdrop-blur-md text-xs font-mono uppercase tracking-wider text-content-muted border-b border-surface-border">
                 <tr>
                     <th class="py-2 px-0 w-12 md:w-8 text-center">
                         <label class="touch-target-44 sm:h-auto sm:w-auto flex items-center justify-center cursor-pointer m-0">

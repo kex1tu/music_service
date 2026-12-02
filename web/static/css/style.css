@@ -219,6 +219,63 @@ input[type="range"]::-moz-range-thumb {
     max-width: calc(100% - 1.5rem);
 }
 
+@media (width < 768px) {
+    .app-main {
+        min-height: min(5.5rem, 25dvh);
+    }
+
+    .app-dock {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 1;
+        min-height: 0;
+    }
+
+    .app-dock > .player-dock,
+    .app-dock > nav,
+    .queue-dock > button {
+        flex-shrink: 0;
+    }
+
+    .queue-dock,
+    .queue-panel {
+        min-height: 0;
+    }
+}
+
+@media (width < 768px) and (height <= 480px) {
+    .app-main .track-grid-header {
+        position: static;
+    }
+
+    .queue-dock .queue-panel {
+        overflow-y: auto;
+    }
+
+    .queue-panel > .queue-jobs {
+        flex: none;
+        overflow: visible;
+    }
+}
+
+@media (width < 768px) and (height <= 480px) and (orientation: landscape) {
+    .app-dock > .queue-dock {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: minmax(0, 1fr);
+        align-items: end;
+        gap: 0.75rem;
+    }
+
+    .queue-dock .queue-panel {
+        margin-bottom: 0;
+    }
+
+    .queue-dock > button {
+        grid-column: 2;
+    }
+}
+
 @media (min-width: 768px) {
     :root {
         --mm-mini-player-height: 0px;
