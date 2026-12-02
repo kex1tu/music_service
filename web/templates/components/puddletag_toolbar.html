@@ -3,10 +3,10 @@
 <div class="bg-surface-panel/95 border border-surface-border rounded-lg p-2.5 sm:p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 shadow-sm backdrop-blur-sm select-none">
     
     <!-- Левая секция: Хлебные крошки и тумблер подпапок -->
-    <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar py-0.5 min-w-0 shrink">
-        <nav class="flex items-center space-x-1 text-xs shrink-0">
+    <div class="flex flex-col items-start gap-1 md:flex-row md:items-center md:overflow-x-auto no-scrollbar py-0.5 min-w-0 shrink">
+        <nav aria-label="Путь в медиатеке" class="flex items-center gap-1 w-full overflow-x-auto no-scrollbar text-xs shrink-0 md:w-auto md:overflow-visible">
             <template x-for="(crumb, idx) in breadcrumbs" :key="crumb.path">
-                <div class="flex items-center space-x-1 shrink-0">
+                <div class="flex flex-wrap items-center gap-1 shrink-0 md:flex-nowrap">
                     <template x-if="idx > 0">
                         <svg class="w-3 h-3 text-content-muted" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/>
@@ -77,17 +77,18 @@
             <input
                 type="text"
                 x-model="searchFilter"
-                placeholder="Фильтр таблицы..."
+                placeholder="Фильтр"
+                :class="searchFilter ? 'pr-11 md:pr-5' : 'pr-2'"
                 aria-label="Фильтр таблицы тегов"
-                class="w-full bg-surface-input text-content-primary text-base sm:text-xs rounded-sm pl-6 pr-5 py-1 border border-surface-border focus:border-white/30 focus-visible:ring-1 focus-visible:ring-white/30 outline-none transition placeholder:text-content-muted font-mono">
-            <svg class="w-3 h-3 text-content-muted absolute left-1.5 top-2.5 sm:top-2 pointer-events-none" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                class="w-full min-h-[44px] md:min-h-0 bg-surface-input text-content-primary text-base md:text-xs rounded-sm pl-7 py-2 md:py-1 border border-surface-border focus:border-white/30 focus-visible:ring-1 focus-visible:ring-white/30 outline-none transition placeholder:text-content-muted font-mono">
+            <svg class="w-3.5 h-3.5 md:w-3 md:h-3 text-content-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                 <path d="m19.6 21l-6.3-6.3q-.75.6-1.725.95T9.5 16q-2.725 0-4.612-1.888T3 9.5t1.888-4.612T9.5 3t4.613 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l6.3 6.3zM9.5 14q1.875 0 3.188-1.312T14 9.5t-1.312-3.187T9.5 5T6.313 6.313T5 9.5t1.313 3.188T9.5 14"/>
             </svg>
             <button
                 x-show="searchFilter"
                 @click="searchFilter = ''"
                 aria-label="Очистить фильтр таблицы"
-                class="absolute right-1 top-2 sm:top-1.5 text-content-muted hover:text-content-primary p-0.5 touch-target-44 sm:h-auto sm:w-auto">
+                class="absolute right-0 inset-y-0 text-content-muted hover:text-content-primary p-0.5 touch-target-44 md:min-w-0 md:min-h-0 md:h-auto md:w-auto md:pr-1.5">
                 ✕
             </button>
         </div>
@@ -96,7 +97,7 @@
         <button
             type="button"
             @click="openMobileTagInspector()"
-            class="order-2 lg:hidden px-2 py-1.5 bg-surface-elevated hover:bg-surface-hover text-white text-xs font-medium rounded-sm border border-surface-border transition flex items-center space-x-1 shrink-0 touch-target-44 sm:h-auto"
+            class="order-2 lg:hidden px-2.5 py-1.5 bg-surface-elevated hover:bg-surface-hover text-white text-xs font-medium rounded-sm border border-surface-border transition flex items-center space-x-1 shrink-0 touch-target-44 md:min-h-0 md:min-w-0 md:h-8"
             title="Открыть инспектор тегов"
             aria-label="Инспектор тегов">
             <svg class="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="currentColor">
@@ -105,8 +106,8 @@
             <span class="hidden sm:inline">Инспектор</span>
         </button>
 
-        <!-- Однострочная компактная лента кнопок автоматизации с горизонтальным скроллом (Правило 2) -->
-        <div class="order-4 md:order-3 w-full md:w-auto md:min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5">
+        <!-- Действия редактора переносятся на узких экранах -->
+        <div class="order-4 md:order-3 w-full md:w-auto md:min-w-0 flex flex-wrap md:flex-nowrap items-center gap-1 md:overflow-x-auto no-scrollbar whitespace-nowrap py-0.5">
             <!-- Переключатель плотности таблицы (Обычная / Компактная) на ПК -->
             <button
                 type="button"
@@ -198,7 +199,7 @@
             @click="saveAllChanges()"
             :disabled="isSaving || (!isDownloaderMode && !hasDirtyChanges)"
             :class="(isDownloaderMode || hasDirtyChanges) ? 'bg-white hover:bg-zinc-200 text-zinc-950 font-semibold shadow-xs' : 'bg-surface-elevated text-content-muted border border-surface-border opacity-40 cursor-not-allowed'"
-            class="order-3 md:order-4 min-h-11 sm:min-h-8 px-3 text-xs rounded-sm transition flex items-center space-x-1.5 active:scale-95 shrink-0"
+            class="order-3 md:order-4 min-h-[44px] md:min-h-8 px-3 text-xs rounded-sm transition flex items-center space-x-1.5 active:scale-95 shrink-0"
             :title="isDownloaderMode ? 'Принять релиз в медиатеку (Ctrl+S)' : 'Записать ID3v2.4 теги в файлы (Ctrl+S)'">
             <template x-if="isSaving">
                 <svg class="w-3.5 h-3.5 animate-spin" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">

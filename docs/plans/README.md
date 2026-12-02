@@ -4,7 +4,6 @@
 | --- | --- | --- |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
-| [Регистрация OAuth callback](backlog/oauth-callback-route.md) | proposed | По итогам сверки OpenAPI |
 | [Этапы CI/CD](backlog/ci-cd.md) | proposed | План canary-выпуска |
 | [Прямой источник Яндекс Музыки](backlog/source-transports.md) | proposed | Исключение AGENTS.md §2.4 согласовано |
 | [Расхождение требований Радара](backlog/radar-requirements.md) | blocked | Открыто решение по RADAR-01/RADAR-02 |

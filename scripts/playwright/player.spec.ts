@@ -294,3 +294,71 @@ for (const { mode, track, index, position, plays, playing } of [
     });
   });
 }
+
+test('На узком экране мини-плеер показывает таймкоды и не перекрывает управление', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await installControlledAudio(page);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const tracks = [fixture.track('A'), fixture.track('B')];
+    fixture.player.playTrack(tracks[0], tracks);
+  });
+
+  const mini = page.locator('div[x-show="$store.player.isVisible"]');
+  const timeline = mini.getByRole('slider', { name: 'Перемотка трека' }).locator('..');
+  await expect(timeline.locator('span')).toHaveText(['0:00', '0:30']);
+  const offsets = await timeline.locator('span').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+  expect(offsets[0]).toBe(offsets[1]);
+
+  const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
+  await nav.getByRole('button', { name: 'Плеер', exact: true }).click();
+  await page.getByRole('button', { name: 'Панель очереди загрузок' }).click();
+  const queue = page.getByRole('region', { name: 'Очередь фоновых загрузок' });
+  await expect(queue).toBeVisible();
+
+  const content = await page.locator('main').boundingBox();
+  const queueBox = await queue.boundingBox();
+  expect(content!.y + content!.height).toBeLessThanOrEqual(queueBox!.y);
+
+  const fullPlayer = page.locator('section[x-show="$store.app.activeTab === \'player\'"]');
+  await fullPlayer.getByRole('button', { name: 'Следующий трек', exact: true }).click();
+  await expect.poll(() => snapshot(page)).toMatchObject({ track: 'B', index: 1, playing: true });
+});
+
+test('В альбомной ориентации заполненная очередь оставляет место для контента и навигации', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  const jobs = Array.from({ length: 10 }, (_, index) => ({
+    id: `job-${index}`, status: 'QUEUED', album_title: `Release ${index}`, progress: 0,
+  }));
+  await page.route('**/downloads', route => route.fulfill({ json: jobs }));
+  await installControlledAudio(page);
+  await page.evaluate(jobs => {
+    const app = (window as any).Alpine.store('app');
+    app.queue.jobs = jobs;
+    const fixture = (window as any).playerFixture;
+    const tracks = [fixture.track('A'), fixture.track('B')];
+    fixture.player.playTrack(tracks[0], tracks);
+  }, jobs);
+
+  await page.getByRole('button', { name: 'Панель очереди загрузок' }).click();
+  const queue = page.getByRole('region', { name: 'Очередь фоновых загрузок' });
+  const mainContentHeight = await page.locator('main').evaluate(element => {
+    const style = getComputedStyle(element);
+    return element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  });
+  expect(mainContentHeight).toBeGreaterThanOrEqual(44);
+
+  const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  const lastJob = queue.getByText('Release 9', { exact: true });
+  await lastJob.scrollIntoViewIfNeeded();
+  await expect(lastJob).toBeInViewport({ ratio: 1 });
+
+  const next = page.locator('#mini-audio-player').getByRole('button', { name: 'Следующий трек', exact: true });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.click();
+  await expect.poll(() => snapshot(page)).toMatchObject({ track: 'B', index: 1, playing: true });
+  const audit = nav.getByRole('button', { name: 'Аудит', exact: true });
+  await audit.click();
+  await expect(audit).toHaveAttribute('aria-current', 'page');
+});
