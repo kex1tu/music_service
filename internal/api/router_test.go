@@ -6,10 +6,19 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
+	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
+	"music-manager/internal/features/audit"
+	"music-manager/internal/features/downloader"
+	"music-manager/internal/features/filemanager"
+	"music-manager/internal/features/radar"
+	"music-manager/internal/features/tageditor"
 )
 
 func setupTestRouter(t *testing.T) (http.Handler, *config.Config) {
@@ -250,5 +259,68 @@ func TestRouter_RetryDownloadEndpoint(t *testing.T) {
 	router.ServeHTTP(recNonExistent, reqNonExistent)
 	if recNonExistent.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 Bad Request for non-existent job, got %d", recNonExistent.Code)
+	}
+}
+
+func TestRouter_MusicBrainzOAuthCallbackRegisteredOnce(t *testing.T) {
+	const callbackPath = "/api/auth/musicbrainz/callback"
+
+	cfg := &config.Config{}
+	fullRouter := NewRouter(RouterParams{
+		Config:            cfg,
+		AuthHandler:       handlers.NewAuthHandler(cfg),
+		DownloaderModule:  &downloader.Module{},
+		AuditModule:       &audit.Module{},
+		FileManagerModule: &filemanager.Module{},
+		RadarModule:       &radar.Module{},
+		TagEditorModule:   &tageditor.Module{},
+		LyricsHandler:     &handlers.LyricsHandler{},
+	})
+
+	fullCounts := map[string]int{}
+	if err := chi.Walk(fullRouter.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + strings.TrimRight(route, "/")
+		fullCounts[key]++
+		return nil
+	}); err != nil {
+		t.Fatalf("chi.Walk on full router failed: %v", err)
+	}
+
+	if got := fullCounts[http.MethodGet+" "+callbackPath]; got != 1 {
+		t.Fatalf("expected %s %s exactly once in full router, got %d", http.MethodGet, callbackPath, got)
+	}
+	for _, protected := range []string{
+		"GET /api/auth/musicbrainz/login",
+		"GET /api/auth/musicbrainz/status",
+		"POST /api/auth/musicbrainz/disconnect",
+	} {
+		if got := fullCounts[protected]; got != 1 {
+			t.Fatalf("expected %s once in full router, got %d", protected, got)
+		}
+	}
+
+	moduleRouter := chi.NewRouter()
+	(&tageditor.Module{}).RegisterRoutes(moduleRouter)
+
+	moduleCounts := map[string]int{}
+	if err := chi.Walk(moduleRouter, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + strings.TrimRight(route, "/")
+		moduleCounts[key]++
+		return nil
+	}); err != nil {
+		t.Fatalf("chi.Walk on tageditor.Module failed: %v", err)
+	}
+
+	if got := moduleCounts[http.MethodGet+" "+callbackPath]; got != 0 {
+		t.Fatalf("expected %s %s to be absent from tageditor.Module.RegisterRoutes, got %d", http.MethodGet, callbackPath, got)
+	}
+	for _, protected := range []string{
+		"GET /api/auth/musicbrainz/login",
+		"GET /api/auth/musicbrainz/status",
+		"POST /api/auth/musicbrainz/disconnect",
+	} {
+		if got := moduleCounts[protected]; got != 1 {
+			t.Fatalf("expected %s once in tageditor.Module.RegisterRoutes, got %d", protected, got)
+		}
 	}
 }
