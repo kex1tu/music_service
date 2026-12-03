@@ -1,7 +1,19 @@
 # Веб-интерфейс
 
-Сервер встраивает HTML-шаблоны и статику в Go-бинарник. Шаблоны разделены на компоненты и модальные окна. Alpine управляет состоянием и пользовательскими действиями, Tailwind загружается через CDN. Прогресс задач обновляется асинхронным опросом API.
+## Legacy (текущий)
+
+Сервер встраивает HTML-шаблоны и статику в Go-бинарник через `web/embed.go` (`//go:embed templates static`). Шаблоны разделены на компоненты и модальные окна. Alpine.js управляет состоянием и пользовательскими действиями, Tailwind CSS загружается через CDN. Прогресс задач обновляется асинхронным опросом API.
 
 На ширине менее 768 CSS px содержимое вкладок прокручивается между шапкой и нижним блоком с очередью, мини-плеером и навигацией. При нехватке места очередь сжимается, сохраняя видимость плеера, навигации и части содержимого вкладки. На невысоком экране раскрытая очередь прокручивается целиком, а в альбомной ориентации её переключатель находится сбоку. Безопасные зоны устройства учитываются через CSS. На десктопе плеер и очередь плавают, а отступ под содержимым учитывает высоту мини-плеера и кнопки очереди.
 
 Источники: [точка входа](../../web/templates/index.html), [JavaScript](../../web/static/js/), [встраивание](../../web/embed.go).
+
+## Целевая (React + TypeScript + Vite)
+
+Утверждённый стек: React, TypeScript (strict mode), Vite, pnpm, Tailwind CSS, Radix UI Primitives, Motion, React Router, TanStack Query, Zustand, TanStack Table, TanStack Virtual, Lucide, Vitest, Playwright. Платформенная оболочка: Tauri 2.
+
+Один кодовый базовый frontend для браузера, ПК и телефона. Production-артефакт — Go-бинарник со встроенным собранным frontend через `go:embed`. Node.js требуется только для разработки, тестирования и сборки (Zero-Node.js Runtime, см. `docs/requirements/constraints.md` SYS-03).
+
+Детальная спецификация: `docs/plans/frontend-redesign/target-architecture.md`, `docs/plans/frontend-redesign/frontend-structure.md`, `docs/plans/frontend-redesign/design-system.md`, `docs/plans/frontend-redesign/migration-plan.md`.
+
+Legacy frontend сохраняется до завершения миграции. Правила поддержки legacy не отменяются.

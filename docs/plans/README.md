@@ -3,6 +3,7 @@
 | Задача | Статус | Примечание |
 | --- | --- | --- |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
+| [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
 | [Этапы CI/CD](backlog/ci-cd.md) | proposed | План canary-выпуска |
 | [Прямой источник Яндекс Музыки](backlog/source-transports.md) | proposed | Исключение AGENTS.md §2.4 согласовано |
