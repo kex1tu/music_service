@@ -6,7 +6,7 @@
 
 ## 1. О проекте
 
-Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом без сборки (**HTML5 + Tailwind CDN + Alpine.js CDN**, модульные шаблоны `web/templates/`). Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах, кэширование и полнотекстовый поиск — pure Go `modernc.org/sqlite` в WAL-режиме.
+Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом. Текущий frontend — **HTML5 + Tailwind CDN + Alpine.js CDN** (модульные шаблоны `web/templates/`). Целевой frontend — **React + TypeScript + Vite** (см. `docs/plans/frontend-redesign/target-architecture.md`). Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах, кэширование и полнотекстовый поиск — pure Go `modernc.org/sqlite` в WAL-режиме.
 
 Начинай с [индекса документации](docs/README.md) и [карты областей](docs/development/docs-map.json). Для своей области сверяй [требования](docs/requirements/README.md), [архитектуру](docs/architecture/README.md) и [план задачи](docs/plans/README.md).
 
@@ -14,7 +14,7 @@
 
 ## 2. Технологические инварианты (без исключений)
 
-1. **Pure Go / Zero-Python / Zero-Node.js.** Сервис компилируется в единый статический бинарный файл `bin/music-manager`. Не добавлять Python/Node.js runtime для самого приложения, npm/yarn или сборщики. Штатные внешние инструменты yt-dlp и ffmpeg разрешены; не менять способ их установки без согласования.
+1. **Pure Go / Zero-Python / Zero-Node.js Runtime.** Сервис компилируется в единый статический бинарный файл `bin/music-manager`. Не добавлять Python runtime для самого приложения. **Zero-Node.js Runtime** — production-приложение не требует установленного Node.js и не использует Node.js как backend-сервер. Node.js разрешается только для локальной разработки frontend, установки frontend-зависимостей, проверки типов, статического анализа, автоматического тестирования, сборки статических ресурсов и CI build stage. Production deployment не должен требовать Node.js, pnpm/npm, node_modules или отдельного frontend-сервера. Целевой production-артефакт — Go-бинарник со встроенным собранным frontend через `go:embed`. Штатные внешние инструменты yt-dlp и ffmpeg разрешены; не менять способ их установки без согласования.
 2. **Sandbox обязателен.** Любое чтение/запись/удаление/переименование файла — только через `PathSandbox.Resolve()`. Прямая работа с путём от клиента запрещена.
 3. **No Docker.** Деплой — `systemd` (`music-manager.service`) с запуском бинарника `bin/music-manager`. Dockerfile/docker-compose создавать нельзя.
 4. **Аудио-пайплайн фиксирован.** Скачивание — `yt-dlp`; для защищённых каталожных источников, в которых `yt-dlp` не поддерживает авторизацию или шифрование потоков (Яндекс Музыка API при наличии OAuth-токена Яндекс Плюс), допускается нативный Go HTTP-транспорт с потоковым дешифрованием AES-128-CTR; конвертация — `ffmpeg` в MP3 320 kbps CBR / 44.1 kHz; теги — строго ID3v2.4 UTF-8 через внутренний пакет `internal/id3`, множественные значения — `\x00` внутри фрейма, `\\` — только формат пользовательского ввода на фронте.
@@ -35,7 +35,8 @@
 | **Downloader Engine** | `internal/services/downloader/`, `internal/services/resolver/` | yt-dlp/ffmpeg-пайплайн, поиск источника, интеграция с Deezer API | Прямая запись в `MUSIC_DIR` — только через `tmp_downloads/{job_id}/` |
 | **Metadata & Storage** | `internal/id3/`, `internal/services/organizer/`, `internal/services/lyrics/`, `internal/services/scanner/`, `internal/db/` | ID3v2.4 парсер/генератор, LRCLIB, навигация по ФС, перемещение/переименование файлов, SQLite | Любой вызов файловых операций в обход `PathSandbox` |
 | **HTTP API & Handlers** | `internal/api/`, `internal/api/handlers/` | Chi роутер, обработчики HTTP-запросов, middleware | Бизнес-логика конвертации, обход `PathSandbox` |
-| **Frontend** | `web/templates/`, `web/static/js/`, `web/static/css/`, `web/embed.go` | Модульные HTML-шаблоны, Downloader/File Manager tabs, Tag Editor, Lyrics modal | Добавление Node.js/npm зависимостей |
+| **Frontend (legacy)** | `web/templates/`, `web/static/js/`, `web/static/css/`, `web/embed.go` | Модульные HTML-шаблоны, Downloader/File Manager tabs, Tag Editor, Lyrics modal, Alpine.js состояние | Добавление Node.js/npm зависимостей для legacy |
+| **Frontend (целевой)** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, Zustand, React Router, Tailwind, Radix UI, Motion, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
 | **DevOps / Deploy** | `music-manager.service`, `cmd/server/main.go` | systemd unit, бинарная сборка | Dockerfile, хардкод пользовательских путей |
 
 ---
@@ -74,17 +75,35 @@ go test -v ./...
 - Тексты песен — только `.lrc`/`.txt` рядом с треком, никогда в тег.
 - Любая операция с путём — сначала `PathSandbox.Resolve()`, потом файловая операция. Без исключений даже для «внутренних» вызовов.
 
-**Frontend**
+**Frontend (legacy)**
 - Целевой экран ПК — примерно **1920×1080 (Full HD / 1080p)**; физический экран телефона — примерно **2700×1200 (1.5K)**, в портретной ориентации **1200×2700**.
 - Адаптивность рассчитывать по фактическому viewport в **CSS-пикселях**, а не по физическому разрешению матрицы. Учитывать DPR, масштаб и панели браузера; не задавать мобильную ширину страницы равной 1200px.
 - При визуальной проверке учитывать ПК 1920×1080 при масштабе 100% (с поправкой на панели браузера), а для телефона — фактический CSS viewport устройства. До его уточнения проверять ширины 360, 390, 412 и 430 CSS px; это проверочные размеры, а не установленный DPR телефона пользователя.
 - Никаких сборщиков и `package.json`. Только `<script src="https://cdn...">`.
 - Общее состояние (текущий пользователь, кэш навигации, открытый модал) — в `Alpine.store('app', …)`, не размазывать по компонентам.
 - Ожидание загрузки — через polling `fetch('/downloads/{jobId}')`, не блокирующий UI.
+- Правила поддержки legacy frontend сохраняются до завершения миграции.
 
-**Tests**
+**Frontend (целевой)**
+- Стек: React + TypeScript (strict mode), Vite, pnpm, Tailwind CSS, Radix UI Primitives, Motion, React Router, TanStack Query, Zustand, TanStack Table, TanStack Virtual, Lucide, Vitest, Playwright.
+- Сервер является источником истины. TanStack Query — загрузки, медиатека, метаданные, аудит, радар, поиск, мутации, кеширование, инвалидация, polling. React Router — разделы, папки, категории аудита, релизы, артисты и вложенная навигация. Zustand — только разделяемое UI-состояние и настройки интерфейса; URL и серверные данные в нём не дублировать.
+- Проверяемые ширины: 320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920 px. Никакой горизонтальной прокрутки.
+- Дизайн-система Soft Black: глубокий нейтральный чёрный, мягкие округлые формы, непрозрачные поверхности, без градиентов, без blur, без backdrop-filter, без glassmorphism, без декоративного свечения.
+- Обязательная поддержка `prefers-reduced-motion`.
+- Серверное состояние — TanStack Query, локальное UI — Zustand, локальное состояние React — для отдельных компонентов. Не дублировать данные TanStack Query в Zustand.
+- Единый типизированный API-клиент в `shared/api/`. Прямой `fetch` в компонентах запрещён.
+- Запрещено: SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design без отдельного обоснования и согласования.
+- Платформенная оболочка: Tauri 2 (после завершения Web frontend).
+
+**Tests (legacy)**
 - Все внешние HTTP-вызовы (Deezer, LRCLIB, Genius, YouTube) в тестах — замоканы, реальных сетевых запросов быть не должно.
 - Обязательны тесты `PathSandbox` на `../../`, null-byte инъекции, обход через симлинки.
+
+**Tests (целевой frontend)**
+- Vitest для модульных тестов, Playwright для E2E.
+- TypeScript typecheck обязателен в CI.
+- Все внешние HTTP-вызовы в тестах — замоканы.
+- Тесты не изменяют пользовательскую медиатеку; изолированное тестовое окружение.
 
 **DevOps / Deploy**
 - Не хардкодить пути пользователя — только через `.env`/`Config`.
@@ -101,6 +120,7 @@ go test -v ./...
 - `docs/architecture/` — актуальная архитектура; код — свидетельство фактического поведения, но не основание молча менять требования.
 - GitHub Issue — постановка задачи, границы и критерии приёмки. Если Issue недоступен, использовать явное поручение пользователя и существующий локальный реестр.
 - `docs/plans/` — технические планы сложных задач и активный реестр по [правилам документации](docs/development/documentation.md). Ссылаться на Issue и ID требований, не копировать их целиком. Соблюдать действующие требования doccheck к планам.
+- `docs/plans/frontend-redesign/` — инвентаризация, целевая архитектура, дизайн-система, функциональные спецификации и план миграции нового frontend (React + TypeScript + Vite). Только документация, без реализации нового frontend.
 - PR и Git — история реализации; исторические отчёты и промпты не являются актуальными требованиями. Значимые архитектурные решения фиксировать в существующей системе ADR, если она есть.
 - При противоречии требований, архитектуры, инструкций или кода указать источники и ID, остановить зависимую часть работы и запросить решение. Не ослаблять инварианты по собственной инициативе.
 - Обновлять только затронутые требования, архитектуру, OpenAPI, руководства, индекс и карту документации. Не создавать накопительные журналы и дублирующие планы.
@@ -164,5 +184,5 @@ go test -v ./...
 - Обход PathSandbox при файловых операциях, включая `os.Open`, `os.Create`, `os.Remove`, `os.RemoveAll`, `os.Rename`, `os.ReadDir`.
 - Деструктивные shell-команды (`rm -rf` вне временных подкаталогов проекта, работа с блочными устройствами).
 - Реальные секреты, токены, пароли и хэши в репозитории; только плейсхолдеры в `.env.example`.
-- Docker/Compose, npm/yarn/pnpm и frontend-сборщики; нарушение технологических инвариантов раздела 2.
+- Docker/Compose; npm/yarn/pnpm и сборщики для legacy frontend или на production-сервере. Для разработки, тестов, CI и статической сборки целевого frontend действует разрешение раздела 2.
 - Несогласованные действия с production, обход штатного deploy-скрипта, обход обязательных проверок и ограничений Git.
