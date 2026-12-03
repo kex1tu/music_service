@@ -25,3 +25,9 @@ Legacy frontend сохраняется до завершения миграци�
 Обычная Go-сборка встраивает только `web/templates` и `web/static` и не требует `web/dist/`. Build tag `production` включает `web/app_assets_production.go` с `go:embed all:dist`. `scripts/build-production.sh` устанавливает зависимости по lockfile, выполняет typecheck, lint и Vitest, собирает Vite, проверяет manifest и ссылки из HTML, затем создаёт статический Go-бинарник. CI использует тот же скрипт; `scripts/deploy.sh` получает проверенный бинарник либо запускает этот скрипт до установки.
 
 Роутер отдаёт `/app/` и вложенные URL через SPA fallback, а `/app/assets/*` только из реально встроенных файлов. HTML имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`. Путь `/`, legacy статика и API не меняются. Отсутствие `dist` либо ссылочного ресурса блокирует production-сборку или проверку; откат выпуска выполняется штатным deploy-скриптом к прежнему бинарнику.
+
+## Оболочка KEX-8
+
+React Router задаёт разделы по URL: `/app/downloads`, `/app/soundcloud`, `/app/library`, `/app/radar`, `/app/audit`. Общий список разделов формирует Sidebar от 768 CSS px и нижнюю навигацию на более узких экранах. Пока функциональные страницы не перенесены, каждый маршрут явно сообщает о будущем функционале и даёт рабочую ссылку на legacy `/`.
+
+Токены Soft Black живут в `frontend/src/styles.css`, общие компоненты — в `frontend/src/shared/ui/`, оболочка — в `frontend/src/app/`. Шапка читает `GET /api/auth/me` через `shared/api/client.ts` и TanStack Query. Она различает подтверждённую сессию, её отсутствие и ошибку проверки; вход и выход остаются задачей KEX-9. Страница `/app/account` сообщает о будущем входе. Поиска и плеера в новой оболочке нет.

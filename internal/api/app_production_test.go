@@ -13,7 +13,7 @@ import (
 
 func TestProductionAppRoutes(t *testing.T) {
 	router, _ := setupTestRouter(t)
-	for _, path := range []string{"/app/", "/app/example"} {
+	for _, path := range []string{"/app/", "/app/library"} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="root"`) {
