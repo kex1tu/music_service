@@ -268,9 +268,8 @@ if [[ -n "$EXPECTED_SHA" ]]; then
 else
     echo 'Running Go tests...'
     (cd "$ROOT_DIR" && go test -v ./...)
-    echo 'Building static Linux amd64 binary...'
-    mkdir -p "$ROOT_DIR/bin"
-    (cd "$ROOT_DIR" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "$BIN_PATH" cmd/server/main.go)
+    echo 'Building verified production binary...'
+    (cd "$ROOT_DIR" && GOOS=linux GOARCH=amd64 bash scripts/build-production.sh)
     BIN_SHA="$(sha256sum "$BIN_PATH" | cut -d ' ' -f1)"
 fi
 echo "Build SHA256=$BIN_SHA"

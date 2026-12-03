@@ -59,7 +59,7 @@ jobs:
   build:
     name: Build Static Binary
     needs: test
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
       binary_sha256: ${{ steps.compile.outputs.binary_sha256 }}
@@ -74,13 +74,30 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - name: Install Playwright Chromium
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend exec playwright install --with-deps chromium
+
+      - name: Run frontend browser tests
+        run: pnpm --dir frontend test:e2e
+
       - name: Compile pure Go binary (CGO_ENABLED=0)
         id: compile
         env:
           GOTOOLCHAIN: auto
         run: |
-          mkdir -p bin
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/music-manager cmd/server/main.go
+          bash scripts/build-production.sh
           chmod +x bin/music-manager
           ls -lh bin/music-manager
           printf 'binary_sha256=%s\n' "$(sha256sum bin/music-manager | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"

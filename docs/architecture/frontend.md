@@ -17,3 +17,11 @@
 Детальная спецификация: `docs/plans/frontend-redesign/target-architecture.md`, `docs/plans/frontend-redesign/frontend-structure.md`, `docs/plans/frontend-redesign/design-system.md`, `docs/plans/frontend-redesign/migration-plan.md`.
 
 Legacy frontend сохраняется до завершения миграции. Правила поддержки legacy не отменяются.
+
+## Фундамент KEX-7
+
+Исходники React и lockfile находятся в `frontend/`. Vite использует `base: '/app/'` и очищает `web/dist/` перед сборкой; React Router использует `basename="/app"`. Пока доступна только stub-страница и вложенный демонстрационный маршрут. Функциональные разделы остаются в legacy на `/`.
+
+Обычная Go-сборка встраивает только `web/templates` и `web/static` и не требует `web/dist/`. Build tag `production` включает `web/app_assets_production.go` с `go:embed all:dist`. `scripts/build-production.sh` устанавливает зависимости по lockfile, выполняет typecheck, lint и Vitest, собирает Vite, проверяет manifest и ссылки из HTML, затем создаёт статический Go-бинарник. CI использует тот же скрипт; `scripts/deploy.sh` получает проверенный бинарник либо запускает этот скрипт до установки.
+
+Роутер отдаёт `/app/` и вложенные URL через SPA fallback, а `/app/assets/*` только из реально встроенных файлов. HTML имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`. Путь `/`, legacy статика и API не меняются. Отсутствие `dist` либо ссылочного ресурса блокирует production-сборку или проверку; откат выпуска выполняется штатным deploy-скриптом к прежнему бинарнику.
