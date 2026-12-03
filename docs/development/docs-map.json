@@ -77,6 +77,20 @@
   },
   {
     "paths": [
+      "frontend/",
+      "web/app_assets.go",
+      "web/app_assets_dev.go",
+      "web/app_assets_production.go",
+      "scripts/build-production.sh"
+    ],
+    "documents": [
+      "docs/requirements/constraints.md",
+      "docs/architecture/frontend.md",
+      "docs/plans/frontend-redesign/migration-plan.md"
+    ]
+  },
+  {
+    "paths": [
       "web/"
     ],
     "documents": [

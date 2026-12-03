@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -85,6 +87,13 @@ func NewRouter(p RouterParams) http.Handler {
 		}
 		_, _ = w.Write(indexHTML)
 	})
+
+	if appAssets := web.AppAssets(); appAssets != nil {
+		app := appHandler(appAssets)
+		r.Get("/app", http.RedirectHandler("/app/", http.StatusPermanentRedirect).ServeHTTP)
+		r.Get("/app/", app.ServeHTTP)
+		r.Get("/app/*", app.ServeHTTP)
+	}
 
 	// Public Auth Endpoints & Aliases
 	r.Post("/login", p.AuthHandler.Login)
@@ -278,4 +287,32 @@ func NewRouter(p RouterParams) http.Handler {
 	}
 
 	return r
+}
+
+func appHandler(assets fs.FS) http.Handler {
+	files := http.FileServer(http.FS(assets))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/app/")
+		if name == "" || (!strings.HasPrefix(name, "assets/") && !strings.Contains(path.Base(name), ".")) {
+			index, err := fs.ReadFile(assets, "index.html")
+			if err != nil {
+				http.Error(w, "frontend unavailable", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			_, _ = w.Write(index)
+			return
+		}
+		if !strings.HasPrefix(name, "assets/") || !fs.ValidPath(name) {
+			http.NotFound(w, r)
+			return
+		}
+		if _, err := fs.Stat(assets, name); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		http.StripPrefix("/app/", files).ServeHTTP(w, r)
+	})
 }
