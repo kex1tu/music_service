@@ -1,8 +1,16 @@
-import { Navigate, Outlet, Route, Routes, useLocation, Link } from 'react-router'
-import { AccountStatus } from './AccountStatus'
-import { sections, type Section } from './sections'
+import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
+import {
+  AUTH_QUERY_KEY,
+  AccountPage,
+  sanitizeReturnTo,
+} from '../features/auth'
+import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '../shared/api'
 import { Navigation } from '../shared/ui/Navigation'
+import { AccountStatus } from './AccountStatus'
 import { ComponentPreview } from './ComponentPreview'
+import { sections, type Section } from './sections'
 
 function SectionPage({ section }: { section: Section }) {
   return (
@@ -21,23 +29,36 @@ function SectionPage({ section }: { section: Section }) {
   )
 }
 
-function AccountPage() {
-  return (
-    <section className="section-page" aria-labelledby="page-title">
-      <div className="section-heading"><h1 id="page-title">Аккаунт</h1></div>
-      <div className="future-panel">
-        <h2>Вход в новом интерфейсе появится позже</h2>
-        <p>Сейчас войти и управлять аккаунтом можно в текущем интерфейсе.</p>
-        <a href="/" className="legacy-link">Открыть текущий интерфейс</a>
-      </div>
-    </section>
-  )
-}
-
 function Shell() {
-  const { pathname } = useLocation()
-  const activeSection = sections.find(({ path }) => pathname === path)
-  const title = activeSection?.label ?? (pathname === '/account' ? 'Аккаунт' : import.meta.env.DEV && pathname === '/components' ? 'Компоненты' : 'Страница не найдена')
+  const { pathname, search, hash } = useLocation()
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    const currentPath = `${pathname}${search}${hash}`
+    return registerUnauthorizedHandler(() => {
+      const clearedSession: ApiResult<AuthSession> = {
+        ok: true,
+        data: { authenticated: false, login: '' },
+      }
+      queryClient.setQueryData(AUTH_QUERY_KEY, clearedSession)
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'auth',
+      })
+
+      if (normalizedPath !== '/account') {
+        navigate('/account', {
+          replace: true,
+          state: { from: sanitizeReturnTo(currentPath), reason: 'unauthorized' },
+        })
+      }
+    })
+  }, [hash, navigate, normalizedPath, pathname, queryClient, search])
+
+  const activeSection = sections.find(({ path }) => normalizedPath === path)
+  const title = activeSection?.label ?? (normalizedPath === '/account' ? 'Аккаунт' : import.meta.env.DEV && normalizedPath === '/components' ? 'Компоненты' : 'Страница не найдена')
 
   return (
     <div className="app-layout">

@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { App } from '../../app/App'
+import { getJson } from '../../shared/api'
+import { sanitizeReturnTo, useSessionQuery } from './index'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('sanitizeReturnTo', () => {
+  test('allows safe internal SPA paths and strips /app prefix', () => {
+    expect(sanitizeReturnTo('/library?path=Artist#track-1')).toBe('/library?path=Artist#track-1')
+    expect(sanitizeReturnTo('/app/audit?tab=paths')).toBe('/audit?tab=paths')
+    expect(sanitizeReturnTo('/radar')).toBe('/radar')
+  })
+
+  test('rejects external URLs, schemes, control chars, dot-segment double slashes, and /account loops', () => {
+    expect(sanitizeReturnTo('https://evil.example/steal')).toBe('/downloads')
+    expect(sanitizeReturnTo('//evil.example/steal')).toBe('/downloads')
+    expect(sanitizeReturnTo('/.//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/downloads/..//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('javascript:alert(1)')).toBe('/downloads')
+    expect(sanitizeReturnTo('/\\evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/downloads\u0000evil')).toBe('/downloads')
+    expect(sanitizeReturnTo('/account')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app/account')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app/account/')).toBe('/downloads')
+    expect(sanitizeReturnTo('')).toBe('/downloads')
+    expect(sanitizeReturnTo(null)).toBe('/downloads')
+  })
+})
+
+describe('auth cancellation and 401 redirect flow', () => {
+  test('aborts in-flight session request when component unmounts', () => {
+    let capturedSignal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined
+        return new Promise<Response>(() => undefined)
+      }),
+    )
+
+    function Probe() {
+      useSessionQuery()
+      return <div>probe</div>
+    }
+
+    const queryClient = new QueryClient()
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+      </QueryClientProvider>,
+    )
+
+    expect(capturedSignal).toBeDefined()
+    expect(capturedSignal?.aborted).toBe(false)
+
+    view.unmount()
+    expect(capturedSignal?.aborted).toBe(true)
+  })
+
+  test('redirects protected 401 to /account and returns to original route after login', async () => {
+    let authenticated = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/auth/me') {
+          return new Response(JSON.stringify({ authenticated, login: authenticated ? 'admin' : '' }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (input === '/files') {
+          return new Response('{"error":"unauthorized"}', {
+            status: 401,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+        }
+        if (input === '/login') {
+          authenticated = true
+          return new Response('{"success":true,"message":"Авторизация успешна"}', {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/library?path=Artist']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+
+    await act(async () => {
+      await getJson('/files')
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+    })
+    expect(screen.getByRole('status').textContent).toContain('Требуется авторизация')
+
+    fireEvent.change(screen.getByLabelText('Логин'), { target: { value: 'admin' } })
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+    })
+  })
+
+  test('shows 401 invalid credentials inside login form without redirecting and ignores 5xx for redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/auth/me') {
+          return new Response('{"authenticated":false,"login":""}', {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (input === '/files') {
+          return new Response('service unavailable', { status: 503 })
+        }
+        if (input === '/login') {
+          return new Response('{"error":"invalid credentials"}', {
+            status: 401,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+        }
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/radar']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Радар' })).toBeTruthy()
+
+    await act(async () => {
+      await getJson('/files')
+    })
+    // 503 must NOT redirect away from /radar.
+    expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Войти' }))
+    expect(await screen.findByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Логин'), { target: { value: 'admin' } })
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Неверный логин или пароль')
+    })
+    expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+  })
+
+  test('does not cache failed session check as fresh for 30 seconds', async () => {
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1
+        if (calls === 1) {
+          return new Response('unavailable', { status: 503 })
+        }
+        return new Response('{"authenticated":true,"login":"admin"}', {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }),
+    )
+
+    function SessionProbe() {
+      const { data } = useSessionQuery()
+      if (!data) return <div>loading</div>
+      return <div>{data.ok ? `ok:${data.data.login}` : `err:${data.error.kind}`}</div>
+    }
+
+    const queryClient = new QueryClient()
+    const first = render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProbe />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('err:server')).toBeTruthy()
+    first.unmount()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProbe />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('ok:admin')).toBeTruthy()
+    expect(calls).toBe(2)
+  })
+})
