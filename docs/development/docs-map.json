@@ -84,6 +84,7 @@
       "scripts/build-production.sh"
     ],
     "documents": [
+      "docs/requirements/interface.md",
       "docs/requirements/constraints.md",
       "docs/architecture/frontend.md",
       "docs/plans/frontend-redesign/migration-plan.md"
