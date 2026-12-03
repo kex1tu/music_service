@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"music-manager/internal/core/auth"
+	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
@@ -129,6 +132,114 @@ func TestFileManager_ListFiles(t *testing.T) {
 		if item.Type != "file" {
 			t.Errorf("expected all recursive items to have type 'file', got %q for %s", item.Type, item.Path)
 		}
+	}
+}
+
+func TestFileManager_SearchDirectories(t *testing.T) {
+	env, _ := setupFileManagerEnv(t)
+	env.CreateDummyMP3("Артист/Релиз A/01.mp3", "A", "Артист", "Релиз A")
+	env.CreateDummyMP3("Артист/Релиз B/01.mp3", "B", "Артист", "Релиз B")
+	emptyPath, err := env.MusicSandbox.Resolve("Пустой релиз", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.MkdirAll(emptyPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	percentPath, err := env.MusicSandbox.Resolve("Процент %25 релиз", false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.MkdirAll(percentPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	encodedLookingPath, err := env.MusicSandbox.Resolve("Процент %2f релиз", false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.MkdirAll(encodedLookingPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	external := t.TempDir()
+	if err := os.Mkdir(filepath.Join(external, "Секретный релиз"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	linkPath, err := env.MusicSandbox.Resolve("Внешний линк", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		Items []struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		} `json:"items"`
+		Total  int `json:"total"`
+		Limit  int `json:"limit"`
+		Offset int `json:"offset"`
+	}
+	read := func(rawURL string) result {
+		t.Helper()
+		resp := env.Get(rawURL)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d: %s", rawURL, resp.StatusCode, env.ReadBody(resp))
+		}
+		var got result
+		if err := json.Unmarshal(env.ReadBody(resp), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := read("/files/directories?query=" + url.QueryEscape("релиз"))
+	if got.Total != 5 || len(got.Items) != 5 {
+		t.Fatalf("expected two releases and three empty directories, got %+v", got)
+	}
+	if got.Items[0].Path != "Артист/Релиз A" || got.Items[1].Path != "Артист/Релиз B" || got.Items[2].Path != "Процент %25 релиз" || got.Items[3].Path != "Процент %2f релиз" || got.Items[4].Path != "Пустой релиз" {
+		t.Fatalf("unexpected paths/order: %+v", got.Items)
+	}
+	for _, item := range got.Items[2:4] {
+		resp := env.Get("/files?path=" + url.QueryEscape(item.Path))
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("search result %q cannot be opened: %d: %s", item.Path, resp.StatusCode, env.ReadBody(resp))
+		}
+		var listing filemanager.DirectoryListingResponse
+		if err := json.Unmarshal(env.ReadBody(resp), &listing); err != nil {
+			t.Fatal(err)
+		}
+		if listing.CurrentPath != item.Path || len(listing.Breadcrumbs) != 2 || listing.Breadcrumbs[1].Path != item.Path {
+			t.Fatalf("incorrect listing for %q: %+v", item.Path, listing)
+		}
+	}
+	page := read("/files/directories?query=" + url.QueryEscape("артист") + "&limit=1&offset=1")
+	if page.Total != 3 || page.Limit != 1 || page.Offset != 1 || len(page.Items) != 1 || page.Items[0].Path != "Артист/Релиз A" {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	if got := read("/files/directories?query=" + url.QueryEscape("Секретный")); got.Total != 0 {
+		t.Fatalf("symlink escaped library: %+v", got)
+	}
+	for _, rawURL := range []string{
+		"/files?path=" + url.QueryEscape("../outside"),
+		"/files?path=%2e%2e%2foutside",
+		"/files?path=" + url.QueryEscape("Внешний линк/Секретный релиз"),
+		"/files?path=%00",
+	} {
+		resp := env.Get(rawURL)
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("%s: expected 403, got %d: %s", rawURL, resp.StatusCode, env.ReadBody(resp))
+		}
+	}
+	for _, rawURL := range []string{"/files/directories?limit=0", "/files/directories?offset=-1", "/files/directories?query=%00"} {
+		resp := env.Get(rawURL)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d", rawURL, resp.StatusCode)
+		}
+	}
+	env.ClearAuth()
+	if resp := env.Get("/files/directories"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without auth, got %d", resp.StatusCode)
 	}
 }
 

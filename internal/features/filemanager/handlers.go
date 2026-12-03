@@ -3,6 +3,7 @@ package filemanager
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -10,6 +11,38 @@ import (
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 )
+
+// SearchDirectories обрабатывает поиск физических папок по всей MUSIC_DIR.
+func (m *Module) SearchDirectories(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	if strings.ContainsRune(query, '\x00') || len(query) > 256 {
+		httputil.RespondError(w, http.StatusBadRequest, "Некорректный параметр query")
+		return
+	}
+	limit, offset := 50, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 100 {
+			httputil.RespondError(w, http.StatusBadRequest, "limit должен быть от 1 до 100")
+			return
+		}
+		limit = parsed
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 1000000 {
+			httputil.RespondError(w, http.StatusBadRequest, "offset должен быть от 0 до 1000000")
+			return
+		}
+		offset = parsed
+	}
+	resp, err := m.service.SearchDirectories(r.Context(), query, limit, offset)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, resp)
+}
 
 // ListFiles обрабатывает GET /files, GET /api/files (вывод содержимого папки или всей библиотеки).
 func (m *Module) ListFiles(w http.ResponseWriter, r *http.Request) {

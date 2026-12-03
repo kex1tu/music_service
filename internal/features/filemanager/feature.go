@@ -31,6 +31,7 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 	// 1. Традиционные маршруты /files
 	r.Route("/files", func(r chi.Router) {
 		r.Get("/", m.ListFiles)
+		r.Get("/directories", m.SearchDirectories)
 		r.Delete("/", m.DeleteFile)
 		r.Get("/stream", m.StreamAudio)
 		r.Get("/search", m.SearchLibrary)
