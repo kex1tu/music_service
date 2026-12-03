@@ -15,6 +15,7 @@ const puddletagWorkstationGrid = {
             this.selectedIndices = this.displayTracks.map(t => t._trackIndex);
             this._selectedSet = new Set(this.selectedIndices);
         }
+        this.lastClickedIndex = null;
         this.syncTagPanel();
     },
 
@@ -27,34 +28,27 @@ const puddletagWorkstationGrid = {
 
     selectRow(index, event) {
         if (event.shiftKey && this.lastClickedIndex !== null) {
-            // Выделение диапазона строк (Shift+Click)
-            const start = Math.min(this.lastClickedIndex, index);
-            const end = Math.max(this.lastClickedIndex, index);
-            const range = [];
-            for (let i = start; i <= end; i++) {
-                range.push(i);
+            const visible = this.displayTracks.map(track => track._trackIndex);
+            const anchor = visible.indexOf(this.lastClickedIndex);
+            const target = visible.indexOf(index);
+            if (anchor !== -1 && target !== -1) {
+                const range = visible.slice(Math.min(anchor, target), Math.max(anchor, target) + 1);
+                const selection = new Set([...this.selectedIndices, ...range]);
+                this.selectedIndices = Array.from(selection);
+                this._selectedSet = selection;
+                this.syncTagPanel();
+                return;
             }
-            // Объединяем с текущим выбором без дубликатов
-            const set = new Set([...this.selectedIndices, ...range]);
-            this.selectedIndices = Array.from(set);
-            this._selectedSet = set;
-        } else if (event.ctrlKey || event.metaKey) {
-            // Одиночное переключение (Ctrl+Click)
-            const pos = this.selectedIndices.indexOf(index);
-            if (pos > -1) {
-                this.selectedIndices.splice(pos, 1);
-            } else {
-                this.selectedIndices.push(index);
-            }
-            this._selectedSet = new Set(this.selectedIndices);
-            this.lastClickedIndex = index;
-        } else {
-            // Обычный клик — выбор одной строки
-            this.selectedIndices = [index];
-            this._selectedSet = new Set([index]);
-            this.lastClickedIndex = index;
         }
 
+        if (event.ctrlKey || event.metaKey) {
+            this.toggleEditorTrack(index);
+            return;
+        }
+
+        this.selectedIndices = [index];
+        this._selectedSet = new Set(this.selectedIndices);
+        this.lastClickedIndex = index;
         this.syncTagPanel();
     },
 
@@ -237,11 +231,25 @@ const puddletagWorkstationGrid = {
             this.focusReleaseTagForm();
             return;
         }
+        if (window.matchMedia('(min-width: 1500px)').matches) {
+            this.$refs.libraryTagForm?.focus();
+            return;
+        }
+        this.editorOpener = document.activeElement;
         this.showMobileTagInspector = true;
+        this.$nextTick(() => this.$refs.libraryInspectorClose?.focus());
     },
 
     closeMobileTagInspector() {
+        if (!this.showMobileTagInspector) return;
         this.showMobileTagInspector = false;
+        this.$nextTick(() => {
+            if (this.editorOpener?.getClientRects().length && !this.editorOpener.disabled) {
+                this.editorOpener.focus();
+            } else {
+                this.$refs.libraryTrackFilter?.focus();
+            }
+        });
     },
 
     toggleMobileTrackMenu(trackIndex) {

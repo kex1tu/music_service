@@ -24,35 +24,8 @@ const puddletagWorkstationSave = {
             if (this.isDownloaderMode) {
                 await this.importReleaseTracks();
             } else {
-                const dirtyTracksList = Array.from(this.dirtyIndices).map(idx => this.tracks[idx]);
-                // Режим медиатеки: атомарно перезаписываем ID3v2.4 теги
-                const res = await window.api.raw('/tags/batch', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        album: {
-                            album_artist: this.tagPanel.album_artist || '',
-                            album: this.tagPanel.album || '',
-                            year: Number(this.tagPanel.year) || null,
-                            genre: this.tagPanel.genre || ''
-                        },
-                        tracks: dirtyTracksList,
-                        source_dir: this.currentPath,
-                        cover_base64: this.tagPanel.cover_base64 || '',
-                        cover_url: this.tagPanel.cover_url || '',
-                        reorganize: false
-                    })
-                });
-
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err.error || 'Ошибка записи ID3-тегов');
-                }
-                window.api.tags.requireCompleteBatch(await res.json());
-
-                Alpine.store('app').toast(`Успешно сохранено ${dirtyTracksList.length} файлов! (ID3v2.4)`, 'success');
-                this.dirtyIndices.clear();
-                this.originalTracks = JSON.parse(JSON.stringify(this.tracks));
+                const saved = await this.saveLibraryChanges();
+                Alpine.store('app').toast(`Сохранено треков: ${saved}`, 'success');
                 window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' }));
                 this.saveStatus = 'saved';
                 setTimeout(() => { if (this.saveStatus === 'saved') this.saveStatus = 'idle'; }, 4000);
@@ -64,6 +37,53 @@ const puddletagWorkstationSave = {
         } finally {
             this.isSaving = false;
         }
+    },
+
+    async saveLibraryChanges() {
+        const indices = Array.from(this.dirtyIndices);
+        if (indices.some(index => this.isCellDirty(index, 'cover_preview_url'))) {
+            const result = await window.api.tags.batchSave({
+                album: {
+                    album_artist: this.tagPanel.album_artist || '',
+                    album: this.tagPanel.album || '',
+                    year: Number(this.tagPanel.year) || null,
+                    genre: this.tagPanel.genre || ''
+                },
+                tracks: indices.map(index => this.tracks[index]),
+                source_dir: this.currentPath,
+                cover_base64: this.tagPanel.cover_base64 || '',
+                cover_url: this.tagPanel.cover_url || '',
+                reorganize: false
+            });
+            window.api.tags.requireCompleteBatch(result);
+            this.dirtyIndices.clear();
+            this.originalTracks = JSON.parse(JSON.stringify(this.tracks));
+            return indices.length;
+        }
+
+        // /tags пишет ID3 на месте. Пакетный маршрут раскладывает файлы через органайзер.
+        let saved = 0;
+        const failures = [];
+        for (const index of indices) {
+            const track = { ...this.tracks[index] };
+            try {
+                const { tracks: [stored] } = await window.api.tags.get(track.path);
+                if (!stored) throw new Error('Теги не найдены');
+                for (const field of Object.keys(stored)) {
+                    if (field !== 'path' && this.isCellDirty(index, field)) stored[field] = track[field];
+                }
+                await window.api.tags.save(stored);
+                this.originalTracks[index] = track;
+                this.dirtyIndices.delete(index);
+                saved++;
+            } catch (error) {
+                failures.push(`${track.name || track.path}: ${error.message}`);
+            }
+        }
+        if (failures.length) {
+            throw new Error(`Сохранено: ${saved} из ${indices.length}. Повторите запись для треков с ошибкой. ${failures.join('; ')}`);
+        }
+        return saved;
     },
 
     async importReleaseTracks() {

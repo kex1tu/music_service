@@ -1,6 +1,6 @@
 {{ define "puddletag_grid" }}
 <!-- ==================== ИНТЕРАКТИВНАЯ ТАБЛИЦА-СЕТКА (DENSE DATA GRID) ==================== -->
-<div class="flex-1 flex flex-col bg-surface-panel border border-surface-border rounded-lg md:overflow-hidden shadow-panel min-w-0">
+<div class="puddletag-grid flex-1 flex flex-col bg-surface-panel border border-surface-border rounded-lg md:overflow-hidden shadow-panel min-w-0">
 
     <!-- Панель переключения релизов (Release Pill-Tabs при открытии нескольких релизов через «В теги все») -->
     <template x-if="isDownloaderMode && releases && releases.length > 1">
@@ -33,7 +33,7 @@
     </template>
 
     <div class="flex-1 md:overflow-auto md:max-h-[calc(100vh-230px)] relative select-none">
-        <table class="w-full text-left text-xs text-content-secondary border-collapse table-fixed md:table-auto md:min-w-[900px] transition-colors"
+        <table aria-label="Треки" class="w-full text-left text-xs text-content-secondary border-collapse table-fixed md:table-auto md:min-w-[900px] transition-colors"
                :class="gridDensity === 'compact' ? 'table-dense' : ''">
             <!-- Липкая шапка таблицы (Sticky Header) -->
             <thead class="track-grid-header sticky top-0 z-20 bg-surface-panel/95 backdrop-blur-md text-xs font-mono uppercase tracking-wider text-content-muted border-b border-surface-border">
@@ -43,8 +43,9 @@
                             <input
                                 type="checkbox"
                                 :checked="isAllSelected"
+                                x-effect="$el.indeterminate = isPartiallySelected"
                                 @click="toggleSelectAll()"
-                                aria-label="Выбрать все треки в таблице"
+                                aria-label="Выбрать все треки по фильтру"
                                 class="rounded-sm bg-surface-input border-surface-border accent-white focus:ring-0 cursor-pointer w-4 h-4 sm:w-3.5 sm:h-3.5">
                         </label>
                     </th>
@@ -123,101 +124,10 @@
 
             <!-- Тело таблицы со строками файлов -->
             <tbody class="divide-y divide-subtle bg-surface-panel/20 font-sans">
-                <!-- Пустое состояние или Просмотр подкаталогов -->
-                <template x-if="displayTracks.length === 0 && !isLoading">
+                <template x-if="!displayTracks.length && !isLoading">
                     <tr>
-                        <td colspan="15" class="py-10 px-4 text-center text-content-muted">
-                            <!-- Если в текущей папке есть подкаталоги -->
-                            <template x-if="directories && directories.length > 0">
-                                <div class="space-y-3 max-w-3xl mx-auto py-2">
-                                    <div class="flex flex-col items-center justify-center space-y-1">
-                                        <div class="text-xs font-semibold text-white uppercase tracking-wider">Подкаталоги медиатеки:</div>
-                                        <div class="text-xs text-content-muted">Выберите папку для перехода к альбомам и трекам</div>
-                                    </div>
-
-                                    <!-- Поиск по каталогам, если их много -->
-                                    <template x-if="directories.length > 9">
-                                        <div class="max-w-xs mx-auto pt-1">
-                                            <input
-                                                type="text"
-                                                x-model="dirFilter"
-                                                placeholder="Быстрый поиск папки..."
-                                                aria-label="Быстрый поиск папки"
-                                                class="w-full bg-surface-elevated text-content-primary text-xs rounded-md px-2.5 py-1 border border-surface-border focus:border-white/30 outline-none transition font-mono">
-                                        </div>
-                                    </template>
-
-                                    <!-- Сетка папок -->
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-left pt-1 md:max-h-80 md:overflow-y-auto p-1">
-                                        <template x-for="dir in visibleDirectories" :key="dir.path">
-                                            <div class="p-2 bg-surface-elevated hover:bg-surface-hover hover:border-white/20 border border-surface-border rounded-md flex items-center space-x-2.5 transition group shadow-xs text-left">
-                                                <button
-                                                    type="button"
-                                                    @click="navigateTo(dir.path)"
-                                                    :aria-label="'Открыть папку ' + dir.name"
-                                                    class="flex items-center space-x-2.5 flex-1 min-w-0 text-left active:scale-95 transition">
-                                                    <div class="w-7 h-7 rounded-sm bg-surface-input flex items-center justify-center text-zinc-400 group-hover:text-white transition shrink-0">
-                                                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                                                            <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
-                                                        </svg>
-                                                    </div>
-                                                    <div class="min-w-0 flex-1">
-                                                        <div class="font-medium text-white group-hover:text-white truncate text-xs" x-text="dir.name"></div>
-                                                        <div class="text-xs text-content-muted font-mono" x-text="dir.track_count !== undefined ? `${dir.track_count} тр.` : 'Папка'"></div>
-                                                    </div>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click.stop="$store.releaseSourcePicker.openForLibraryDirectory(dir.path || dir.name, '', dir.name)"
-                                                    title="Выбрать источник релиза (альбом / сет)"
-                                                    :aria-label="'Выбрать источник релиза для папки ' + dir.name"
-                                                    class="w-6 h-6 rounded text-content-muted hover:text-brand hover:bg-white/[0.08] flex items-center justify-center transition shrink-0">
-                                                    <svg class="w-3.5 h-3.5 text-brand" viewBox="0 0 24 24" fill="currentColor">
-                                                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/>
-                                                    </svg>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click.stop="promptRedownloadDirectory(dir)"
-                                                    title="Скачать весь релиз/папку заново"
-                                                    :aria-label="'Скачать заново папку ' + dir.name"
-                                                    class="w-6 h-6 rounded text-content-muted hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition shrink-0">
-                                                    <svg class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                                                        <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6c0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6c0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4l-4-4v3z"/>
-                                                    </svg>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click.stop="promptDeleteDirectory(dir)"
-                                                    title="Удалить папку"
-                                                    :aria-label="'Удалить папку ' + dir.name"
-                                                    class="w-6 h-6 rounded text-content-muted hover:text-content-primary hover:bg-white/10 flex items-center justify-center transition shrink-0">
-                                                    <svg class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                                                        <path d="M7 21q-.825 0-1.412-.587T5 19V6q-.425 0-.712-.288T4 5t.288-.712T5 4h4q0-.425.288-.712T10 3h4q.425 0 .713.288T15 4h4q.425 0 .713.288T20 5t-.288.713T19 6v13q0 .825-.587 1.413T17 21zm3.713-4.288Q11 16.426 11 16V9q0-.425-.288-.712T10 8t-.712.288T9 9v7q0 .425.288.713T10 17t.713-.288m4 0Q15 16.426 15 16V9q0-.425-.288-.712T14 8t-.712.288T13 9v7q0 .425.288.713T14 17t.713-.288"/>
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                        </template>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <!-- Если действительно пустая папка -->
-                            <template x-if="!(directories && directories.length > 0)">
-                                <div class="flex flex-col items-center justify-center space-y-1.5 py-6">
-                                    <svg class="w-8 h-8 text-content-muted/40" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55c-2.21 0-4 1.79-4 4s1.79 4 4 4s4-1.79 4-4V7h4V3z"/>
-                                    </svg>
-                                    <span class="text-xs font-mono text-content-muted">В текущем каталоге нет аудиофайлов</span>
-                                    <button
-                                        type="button"
-                                        @click="$store.app.activeTab = 'downloader'"
-                                        class="text-xs text-white hover:underline mt-0.5 font-medium">
-                                        Перейти в Загрузчик для добавления треков →
-                                    </button>
-                                </div>
-                            </template>
-                        </td>
+                        <td colspan="15" class="py-8 px-4 text-center text-sm text-content-muted"
+                            x-text="searchFilter.trim() ? 'Нет треков по этому фильтру' : 'В этом релизе нет треков'"></td>
                     </tr>
                 </template>
 
@@ -237,7 +147,7 @@
                                 <input
                                     type="checkbox"
                                     :checked="isTrackSelected(track._trackIndex)"
-                                    @click="isReleaseEditor ? toggleEditorTrack(track._trackIndex) : selectRow(track._trackIndex, $event)"
+                                    @click="$event.shiftKey ? selectRow(track._trackIndex, $event) : toggleEditorTrack(track._trackIndex)"
                                     :aria-label="'Выбрать трек ' + (track.title || track.name)"
                                     class="rounded-sm bg-surface-input border-surface-border accent-white focus:ring-0 cursor-pointer w-4 h-4 sm:w-3.5 sm:h-3.5">
                             </label>
@@ -331,12 +241,12 @@
                                 <div>
                                     <span class="truncate block text-xs font-medium text-white" x-text="track.title || '—'"></span>
                                     <!-- Подстрочник метаданных для мобильных (< 768px) -->
-                                    <div class="md:hidden text-xs text-content-muted font-mono truncate">
+                                    <div class="md:hidden text-xs text-content-muted truncate">
                                         <span x-text="track.artist || '—'"></span>
-                                        <template x-if="track.album">
+                                        <template x-if="isReleaseEditor && track.album">
                                             <span x-text="` • ${track.album}`"></span>
                                         </template>
-                                        <template x-if="track.bitrate">
+                                        <template x-if="isReleaseEditor && track.bitrate">
                                             <span x-text="` • ${track.bitrate}k`"></span>
                                         </template>
                                     </div>
@@ -479,6 +389,7 @@
                                 <button
                                     type="button"
                                     @click.stop="toggleMobileTrackMenu(track._trackIndex)"
+                                    :aria-expanded="mobileTrackMenuIndex === track._trackIndex"
                                     class="touch-target-44 p-2 text-content-muted hover:text-white rounded-md flex items-center justify-center transition"
                                     title="Действия над треком"
                                     :aria-label="'Действия над треком ' + (track.title || track.name)">
@@ -541,7 +452,7 @@
     </div>
 
     <!-- Действия с выбранными треками -->
-    <div x-show="selectedTracksCount > 0"
+    <div x-show="isReleaseEditor && selectedTracksCount > 0"
          class="flex flex-wrap items-center gap-2 border-t border-surface-border px-3 py-2"
          x-cloak>
         <div class="flex items-center space-x-1.5 text-xs text-white font-medium pr-2 border-r border-surface-border">
@@ -572,8 +483,8 @@
     </div>
 
     <!-- Нижняя строка состояния (Status Bar) -->
-    <div class="bg-surface-panel border-t border-surface-border px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between text-xs font-mono text-content-muted gap-2">
-        <div class="flex items-center space-x-3">
+    <div x-show="isReleaseEditor || totalPages > 1" class="puddletag-pagination bg-surface-panel border-t border-surface-border px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between text-xs font-mono text-content-muted gap-2">
+        <div x-show="isReleaseEditor" class="flex items-center space-x-3">
             <span>
                 Выбрано: <strong class="text-white" x-text="selectedTracksCount"></strong> из <strong class="text-white" x-text="tracks.length"></strong>
             </span>

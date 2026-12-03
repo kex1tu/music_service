@@ -3,6 +3,7 @@
 | Задача | Статус | Примечание |
 | --- | --- | --- |
 | [Загрузка релиза и редактор тегов](active/release-workspace.md) | active | Согласованный сценарий «Релиз» |
+| [Медиатека и пакетная правка тегов](active/library-workspace.md) | active | Согласованный редизайн медиатеки |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
 | [Этапы CI/CD](backlog/ci-cd.md) | proposed | План canary-выпуска |

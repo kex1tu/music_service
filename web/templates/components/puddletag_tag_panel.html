@@ -1,6 +1,6 @@
 {{ define "puddletag_tag_panel" }}
 <!-- ==================== БОКОВАЯ ПАНЕЛЬ ТЕГОВ (STUDIO TAG INSPECTOR) ==================== -->
-<aside :aria-labelledby="isReleaseEditor ? 'release-tag-inspector-title' : 'tag-inspector-title'" class="w-full lg:w-72 xl:w-80 bg-surface-panel border border-surface-border rounded-lg p-3 sm:p-4 flex flex-col space-y-3 shadow-panel shrink-0 select-none">
+<aside :inert="!isReleaseEditor && isSaving" :aria-labelledby="isReleaseEditor ? 'release-tag-inspector-title' : 'tag-inspector-title'" class="w-full lg:w-72 xl:w-80 bg-surface-panel border border-surface-border rounded-lg p-3 sm:p-4 flex flex-col space-y-3 shadow-panel shrink-0 select-none">
     <!-- Заголовок панели тегов и счетчик выбора -->
     <div class="flex items-center justify-between border-b border-surface-borderSubtle pb-2">
         <div class="flex items-center space-x-2">
@@ -76,7 +76,7 @@
     </div>
 
     <!-- ПОЛЯ ВВОДА ТЕГОВ -->
-    <div class="space-y-2 overflow-y-auto flex-1 pr-0.5 text-xs">
+    <fieldset :disabled="!isReleaseEditor && !selectedTracksCount" class="space-y-2 overflow-y-auto flex-1 pr-0.5 text-xs">
         <!-- Название -->
         <div x-show="!isReleaseEditor || releaseTagView === 'track'">
             <label :for="(isReleaseEditor ? 'release-' : '') + 'tag-panel-title'" class="block text-xs font-mono uppercase tracking-wider text-content-muted mb-0.5">Название</label>
@@ -216,6 +216,6 @@
                     :class="tagPanelDiff.disc_total ? 'placeholder:text-amber-400/80 italic' : 'placeholder:text-content-muted'">
             </div>
         </div>
-    </div>
+    </fieldset>
 </aside>
 {{ end }}

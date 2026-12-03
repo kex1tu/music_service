@@ -27,7 +27,8 @@ function puddletagWorkstationComponent(isTagEditor = false) {
         directories: [],
         dirFilter: '',
         isLoading: false,
-        recursiveMode: false,
+        directoryError: '',
+        directoryRequest: 0,
         isDownloaderMode: false,
         jobId: null,
         jobIds: [],
@@ -260,15 +261,24 @@ function puddletagWorkstationComponent(isTagEditor = false) {
         get visibleDirectories() {
             const dirs = this.directories || [];
             if (!this.dirFilter || !this.dirFilter.trim()) {
-                return dirs.slice(0, 60);
+                return dirs;
             }
             const q = this.dirFilter.toLowerCase().trim();
-            return dirs.filter(d => (d.name && d.name.toLowerCase().includes(q)) || (d.path && d.path.toLowerCase().includes(q))).slice(0, 60);
+            return dirs.filter(d => (d.name && d.name.toLowerCase().includes(q)) || (d.path && d.path.toLowerCase().includes(q)));
         },
 
         get isAllSelected() {
             const list = this.displayTracks;
             return list.length > 0 && this.selectedIndices.length >= list.length && list.every(t => this.isTrackSelected(t._trackIndex));
+        },
+
+        get selectedFilteredCount() {
+            if (!this.selectedIndices.length) return 0;
+            return this.displayTracks.filter(track => this.isTrackSelected(track._trackIndex)).length;
+        },
+
+        get isPartiallySelected() {
+            return !this.isAllSelected && this.selectedFilteredCount > 0;
         },
 
         get selectedTracksCount() {
@@ -328,6 +338,7 @@ function puddletagWorkstationComponent(isTagEditor = false) {
                 ? this.selectedIndices.filter(selected => selected !== index)
                 : [...this.selectedIndices, index];
             this._selectedSet = new Set(this.selectedIndices);
+            this.lastClickedIndex = index;
             this.syncTagPanel();
         },
 
@@ -414,17 +425,27 @@ function puddletagWorkstationComponent(isTagEditor = false) {
             } else {
                 window.addEventListener('puddletag-load-path', (e) => {
                     const path = typeof e.detail === 'string' ? e.detail : (e.detail?.path || '');
-                    this.loadDirectory(path);
+                    this.navigateTo(path);
                 });
                 window.addEventListener('refresh-file-manager', (e) => {
+                    if (!Alpine.store('app').user || this.hasDirtyChanges || this.editingCell) return;
                     const path = typeof e.detail === 'string' ? e.detail : e.detail?.path;
-                    this.loadDirectory(path || this.currentPath || '');
+                    if (path) this.loadDirectory(path);
+                    else this.loadCurrentDirectory();
                 });
-                this.$watch('$store.app.activeTab', (tab) => {
-                    if (tab === 'files' && this.tracks.length === 0 && !this.isLoading) {
-                        this.loadDirectory(this.currentPath || '');
+                const openLibrary = () => {
+                    const app = Alpine.store('app');
+                    if (app.user && app.activeTab === 'files' && !this.breadcrumbs.length && !this.isLoading) {
+                        this.loadCurrentDirectory();
                     }
+                };
+                this.$watch('$store.app.activeTab', openLibrary);
+                this.$watch('$store.app.user', openLibrary);
+                const desktopInspector = window.matchMedia('(min-width: 1500px)');
+                desktopInspector.addEventListener('change', event => {
+                    if (event.matches) this.closeMobileTagInspector();
                 });
+                openLibrary();
             }
             this.$watch('searchFilter', () => { this.currentPage = 1; });
         },

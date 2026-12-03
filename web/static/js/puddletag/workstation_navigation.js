@@ -1,24 +1,38 @@
 const puddletagWorkstationNavigation = {
-    /**
-     * Загружает файлы из медиатеки с поддержкой рекурсивного сканирования.
-     */
-    async loadDirectory(path = '') {
+    async loadCurrentDirectory() {
+        if (this.breadcrumbs.length) return this.loadDirectory(this.currentPath);
+        let path = '';
+        try {
+            path = sessionStorage.getItem('mm_library_path') || '';
+        } catch {
+            // Каталог доступен и без браузерного хранилища.
+        }
+        return this.loadDirectory(path, { restore: true });
+    },
+
+    async loadDirectory(path = '', { restore = false } = {}) {
+        const request = ++this.directoryRequest;
         this.isLoading = true;
-        this.editingCell = null;
-        this.dirtyIndices.clear();
-        this.selectedIndices = [];
-        this.currentPage = 1;
+        this.directoryError = '';
 
         try {
             const url = `/files?path=${encodeURIComponent(path || '')}&recursive=false&_t=${Date.now()}`;
             const res = await window.api.raw(url);
+            if (request !== this.directoryRequest) return;
             if (!res.ok) {
+                if (restore && path && res.status === 404) return this.loadDirectory('');
                 const err = await res.json().catch(() => ({}));
                 throw new Error(err.error || err.message || 'Ошибка загрузки каталога');
             }
 
             const data = await res.json();
-            this.currentPath = data.current_path || '';
+            if (request !== this.directoryRequest) return;
+            const nextPath = data.current_path || '';
+            if (nextPath !== this.currentPath) {
+                this.searchFilter = '';
+                this.dirFilter = '';
+            }
+            this.currentPath = nextPath;
             this.parentPath = data.parent_path;
             this.breadcrumbs = data.breadcrumbs || [];
 
@@ -59,25 +73,50 @@ const puddletagWorkstationNavigation = {
                 }
             }
 
+            this.editingCell = null;
+            this.dirtyIndices.clear();
+            this.currentPage = 1;
+            this.mobileTrackMenuIndex = null;
+            this.closeMobileTagInspector();
             this.directories = subDirs;
             this.tracks = audioTracks;
             this.originalTracks = JSON.parse(JSON.stringify(audioTracks));
-            this.syncTagPanel();
+            this.clearTrackSelection();
+            try {
+                sessionStorage.setItem('mm_library_path', nextPath);
+            } catch {
+                // Каталог доступен и без браузерного хранилища.
+            }
         } catch (err) {
-            Alpine.store('app').toast(`Ошибка: ${err.message}`, 'error');
+            if (request === this.directoryRequest) this.directoryError = err.message;
         } finally {
-            this.isLoading = false;
+            if (request === this.directoryRequest) this.isLoading = false;
         }
     },
 
     navigateUp() {
         if (this.parentPath !== null && this.parentPath !== undefined) {
-            this.loadDirectory(this.parentPath);
+            this.navigateTo(this.parentPath);
         }
     },
 
     navigateTo(path) {
-        this.loadDirectory(path);
+        if (!Alpine.store('app').user || this.isSaving) return;
+        if (this.breadcrumbs.length && path === this.currentPath && !this.directoryError) return;
+        this.saveEdit();
+        if (this.hasDirtyChanges && !confirm('Покинуть папку без сохранения тегов?')) return;
+        return this.loadDirectory(path);
+    },
+
+    closeLibraryToolMenu(event) {
+        if (event.target.closest('button')) this.$refs.libraryToolMenu.open = false;
+    },
+
+    setLibrarySort(value) {
+        const [column, direction] = value.split(':');
+        this.sortColumn = column;
+        this.sortAsc = direction === 'true';
+        this.currentPage = 1;
     },
 
     setActiveReleaseTab(tab) {
