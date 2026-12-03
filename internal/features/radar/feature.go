@@ -37,6 +37,7 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Post("/scan", m.TriggerScan)
 		r.Get("/progress", m.GetScanProgress)
 		r.Post("/cancel", m.CancelScan)
+		r.Get("/releases/{id}", m.GetReleaseDetail)
 		r.Post("/releases/{id}/status", m.SetReleaseStatus)
 	})
 }

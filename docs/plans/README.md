@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
-| [KEX-19: Контракт подробностей релиза Радара](kex-19-radar-release-detail-contract.md) | active | Schema-only контракт для backend KEX-29 и frontend KEX-14 |
+| [KEX-29: API подробностей релиза Радара](kex-29-radar-release-detail.md) | active | Реализация сохранённого треклиста для KEX-14 |
 | [KEX-10: Загрузчик (/app/downloads)](frontend-redesign/kex-10-downloader.md) | active | Этап #8: формы, pre-flight, очередь, источники, импорт, redownload |
 | [KEX-11: SoundCloud (/app/soundcloud)](frontend-redesign/kex-11-soundcloud.md) | active | Этап #9: поиск, подробности, очередь, защита от дублей |
 | [KEX-18: Эксперимент грида](frontend-redesign/kex-18-grid-experiment.md) | active | Проверка TanStack Table и Virtual для KEX-12 |

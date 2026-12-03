@@ -10,6 +10,13 @@ type TrackedArtist = db.TrackedArtistEntity
 // RadarRelease описывает отдельный релиз Радара новинок или дискографии.
 type RadarRelease = db.RadarReleaseEntity
 
+// RadarReleaseDetail adds only validated stored tracks to a release.
+type RadarReleaseDetail struct {
+	RadarRelease
+	Tracks          []db.CatalogTrack `json:"tracks"`
+	TracklistStatus string            `json:"tracklist_status"`
+}
+
 // FeedResponse представляет пагинированную ленту новинок.
 type FeedResponse struct {
 	Items  []RadarRelease `json:"items"`
