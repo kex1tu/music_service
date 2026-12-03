@@ -11,10 +11,10 @@ window.DownloaderBatch = {
                 } else {
                     downloader.batchUrlsText = text;
                 }
-                Alpine.store('app').toast('Ссылки вставлены из буфера обмена', 'info');
+                downloader.batchError = '';
             }
         } catch (err) {
-            Alpine.store('app').toast('Не удалось получить текст из буфера обмена', 'error');
+            downloader.batchError = 'Не удалось прочитать буфер. Вставьте ссылки в поле.';
         }
     },
 
@@ -44,7 +44,7 @@ window.DownloaderBatch = {
     async submitBatchDownloads(downloader) {
         const rawUrls = this.getParsedBatchUrls(downloader);
         if (!rawUrls.length) {
-            Alpine.store('app').toast('Введите хотя бы одну ссылку в список', 'error');
+            downloader.batchError = 'Добавьте хотя бы одну ссылку.';
             return;
         }
 
@@ -53,6 +53,7 @@ window.DownloaderBatch = {
         );
 
         downloader.isSubmitting = true;
+        downloader.batchError = '';
         try {
             const response = await window.api.raw('/downloads/batch', {
                 method: 'POST',
@@ -64,7 +65,7 @@ window.DownloaderBatch = {
             });
 
             if (!response.ok) {
-                const err = await response.json();
+                const err = await response.json().catch(() => ({}));
                 throw new Error(err.message || err.error || 'Ошибка пакетной загрузки');
             }
 
@@ -73,10 +74,10 @@ window.DownloaderBatch = {
             Alpine.store('app').toast(`Поставлено в очередь задач: ${batchData.total_queued}`, 'success');
             if (Alpine.store('app').queue) {
                 Alpine.store('app').queue.isOpen = true;
-                await Alpine.store('app').queue.fetchQueue();
+                Alpine.store('app').queue.wakeUpPolling();
             }
         } catch (err) {
-            Alpine.store('app').toast(err.message, 'error');
+            downloader.batchError = err.message || 'Не удалось добавить ссылки в очередь.';
         } finally {
             downloader.isSubmitting = false;
         }

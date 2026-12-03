@@ -8,6 +8,7 @@ function downloaderComponent() {
         inputMode: 'single', // 'single' | 'batch'
         url: '',
         batchUrlsText: '',
+        batchError: '',
         source: 'auto',
         isSubmitting: false,
         job: null,

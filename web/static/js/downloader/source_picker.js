@@ -1,3 +1,81 @@
+// Состояние предпрослушивания принадлежит окну, в котором его запустили.
+function sourcePickerDialog() {
+    return {
+        previewUrl: '',
+        previewTitle: '',
+        previewError: '',
+        view: null,
+
+        syncDialog(open, view) {
+            if (!open || this.view !== view) this.stopPreview();
+            this.view = view;
+            if (open && !this.$el.open) this.$el.showModal();
+            if (!open && this.$el.open) this.$el.close();
+        },
+
+        listenTo(url, title) {
+            if (!url) return;
+            if (this.previewUrl === url) {
+                this.stopPreview();
+                return;
+            }
+            const player = Alpine.store('player');
+            if (player?.isPlaying) player.togglePlay();
+            this.previewUrl = url;
+            this.previewTitle = title;
+            this.previewError = '';
+            const audio = this.$refs.sourcePreviewAudio;
+            audio.src = '/api/downloads/preview?url=' + encodeURIComponent(url);
+            audio.play().catch(() => {});
+        },
+
+        stopPreview() {
+            if (!this.previewUrl) return;
+            const audio = this.$refs.sourcePreviewAudio;
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+            this.previewUrl = '';
+            this.previewError = '';
+        },
+
+        onPreviewError() {
+            if (this.previewUrl) this.previewError = 'Не удалось воспроизвести фрагмент. Попробуйте другой источник.';
+        },
+
+        searchWithPolicy() {
+            this.stopPreview();
+            this.picker[this.policySearch]();
+        },
+
+        sourceName(source) {
+            return {
+                ytmusic: 'YouTube Music',
+                ytmusic_album: 'YouTube Music',
+                youtube: 'YouTube',
+                soundcloud: 'SoundCloud',
+                soundcloud_set: 'SoundCloud',
+                bandcamp: 'Bandcamp',
+                direct_url: 'По ссылке',
+            }[source] || source || 'Источник';
+        },
+
+        durationText(seconds) {
+            return seconds > 0 ? window.AppFormatters.formatDuration(seconds) : 'Длительность неизвестна';
+        },
+
+        durationDifference(target, candidate) {
+            if (!(target > 0 && candidate > 0)) return '';
+            const delta = candidate - target;
+            return delta === 0 ? 'Та же длительность' : `Разница ${delta > 0 ? '+' : ''}${delta} с`;
+        },
+
+        versionText(claim) {
+            return { uncensored: 'Без цензуры', clean: 'С цензурой' }[claim] || 'Версия не подтверждена';
+        },
+    };
+}
+
 /**
  * Track Source Picker Controller (Alpine.js Store).
  * Интерактивный модальный контроллер ручного выбора и привязки источника трека.
@@ -37,13 +115,11 @@ document.addEventListener('alpine:init', () => {
         candidates: [],
         manualSoundCloudCandidate: null,
         candidatesError: null,
-        previewingUrl: null,
+        selectedCandidate: null,
 
         // Состояние отправки / инлайн-прогресс
         isSubmitting: false,
-        submitStep: '',
         submitError: null,
-        submitSuccess: false,
 
         openForQueueTrack(job, track) {
             this.reset();
@@ -53,10 +129,12 @@ document.addEventListener('alpine:init', () => {
                 trackId: track.track_id || track.id || '',
                 isrc: track.isrc || '',
                 trackNumber: track.track_number || 1,
+                discNumber: track.disc_number || 1,
                 title: track.title || '',
                 artist: track.artist || (job ? job.artist_name : '') || '',
                 album: track.album || (job ? job.album_title : '') || '',
                 expectedDuration: track.duration || 0,
+                error: track.error || '',
                 albumPath: job ? job.target_album_path : null,
                 mode: 'queue',
             };
@@ -95,14 +173,14 @@ document.addEventListener('alpine:init', () => {
         },
 
         close() {
-            this.stopPreview();
+            if (this.isSubmitting) return;
             this.isOpen = false;
             this.reset();
         },
 
         reset() {
             const picker = Alpine.store('soundCloudPicker');
-            if (picker?.mode === 'track') picker.close(false);
+            if (picker?.mode === 'track') picker.close();
             this.soundCloudLimit = 30;
             this.hasMoreSoundCloud = false;
             this.searchSerial++;
@@ -113,17 +191,15 @@ document.addEventListener('alpine:init', () => {
             this.candidates = [];
             this.manualSoundCloudCandidate = null;
             this.candidatesError = null;
-            this.previewingUrl = null;
+            this.selectedCandidate = null;
             this.isSubmitting = false;
-            this.submitStep = '';
             this.submitError = null;
-            this.submitSuccess = false;
         },
 
         openSoundCloudSearch() {
             const scp = Alpine.store('soundCloudPicker');
             if (scp) {
-                scp.openForTrack(this.context, document.getElementById('btn-source-picker-sc-search'));
+                scp.openForTrack(this.context);
             }
         },
 
@@ -140,7 +216,6 @@ document.addEventListener('alpine:init', () => {
                 duration: dur,
                 delta_seconds: delta,
                 is_topic: false,
-                score: 100,
                 search_incomplete: false,
             };
             const existingIdx = this.candidates.findIndex(c => c.url === cand.url);
@@ -149,6 +224,7 @@ document.addEventListener('alpine:init', () => {
             }
             this.manualSoundCloudCandidate = cand;
             this.candidates.unshift(cand);
+            this.selectCandidate(cand);
             this.activeTab = 'search';
             this.candidatesError = null;
             if (Alpine.store('app') && typeof Alpine.store('app').toast === 'function') {
@@ -163,15 +239,18 @@ document.addEventListener('alpine:init', () => {
         },
 
         async searchCandidates(expand = false) {
-            const serial=++this.searchSerial;
+            const serial = ++this.searchSerial;
             if (!expand) this.soundCloudLimit = 30;
             const q = this.searchQuery.trim();
             if (!q && !this.context.title) return;
 
             this.isLoadingCandidates = true;
             this.candidatesError = null;
-            if (!expand) this.candidates = [];
-            this.stopPreview();
+            if (!expand) {
+                this.candidates = [];
+                this.selectedCandidate = null;
+                this.submitError = null;
+            }
 
             try {
                 const params = new URLSearchParams({
@@ -196,6 +275,9 @@ document.addEventListener('alpine:init', () => {
                 this.hasMoreSoundCloud = this.soundCloudLimit < 100 && this.candidates.filter(candidate => candidate.source === 'soundcloud').length >= this.soundCloudLimit;
                 const manual = this.manualSoundCloudCandidate;
                 if (manual) this.candidates = [manual, ...this.candidates.filter(candidate => candidate.url !== manual.url)];
+                if (this.selectedCandidate) {
+                    this.selectedCandidate = this.candidates.find(candidate => candidate.url === this.selectedCandidate.url) || null;
+                }
                 if (this.candidates.length === 0) {
                     this.candidatesError = 'По запросу кандидатов не найдено. Попробуйте уточнить поисковый запрос.';
                 }
@@ -208,58 +290,28 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        togglePreview(candidate) {
-            if (!candidate || !candidate.url) return;
-
-            const player = Alpine.store('player');
-            if (this.previewingUrl === candidate.url) {
-                if (player) player.togglePlay();
-                this.previewingUrl = null;
-                return;
-            }
-
-            this.previewingUrl = candidate.url;
-            const streamUrl = `/api/downloads/preview?url=${encodeURIComponent(candidate.url)}`;
-            if (player) {
-                player.playPreviewStream(streamUrl, candidate.title, candidate.uploader || candidate.source);
-            }
+        setTab(tab) {
+            this.activeTab = tab;
+            this.submitError = null;
         },
 
-        stopPreview() {
-            if (this.previewingUrl) {
-                const player = Alpine.store('player');
-                if (player && player.isPlaying) {
-                    player.togglePlay();
-                }
-                this.previewingUrl = null;
-            }
+        selectCandidate(candidate) {
+            this.selectedCandidate = candidate;
+            this.submitError = null;
         },
 
-        async bindDirectUrl() {
-            const url = this.directUrl.trim();
-            if (!url) {
-                this.submitError = 'Вставьте ссылку на трек';
-                return;
-            }
-            await this.executeBind(url);
-        },
-
-        async selectCandidate(candidate) {
-            if (!candidate || !candidate.url) return;
-            await this.executeBind(candidate.url);
+        confirmSource() {
+            const url = this.activeTab === 'direct' ? this.directUrl.trim() : this.selectedCandidate?.url;
+            if (url) return this.executeBind(url);
         },
 
         async executeBind(targetUrl) {
+            if (this.isSubmitting) return;
             this.isSubmitting = true;
-            this.submitStep = 'Подключение к источнику...';
             this.submitError = null;
-            this.submitSuccess = false;
-            this.stopPreview();
 
             try {
                 if (this.context.mode === 'missing') {
-                    // Режим дозагрузки отсутствующего трека в альбом
-                    this.submitStep = 'Запуск дозагрузки трека...';
                     const payload = {
                         path: this.context.albumPath,
                         album_title: this.context.album,
@@ -284,12 +336,7 @@ document.addEventListener('alpine:init', () => {
                         const errData = await res.json().catch(() => ({}));
                         throw new Error(errData.error || `HTTP ${res.status}: Сбой привязки источника`);
                     }
-
-                    this.submitSuccess = true;
-                    this.submitStep = 'Трек успешно привязан и отправлен в очередь!';
                 } else {
-                    // Режим трека из очереди
-                    this.submitStep = 'Постановка в очередь...';
                     const res = await window.api.raw(`/api/downloads/tracks/${encodeURIComponent(this.context.trackId)}/bind-source`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -300,65 +347,18 @@ document.addEventListener('alpine:init', () => {
                         const errData = await res.json().catch(() => ({}));
                         throw new Error(errData.error || `HTTP ${res.status}: Сбой привязки источника`);
                     }
-
-                    this.submitSuccess = true;
-                    this.submitStep = 'Источник сохранён. Трек поставлен в очередь.';
                 }
 
-                // Обновляем очередь и аудит
-                if (Alpine.store('app')?.queue) {
-                    Alpine.store('app').queue.fetchQueue();
-                }
-
-                // Плавное закрытие через 700мс
-                setTimeout(() => {
-                    this.close();
-                    if (Alpine.store('app')) {
-                        Alpine.store('app').toast('Источник успешно привязан!', 'success');
-                    }
-                }, 750);
-
+                const app = Alpine.store('app');
+                this.isSubmitting = false;
+                this.close();
+                app?.queue?.wakeUpPolling();
+                app?.toast('Источник привязан. Трек поставлен в очередь.', 'success');
             } catch (err) {
                 console.error('[SourcePicker] Ошибка bind:', err);
                 this.submitError = err.message || 'Не удалось привязать источник трека';
             } finally {
-                if (!this.submitSuccess) {
-                    this.isSubmitting = false;
-                }
-            }
-        },
-
-        formatDelta(delta) {
-            if (delta === 0) return '0с';
-            return delta > 0 ? `+${delta}с` : `${delta}с`;
-        },
-
-        getSourceBadge(source) {
-            switch (source) {
-                case 'ytmusic':
-                    return {
-                        label: 'YT Music',
-                        iconClass: 'text-rose-400',
-                        bgClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-                    };
-                case 'soundcloud':
-                    return {
-                        label: 'SoundCloud',
-                        iconClass: 'text-amber-400',
-                        bgClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-                    };
-                case 'bandcamp':
-                    return {
-                        label: 'Bandcamp',
-                        iconClass: 'text-teal-400',
-                        bgClass: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
-                    };
-                default:
-                    return {
-                        label: 'YouTube',
-                        iconClass: 'text-red-400',
-                        bgClass: 'bg-red-500/15 text-red-300 border-red-500/30',
-                    };
+                this.isSubmitting = false;
             }
         },
     });

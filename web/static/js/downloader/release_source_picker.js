@@ -1,21 +1,17 @@
-/**
- * Release Source Picker Controller (Alpine.js Store).
- * Интерактивный модальный контроллер ручного выбора цельного релиза (альбома/сета)
- * с детекцией цензуры RU vs Foreign и таблицей сопоставления «бок о бок».
- */
+// Выбор источника релиза и сопоставление его дорожек.
 document.addEventListener('alpine:init', () => {
     Alpine.store('releaseSourcePicker', {
         isOpen: false,
         isLoading: false,
         isParsingUrl: false,
         isApplying: false,
-        activeTab: 'candidates', // 'candidates' | 'direct'
+        activeTab: 'candidates', // 'candidates' | 'direct' | 'compare'
 
         jobId: null,
         targetPath: null,
+        missingOnly: false,
         artist: '',
         album: '',
-        isCyrillic: false,
 
         targetTracks: [],
         candidates: [],
@@ -23,7 +19,6 @@ document.addEventListener('alpine:init', () => {
         versionPolicy: "release",
         searchSerial: 0,
         directSerial: 0,
-        soundCloudLimit: 30,
         hasMoreSoundCloud: false,
         albumOffset: 0,
         playlistOffset: 0,
@@ -35,6 +30,7 @@ document.addEventListener('alpine:init', () => {
         directUrl: '',
         directError: '',
         errorMessage: '',
+        applyError: '',
 
         openForJob(job) {
             if (!job) return;
@@ -71,14 +67,14 @@ document.addEventListener('alpine:init', () => {
         },
 
         close() {
+            if (this.isApplying) return;
             this.isOpen = false;
             this.reset();
         },
 
         reset() {
             const picker = Alpine.store('soundCloudPicker');
-            if (picker?.mode === 'release') picker.close(false);
-            this.soundCloudLimit = 30;
+            if (picker?.mode === 'release') picker.close();
             this.hasMoreSoundCloud = false;
             this.albumOffset = 0;
             this.playlistOffset = 0;
@@ -96,7 +92,6 @@ document.addEventListener('alpine:init', () => {
             this.missingOnly = false;
             this.artist = '';
             this.album = '';
-            this.isCyrillic = false;
             this.targetTracks = [];
             this.candidates = [];
             this.selectedCandidateIndex = -1;
@@ -105,12 +100,13 @@ document.addEventListener('alpine:init', () => {
             this.directUrl = '';
             this.directError = '';
             this.errorMessage = '';
+            this.applyError = '';
         },
 
         candidateGroups() {
             return [
-                { type: 'album', label: 'Альбомы', items: [] },
-                { type: 'playlist', label: 'Плейлисты', items: [] },
+                { type: 'album', label: 'Альбомы' },
+                { type: 'playlist', label: 'Плейлисты' },
             ].map(group => ({
                 ...group,
                 items: this.candidates.map((candidate, index) => ({ candidate, index }))
@@ -129,7 +125,6 @@ document.addEventListener('alpine:init', () => {
                 this.directSerial++;
                 this.isParsingUrl = false;
                 this.directError = '';
-                this.soundCloudLimit = 30;
                 this.albumOffset = 0;
                 this.playlistOffset = 0;
                 this.albumToken = '';
@@ -141,6 +136,8 @@ document.addEventListener('alpine:init', () => {
                 this.candidates = [];
                 this.selectedCandidateIndex = -1;
                 this.manualOverrides = {};
+                this.activeRemapTargetIdx = null;
+                this.applyError = '';
             }
 
             try {
@@ -169,7 +166,6 @@ document.addEventListener('alpine:init', () => {
                 if (serial !== this.searchSerial) return;
                 this.artist = data.artist || this.artist;
                 this.album = data.album || this.album;
-                this.isCyrillic = Boolean(data.is_cyrillic);
                 if (data.target_tracks && data.target_tracks.length > 0) {
                     this.targetTracks = data.target_tracks;
                 }
@@ -210,18 +206,18 @@ document.addEventListener('alpine:init', () => {
         },
 
         selectCandidate(idx) {
-            if (idx >= 0 && idx < this.candidates.length) {
+            if (!this.candidates[idx]) return;
+            if (idx !== this.selectedCandidateIndex) {
                 this.selectedCandidateIndex = idx;
+                this.applyError = '';
                 this.manualOverrides = {};
                 this.activeRemapTargetIdx = null;
             }
+            this.activeTab = 'compare';
         },
 
         currentCandidate() {
-            if (this.candidates && this.candidates.length > this.selectedCandidateIndex) {
-                return this.candidates[this.selectedCandidateIndex];
-            }
-            return null;
+            return this.candidates[this.selectedCandidateIndex] || null;
         },
 
         getMappedCandidateTrack(targetIdx) {
@@ -238,21 +234,6 @@ document.addEventListener('alpine:init', () => {
             }
             // Сервер возвращает тот же URL в дорожке и таблице сопоставления.
             return cand.tracks.find(t => t.direct_url === candURL) || null;
-        },
-
-        getTrackDelta(targetDur, candDur) {
-            if (!targetDur || !candDur) {
-                return { delta: 0, text: '—', tier: 'unknown' };
-            }
-            const diff = candDur - targetDur;
-            const sign = diff > 0 ? `+${diff}с` : diff < 0 ? `${diff}с` : '0с';
-            const abs = Math.abs(diff);
-            if (abs <= 2) {
-                return { delta: diff, text: sign, tier: 'exact' }; // Зеленый
-            } else if (abs <= 12) {
-                return { delta: diff, text: sign, tier: 'close' }; // Желтый
-            }
-            return { delta: diff, text: sign, tier: 'far' }; // Красный
         },
 
         toggleRemapSelector(targetIdx) {
@@ -295,7 +276,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         async parseDirectUrl() {
-            if (this.isParsingUrl) return;
+            if (this.isParsingUrl || this.isApplying || !this.targetTracks.length) return;
             const url = this.directUrl.trim();
             if (!url) {
                 this.directError = 'Вставьте ссылку на сет SoundCloud или альбом YouTube Music';
@@ -307,29 +288,9 @@ document.addEventListener('alpine:init', () => {
             this.directError = '';
 
             try {
-                const res = await window.api.raw('/api/downloads/release-candidates/parse-url', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        url: url,
-                        artist: this.artist,
-                        album: this.album,
-                        target_tracks: this.targetTracks,
-                        version_policy: this.versionPolicy,
-                    }),
-                });
-
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(errData.error || `HTTP ${res.status}: Ошибка парсинга ссылки`);
-                }
-
-                const cand = await res.json();
+                const cand = await this.fetchCandidate(url);
                 if (serial !== this.directSerial) return;
-                this.candidates.unshift(cand);
-                this.selectedCandidateIndex = -1;
-                this.manualOverrides = {};
-                this.activeTab = 'candidates';
+                this.applyCustomCandidate(cand);
                 this.directUrl = '';
             } catch (err) {
                 if (serial !== this.directSerial) return;
@@ -340,14 +301,31 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        async fetchCandidate(url) {
+            const res = await window.api.raw('/api/downloads/release-candidates/parse-url', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    url: url,
+                    artist: this.artist,
+                    album: this.album,
+                    target_tracks: this.targetTracks,
+                    version_policy: this.versionPolicy,
+                }),
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `HTTP ${res.status}: Ошибка парсинга ссылки`);
+            }
+            return res.json();
+        },
+
         async applyReleaseSource() {
             const cand = this.currentCandidate();
-            if (!cand && Object.keys(this.manualOverrides).length === 0) {
-                alert('Выберите источник релиза перед применением');
-                return;
-            }
-
+            if (this.isApplying || !cand || !this.getMatchedCount()) return;
             this.isApplying = true;
+            this.applyError = '';
             try {
                 const trackMapping = {};
                 for (let i = 0; i < this.targetTracks.length; i++) {
@@ -363,7 +341,7 @@ document.addEventListener('alpine:init', () => {
                     job_id: this.jobId || '',
                     target_path: this.targetPath || '',
                     missing_only: this.missingOnly,
-                    source_url: cand ? (cand.url || '') : '',
+                    source_url: cand.url || '',
                     track_mapping: trackMapping,
                 };
 
@@ -379,19 +357,14 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 const result = await res.json();
-                if (window.Toasts && typeof window.Toasts.success === 'function') {
-                    window.Toasts.success(`Источник релиза применен! Обновлено треков: ${result.updated_count}/${result.total_tracks}`);
-                }
-
-                const qm = Alpine.store('queueManager');
-                if (qm && typeof qm.fetchSummary === 'function') {
-                    qm.fetchSummary();
-                }
-
+                const app = Alpine.store('app');
+                this.isApplying = false;
                 this.close();
+                app?.queue?.wakeUpPolling();
+                app?.toast(`Источники привязаны: ${result.updated_count} из ${result.total_tracks}. Задача в очереди.`, 'success');
             } catch (err) {
                 console.error('[ReleaseSourcePicker] applyReleaseSource error:', err);
-                alert('Ошибка: ' + (err.message || 'Не удалось применить источник релиза'));
+                this.applyError = err.message || 'Не удалось применить источники релиза';
             } finally {
                 this.isApplying = false;
             }
@@ -403,7 +376,7 @@ document.addEventListener('alpine:init', () => {
                 picker.openForRelease({
                     artist: this.artist,
                     album: this.album,
-                }, document.getElementById('btn-release-picker-sc-search'));
+                });
             }
         },
 
@@ -419,7 +392,8 @@ document.addEventListener('alpine:init', () => {
             }
             this.manualOverrides = {};
             this.activeRemapTargetIdx = null;
-            this.activeTab = 'candidates';
+            this.applyError = '';
+            this.activeTab = 'compare';
         },
     });
 });

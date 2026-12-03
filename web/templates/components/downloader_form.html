@@ -33,9 +33,6 @@
                     <path d="M4 18q-.825 0-1.412-.587T2 16V4q0-.825.588-1.412T4 2h12q.825 0 1.413.588T18 4v12q0 .825-.587 1.413T16 18zm16 4q-.825 0-1.412-.587T18 20V7q0-.425.288-.712T19 6t.713.288T20 7v13h-13q-.425 0-.712-.288T6 19t.288-.712T7 18h13z"/>
                 </svg>
                 <span>Список</span>
-                <template x-if="getParsedBatchUrls().length > 0">
-                    <span class="px-1.5 py-0.5 bg-zinc-950 text-white rounded-sm text-xs font-mono font-bold" x-text="parsedBatchUrls.length"></span>
-                </template>
             </button>
             <label class="cursor-pointer min-h-[44px] px-2.5 py-1 rounded-sm text-content-secondary hover:text-white hover:bg-white/[0.04] transition flex items-center space-x-1 focus-within:ring-2 focus-within:ring-white/30" title="Перетащите сюда или выберите .torrent файл">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -151,44 +148,26 @@
             </div>
         </div>
 
-        <!-- Пакетный режим: Список ссылок -->
-        <div x-show="inputMode === 'batch'" class="space-y-2">
-            <div class="relative bg-surface-input border border-surface-border rounded-md p-1 focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/20 transition shadow-inner">
-                <textarea
-                    x-model="batchUrlsText"
-                    rows="3"
-                    aria-label="Список ссылок для пакетного скачивания"
-                    placeholder="Вставьте по одной ссылке на строку (от 1 до 20):&#10;https://music.yandex.ru/album/...&#10;https://open.spotify.com/album/...&#10;magnet:?xt=urn:btih:..."
-                    class="w-full bg-transparent border-0 p-2 text-content-primary placeholder-content-muted focus:outline-none text-xs font-mono"></textarea>
-                <div class="absolute top-2 right-2 flex items-center space-x-1">
-                    <button
-                        type="button"
-                        x-show="batchUrlsText"
-                        @click="batchUrlsText = ''"
-                        aria-label="Очистить список ссылок"
-                        class="touch-target-44 rounded text-content-muted hover:text-white hover:bg-surface-hover transition focus-visible:ring-2 focus-visible:ring-white/30"
-                        title="Очистить список">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="m12 13.4l2.9 2.9q.275.275.7.275t.7-.275t.275-.7t-.275-.7L13.4 12l2.9-2.9q.275-.275.275-.7t-.275-.7t-.7-.275t-.7.275L12 10.6L9.1 7.7q-.275-.275-.7-.275t-.7.275t-.275.7t.275.7l2.9 2.9l-2.9 2.9q-.275.275-.275.7t.275.7t.7.275t.7-.275zm0 8.6q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22"/>
-                        </svg>
-                    </button>
-                    <button
-                        type="button"
-                        @click="pasteBatchUrls()"
-                        aria-label="Вставить ссылки из буфера"
-                        class="px-2 py-1 rounded text-xs bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white border border-surface-border transition flex items-center space-x-1 focus-visible:ring-2 focus-visible:ring-white/30"
-                        title="Вставить из буфера">
-                        <span>Вставить</span>
-                    </button>
-                </div>
+        <div x-show="inputMode === 'batch'" class="space-y-3">
+            <div class="source-row">
+                <label for="batch-links" class="text-sm font-semibold">Ссылки для загрузки</label>
+                <span class="source-muted text-sm font-mono tabular-nums" role="status" x-text="'Ссылок: ' + parsedBatchUrls.length"></span>
             </div>
-
-            <div class="flex items-center justify-between gap-2 pt-1">
-                <div class="sm:w-44">
-                    <select
-                        x-model="source"
-                        aria-label="Выбор источника для списка ссылок"
-                        class="w-full bg-surface-input border border-surface-border rounded-md px-2.5 py-1.5 text-content-primary focus:outline-none focus:border-white/30 focus-visible:ring-2 focus-visible:ring-white/30 text-xs shadow-inner cursor-pointer font-medium">
+            <textarea id="batch-links" class="source-input source-batch-input" rows="5" spellcheck="false"
+                      aria-describedby="batch-links-hint batch-links-error" :aria-invalid="!!batchError"
+                      x-model="batchUrlsText" @input="batchError = ''" :disabled="isSubmitting"
+                      placeholder="https://music.yandex.ru/album/…&#10;https://soundcloud.com/…"></textarea>
+            <p id="batch-links-hint" class="source-muted text-sm">По одной ссылке на строку.</p>
+            <p id="batch-links-error" class="text-sm" x-show="batchError" x-text="batchError" role="alert"></p>
+            <div class="source-row source-batch-actions">
+                <div class="source-actions">
+                    <button type="button" class="release-button" :disabled="isSubmitting" @click="pasteBatchUrls()">Вставить ссылки</button>
+                    <button type="button" class="release-button" :disabled="!batchUrlsText || isSubmitting"
+                            @click="batchUrlsText = ''; batchError = ''">Очистить</button>
+                </div>
+                <div class="source-actions">
+                    <select class="source-input" aria-label="Источник для списка ссылок" x-model="source" :disabled="isSubmitting"
+                            @change="batchError = ''">
                         <option value="auto">Автоопределение</option>
                         <option value="soundcloud">SoundCloud</option>
                         <option value="deezer">Deezer</option>
@@ -198,14 +177,9 @@
                         <option value="applemusic">Apple Music</option>
                         <option value="youtube">YouTube / YT Music</option>
                     </select>
+                    <button type="submit" class="release-button release-button-primary" :disabled="isSubmitting || !parsedBatchUrls.length"
+                            x-text="isSubmitting ? 'Добавляем…' : 'Добавить в очередь'"></button>
                 </div>
-                <button
-                    type="submit"
-                    aria-label="Добавить задачи в очередь"
-                    :disabled="isSubmitting"
-                    class="h-9 px-4 bg-white hover:bg-zinc-200 disabled:opacity-40 text-zinc-950 font-semibold rounded-md text-xs transition flex items-center space-x-1.5 shadow-sm active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-white/40">
-                    <span x-text="isSubmitting ? 'Обработка...' : 'Добавить в очередь'">Добавить в очередь</span>
-                </button>
             </div>
         </div>
     </form>

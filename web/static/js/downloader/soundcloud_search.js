@@ -46,12 +46,16 @@ document.addEventListener('alpine:init', () => {
                     const existing = this.groups.find(group => group.type === incoming.type);
                     if (more && existing) {
                         const seen = new Set(existing.items.map(item => item.url));
-                        existing.items.push(...incoming.items.filter(item => !seen.has(item.url)));
+                        for (const item of incoming.items || []) {
+                            if (!item.url || seen.has(item.url)) continue;
+                            existing.items.push(item);
+                            seen.add(item.url);
+                        }
                         existing.next_offset = incoming.next_offset;
                         existing.next_token = incoming.next_token || '';
                         existing.error = incoming.error || '';
                     } else {
-                        this.groups.push(incoming);
+                        this.groups.push({ ...incoming, items: incoming.items || [] });
                     }
                 }
             } catch (error) {
@@ -80,7 +84,6 @@ document.addEventListener('alpine:init', () => {
         detailsLoadingId: null,
         detailsError: '',
         serial: 0,
-        openerElement: null,
 
         groups: [
             { type: 'track', items: [], next_offset: -1, next_token: '', error: '', loading: false, exhausted: false },
@@ -107,57 +110,31 @@ document.addEventListener('alpine:init', () => {
             this.activeTab = tab;
         },
 
-        openForTrack(ctx, openerEl) {
+        openForTrack(ctx) {
             this.reset();
             this.mode = 'track';
             this.activeTab = 'track';
             this.parentContext = ctx;
-            this.openerElement = openerEl || document.activeElement;
             this.query = `${ctx.artist || ''} ${ctx.title || ''}`.trim();
             this.isOpen = true;
             this.search();
-            this.focusQuery();
         },
 
-        openForRelease(ctx, openerEl) {
+        openForRelease(ctx) {
             this.reset();
             this.mode = 'release';
             this.activeTab = 'album';
             this.parentContext = ctx;
-            this.openerElement = openerEl || document.activeElement;
             this.query = `${ctx.artist || ''} ${ctx.album || ''}`.trim();
             this.isOpen = true;
             this.search();
-            this.focusQuery();
         },
 
-        focusQuery() {
-            Alpine.nextTick(() => requestAnimationFrame(() => {
-                if (this.isOpen) document.getElementById('soundcloud-picker-query-input')?.focus();
-            }));
-        },
-
-        trapFocus(event) {
-            const elements = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), a[href]')]
-                .filter(element => element.getClientRects().length > 0 && element.tabIndex >= 0);
-            const boundary = event.shiftKey ? elements[0] : elements.at(-1);
-            if (document.activeElement !== boundary) return;
-            event.preventDefault();
-            (event.shiftKey ? elements.at(-1) : elements[0])?.focus();
-        },
-
-        close(restoreFocus = true) {
+        close() {
             if (!this.isOpen) return;
-            const opener = this.openerElement;
             this.serial++;
             this.isOpen = false;
             this.detailsLoadingId = null;
-            this.openerElement = null;
-            if (restoreFocus) {
-                Alpine.nextTick(() => {
-                    if (!this.isOpen && opener?.isConnected) opener.focus();
-                });
-            }
         },
 
         reset() {
@@ -287,32 +264,15 @@ document.addEventListener('alpine:init', () => {
 
             if (this.mode === 'release') {
                 // Загрузка треклиста и сопоставление через штатный эндпоинт
+                const rsp = Alpine.store('releaseSourcePicker');
+                if (!rsp?.isOpen || !rsp.targetTracks.length) return;
                 const serial = this.serial;
                 this.detailsLoadingId = item.url;
                 this.detailsError = '';
-                this.focusQuery();
                 try {
-                    const rsp = Alpine.store('releaseSourcePicker');
-                    const payload = {
-                        url: item.url,
-                        artist: rsp ? rsp.artist : '',
-                        album: rsp ? rsp.album : '',
-                        target_tracks: rsp ? rsp.targetTracks : [],
-                    };
-                    const res = await window.api.raw('/api/downloads/release-candidates/parse-url', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload),
-                    });
-                    if (!res.ok) {
-                        const errData = await res.json().catch(() => ({}));
-                        throw new Error(errData.error || ('HTTP ' + res.status + ': Ошибка парсинга треклиста релиза'));
-                    }
-                    const cand = await res.json();
+                    const cand = await rsp.fetchCandidate(item.url);
                     if (serial !== this.serial || !rsp?.isOpen) return;
-                    if (typeof rsp.applyCustomCandidate === 'function') {
-                        rsp.applyCustomCandidate(cand);
-                    }
+                    rsp.applyCustomCandidate(cand);
                     this.close();
                 } catch (err) {
                     if (serial === this.serial) {
