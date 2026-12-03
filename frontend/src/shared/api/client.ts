@@ -126,7 +126,18 @@ async function decodeJsonResponse<T>(
     }
   }
   if (decode) {
-    const validated = decode(parsed)
+    let validated: T | null
+    try {
+      validated = decode(parsed)
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error
+      }
+      return {
+        ok: false,
+        error: { kind: 'decode', message: 'Неожиданная структура ответа сервера', contentType },
+      }
+    }
     if (validated === null) {
       return {
         ok: false,

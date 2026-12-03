@@ -261,6 +261,25 @@ describe('shared/api client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
   })
 
+  test('classifies a failed response validator as a decode error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response('{"status":"ok"}', { headers: { 'Content-Type': 'application/json' } }),
+    ))
+
+    const result = await getJson('/api/health', {
+      decode: () => { throw new Error('invalid payload') },
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: 'decode',
+        message: 'Неожиданная структура ответа сервера',
+        contentType: 'application/json',
+      },
+    })
+  })
+
   test('authApi validates session and login/logout payloads at runtime', async () => {
     vi.stubGlobal(
       'fetch',
