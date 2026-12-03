@@ -216,16 +216,23 @@ window.AuditFixes = {
 
     openDirectory(path) {
         Alpine.store('app').activeTab = 'files';
-        window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: path }));
+        window.dispatchEvent(new CustomEvent('puddletag-load-path', { detail: path }));
+    },
+
+    openTrackDirectory(path) {
+        this.openDirectory(path.split('/').slice(0, -1).join('/'));
     },
 
     promptDeleteDuplicate(track) {
-        Alpine.store('app').deleteConfirmData = {
+        if (!track?.path) return;
+        const app = Alpine.store('app');
+        app.deleteConfirmData = {
+            type: 'file',
             path: track.path,
-            name: track.title || track.path.split('/').pop(),
-            isDirectory: false,
+            name: track.filename || track.path.split('/').pop(),
+            onDeleted: () => this.loadAll(true),
         };
-        Alpine.store('app').activeModal = 'delete_confirm';
+        app.activeModal = 'delete_confirm';
     },
 
     async normalizeNavidrome() {

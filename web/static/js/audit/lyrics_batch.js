@@ -2,17 +2,23 @@
  * Модуль фонового пакетного сбора текстов песен (Audit Lyrics Batch).
  */
 window.AuditLyrics = {
+    isStartingLyrics: false,
+
     async startBatchLyricsFetch() {
-        if (this.lyricsProgress.is_running) return;
+        if (this.isStartingLyrics || this.lyricsProgress.is_running) return;
+        this.isStartingLyrics = true;
         try {
             const res = await window.api.raw('/files/audit/missing-lyrics/fetch-all', { method: 'POST' });
-            if (res.ok) {
-                this.lyricsProgress = await res.json();
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            this.lyricsProgress = await res.json();
+            if (this.lyricsProgress.is_running) {
                 Alpine.store('app').toast('Запущен пакетный поиск текстов песен', 'info');
                 this.startLyricsPolling();
             }
         } catch (e) {
             Alpine.store('app').toast('Ошибка запуска автопоиска текстов', 'error');
+        } finally {
+            this.isStartingLyrics = false;
         }
     },
 

@@ -1,84 +1,159 @@
 {{ define "audit_censorship" }}
-<div x-show="activeSubTab === 'censorship'" x-data="$store.app.censorship" x-effect="setVisible(activeSubTab === 'censorship' && $store.app.activeTab === 'audit')" @visibilitychange.document="if (visible && document.visibilityState === 'visible') refresh()" class="space-y-4" x-cloak>
-    <div class="bg-surface-panel border border-surface-border rounded-lg p-4 space-y-4">
-        <div><h3 class="text-base font-semibold text-content-primary">Проверка цензуры</h3><p class="text-sm text-content-secondary mt-1">Заглушки, запикивания и замены слов. Приоритет — темы наркотиков и суицида. Результаты требуют прослушивания; файлы не изменяются.</p></div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <label class="text-sm text-content-secondary">Папка (пусто — вся медиатека)<input x-model="path" class="block w-full min-h-[44px] mt-1 bg-surface-input border border-surface-border rounded px-3" placeholder="Исполнитель/Альбом"></label>
-            <label class="text-sm text-content-secondary">Обработка<select x-model="provider" class="block w-full min-h-[44px] mt-1 bg-surface-input border border-surface-border rounded px-3"><template x-for="p in providers" :key="p"><option :value="p" x-text="p === 'local' ? 'Локально, без облачных запросов' : p"></option></template></select></label>
-        </div>
-        <details class="text-sm text-content-secondary"><summary class="cursor-pointer min-h-[44px] flex items-center">Выбрать отдельные треки и эталоны</summary><div class="grid grid-cols-1 md:grid-cols-2 gap-3"><label>Треки: относительные пути, по одному на строке<textarea x-model="pathsText" rows="3" class="block w-full mt-1 bg-surface-input border border-surface-border rounded p-2"></textarea></label><label>Эталоны: путь трека =&gt; путь эталона<textarea x-model="referenceText" rows="3" class="block w-full mt-1 bg-surface-input border border-surface-border rounded p-2"></textarea></label></div></details>
-        <p x-show="provider !== 'local'" class="text-sm text-amber-300">Аудиофрагменты будут переданы выбранному провайдеру. Используйте бесплатную квоту или доступный кредит. При ограничениях обработка остановится без смены провайдера.</p>
-        <template x-for="entry in quota" :key="entry.provider">
-            <p x-show="entry.provider === provider" class="text-sm tabular-nums text-content-secondary" x-text="`${entry.day} UTC · зарезервировано ${entry.reserved_seconds} из ${entry.limit_seconds} с · осталось ${entry.remaining_seconds} с`"></p>
-        </template>
-        <button @click="start()" :disabled="busy" class="min-h-[44px] px-4 rounded bg-brand text-surface-base disabled:opacity-50">Запустить проверку</button>
-        <p x-show="error" role="alert" class="text-sm text-red-400 break-words" x-text="error"></p>
-    </div>
-    <div class="flex flex-wrap gap-2 items-center">
-        <label class="sr-only" for="censor-run">Запуск аудита</label><select id="censor-run" x-model="runId" @change="selectRun()" class="min-h-[44px] max-w-full bg-surface-input border border-surface-border rounded px-2"><option value="">Выберите запуск</option><template x-for="run in runs" :key="run.id"><option :value="run.id" x-text="`${run.created_at} · ${states[run.state] || run.state} · ${run.done}/${run.total} · ошибок ${run.errors}`"></option></template></select>
-        <button x-show="nextCursor" @click="loadOlder()" :disabled="busy" class="min-h-[44px] px-3 border border-surface-border rounded text-sm text-content-secondary">Более ранние запуски</button>
-        <template x-for="act in [{id:'pause',name:'Пауза'},{id:'resume',name:'Продолжить'},{id:'retry',name:'Повторить ошибки'},{id:'cancel',name:'Отменить'}]" :key="act.id"><button @click="action(act.id)" :disabled="busy || !runId" class="min-h-[44px] px-3 border border-surface-border rounded text-sm text-content-secondary disabled:opacity-50" x-text="act.name"></button></template>
-    </div>
-    <label class="block text-sm text-content-secondary">Результаты<select x-model="filter" @change="selectRun()" class="ml-2 min-h-[44px] max-w-full bg-surface-input border border-surface-border rounded px-2"><option value="">Все</option><template x-for="(name,id) in labels" :key="id"><option :value="id" x-text="name"></option></template></select></label>
-    <p class="text-xs text-content-muted">Проверенные участки не подтверждают отсутствие цензуры во всём треке. Наличие тематических слов само по себе не является признаком цензуры.</p>
-    <template x-for="item in items" :key="item.id"><article class="bg-surface-panel border border-surface-border rounded-lg p-4 space-y-3 min-w-0">
-        <div class="flex flex-wrap justify-between gap-2"><h4 class="text-sm font-medium text-content-primary break-all" x-text="item.path"></h4><span class="text-xs text-content-secondary" x-text="`${labels[item.verdict] || item.verdict} · ${states[item.state] || item.state}`"></span></div>
-        <p x-show="item.error" class="text-sm text-amber-300" x-text="item.error"></p>
-        <div x-show="item.state === 'done' && (!item.result.audio_hash || audioIssues[item.id]?.target)" class="space-y-1">
-            <p role="status" class="text-sm text-amber-300 break-words" x-text="audioIssues[item.id]?.target || 'Этот результат сохранён без привязки к аудио. Вердикт и заметка доступны.'"></p>
-        </div>
-        <p x-show="audioIssues[item.id]?.reference" role="status" class="text-sm text-amber-300 break-words" x-text="audioIssues[item.id]?.reference"></p>
-        <p x-show="item.current_path !== item.path" class="text-xs text-content-muted break-all" x-text="`Текущий путь: ${item.current_path}`"></p>
-        <details class="text-sm text-content-secondary" x-show="item.state === 'done'">
-            <summary class="cursor-pointer min-h-[44px] flex items-center">Действия с аудио</summary>
-            <div class="flex flex-wrap gap-2">
-                <button @click="chooseAudio(item, 'rerun')" class="min-h-[44px] px-3 border border-surface-border rounded">Проверить снова</button>
-                <button x-show="item.result.audio_hash" @click="chooseAudio(item, 'target')" class="min-h-[44px] px-3 border border-surface-border rounded">Указать файл</button>
-                <button x-show="item.result.reference_audio_hash" @click="chooseAudio(item, 'reference')" class="min-h-[44px] px-3 border border-surface-border rounded">Указать эталон</button>
-            </div>
-            <template x-if="editAudio?.id === item.id">
-                <form @submit.prevent="saveAudio(item)" class="mt-2 space-y-2">
-                    <label class="block">
-                        <span x-text="editAudio.mode === 'reference' ? 'Путь к эталону' : 'Путь к треку'"></span>
-                        <input x-model="editAudio.path" required class="block w-full min-h-[44px] mt-1 bg-surface-input border border-surface-border rounded px-3">
-                    </label>
-                    <label x-show="editAudio.mode === 'rerun'" class="block">
-                        Эталон (можно оставить пустым)
-                        <input x-model="editAudio.reference" class="block w-full min-h-[44px] mt-1 bg-surface-input border border-surface-border rounded px-3">
-                    </label>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="submit" :disabled="busy" class="min-h-[44px] px-3 border border-surface-border rounded" x-text="editAudio.mode === 'rerun' ? `Запустить · ${provider === 'local' ? 'локально' : provider}` : 'Сохранить путь'"></button>
-                        <button type="button" @click="editAudio = null" class="min-h-[44px] px-3 rounded">Отмена</button>
-                    </div>
-                </form>
-            </template>
-        </details>
-        <template x-for="(ev,index) in (item.result.evidence || [])" :key="index"><div class="border-t border-surface-border pt-2 text-sm space-y-1">
-            <div class="flex flex-wrap items-center gap-2"><span class="font-mono tabular-nums text-content-secondary" x-text="`${ev.start.toFixed(1)}–${ev.end.toFixed(1)} с`"></span><span x-text="kinds[ev.kind] || ev.kind"></span><button x-show="item.state === 'done' && item.result.audio_hash" @click="listen(item,ev)" class="min-h-[44px] px-3 text-brand">Прослушать</button><button x-show="item.state === 'done' && ev.reference && item.result.reference_audio_hash" @click="listen(item,ev,true)" class="min-h-[44px] px-3 text-brand">Эталон</button></div>
-            <p x-show="ev.expected" class="text-content-secondary break-words" x-text="`Текст: ${ev.expected}`"></p><p x-show="ev.transcript" class="text-content-secondary break-words" x-text="`Распознано: ${ev.heard || 'нет разборчивых слов'}`"></p><p x-show="ev.transcript" class="text-xs text-content-muted" x-text="ev.transcript ? `${ev.transcript.provider} · ${ev.transcript.model}` : ''"></p>
-        </div></template>
-        <template x-for="(note,i) in (item.result.limitations || [])" :key="i"><p class="text-xs text-content-muted" x-text="note"></p></template>
-        <template x-if="item.previous_decision">
-            <p class="text-sm text-content-secondary">
-                Предыдущее решение
-                <span x-text="decisions[item.previous_decision.decision]"></span>
-                <span x-show="item.previous_decision.decided_at" x-text="new Date(item.previous_decision.decided_at).toLocaleString()"></span>
-                <button @click="openRun(item.previous_decision.run_id)" class="min-h-[44px] px-2 text-brand">Открыть запуск</button>
-            </p>
-        </template>
-        <p x-show="item.manual_decision && !item.decision_verified" class="text-sm text-amber-300">Версия аудио для сохранённого решения не подтверждена.</p>
-        <div class="flex flex-wrap gap-2 items-center">
-            <label class="text-sm text-content-secondary">
-                Ручное решение
-                <select :value="item.manual_decision" @change="decide(item, $event.target.value)" :disabled="busy || item.state !== 'done' || !item.result.audio_hash" class="ml-2 min-h-[44px] max-w-full bg-surface-input border border-surface-border rounded px-2">
-                    <option value="">Не принято</option>
-                    <template x-for="(label, value) in decisions" :key="value"><option :value="value" x-text="label"></option></template>
+<div x-show="activeSubTab === 'censorship'" x-data="$store.app.censorship"
+     x-effect="setVisible(activeSubTab === 'censorship' && $store.app.activeTab === 'audit')"
+     @visibilitychange.document="if (visible && document.visibilityState === 'visible') refresh()">
+    <form class="p-4 space-y-3" @submit.prevent="start()">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label class="audit-muted text-sm">
+                Папка (пусто — вся медиатека)
+                <input x-model="path" class="audit-input mt-1 block w-full" placeholder="Исполнитель/Альбом">
+            </label>
+            <label class="audit-muted text-sm">
+                Обработка
+                <select x-model="provider" class="mt-1 block w-full">
+                    <template x-for="p in providers" :key="p">
+                        <option :value="p" x-text="p === 'local' ? 'Локально, без облачных запросов' : p"></option>
+                    </template>
                 </select>
             </label>
-            <input x-model="drafts[item.id]" maxlength="4000" aria-label="Комментарий к решению" placeholder="Комментарий" class="min-h-[44px] max-w-full bg-surface-input border border-surface-border rounded px-2">
-            <button @click="decide(item)" :disabled="busy" class="min-h-[44px] px-3 border border-surface-border rounded text-sm text-content-secondary">Сохранить заметку</button>
         </div>
-    </article></template>
-    <div x-show="runId" class="flex gap-3 items-center"><button @click="page(-1)" :disabled="offset === 0" class="min-h-[44px] px-3 border border-surface-border rounded disabled:opacity-50">Назад</button><span class="text-sm tabular-nums" x-text="`${offset + 1}–${offset + items.length}`"></span><button @click="page(1)" :disabled="items.length < 100" class="min-h-[44px] px-3 border border-surface-border rounded disabled:opacity-50">Далее</button></div>
+        <details class="audit-muted text-sm">
+            <summary class="min-h-11 cursor-pointer py-3">Указать треки и эталоны</summary>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <label>Относительные пути треков, по одному на строке
+                    <textarea x-model="pathsText" rows="3" class="audit-input mt-1 block w-full"></textarea>
+                </label>
+                <label>Эталоны в формате «путь трека =&gt; путь эталона»
+                    <textarea x-model="referenceText" rows="3" class="audit-input mt-1 block w-full"></textarea>
+                </label>
+            </div>
+        </details>
+        <p x-show="provider !== 'local'" class="audit-muted text-sm">
+            Аудиофрагменты будут переданы выбранному провайдеру. При исчерпании квоты проверка остановится.
+        </p>
+        <template x-for="entry in quota" :key="entry.provider">
+            <p x-show="entry.provider === provider" class="audit-muted text-sm font-mono tabular-nums"
+               x-text="`${entry.day} UTC · зарезервировано ${entry.reserved_seconds} из ${entry.limit_seconds} с · осталось ${entry.remaining_seconds} с`"></p>
+        </template>
+        <button type="submit" class="audit-button" :disabled="busy">Запустить проверку</button>
+    </form>
+
+    <div class="border-t border-[#383838] bg-[#202020] p-4 space-y-3">
+        <div class="audit-actions">
+            <label class="audit-muted flex max-w-full flex-wrap items-center gap-2 text-sm">
+                Запуск аудита
+                <select x-model="runId" @change="selectRun()">
+                    <option value="">Выберите запуск</option>
+                    <template x-for="run in runs" :key="run.id">
+                        <option :value="run.id" x-text="new Date(run.created_at).toLocaleString() + ' · ' + (states[run.state] || run.state)"></option>
+                    </template>
+                </select>
+            </label>
+            <button type="button" class="audit-button" x-show="nextCursor" @click="loadOlder()" :disabled="busy">Более ранние запуски</button>
+            <label class="audit-muted flex max-w-full flex-wrap items-center gap-2 text-sm" x-show="runId">
+                Результаты
+                <select x-model="filter" @change="selectRun()">
+                    <option value="">Все</option>
+                    <template x-for="(name, id) in labels" :key="id"><option :value="id" x-text="name"></option></template>
+                </select>
+            </label>
+        </div>
+        <div x-show="selectedRun" class="space-y-2">
+            <p class="audit-muted text-sm font-mono tabular-nums" role="status"
+               x-text="selectedRun ? (states[selectedRun.state] || selectedRun.state) + '. Обработано ' + selectedRun.done + ' из ' + selectedRun.total + '. Ошибок ' + selectedRun.errors + '.' : ''"></p>
+            <progress x-show="selectedRun?.total" class="audit-progress" :max="selectedRun?.total || 1"
+                      :value="selectedRun?.done || 0" aria-label="Прогресс проверки цензуры"></progress>
+            <div class="audit-actions" x-show="runActions.length">
+                <template x-for="actionOption in runActions" :key="actionOption.id">
+                    <button type="button" class="audit-button" @click="action(actionOption.id)" :disabled="busy || !runId" x-text="actionOption.name"></button>
+                </template>
+            </div>
+        </div>
+        <p x-show="error" role="alert" class="audit-path text-sm" x-text="error"></p>
+        <p class="audit-muted text-sm">Решение сохраняется отдельно. Проверка охватывает отдельные фрагменты трека.</p>
+    </div>
+
+    <p x-show="selectedRun && !items.length && !busy" class="audit-muted p-4 text-sm">Для выбранного запуска и фильтра пока нет результатов.</p>
+    <template x-for="item in items" :key="item.id">
+        <article class="min-w-0 border-t border-[#383838] p-4 space-y-3">
+            <div>
+                <h4 class="audit-path text-sm font-medium" x-text="item.path"></h4>
+                <p class="mt-1 text-sm" x-text="[labels[item.verdict] || item.verdict, states[item.state] || item.state].filter(Boolean).join(' · ')"></p>
+                <p x-show="item.current_path && item.current_path !== item.path" class="audit-path mt-1 text-xs font-mono" x-text="'Текущий путь · ' + item.current_path"></p>
+            </div>
+            <p x-show="item.error" class="audit-path text-sm" x-text="item.error"></p>
+            <p x-show="item.state === 'done' && (!item.result.audio_hash || audioIssues[item.id]?.target)" role="status" class="audit-path text-sm"
+               x-text="audioIssues[item.id]?.target || 'Аудио для этого результата недоступно. Можно добавить заметку или повторить проверку.'"></p>
+            <p x-show="audioIssues[item.id]?.reference" role="status" class="audit-path text-sm" x-text="audioIssues[item.id]?.reference"></p>
+            <template x-for="(event, index) in (item.result.evidence || [])" :key="index">
+                <div class="border-t border-[#383838] pt-3 space-y-1 text-sm">
+                    <div class="audit-actions">
+                        <span class="audit-muted font-mono tabular-nums" x-text="`${event.start.toFixed(1)}–${event.end.toFixed(1)} с`"></span>
+                        <span class="break-words" x-text="kinds[event.kind] || event.kind"></span>
+                        <button type="button" class="audit-button" x-show="item.state === 'done' && item.result.audio_hash" @click="listen(item, event)">Прослушать</button>
+                        <button type="button" class="audit-button" x-show="item.state === 'done' && event.reference && item.result.reference_audio_hash" @click="listen(item, event, true)">Эталон</button>
+                    </div>
+                    <p x-show="event.expected" class="audit-path" x-text="'Текст · ' + event.expected"></p>
+                    <p x-show="event.transcript" class="audit-path" x-text="'Распознано · ' + (event.heard || 'нет разборчивых слов')"></p>
+                    <p x-show="event.transcript" class="audit-path text-xs"
+                       x-text="event.transcript ? event.transcript.provider + ' · ' + event.transcript.model : ''"></p>
+                </div>
+            </template>
+            <template x-for="(note, index) in (item.result.limitations || [])" :key="index">
+                <p class="audit-path text-sm" x-text="note"></p>
+            </template>
+            <template x-if="item.previous_decision">
+                <p class="audit-muted text-sm">
+                    Предыдущее решение
+                    <span x-text="decisions[item.previous_decision.decision]"></span>
+                    <span x-show="item.previous_decision.decided_at" x-text="new Date(item.previous_decision.decided_at).toLocaleString()"></span>
+                    <button type="button" class="audit-button" @click="openRun(item.previous_decision.run_id)">Открыть запуск</button>
+                </p>
+            </template>
+            <p x-show="item.manual_decision && !item.decision_verified" class="audit-muted text-sm">Версия аудио для сохранённого решения не подтверждена.</p>
+            <div class="audit-actions">
+                <label class="audit-muted flex max-w-full flex-wrap items-center gap-2 text-sm">
+                    Ручное решение
+                    <select :value="item.manual_decision" @change="decide(item, $event.target.value)"
+                            :disabled="busy || item.state !== 'done' || !item.result.audio_hash">
+                        <option value="">Не принято</option>
+                        <template x-for="(label, value) in decisions" :key="value"><option :value="value" x-text="label"></option></template>
+                    </select>
+                </label>
+                <input x-model="drafts[item.id]" maxlength="4000" aria-label="Заметка к решению" placeholder="Заметка к решению" class="audit-input">
+                <button type="button" class="audit-button" @click="decide(item)" :disabled="busy">Сохранить заметку</button>
+            </div>
+            <details class="audit-muted text-sm" x-show="item.state === 'done'">
+                <summary class="min-h-11 cursor-pointer py-3">Действия с аудио</summary>
+                <div class="audit-actions">
+                    <button type="button" class="audit-button" @click="chooseAudio(item, 'rerun')">Проверить снова</button>
+                    <button type="button" class="audit-button" x-show="item.result.audio_hash" @click="chooseAudio(item, 'target')">Указать файл</button>
+                    <button type="button" class="audit-button" x-show="item.result.reference_audio_hash" @click="chooseAudio(item, 'reference')">Указать эталон</button>
+                </div>
+                <template x-if="editAudio?.id === item.id">
+                    <form @submit.prevent="saveAudio(item)" class="mt-3 space-y-2">
+                        <label class="block">
+                            <span x-text="editAudio.mode === 'reference' ? 'Путь к эталону' : 'Путь к треку'"></span>
+                            <input x-model="editAudio.path" required class="audit-input mt-1 block w-full">
+                        </label>
+                        <label x-show="editAudio.mode === 'rerun'" class="block">
+                            Эталон (можно оставить пустым)
+                            <input x-model="editAudio.reference" class="audit-input mt-1 block w-full">
+                        </label>
+                        <div class="audit-actions">
+                            <button type="submit" class="audit-button" :disabled="busy"
+                                    x-text="editAudio.mode === 'rerun' ? 'Запустить · ' + (provider === 'local' ? 'локально' : provider) : 'Сохранить путь'"></button>
+                            <button type="button" class="audit-button" @click="editAudio = null">Отмена</button>
+                        </div>
+                    </form>
+                </template>
+            </details>
+        </article>
+    </template>
+    <div x-show="runId && (offset > 0 || items.length >= 100)" class="audit-actions border-t border-[#383838] p-4">
+        <button type="button" class="audit-button" @click="page(-1)" :disabled="offset === 0">Назад</button>
+        <span class="audit-muted text-sm font-mono tabular-nums" x-show="items.length" x-text="`${offset + 1}–${offset + items.length}`"></span>
+        <button type="button" class="audit-button" @click="page(1)" :disabled="items.length < 100">Далее</button>
+    </div>
 </div>
 {{ end }}

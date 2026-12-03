@@ -1,132 +1,53 @@
 {{ define "audit_paths" }}
-<!-- СЕКЦИЯ 5: Некорректные пути файлов -->
-<div x-show="activeSubTab === 'paths'" class="space-y-4">
-    <section x-show="artistConflicts.length" class="rounded-lg border border-surface-border bg-surface-panel p-4 space-y-3">
-        <h3 class="text-sm font-semibold text-content-primary">Выбор исполнителя</h3>
-        <template x-for="conflict in artistConflicts" :key="conflict.path + ':' + conflict.album_artist">
-            <form x-data="{ artistID: '' }" @submit.prevent="resolveArtistConflict(conflict, Number(artistID))"
-                class="flex flex-col gap-2 border-t border-surface-border pt-3 sm:flex-row sm:items-center">
-                <div class="min-w-0 flex-1">
-                    <p class="break-words text-sm text-content-primary" x-text="conflict.path"></p>
-                    <p class="text-xs text-content-secondary" x-text="(conflict.album_artist ? 'Исполнитель альбома · ' : 'Исполнитель трека · ') + conflict.name"></p>
+<div x-show="activeSubTab === 'paths'">
+    <section x-show="artistConflicts.length || reportErrors.conflicts" aria-labelledby="audit-artist-conflicts">
+        <h4 id="audit-artist-conflicts" class="px-4 pt-4 pb-2 font-semibold">Совпадают имена исполнителей</h4>
+        <p x-show="reportErrors.conflicts" role="alert" class="px-4 pb-3 text-sm">Список конфликтов недоступен. Повторите проверку.</p>
+        <template x-for="conflict in (reportErrors.conflicts ? [] : artistConflicts)" :key="conflict.path + ':' + conflict.album_artist">
+            <form x-data="{ artistID: '' }" @submit.prevent="resolveArtistConflict(conflict, Number(artistID))" class="audit-row">
+                <div>
+                    <p class="break-words font-medium" x-text="(conflict.album_artist ? 'Исполнитель альбома · ' : 'Исполнитель трека · ') + conflict.name"></p>
+                    <p class="audit-path mt-1 text-xs font-mono" x-text="conflict.path"></p>
                 </div>
-                <select x-model="artistID" aria-label="Исполнитель" required class="min-h-11 rounded-md bg-surface-input text-sm text-content-primary">
-                    <option value="">Выберите исполнителя</option>
-                    <template x-for="choice in conflict.choices" :key="choice.id">
-                        <option :value="choice.id" x-text="choice.name + ' · ID ' + choice.id + (choice.deezer_id ? ' · Deezer ' + choice.deezer_id : '')"></option>
-                    </template>
-                </select>
-                <button type="submit" :disabled="!artistID" class="min-h-11 rounded-md bg-brand px-3 text-sm font-semibold text-zinc-950 disabled:opacity-50">
-                    Применить
-                </button>
+                <div class="audit-actions">
+                    <select x-model="artistID" aria-label="Исполнитель" required>
+                        <option value="">Выберите исполнителя</option>
+                        <template x-for="choice in conflict.choices" :key="choice.id">
+                            <option :value="choice.id" x-text="choice.name + ' · ID ' + choice.id + (choice.deezer_id ? ' · Deezer ' + choice.deezer_id : '')"></option>
+                        </template>
+                    </select>
+                    <button type="submit" class="audit-button" :disabled="!artistID">Применить</button>
+                </div>
             </form>
         </template>
     </section>
-    <div class="bg-surface-panel border border-surface-border rounded-xl p-4 shadow-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-            <h3 class="text-sm font-bold text-content-primary">Файлы с нарушением канонической структуры</h3>
-            <p class="text-xs text-content-secondary mt-0.5">
-                Канонический формат хранения треков: <code class="text-amber-300 font-mono">{Альбом}/{Номер:02d}. {Название}.mp3</code>. Вы можете исправить пути автоматически кнопкой справа.
-            </p>
-        </div>
-        <button
-            @click="fixAllPaths()"
-            :disabled="isFixingPaths || (invalidPaths.length === 0 && (summary.invalid_paths_count || 0) === 0)"
-            aria-label="Исправить все пути файлов согласно канонической структуре"
-            class="px-4 py-2 bg-gradient-to-r from-brand to-amber-500 hover:opacity-90 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition flex items-center space-x-2 shadow-lg shrink-0">
-            <svg class="w-4 h-4" :class="{'animate-spin': isFixingPaths}" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 20q-3.35 0-5.675-2.325T4 12t2.325-5.675T12 4q1.725 0 3.3.712T18 6.75V4h2v6h-6V8h3.2q-.8-1.4-2.187-2.2T12 5Q9.075 5 7.038 7.038T5 12t2.038 4.963T12 19q2.625 0 4.588-1.7t2.312-4.3h2.05q-.375 3.475-2.95 5.738T12 20"/>
-            </svg>
-            <span x-text="isFixingPaths ? 'Исправление путей...' : 'Исправить все пути'"></span>
-        </button>
+    <div class="audit-toolbar">
+        <button type="button" class="audit-button" @click="fixAllPaths()" :disabled="isLoading || isFixingPaths || !invalidPaths.length"
+                x-text="isFixingPaths ? 'Исправляем пути…' : 'Исправить все пути'"></button>
     </div>
-
-    <div class="bg-surface-panel border border-surface-border rounded-xl overflow-hidden shadow-panel">
-        <template x-if="isLoading">
-            <div class="p-8 text-center text-content-muted text-sm flex items-center justify-center space-x-2">
-                <svg class="w-4 h-4 animate-spin text-amber-400" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 20q-3.35 0-5.675-2.325T4 12t2.325-5.675T12 4q1.725 0 3.3.712T18 6.75V4h2v6h-6V8h3.2q-.8-1.4-2.187-2.2T12 5Q9.075 5 7.038 7.038T5 12t2.038 4.963T12 19q2.625 0 4.588-1.7t2.312-4.3h2.05q-.375 3.475-2.95 5.738T12 20"/>
-                </svg>
-                <span>Загрузка данных...</span>
-            </div>
-        </template>
-        <template x-if="!isLoading && invalidPaths.length === 0">
-            <div class="p-8 text-center text-content-muted text-sm">
-                Отлично! Все файлы медиатеки разложены по каноническому стандарту.
-            </div>
-        </template>
-        <template x-if="!isLoading && invalidPaths.length > 0">
-            <div>
-                <!-- Мобильный вид (< md) -->
-                <div class="md:hidden divide-y divide-surface-borderSubtle">
-                    <template x-for="item in ($store.app.isDesktopLayout ? [] : invalidPaths.slice(0, 100))" :key="'mob-' + item.path">
-                        <div class="p-3.5 space-y-2">
-                            <div class="text-xs font-mono text-amber-300 break-all" x-text="item.path"></div>
-                            <div class="text-xs text-content-secondary" x-text="item.reason || 'Нарушение формата имени или каталога'"></div>
-                            <div class="text-xs font-mono text-brand break-all bg-surface-base/70 border border-surface-border/60 rounded p-2" x-text="item.suggested_path"></div>
-                            <div class="flex items-center gap-2 pt-1">
-                                <button
-                                    @click="fixPath(item)"
-                                    :disabled="item._isFixing"
-                                    :aria-label="'Исправить путь файла ' + item.path"
-                                    class="flex-1 px-3 py-2 bg-brand hover:bg-brand-hover text-zinc-950 rounded text-xs font-bold transition disabled:opacity-50 shadow-sm active:scale-95">
-                                    <span x-text="item._isFixing ? '...' : 'Исправить'"></span>
-                                </button>
-                                <button
-                                    @click="openDirectory(item.path.split('/').slice(0, -1).join('/'))"
-                                    :aria-label="'Открыть папку файла ' + item.path"
-                                    class="px-3 py-2 bg-surface-elevated hover:bg-surface-hover text-content-primary border border-surface-border rounded text-xs transition shrink-0">
-                                    В папку
-                                </button>
-                            </div>
-                        </div>
-                    </template>
+    <p x-show="reportRequests.paths?.loaded && !invalidPaths.length" class="audit-muted px-4 pb-4 text-sm">Файлов с некорректным путём не найдено.</p>
+    <p x-show="invalidPaths.length > 100" class="audit-muted px-4 pb-3 text-sm" x-text="'Показано 100 из ' + invalidPaths.length + ' файлов.'"></p>
+    <ul>
+        <template x-for="item in invalidPaths.slice(0, 100)" :key="item.path">
+            <li class="audit-row">
+                <div class="space-y-1">
+                    <h4 class="break-words font-medium" x-text="item.reason?.split(' (текущий:', 1)[0] || 'Файл вне шаблона медиатеки'"></h4>
+                    <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-sm">
+                        <dt class="audit-muted">Сейчас</dt>
+                        <dd class="audit-path text-xs font-mono" x-text="item.path"></dd>
+                        <dt class="audit-muted">После правки</dt>
+                        <dd class="audit-path text-xs font-mono" x-text="item.suggested_path"></dd>
+                    </dl>
                 </div>
-
-                <!-- Десктопный вид (>= md) -->
-                <div class="hidden md:block overflow-x-auto max-h-[600px]">
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead class="bg-surface-base text-content-secondary uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-surface-border font-mono text-xs">
-                        <tr>
-                            <th class="p-3">Текущий путь</th>
-                            <th class="p-3">Причина нарушения</th>
-                            <th class="p-3">Рекомендуемый путь</th>
-                            <th class="p-3 text-right">Действия</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-surface-borderSubtle">
-                        <template x-for="item in ($store.app.isDesktopLayout ? invalidPaths.slice(0, 100) : [])" :key="item.path">
-                            <tr class="hover:bg-surface-elevated/60 transition">
-                                <td class="p-3 font-mono text-amber-300 max-w-xs truncate" x-text="item.path" :title="item.path"></td>
-                                <td class="p-3 text-content-secondary" x-text="item.reason || 'Нарушение формата имени или каталога'"></td>
-                                <td class="p-3 font-mono text-brand max-w-xs truncate" x-text="item.suggested_path" :title="item.suggested_path"></td>
-                                <td class="p-3 text-right space-x-1.5 whitespace-nowrap">
-                                    <button
-                                        @click="fixPath(item)"
-                                        :disabled="item._isFixing"
-                                        :aria-label="'Исправить путь файла ' + item.path"
-                                        class="px-2.5 py-1 bg-brand hover:bg-brand-hover text-zinc-950 rounded text-xs font-bold transition disabled:opacity-50 shadow-sm active:scale-95">
-                                        <span x-text="item._isFixing ? '...' : 'Исправить'"></span>
-                                    </button>
-                                    <button
-                                        @click="openDirectory(item.path.split('/').slice(0, -1).join('/'))"
-                                        :aria-label="'Открыть папку файла ' + item.path"
-                                        class="px-2.5 py-1 bg-surface-elevated hover:bg-surface-hover text-content-primary border border-surface-border rounded text-xs transition">
-                                        В папку
-                                    </button>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
+                <div class="audit-actions">
+                    <button type="button" class="audit-button" @click="fixPath(item)" :disabled="item._isFixing || isFixingPaths"
+                            :aria-label="(item._isFixing ? 'Исправляем путь файла ' : 'Исправить путь файла ') + item.path"
+                            x-text="item._isFixing ? 'Перемещаем…' : 'Исправить путь'"></button>
+                    <button type="button" class="audit-button" @click="openTrackDirectory(item.path)"
+                            :aria-label="'Открыть папку файла ' + item.path">В папку</button>
                 </div>
-                <template x-if="invalidPaths.length > 100">
-                    <div class="p-3 bg-surface-base border-t border-surface-border text-center text-xs text-content-muted">
-                        Показано первых 100 файлов из <span class="font-mono text-amber-300" x-text="invalidPaths.length"></span>. Кнопка «Исправить все пути» обработает все найденные файлы.
-                    </div>
-                </template>
-            </div>
+            </li>
         </template>
-    </div>
+    </ul>
 </div>
 {{ end }}

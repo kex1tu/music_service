@@ -32,19 +32,10 @@ window.AuditCatalogMatcher = {
         return !!this.downloadingTracks[key] || !!this.downloadingTracks[path];
     },
 
-    async loadIncompleteAlbums() {
-        this.incompleteLoading = true;
-        try {
-            const res = await window.api.raw(`/files/audit/incomplete-albums?_t=${Date.now()}`);
-            if (res.ok) {
-                const data = await res.json();
-                this.incompleteAlbums = data.albums || [];
-            }
-        } catch (e) {
-            console.error('Ошибка загрузки неполных релизов:', e);
-        } finally {
-            this.incompleteLoading = false;
-        }
+    loadIncompleteAlbums() {
+        return this.loadReport('incomplete', `/files/audit/incomplete-albums?_t=${Date.now()}`, data => {
+            this.incompleteAlbums = data.albums || [];
+        });
     },
 
     async toggleAlbumExpand(album) {

@@ -9,6 +9,19 @@ document.addEventListener('alpine:init', () => {
         labels: { not_checked: 'Не проверен', insufficient_data: 'Недостаточно данных', suspected: 'Подозрение', checked_words_preserved: 'В проверенных местах слова сохранены' },
         states: { running: 'Проверка', queued: 'В очереди', waiting: 'Ожидание доступа или квоты', paused: 'Приостановлен', cancelled: 'Отменён', completed: 'Завершён', done: 'Обработан', error: 'Ошибка' },
         kinds: { possible_mute: 'Возможная заглушка', possible_beep: 'Возможное запикивание', possible_audio_edit: 'Локальное отличие от эталона', possible_word_change: 'Возможная замена или пропуск слов', words_preserved: 'Строка распознана', unresolved_transcript: 'Расшифровка не дала ответа' },
+        get selectedRun() {
+            return this.runs.find(run => run.id === this.runId);
+        },
+        get runActions() {
+            const run = this.selectedRun;
+            if (!run || run.state === 'cancelled') return [];
+            const actions = [];
+            if (['running', 'queued'].includes(run.state)) actions.push({ id: 'pause', name: 'Пауза' });
+            if (['paused', 'waiting'].includes(run.state)) actions.push({ id: 'resume', name: 'Продолжить' });
+            if (run.errors > 0) actions.push({ id: 'retry', name: 'Повторить ошибки' });
+            if (run.state !== 'completed') actions.push({ id: 'cancel', name: 'Отменить' });
+            return actions;
+        },
         async request(path, options) {
             const res = await window.api.raw(`/api/audit/${path}`, options);
             if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || `Ошибка ${res.status}`); }

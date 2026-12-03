@@ -12,7 +12,6 @@ window.AuditTagAudit = {
   tagIssuesTotalCount: 0,
   tagIssuesFilter: 'all',
   tagViewMode: 'tracks',  // 'tracks' | 'albums'
-  tagIssuesLoading: false,
   isFixingTagIssue: {},
   isFixingAllTags: false,
   tagDiffModalOpen: false,
@@ -30,6 +29,24 @@ window.AuditTagAudit = {
   albumDiffLoading: false,
   albumDiffData: null,
   isApplyingAlbumCatalog: false,
+
+  tagIssueLabels: {
+    dirty_title: 'Лишние пометки в названии',
+    unparsed_feat: 'Соавторы в названии',
+    label_as_artist: 'Канал или лейбл вместо исполнителя',
+    artist_in_title: 'Имя исполнителя в названии',
+    literal_backslash_artist: 'Обратная косая черта в имени исполнителя',
+    track_num_in_title: 'Номер трека в названии',
+    missing_year: 'Нет года',
+    missing_album: 'Нет альбома',
+    censored_version: 'Пометка о цензуре',
+  },
+
+  tagSeverityLabels: {
+    safe_autofix: 'Безопасное исправление',
+    review_needed: 'Требуется проверка',
+    info: 'Информация',
+  },
 
   getAlbumGroups() {
     const map = new Map();
@@ -82,23 +99,15 @@ window.AuditTagAudit = {
     }
   },
 
-  async loadTagIssues() {
-    this.tagIssuesLoading = true;
+  loadTagIssues() {
     this.selectedPaths = [];
-    try {
-      const filterParam = encodeURIComponent(this.tagIssuesFilter || 'all');
-      const res = await window.api.raw(
-          `/files/audit/tag-issues?filter=${filterParam}&_t=${Date.now()}`);
-      if (res.ok) {
-        const data = await res.json();
-        this.tagIssues = data.issues || [];
-        this.tagIssuesTotalCount = data.total_count || 0;
-      }
-    } catch (e) {
-      console.error('Ошибка загрузки проблемных тегов:', e);
-    } finally {
-      this.tagIssuesLoading = false;
-    }
+    const filterParam = encodeURIComponent(this.tagIssuesFilter || 'all');
+    return this.loadReport(
+        'tags', `/files/audit/tag-issues?filter=${filterParam}&_t=${Date.now()}`,
+        data => {
+          this.tagIssues = data.issues || [];
+          this.tagIssuesTotalCount = data.total_count || 0;
+        });
   },
 
   async filterTagIssues(filter) {

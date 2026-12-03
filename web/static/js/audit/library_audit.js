@@ -16,23 +16,43 @@
 
 function libraryAuditComponent() {
     return {
-        activeSubTab: 'lyrics', // 'lyrics' | 'covers' | 'duplicates' | 'incomplete' | 'paths' | 'genres'
+        activeSubTab: 'summary',
+        previousReport: '',
+        auditReports: [
+            { id: 'duplicates', title: 'Дубликаты песен', hint: 'Группы копий для проверки',
+                count: audit => audit.duplicatesData.groups.length,
+                description: 'Файлы с совпадающими тегами в одном релизе. Автоочистка удаляет только побайтные копии с совместимыми сопутствующими файлами.' },
+            { id: 'incomplete', title: 'Неполные релизы', hint: 'Релизы для сверки треклиста',
+                count: audit => audit.incompleteAlbums.filter(album => album.completeness !== 'complete').length,
+                description: 'Сверьте релиз с каталогом и добавьте в очередь отсутствующие позиции.' },
+            { id: 'covers', title: 'Нет обложек', hint: 'Релизы без обложки',
+                count: audit => audit.missingCovers.length > 100 ? '100+' : audit.missingCovers.length,
+                description: 'Найдите обложку в каталоге и сохраните её в папке релиза и тегах.' },
+            { id: 'lyrics', title: 'Нет текстов', hint: 'Треки без текста песни',
+                count: audit => audit.summary?.missing_lyrics_count ?? audit.missingLyrics.length,
+                description: 'Найдите текст и сохраните его рядом с аудиофайлом.' },
+            { id: 'paths', title: 'Некорректные пути', hint: 'Файлы вне шаблона и конфликты исполнителей',
+                count: audit => audit.invalidPaths.length + audit.artistConflicts.length,
+                description: 'Проверьте текущий путь и предложенное имя перед перемещением файла.' },
+            { id: 'genres', title: 'Жанры', hint: 'Теги жанров для нормализации',
+                count: audit => audit.nonEnGenres.length,
+                description: 'Сравните текущий жанр с предложенным названием или откройте редактор тегов.' },
+            { id: 'tags', title: 'Проблемы тегов', hint: 'Треки с дефектами метаданных',
+                count: audit => audit.summary?.tag_issues_count,
+                description: 'Просмотрите найденные дефекты, предлагаемые правки и отличия от каталога.' },
+            { id: 'censorship', title: 'Проверка цензуры', hint: 'Запуски, фрагменты и ручные решения',
+                description: 'Проверка ищет признаки заглушек, запикиваний и замен слов. Оцените подозрительные места на слух.' },
+        ],
         isLoading: false,
+        forceRefreshPending: false,
+        reportErrors: {},
+        reportRequests: {},
         isReorganizing: false,
         isRetaggingGenres: false,
         isFixingPaths: false,
         isFixingDuplicates: false,
         isNormalizingNavidrome: false,
-        summary: {
-            total_tracks: 0,
-            total_albums: 0,
-            missing_lyrics_count: 0,
-            missing_covers_count: 0,
-            duplicates_count: 0,
-            incomplete_albums_count: 0,
-            invalid_paths_count: 0,
-            non_en_genres_count: 0,
-        },
+        summary: null,
         missingLyrics: [],
         missingCovers: [],
         duplicatesData: { groups: [], total_duplicate_files: 0 },
@@ -40,7 +60,6 @@ function libraryAuditComponent() {
         invalidPaths: [],
         artistConflicts: [],
         nonEnGenres: [],
-        incompleteLoading: false,
         expandedAlbums: {},
         catalogMatchLoading: {},
         downloadingTracks: {},
@@ -62,7 +81,7 @@ function libraryAuditComponent() {
         ...(window.AuditTagAudit || {}),
 
         init() {
-            this.loadAll();
+            if (this.$store.app.activeTab === 'audit') this.loadAll();
             if (this.checkLyricsProgress) {
                 this.checkLyricsProgress();
             }
@@ -77,7 +96,7 @@ function libraryAuditComponent() {
             window.addEventListener('match-album-audit', (e) => {
                 const path = e?.detail?.path;
                 if (path) {
-                    this.activeSubTab = 'incomplete';
+                    this.showAuditSection('incomplete');
                     this.$nextTick(async () => {
                         const alb = this.incompleteAlbums.find((a) => a.path === path) || {
                             path,
@@ -107,94 +126,104 @@ function libraryAuditComponent() {
             }
         },
 
+        get activeReport() {
+            return this.auditReports.find(report => report.id === this.activeSubTab);
+        },
+
+        showAuditSection(id) {
+            if (id === this.activeSubTab) return;
+            if (id === 'summary') this.previousReport = this.activeSubTab;
+            this.activeSubTab = id;
+            this.$nextTick(() => {
+                const target = id === 'summary'
+                    ? this.$root.querySelector(`[data-audit-report="${this.previousReport}"]`) || this.$refs.auditSummaryHeading
+                    : this.$refs.auditDetailHeading;
+                target.focus({ preventScroll: true });
+                if (id === 'summary') target.scrollIntoView({ block: 'nearest' });
+                else this.$root.scrollIntoView({ block: 'start' });
+            });
+        },
+
+        reportCount(report) {
+            const id = report.id;
+            if (id === 'censorship') return '›';
+            if (this.reportErrors[id] || (id === 'paths' && this.reportErrors.conflicts)) return 'Ошибка';
+            if (!this.reportRequests[id]?.loaded) return '—';
+            return report.count(this) ?? '—';
+        },
+
         async loadAll(force = false) {
+            if (this.isLoading) {
+                this.forceRefreshPending ||= force;
+                return;
+            }
             this.isLoading = true;
             try {
-                if (force) {
-                    try {
-                        await window.api.raw('/files/audit/refresh', { method: 'POST' });
-                    } catch (e) {
-                        console.warn('Сбой принудительного обновления индекса:', e);
-                    }
-                }
-                await Promise.all([
-                    this.loadSummary(),
-                    this.loadMissingLyrics(),
-                    this.loadMissingCovers(),
-                    this.loadDuplicates(),
-                    this.loadIncompleteAlbums(),
-                    this.loadInvalidPaths(),
-                    this.loadArtistConflicts(),
-                    this.loadNonEnGenres(),
-                    this.loadTagIssues ? this.loadTagIssues() : Promise.resolve(),
-                ]);
+                do {
+                    this.forceRefreshPending = false;
+                    if (force) await this.loadReport('refresh', '/files/audit/refresh', () => {}, { method: 'POST' });
+                    await Promise.all([
+                        this.loadSummary(),
+                        this.loadMissingLyrics(),
+                        this.loadMissingCovers(),
+                        this.loadDuplicates(),
+                        this.loadIncompleteAlbums(),
+                        this.loadInvalidPaths(),
+                        this.loadArtistConflicts(),
+                        this.loadNonEnGenres(),
+                        this.loadTagIssues(),
+                    ]);
+                    force = this.forceRefreshPending;
+                } while (force);
             } finally {
                 this.isLoading = false;
             }
         },
 
-        async loadSummary() {
+        async loadReport(id, url, apply, options) {
+            this.reportRequests[id] ||= { sequence: 0, loaded: false, loading: false };
+            const request = this.reportRequests[id];
+            const sequence = ++request.sequence;
+            request.loading = true;
             try {
-                const res = await window.api.raw(`/files/audit/summary?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.summary = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки сводки аудита:', e);
-            }
-        },
-
-        async loadMissingLyrics() {
-            try {
-                const res = await window.api.raw(`/files/audit/missing-lyrics?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.missingLyrics = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки треков без слов:', e);
-            }
-        },
-
-        async loadMissingCovers() {
-            try {
-                const res = await window.api.raw(`/files/audit/missing-covers?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.missingCovers = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки релизов без обложек:', e);
-            }
-        },
-
-        async loadDuplicates() {
-            try {
-                const res = await window.api.raw(`/files/audit/duplicates?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.duplicatesData = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки дубликатов:', e);
-            }
-        },
-
-        async loadInvalidPaths() {
-            try {
-                const res = await window.api.raw(`/files/audit/invalid-paths?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.invalidPaths = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки некорректных путей:', e);
-            }
-        },
-
-        async loadArtistConflicts() {
-            try {
-                const response = await window.api.raw('/files/audit/artist-conflicts');
-                if (response.ok) this.artistConflicts = await response.json();
+                const response = await window.api.raw(url, options);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                if (sequence !== request.sequence) return;
+                apply(data);
+                request.loaded = true;
+                this.reportErrors[id] = false;
             } catch (error) {
-                console.error('Не удалось загрузить конфликты исполнителей', error);
+                if (sequence !== request.sequence) return;
+                this.reportErrors[id] = true;
+                console.error('Ошибка загрузки аудита:', id, error);
+            } finally {
+                if (sequence === request.sequence) request.loading = false;
             }
+        },
+
+        loadSummary() {
+            return this.loadReport('summary', `/files/audit/summary?_t=${Date.now()}`, data => { this.summary = data; });
+        },
+
+        loadMissingLyrics() {
+            return this.loadReport('lyrics', `/files/audit/missing-lyrics?_t=${Date.now()}`, data => { this.missingLyrics = data; });
+        },
+
+        loadMissingCovers() {
+            return this.loadReport('covers', `/files/audit/missing-covers?limit=101&_t=${Date.now()}`, data => { this.missingCovers = data; });
+        },
+
+        loadDuplicates() {
+            return this.loadReport('duplicates', `/files/audit/duplicates?_t=${Date.now()}`, data => { this.duplicatesData = data; });
+        },
+
+        loadInvalidPaths() {
+            return this.loadReport('paths', `/files/audit/invalid-paths?_t=${Date.now()}`, data => { this.invalidPaths = data; });
+        },
+
+        loadArtistConflicts() {
+            return this.loadReport('conflicts', '/files/audit/artist-conflicts', data => { this.artistConflicts = data; });
         },
 
         async resolveArtistConflict(conflict, artistID) {
@@ -212,15 +241,8 @@ function libraryAuditComponent() {
             }
         },
 
-        async loadNonEnGenres() {
-            try {
-                const res = await window.api.raw(`/files/audit/non-en-genres?_t=${Date.now()}`);
-                if (res.ok) {
-                    this.nonEnGenres = await res.json();
-                }
-            } catch (e) {
-                console.error('Ошибка загрузки не-EN жанров:', e);
-            }
-        }
+        loadNonEnGenres() {
+            return this.loadReport('genres', `/files/audit/non-en-genres?_t=${Date.now()}`, data => { this.nonEnGenres = data; });
+        },
     };
 }

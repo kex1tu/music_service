@@ -130,10 +130,7 @@ window.AuditCovers = {
                     `Обложка для "${item.album || item.path}" успешно сохранена (${data.tracks_updated} треков обновлено)`,
                     'success'
                 );
-                this.missingCovers = (this.missingCovers || []).filter((c) => c.path !== item.path);
-                if (this.summary && this.summary.missing_covers_count > 0) {
-                    this.summary.missing_covers_count--;
-                }
+                await Promise.all([this.loadMissingCovers(), this.loadSummary()]);
                 window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: item.path }));
             } else {
                 let msg = 'Не удалось найти обложку в каталогах';
