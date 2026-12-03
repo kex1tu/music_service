@@ -30,4 +30,12 @@ Legacy frontend сохраняется до завершения миграци�
 
 React Router задаёт разделы по URL: `/app/downloads`, `/app/soundcloud`, `/app/library`, `/app/radar`, `/app/audit`. Общий список разделов формирует Sidebar от 768 CSS px и нижнюю навигацию на более узких экранах. Пока функциональные страницы не перенесены, каждый маршрут явно сообщает о будущем функционале и даёт рабочую ссылку на legacy `/`.
 
-Токены Soft Black живут в `frontend/src/styles.css`, общие компоненты — в `frontend/src/shared/ui/`, оболочка — в `frontend/src/app/`. Шапка читает `GET /api/auth/me` через `shared/api/client.ts` и TanStack Query. Она различает подтверждённую сессию, её отсутствие и ошибку проверки; вход и выход остаются задачей KEX-9. Страница `/app/account` сообщает о будущем входе. Поиска и плеера в новой оболочке нет.
+Токены Soft Black живут в `frontend/src/styles.css`, общие компоненты — в `frontend/src/shared/ui/`, оболочка — в `frontend/src/app/`. Шапка читает `GET /api/auth/me` через `shared/api` и TanStack Query. Она различает подтверждённую сессию, её отсутствие и ошибку проверки. Поиска и плеера в новой оболочке нет.
+
+## Авторизация и API KEX-9
+
+Единый типизированный API-клиент находится в `frontend/src/shared/api/` (`transport.ts`, `errors.ts`, `client.ts`, `auth.ts`). Типы генерируются из `docs/api/openapi/openapi.yaml` через `openapi-typescript` (dev-зависимость) с runtime-валидацией полей авторизации, где OpenAPI-схема не задаёт `required` (`AuthMeResponse`, `LoginResponse`), и разбором `text/plain` JSON-ответов `http.Error` (`SEC-03`, `API-01`).
+
+Клиент отправляет запросы с `credentials: 'same-origin'`, поддерживает `json`, `text/plain`, `204`/пустое тело, бинарные (`Blob`) и потоковые (`ReadableStream`) ответы, а также отмену через `AbortSignal`/`AbortController`. Ошибки классифицируются на `unauthorized` (401), `http` (прочие 4xx), `server` (5xx), `network`, `decode` и `aborted`.
+
+Модуль `frontend/src/features/auth/` реализует `/app/account` (форма входа, просмотр и завершение активной сессии, состояние сбоя проверки сессии). Состояние сессии синхронизируется через TanStack Query (`['auth', 'me']`). Подтверждённый `401` защищённого маршрута переводит на `/app/account` с сохранением безопасного внутреннего пути возврата (`returnTo`), тогда как `401` формы `POST /login` отображается в форме, а `5xx`/сеть/декодирование/отмена никогда не считаются выходом.

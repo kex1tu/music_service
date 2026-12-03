@@ -17,13 +17,15 @@ test('opens the shell and reloads a section route', async ({ page }) => {
   await expect(page).toHaveURL('/app/downloads')
 })
 
-test('shows confirmed account state and a future login page', async ({ page }) => {
+test('shows confirmed account state and opens account page', async ({ page }) => {
   await page.goto('/app/downloads')
   await page.getByRole('link', { name: 'Войти' }).click()
-  await expect(page.getByRole('heading', { name: 'Вход в новом интерфейсе появится позже' })).toBeVisible()
+  await expect(page).toHaveURL('/app/account')
+  await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
   await page.reload()
   await expect(page.getByRole('link', { name: 'Аккаунт: admin' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Вы вошли как admin' })).toBeVisible()
 })
 
 test('does not present a failed session check as signed out', async ({ page }) => {

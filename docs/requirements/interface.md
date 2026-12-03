@@ -9,9 +9,9 @@
 **Приёмка**
 
 1. На viewport менее 768 CSS px пять перечисленных разделов доступны одним нажатием. Шапка показывает название раздела и подтверждённое состояние аккаунта; ошибка проверки сессии не выдаётся за выход.
-2. Пока форма входа нового frontend не реализована, «Войти» и иконка пользователя ведут на страницу с явным сообщением о будущем функционале. Поиск в шапке отсутствует.
+2. Кнопки «Войти» и иконка пользователя ведут на `/app/account` с формой входа и управлением текущей сессией. Поиск в шапке отсутствует.
 
-Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md); состав навигации и шапки уточнён владельцем для [KEX-8](https://linear.app/kex1tu/issue/KEX-8/task-6-dizajn-sistema-soft-black-i-navigaciya) 3 декабря 2026 года.
+Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md); состав навигации и шапки уточнён владельцем для [KEX-8](https://linear.app/kex1tu/issue/KEX-8/task-6-dizajn-sistema-soft-black-i-navigaciya) и [KEX-9](https://linear.app/kex1tu/issue/KEX-9/task-7-avtorizaciya-i-tipizirovannyj-api-klient) 3 декабря 2026 года.
 
 ## MOB-02 — Мобильный плеер
 
