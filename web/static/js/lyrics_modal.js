@@ -6,6 +6,7 @@ function lyricsModalComponent() {
         session: 0,
         content: '',
         kind: 'lrc',
+        manualKind: false,
         savedKind: 'none',
         source: '',
         isLoading: false,
@@ -33,6 +34,7 @@ function lyricsModalComponent() {
                 this.track = detail;
                 this.content = '';
                 this.kind = 'lrc';
+                this.manualKind = false;
                 this.savedKind = 'none';
                 this.source = '';
                 this.isSaving = false;
@@ -72,7 +74,7 @@ function lyricsModalComponent() {
                         this.savedKind = data.kind;
                         if (!this.content) {
                             this.content = text;
-                            this.kind = data.kind;
+                            if (!this.manualKind) this.kind = data.kind;
                             this.source = `Файл .${data.kind}`;
                         }
                         return;
@@ -100,7 +102,7 @@ function lyricsModalComponent() {
             try {
                 const params = new URLSearchParams({
                     artist: this.track.artist || '',
-                    title: this.track.title || '',
+                    title: this.track.title || this.track.name || '',
                 });
                 if (this.track.album) params.append('album', this.track.album);
                 if (this.track.duration) params.append('duration', Math.floor(this.track.duration));
@@ -113,7 +115,7 @@ function lyricsModalComponent() {
                 const text = data.lyrics || data.content;
                 if (data.source && data.source !== 'none' && text) {
                     this.content = text;
-                    this.kind = data.synced ? 'lrc' : 'txt';
+                    if (!this.manualKind) this.kind = data.synced ? 'lrc' : 'txt';
                     this.source = this.formatSourceLabel(data.source);
                     Alpine.store('app').toast(`Текст найден: ${this.source}`, 'info');
                 } else {
@@ -135,10 +137,12 @@ function lyricsModalComponent() {
 
         setKind(kind) {
             this.kind = kind;
+            this.manualKind = true;
         },
 
         autoDetectKind() {
-            this.kind = /\[\d{2}:\d{2}/.test(this.content) ? 'lrc' : 'txt';
+            if (this.manualKind) return;
+            this.kind = /\[\d{1,3}:\d{2}(?:\.\d{1,3})?\]/.test(this.content) ? 'lrc' : 'txt';
         },
 
         handleContentInput() {
@@ -180,7 +184,7 @@ function lyricsModalComponent() {
                 const content = await file.text();
                 if (session !== this.session || this.isSaving) return;
                 this.content = content;
-                this.kind = file.name.toLowerCase().endsWith('.lrc') ? 'lrc' : 'txt';
+                if (!this.manualKind) this.kind = file.name.toLowerCase().endsWith('.lrc') ? 'lrc' : 'txt';
                 this.source = file.name;
             } catch (err) {
                 if (session === this.session) Alpine.store('app').toast('Не удалось прочитать файл текста', 'error');
@@ -210,15 +214,15 @@ function lyricsModalComponent() {
                     body: JSON.stringify({ track_path: track.path, content, kind }),
                 });
                 if (!res.ok) {
-                    const err = await res.json();
-                    throw new Error(err.error || err.message || 'Ошибка сохранения текста');
+                    const err = await res.json().catch(() => null);
+                    throw new Error(err?.error || err?.message || 'Ошибка сохранения текста');
                 }
 
                 this.notifyLyricsChange(track, kind);
                 Alpine.store('app').toast('Текст песни сохранён', 'success');
                 if (session === this.session) this.close();
             } catch (err) {
-                Alpine.store('app').toast(`Ошибка: ${err.message}`, 'error');
+                Alpine.store('app').toast(err.message, 'error');
             } finally {
                 if (session === this.session) this.isSaving = false;
             }

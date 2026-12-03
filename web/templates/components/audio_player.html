@@ -86,8 +86,8 @@
                 {{ template "player_icon_previous" . }}
             </button>
             <button type="button" class="player-icon player-primary" @click="$store.player.togglePlay()"
-                    :aria-label="$store.player.isPlaying ? 'Пауза' : 'Воспроизвести'"
-                    :title="$store.player.isPlaying ? 'Пауза' : 'Воспроизвести'">
+                    :aria-label="$store.player.isPlaying ? 'Приостановить воспроизведение' : 'Начать воспроизведение'"
+                    :title="$store.player.isPlaying ? 'Приостановить воспроизведение' : 'Начать воспроизведение'">
                 {{ template "player_icon_play" . }}
             </button>
             <button type="button" class="player-icon" @click="$store.player.next()"
@@ -102,7 +102,7 @@
         </button>
         <div class="player-mini-timeline">{{ template "player_timeline" . }}</div>
         <div class="player-mini-options" @click.outside="optionsOpen = false"
-             @keydown.escape.stop="if (optionsOpen) { optionsOpen = false; $refs.optionsButton.focus() }">
+             @keydown.escape="if (optionsOpen && !$store.app.isDesktopLayout) { $event.stopPropagation(); optionsOpen = false; $refs.optionsButton.focus() }">
             <button type="button" class="player-icon player-mini-more" x-ref="optionsButton"
                     @click="optionsOpen = !optionsOpen" :aria-expanded="optionsOpen"
                     aria-controls="mini-player-options" aria-label="Настройки мини-плеера" title="Настройки мини-плеера">

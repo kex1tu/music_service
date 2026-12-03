@@ -12,8 +12,8 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).Alpine?.store('player')?.audioElement);
 });
 
-async function installControlledAudio(page: Page, held: string[] = []) {
-  await page.evaluate(heldSources => {
+async function installControlledAudio(page: Page, held: string[] = [], mockSidecars = true) {
+  await page.evaluate(({ heldSources, mockSidecars }) => {
     const w = window as any;
     const player = w.Alpine.store('player');
     const audio: HTMLAudioElement = player.audioElement;
@@ -95,12 +95,12 @@ async function installControlledAudio(page: Page, held: string[] = []) {
     player.ensureAudioContext = () => {};
     const raw = w.api.raw.bind(w.api);
     w.api.raw = (url: string, ...args: unknown[]) => {
-      if (url.startsWith('/lyrics?')) return Promise.resolve({ ok: true, json: async () => ({ kind: 'none' }) });
-      if (url.endsWith('/metadata')) return Promise.resolve({ ok: true, json: async () => ({}) });
+      if (mockSidecars && url.startsWith('/lyrics?')) return Promise.resolve({ ok: true, json: async () => ({ kind: 'none' }) });
+      if (mockSidecars && url.endsWith('/metadata')) return Promise.resolve({ ok: true, json: async () => ({}) });
       return raw(url, ...args);
     };
     w.playerFixture = fixture;
-  }, held);
+  }, { heldSources: held, mockSidecars });
 }
 
 const snapshot = (page: Page) => page.evaluate(() => (window as any).playerFixture.snapshot());
@@ -361,4 +361,195 @@ test('В альбомной ориентации заполненная очер
   const audit = nav.getByRole('button', { name: 'Аудит', exact: true });
   await audit.click();
   await expect(audit).toHaveAttribute('aria-current', 'page');
+});
+
+test('Плеер читает короткие таймкоды LRC и показывает LRC без таймкодов как текст', async ({ page }) => {
+  await page.route(url => url.pathname === '/lyrics', route => {
+    const path = new URL(route.request().url()).searchParams.get('path');
+    const content = path === 'A.mp3' ? '[0:12]Первая строка\n[00:12.5]Вторая строка' : 'Текст без времени\n\nВторой абзац';
+    return route.fulfill({ json: { kind: 'lrc', content } });
+  });
+  await page.route('**/api/tracks/*/metadata', route => route.fulfill({ json: { bitrate_kbps: 320 } }));
+  await installControlledAudio(page, [], false);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const tracks = [fixture.track('A'), { ...fixture.track('B'), id: 42 }];
+    fixture.player.playTrack(tracks[0], tracks);
+    fixture.player.openPlayerTab('lyrics');
+  });
+
+  const synced = page.getByRole('region', { name: 'Синхронный текст песни' });
+  await expect(synced.getByRole('button', { name: /Первая строка/ })).toBeVisible();
+  await synced.getByRole('button', { name: /Вторая строка/ }).click();
+  await expect.poll(async () => (await snapshot(page)).position).toBe(12.5);
+  await page.getByRole('region', { name: 'Мини-плеер' }).getByRole('button', { name: 'Следующий трек' }).click();
+  const plain = page.getByRole('region', { name: 'Обычный текст песни' });
+  await expect(plain).toHaveText('Текст без времени\n\nВторой абзац');
+  await page.getByRole('button', { name: 'О файле', exact: true }).click();
+  await expect(page.locator('#player-specs').getByText('42', { exact: true })).toBeVisible();
+});
+
+test('Редактор сохраняет явно выбранный формат, сообщает об ошибке прокси и возвращает фокус до ответа GET', async ({ page }) => {
+  await installControlledAudio(page, [], false);
+  await page.route('**/api/tracks/*/metadata', route => route.fulfill({ json: {} }));
+  let title = '';
+  await page.route('**/lyrics/search?*', route => {
+    title = new URL(route.request().url()).searchParams.get('title') || '';
+    return route.fulfill({ json: { source: 'none' } });
+  });
+  let disk = { kind: 'none', content: '' };
+  let failSave = true;
+  let holdNextRead = false;
+  let resumeRead = () => {};
+  const waitForRead = () => new Promise<void>(resolve => { resumeRead = resolve; });
+  let delayedRead = waitForRead();
+
+  await page.route(url => url.pathname === '/lyrics', async route => {
+    const method = route.request().method();
+    if (method === 'POST' && failSave) {
+      return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad Gateway</h1>' });
+    }
+    if (method === 'POST' || method === 'DELETE') {
+      disk = method === 'POST' ? route.request().postDataJSON() : { kind: 'none', content: '' };
+      holdNextRead = true;
+      return route.fulfill({ json: { success: true } });
+    }
+    if (holdNextRead) {
+      holdNextRead = false;
+      await delayedRead;
+    }
+    return route.fulfill({ json: disk });
+  });
+
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = { ...fixture.track('A'), title: '', name: 'Название файла' };
+    fixture.player.playTrack(track, [track]);
+    fixture.player.openPlayerTab('lyrics');
+  });
+
+  const opener = page.locator('#player-lyrics .player-view-footer button');
+  const dialog = page.getByRole('dialog', { name: 'Текст песни' });
+  await opener.click();
+  await expect.poll(() => title).toBe('Название файла');
+  await dialog.getByRole('button', { name: 'LRC', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Текст песни' }).fill('Обычная строка в файле LRC');
+  await expect(dialog.getByRole('button', { name: 'LRC', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const save = dialog.getByRole('button', { name: 'Сохранить текст', exact: true });
+  await save.click();
+  await expect(page.getByText('Ошибка сохранения текста', { exact: true })).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  failSave = false;
+  try {
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#player-lyrics').getByText('Загружаем текст…', { exact: true })).toBeVisible();
+    await expect(opener).toBeFocused();
+    expect(disk.kind).toBe('lrc');
+  } finally {
+    resumeRead();
+  }
+  await expect(opener).toHaveText('Редактировать текст');
+
+  delayedRead = waitForRead();
+  await opener.click();
+  page.once('dialog', confirmation => confirmation.accept());
+  try {
+    await dialog.getByRole('button', { name: 'Удалить файл текста', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#player-lyrics').getByText('Загружаем текст…', { exact: true })).toBeVisible();
+    await expect(opener).toBeFocused();
+  } finally {
+    resumeRead();
+  }
+  await expect(opener).toHaveText('Добавить текст');
+});
+
+test('Опустевшая очередь сбрасывает режим редактирования', async ({ page }) => {
+  await installControlledAudio(page);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = fixture.track('A');
+    fixture.player.playTrack(track, [track]);
+    fixture.player.openPlayerTab();
+  });
+  const queue = page.getByRole('region', { name: 'Очередь воспроизведения' });
+  await queue.getByRole('button', { name: 'Изменить', exact: true }).click();
+  await queue.getByRole('button', { name: 'Удалить из очереди: A' }).click();
+  await expect(queue).toBeHidden();
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = fixture.track('B');
+    fixture.player.playTrack(track, [track]);
+  });
+  await expect(queue.getByRole('button', { name: 'Изменить', exact: true })).toBeVisible();
+});
+
+test('Обновление медиатеки меняет URL обложки текущего трека', async ({ page }) => {
+  await installControlledAudio(page);
+  await page.route('**/api/tracks/A/cover?*', route => route.fulfill({
+    contentType: 'image/gif',
+    headers: { 'Cache-Control': 'public, max-age=86400' },
+    body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+  }));
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = { ...fixture.track('A'), cover_url: '/api/tracks/A/cover?size=small' };
+    fixture.player.playTrack(track, [track]);
+  });
+  const cover = page.locator('#mini-audio-player img');
+  await expect(cover).toHaveAttribute('src', /size=small/);
+  const oldURL = await cover.getAttribute('src');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' })));
+  await expect(cover).not.toHaveAttribute('src', oldURL!);
+  await expect(cover).toHaveAttribute('src', /size=small/);
+});
+
+test('Горячие клавиши обходят комбинации браузера и элементы управления', async ({ page }) => {
+  await installControlledAudio(page);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = fixture.track('A');
+    fixture.player.playTrack(track, [track]);
+    fixture.player.seek(10);
+  });
+  const keys = await page.evaluate(() => {
+    const player = (window as any).playerFixture.player;
+    const press = (target: EventTarget, code: string, extra: KeyboardEventInit = {}) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...extra }));
+    const button = document.querySelector('#mini-audio-player button')!;
+    const permitted = [
+      press(document.body, 'KeyL', { ctrlKey: true }), press(document.body, 'ArrowLeft', { altKey: true }),
+      press(button, 'KeyM'), press(button, 'ArrowRight'),
+    ];
+    const state = { time: player.currentTime, muted: player.isMuted, loop: player.loopMode };
+    const plainArrow = press(document.body, 'ArrowRight');
+    let escapeBubbled = false;
+    window.addEventListener('keydown', () => { escapeBubbled = true; }, { once: true });
+    press(document.querySelector('#mini-player-options input')!, 'Escape', { key: 'Escape' });
+    return { permitted, ...state, plainArrow, finalTime: player.currentTime, escapeBubbled };
+  });
+  expect(keys).toEqual({
+    permitted: [true, true, true, true], time: 10, muted: false, loop: 'none',
+    plainArrow: false, finalTime: 15, escapeBubbled: true,
+  });
+});
+
+test('Громкость на узком экране вынесена ниже кнопок воспроизведения', async ({ page }) => {
+  await installControlledAudio(page);
+  await page.evaluate(() => {
+    const fixture = (window as any).playerFixture;
+    const track = fixture.track('A');
+    fixture.player.playTrack(track, [track]);
+    fixture.player.openPlayerTab();
+  });
+  const player = page.locator('.player-workspace');
+  for (const width of [350, 360]) {
+    await page.setViewportSize({ width, height: 780 });
+    const slider = await player.getByRole('slider', { name: 'Громкость' }).boundingBox();
+    const transport = await player.getByRole('group', { name: 'Управление воспроизведением' }).boundingBox();
+    expect(slider!.width).toBeGreaterThanOrEqual(80);
+    expect(slider!.y).toBeGreaterThanOrEqual(transport!.y + transport!.height);
+  }
 });

@@ -668,9 +668,6 @@ input[type="range"]::-moz-range-thumb {
 
 @media (width < 380px) {
     .player-main-play { width: 44px; height: 44px; flex-basis: 44px; }
-}
-
-@media (width < 350px) {
     .player-controls { grid-template-columns: minmax(0, 1fr); }
     .player-main-volume { justify-self: center; }
     .player-transport { justify-content: center; }

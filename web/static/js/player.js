@@ -69,6 +69,7 @@ document.addEventListener('alpine:init', () => {
         autoScrollLyrics: true,
 
         techSpecs: null,
+        coverRevision: Date.now(),
 
         get trackTitle() {
             return this.currentTrack?.title || this.currentTrack?.name || 'Трек не выбран';
@@ -81,7 +82,16 @@ document.addEventListener('alpine:init', () => {
         get coverURL() {
             const track = this.currentTrack;
             const id = track?.id || this.trackPath;
-            return track?.cover_url || (track?.has_cover && id ? `/api/tracks/${encodeURIComponent(id)}/cover` : '');
+            const source = track?.cover_url || (track?.has_cover && id ? `/api/tracks/${encodeURIComponent(id)}/cover` : '');
+            if (!source) return '';
+
+            const path = source.split(/[?#]/, 1)[0];
+            const isTrackCover = path.startsWith('/api/tracks/') && path.endsWith('/cover');
+            if (!isTrackCover && path !== '/tags/cover') return source;
+
+            const url = new URL(source, window.location.origin);
+            url.searchParams.set('_t', this.coverRevision);
+            return url.pathname + url.search + url.hash;
         },
 
         get playbackProgress() {
@@ -123,31 +133,32 @@ document.addEventListener('alpine:init', () => {
                 if (detail.path === this.trackPath) this.loadLyrics(this.currentTrack);
             });
 
+            window.addEventListener('refresh-file-manager', ({ detail }) => {
+                // Сохранение тегов передаёт путь или пустую строку для обновления всей медиатеки.
+                if (typeof detail === 'string') this.coverRevision++;
+            });
+
             // Глобальные горячие клавиши
             window.addEventListener('keydown', (e) => {
+                if (!this.currentTrack || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
                 const target = e.target;
-                const isInput = target && (
-                    target.tagName === 'INPUT' ||
-                    target.tagName === 'TEXTAREA' ||
-                    target.tagName === 'SELECT' ||
-                    target.isContentEditable
-                );
-                if (isInput || e.defaultPrevented || target?.closest?.('[role="dialog"]')) return;
+                if (target?.isContentEditable || target?.closest?.(
+                    'input, textarea, select, button, a[href], summary, [role="button"], [role="slider"], [role="tab"], [role="menuitem"], [role="dialog"]'
+                )) return;
 
-                if (e.code === 'Space' && this.currentTrack) {
-                    if (target?.closest?.('button, a[href], summary')) return;
+                if (e.code === 'Space') {
                     e.preventDefault();
                     this.togglePlay();
-                } else if (e.code === 'ArrowRight' && this.currentTrack) {
+                } else if (e.code === 'ArrowRight') {
                     e.preventDefault();
                     this.seek(Math.min(this.duration || Infinity, this.currentTime + 5));
-                } else if (e.code === 'ArrowLeft' && this.currentTrack) {
+                } else if (e.code === 'ArrowLeft') {
                     e.preventDefault();
                     this.seek(Math.max(0, this.currentTime - 5));
-                } else if (e.code === 'KeyM' && this.currentTrack) {
+                } else if (e.code === 'KeyM') {
                     e.preventDefault();
                     this.toggleMute();
-                } else if (e.code === 'KeyL' && this.currentTrack) {
+                } else if (e.code === 'KeyL') {
                     e.preventDefault();
                     this.toggleLoop();
                 }
@@ -677,11 +688,12 @@ document.addEventListener('alpine:init', () => {
                     if (this.lyricsLines.length) {
                         this.lyricsKind = 'lrc';
                         this.updateCurrentLyricIndex(this.currentTime);
+                        return;
                     }
-                } else {
-                    this.lyricsKind = 'txt';
-                    this.rawLyrics = text;
                 }
+
+                this.lyricsKind = 'txt';
+                this.rawLyrics = text;
             } catch (e) {
                 if (request !== this._lyricsRequest) return;
                 console.warn('Lyrics load error:', e);
@@ -695,7 +707,7 @@ document.addEventListener('alpine:init', () => {
             if (!text) return [];
             const lines = [];
             const rawLines = text.split(/\r?\n/);
-            const timeRegex = /\[(\d{2}):(\d{2}(?:\.\d{2,3})?)\]/g;
+            const timeRegex = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]/g;
 
             for (const line of rawLines) {
                 const trimmed = line.trim();
@@ -784,7 +796,7 @@ document.addEventListener('alpine:init', () => {
                         bitrate: data.bitrate_kbps,
                         sampleRate: data.sample_rate,
                         fileSize: data.file_size || track.file_size || null,
-                        trackHash: data.id ? data.id.substring(0, 16) : (track.id ? track.id.substring(0, 16) : '—'),
+                        trackHash: String(data.id || track.id || '—').slice(0, 16),
                         codec: data.codec?.toUpperCase(),
                         trackNumber: data.track_number || null,
                         year: data.year || null,

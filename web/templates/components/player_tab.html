@@ -41,8 +41,8 @@
                         {{ template "player_icon_previous" . }}
                     </button>
                     <button type="button" class="player-icon player-primary player-main-play" @click="$store.player.togglePlay()"
-                            :aria-label="$store.player.isPlaying ? 'Пауза' : 'Воспроизвести'"
-                            :title="$store.player.isPlaying ? 'Пауза' : 'Воспроизвести'">
+                            :aria-label="$store.player.isPlaying ? 'Приостановить воспроизведение' : 'Начать воспроизведение'"
+                            :title="$store.player.isPlaying ? 'Приостановить воспроизведение' : 'Начать воспроизведение'">
                         {{ template "player_icon_play" . }}
                     </button>
                     <button type="button" class="player-icon" @click="$store.player.next()"
@@ -103,9 +103,9 @@
                      class="player-lyrics-message">
                     <p x-text="$store.player.lyricsError || 'Текста песни пока нет.'"></p>
                 </div>
-                <div class="player-view-footer" x-show="$store.player.trackPath && !$store.player.lyricsLoading">
+                <div class="player-view-footer" x-show="$store.player.trackPath">
                     <button type="button" class="player-button" @click="$store.player.openLyricsEditor()"
-                            x-text="$store.player.hasLyrics ? 'Редактировать текст' : 'Добавить текст'"></button>
+                            x-text="$store.player.lyricsLoading ? 'Редактор текста' : ($store.player.hasLyrics ? 'Редактировать текст' : 'Добавить текст')"></button>
                 </div>
             </div>
 
@@ -142,7 +142,8 @@
             </div>
         </section>
 
-        <section class="player-panel player-queue" aria-labelledby="player-queue-title" x-data="{ editing: false }">
+        <section class="player-panel player-queue" aria-labelledby="player-queue-title" x-data="{ editing: false }"
+                 x-effect="if (!$store.player.playlist.length) editing = false">
             <div class="player-queue-header">
                 <div>
                     <h3 id="player-queue-title" class="text-base font-semibold" tabindex="-1">Очередь воспроизведения</h3>
