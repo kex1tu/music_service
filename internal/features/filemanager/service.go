@@ -71,12 +71,29 @@ func NewService(cfg ServiceConfig) *Service {
 
 // ResolvePath безопасно разрешает путь сначала во временной песочнице, затем в основной.
 func (s *Service) ResolvePath(relPath string) (fullPath string, isTmp bool, err error) {
-	trimmed := strings.TrimSpace(relPath)
+	return s.resolvePath(relPath, false)
+}
+
+// resolveListingPath accepts an already decoded HTTP path as a literal
+// filesystem name. This keeps percent signs in names without changing the
+// encoded-path behavior of mutation endpoints.
+func (s *Service) resolveListingPath(relPath string) (fullPath string, isTmp bool, err error) {
+	return s.resolvePath(relPath, true)
+}
+
+func (s *Service) resolvePath(relPath string, literal bool) (fullPath string, isTmp bool, err error) {
+	trimmed := relPath
+	var syntax []sandbox.PathSyntax
+	if literal {
+		syntax = []sandbox.PathSyntax{sandbox.LiteralPath}
+	} else {
+		trimmed = strings.TrimSpace(relPath)
+	}
 	if trimmed == "" || trimmed == "." {
 		if s.musicSandbox == nil {
 			return "", false, ErrSandboxViolation
 		}
-		full, err := s.musicSandbox.Resolve("", true)
+		full, err := s.musicSandbox.Resolve("", true, syntax...)
 		if err != nil {
 			return "", false, fmt.Errorf("%w: %v", ErrSandboxViolation, err)
 		}
@@ -88,7 +105,7 @@ func (s *Service) ResolvePath(relPath string) (fullPath string, isTmp bool, err 
 
 	// 1. Попытка разрешить в tmpSandbox
 	if s.tmpSandbox != nil {
-		if full, err := s.tmpSandbox.Resolve(cleanRel, true); err == nil {
+		if full, err := s.tmpSandbox.Resolve(cleanRel, true, syntax...); err == nil {
 			if st, statErr := safefs.Stat(full); statErr == nil && !st.IsDir() {
 				return full, true, nil
 			}
@@ -100,7 +117,7 @@ func (s *Service) ResolvePath(relPath string) (fullPath string, isTmp bool, err 
 		return "", false, ErrSandboxViolation
 	}
 
-	full, err := s.musicSandbox.Resolve(trimmed, true)
+	full, err := s.musicSandbox.Resolve(trimmed, true, syntax...)
 	if err != nil {
 		return "", false, fmt.Errorf("%w: %v", ErrSandboxViolation, err)
 	}

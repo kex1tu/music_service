@@ -1,5 +1,38 @@
 @import "tailwindcss";
 
+.grid-lab { width: min(100%, 1200px); min-width: 0; margin: 0 auto; padding: 26px 30px 60px; }
+.grid-lab h1 { margin: 0; font-size: 27px; letter-spacing: -.8px; }
+.grid-lab p { color: var(--muted); }
+.grid-lab-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 24px 0 12px; }
+.grid-lab-tools label { display: grid; gap: 5px; min-width: 0; }
+.grid-lab-tools input, .grid-lab-tools select, .grid-lab-tools button { min-height: 44px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--fg); }
+.grid-lab-tools button:disabled { opacity: .5; cursor: default; }
+.grid-lab-tools span { align-self: center; color: var(--muted); }
+.grid-lab-hint { font-size: 12px; }
+.grid-lab-header, .grid-lab-row { display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.grid-lab-header { min-height: 44px; padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.grid-lab-header button { min-width: 0; padding: 8px 0; border: 0; background: none; color: var(--muted); text-align: left; }
+.grid-lab-scroll { height: min(60dvh, 590px); min-height: 280px; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--border); }
+.grid-lab-row { min-height: 64px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.grid-lab-row.is-selected { background: #222; }
+.grid-lab-row > div { min-width: 0; }
+.grid-lab-row > div.is-active { outline: 1px solid var(--progress); outline-offset: -1px; border-radius: 4px; }
+.grid-lab-select { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.grid-lab-row input[type="checkbox"] { width: 18px; height: 18px; }
+.grid-lab-cell { display: block; min-width: 0; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: transparent; color: var(--fg); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-lab-row input:not([type="checkbox"]) { min-width: 0; width: 100%; min-height: 40px; padding: 5px 7px; border: 1px solid var(--progress); border-radius: 6px; background: var(--panel); color: var(--fg); }
+.grid-lab output { display: block; min-height: 24px; padding-top: 12px; color: var(--muted); }
+@media (max-width: 767px) {
+  .grid-lab { padding: 18px 16px 96px; }
+  .grid-lab-tools { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .grid-lab-tools input, .grid-lab-tools select, .grid-lab-tools button { width: 100%; }
+  .grid-lab-header { display: none; }
+  .grid-lab-row { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: repeat(3, 26px); min-height: 96px; gap: 0 6px; }
+  .grid-lab-row > div:first-child { grid-row: 1 / 4; }
+  .grid-lab-row > div:not(:first-child) { overflow: hidden; }
+  .grid-lab-cell { min-height: 26px; padding: 0; font-size: 12px; }
+}
+
 :root {
   color-scheme: dark;
   font-family: Inter, system-ui, sans-serif;

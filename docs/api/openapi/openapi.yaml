@@ -64,6 +64,8 @@ components:
       $ref: schemas/DiscographyRelease.yaml
     DiscographyResponse:
       $ref: schemas/DiscographyResponse.yaml
+    RadarReleaseDetail:
+      $ref: schemas/radar.yaml#/x-schemas/RadarReleaseDetail
     DownloadPreflightResponse:
       $ref: schemas/DownloadPreflightResponse.yaml
     DownloadPreflightRequest:
@@ -343,6 +345,8 @@ paths:
     $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /files:
     $ref: paths/files.yaml#/x-path-items/files
+  /files/directories:
+    $ref: paths/files.yaml#/x-path-items/files-directories
   /files/audit/artist-conflicts:
     $ref: paths/audit-3.yaml#/x-path-items/files-audit-artist-conflicts
   /files/audit/artist-conflicts/resolve:
