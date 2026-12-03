@@ -62,7 +62,7 @@
 | Пропущенные обложки | `GET /files/audit/missing-covers`, бэкфилл | Категория `covers` | `partially` | Без фонового опроса. Endpoint: `GET /files/audit/missing-covers`, `POST /files/audit/missing-covers/backfill-all` |
 | Дубликаты | `GET /files/audit/duplicates`, исправление/удаление | Категория `duplicates` | `partially` | Без безопасной проверки. Endpoint: `GET /files/audit/duplicates`, `POST /files/audit/duplicates/fix-all` |
 | Некорректные пути | `GET /files/audit/invalid-paths`, исправление | Категория `paths` | `partially` | Без списка причин. Endpoint: `GET /files/audit/invalid-paths`, `POST /files/audit/fix-path` |
-| Неанглийские жанры | `GET /files/audit/non-en-genres`, перезапись | Категория `genres` | `partially` | — | Endpoint: `GET /files/audit/non-en-genres`, `POST /files/audit/retag-genres` |
+| Неанглийские жанры | `GET /files/audit/non-en-genres`, перезапись | Категория `genres` | `partially` | Endpoint: `GET /files/audit/non-en-genres`, `POST /files/audit/retag-genres` |
 | Проблемы тегов | `GET /files/audit/tag-issues`, исправление | Категория `tags` | `partially` | Без детальных дефектов. Endpoint: `GET /files/audit/tag-issues`, `POST /files/audit/tag-issues/fix-*` |
 | Конфликты исполнителей | `GET /files/audit/artist-conflicts` | **Не представлен** | `absent` | Endpoint: `GET /files/audit/artist-conflicts`, `POST /files/audit/artist-conflicts/resolve` |
 | Дозагрузка релиза (AUD-03) | `GET/POST /files/audit/incomplete-albums*` | Категория `releases` | `partially` | Демонстрационное. Endpoint: `GET /files/audit/incomplete-albums`, `POST /files/audit/incomplete-albums/download-missing` |
@@ -142,7 +142,7 @@
 
 Примечание: список группирует разные строки матрицы, а часть перечисленного представлена в прототипе частично. Для количества и приёмки использовать стабильные `FR-*` ID матрицы. Предпрослушивание — отдельная строка `FR-DL-PREVIEW-01`; поиск папок и треков текущей папки отделён от отложенного глобального Ctrl+K.
 
-## Функции прототипа, не поддерживаемые бэкендом
+## Функции прототипа и покрытие API
 
 | Функция прототипа | Статус бэкенда | Примечание |
 |---|---|---|
@@ -151,8 +151,9 @@
 | Редактирование тегов с сохранением | Есть API (`/tags/batch`) | но данные прототипа — демо |
 | Сохранение пользовательских ссылок артиста | Есть API (`/api/radar/artists/{name}/custom-links`) | но divergence #7 (500 вместо 404) |
 | Редактирование обложек | Есть API (`/tags/covers/search`, `/tags/cover`) | но данные прототипа — демо |
+| Поиск физических папок по исполнителю и альбому во всей медиатеке | Нет API для поиска по всему дереву; `GET /files?path=` читает только открытый уровень | Нужен контракт `GET /files/directories` до #10; `demoFolders[]` показывает результат без запроса |
 
-Все функции прототипа имеют соответствующие API на бэкенде. Никакая функция прототипа не Unsupported бэкендом; данные в прототипе — демонстрационные.
+Прототип использует демонстрационные данные. Для поиска физических папок по всей медиатеке существующего API недостаточно; остальные функции этой таблицы имеют указанные API, но прототип к ним не обращается.
 
 ## Demo-кнопки и демо-данные в прототипе
 

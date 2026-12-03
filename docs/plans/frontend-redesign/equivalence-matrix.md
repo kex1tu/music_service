@@ -29,7 +29,7 @@
 | FR-LIB-FOLDER-01 | LIB-09 | Медиатека | Поиск физических папок по исполнителю и альбому | `GET /files?path=` только один уровень; проект `GET /files/directories` | [internal/features/filemanager/listing.go](../../../internal/features/filemanager/listing.go) | новый согласованный UI-сценарий, нужен API | partially | да | Поиск по всей тестовой медиатеке находит реальные вложенные и пустые папки, поддерживает страницы | not migrated |
 | FR-LIB-TRACK-01 | LIB-09 | Медиатека | Поиск треков внутри открытой папки | `GET /files?path=` | [internal/features/filemanager/listing.go](../../../internal/features/filemanager/listing.go) | новый согласованный UI-сценарий | partially | да | Результаты ограничены открытой папкой; поиск не зависит от глобального индекса | not migrated |
 | FR-LIB-10 | LIB-10 | Медиатека | Обновление индекса (сканирование, согласование БД) | `POST /files/audit/refresh` | [audit/library_audit.js](../../../web/static/js/audit/library_audit.js) `loadAll(force)` | backend + UI-сценарий | absent | да | RC: старые записи не остаются в поиске | not migrated |
-| FR-PLAY-STREAM-01 | PLAY-01, PLAY-02 | Медиатека | Потоковое воспроизведение файлов (stream, метаданные, обложка) | `GET /api/tracks/{id}/stream`, `/metadata`, `/cover` | [player.js](../../../web/static/js/player.js) `stream_url` | существует | absent | да | RC: перемотка работает; аудио начинает играть | not migrated |
+| FR-PLAY-STREAM-01 | PLAY-01, PLAY-02 | Медиатека | Потоковое воспроизведение файлов в плеере (stream, метаданные, обложка) | `GET /api/tracks/{id}/stream`, `/metadata`, `/cover` | [player.js](../../../web/static/js/player.js) `stream_url` | отложено | absent | нет | RC после отдельного согласования плеера: перемотка работает; аудио начинает играть | not migrated |
 | FR-AUD-01 | AUD-01 | Аудит | Сводка аудита (8 метрик) | `GET /files/audit/summary` | [library_audit.js](../../../web/static/js/audit/library_audit.js), [audit_metrics.html](../../../web/templates/components/audit_metrics.html) | существует | partially | да | RC: счётчики соответствуют спискам дефектов | not migrated |
 | FR-AUD-02 | AUD-02 | Аудит | Исправления аудита (пути, теги, жанры, дубликаты) | `POST /files/audit/fix-path&#124;fix-all-paths`, `POST /files/audit/tag-issues/fix-*` | [audit/fixes.js](../../../web/static/js/audit/fixes.js), [audit/tag_audit.js](../../../web/static/js/audit/tag_audit.js) | существует | partially | да | RC: исправление меняет выбранные записи; сумма обновляется | not migrated |
 | FR-AUD-03 | AUD-03 | Аудит | Дозагрузка релиза (сверка с Deezer, докачка) | `GET/POST /files/audit/incomplete-albums*` | [audit/catalog_matcher.js](../../../web/static/js/audit/catalog_matcher.js) | существует | partially | да | RC: редактор показывает полный релиз с существующими и скачанными | not migrated |
@@ -59,12 +59,13 @@
 - Сценариев: **47**; уникальных ID: **47**.
 - По разделам: Загрузки — 13, Медиатека — 13, Аудит — 13, Радар — 3, Воспроизведение — 3, Поиск — 1, Auth — 1.
 - В прототипе: fully — 5, partially — 24, absent — 18.
-- MVP: да — 42, нет — 5.
-- Отложено: 4; заглушка: 1; новые согласованные UI-сценарии: 2; требует расширения API: 2.
+- MVP: да — 41, нет — 6.
+- Отложено: 5; заглушка: 1; новые согласованные UI-сценарии: 2; требует расширения API: 2.
 
 ## Границы и открытые решения
 
 - `FR-SEARCH-01` — существующий глобальный Ctrl+K, отложен; `FR-LIB-FOLDER-01` и `FR-LIB-TRACK-01` — отдельные новые UI-сценарии MVP. `GET /files/search` не фильтрует открытый путь.
+- `FR-PLAY-STREAM-01` относится к отложенному плееру. Предпрослушивание кандидата в MVP учитывается отдельно как `FR-DL-PREVIEW-01`.
 - `FR-DL-TOR-01` — существующая неподдерживаемая заглушка, не входит в MVP и не считается реализованной возможностью.
 - `FR-RADAR-DETAIL-01` сохраняет согласованное требование на реальный треклист; до #12 нужен отдельный API-контракт.
 - Плеер и глобальный поиск не удаляются вместе с legacy. Полная функциональная эквивалентность требует отдельного решения владельца об отложенных сценариях.
