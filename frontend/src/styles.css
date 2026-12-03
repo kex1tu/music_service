@@ -95,6 +95,57 @@ a { color: inherit; }
 .future-mark span:nth-child(3) { height: 36px; }
 .legacy-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); font-weight: 600; text-decoration: none; }
 .legacy-link:hover { background: #222; }
+.sc-page { max-width: 1040px; }
+.sc-search { display: grid; gap: 8px; margin: 28px 0 24px; }
+.sc-search label { font-weight: 600; }
+.sc-search-row { display: flex; gap: 10px; min-width: 0; }
+.sc-search-row input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--fg); }
+.sc-search-row .ui-button { min-height: 44px; }
+.sc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.sc-tabs button { min-height: 44px; padding: 9px 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+.sc-tabs button:hover, .sc-tabs button.is-active { color: var(--fg); }
+.sc-tabs button.is-active { border-bottom-color: var(--fg); font-weight: 600; }
+.sc-state { margin: 28px 0; color: var(--muted); }
+.sc-error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 24px 0; padding: 15px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); background: #1c1012; }
+.sc-results, .sc-track-list ul { margin: 0; padding: 0; list-style: none; }
+.sc-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.sc-result-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; text-decoration: none; }
+.sc-result-main:hover strong, .sc-back:hover { text-decoration: underline; }
+.sc-art, .sc-art img { display: grid; place-items: center; width: 58px; height: 58px; flex: none; border-radius: 7px; background: var(--surface-2); object-fit: cover; color: var(--muted); }
+.sc-result-copy { display: grid; min-width: 0; gap: 3px; }
+.sc-result-copy strong, .sc-result-copy span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sc-result-copy strong { font-weight: 600; }
+.sc-result-copy span, .sc-result-copy small, .sc-detail-meta, .sc-detail-head p { color: var(--muted); }
+.sc-result-copy small, .sc-track-list time { font-variant-numeric: tabular-nums; }
+.sc-queue-status { flex: none; padding: 8px 10px; border-radius: 7px; background: var(--surface-2); color: var(--fg); text-decoration: none; font-size: 12px; }
+.sc-queue-status:hover { background: #252525; }
+.sc-more { margin-top: 20px; }
+.sc-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 24px; color: var(--muted); text-decoration: none; }
+.sc-detail-head { display: flex; align-items: center; gap: 24px; min-width: 0; padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+.sc-detail-head > div { min-width: 0; overflow-wrap: anywhere; }
+.sc-detail-head h1 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 36px); line-height: 1.15; }
+.sc-detail-head p { margin: 5px 0; }
+.sc-detail-art { width: 132px; height: 132px; flex: none; border-radius: 9px; object-fit: cover; }
+.sc-track-list { margin-top: 28px; }
+.sc-track-list h2 { margin: 0 0 12px; font-size: 17px; }
+.sc-track-list li { border-bottom: 1px solid var(--border); }
+.sc-track-list label { display: flex; align-items: center; gap: 13px; min-height: 54px; padding: 8px 0; cursor: pointer; }
+.sc-track-list input { width: 18px; height: 18px; flex: none; }
+.sc-track-list label span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sc-track-list small { display: block; color: var(--muted); }
+.sc-track-list time { color: var(--muted); }
+.sc-detail-action { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.sc-detail-action .legacy-link { margin: 0; }
+@media (max-width: 630px) {
+  .sc-result { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .sc-queue-status { margin-left: 72px; }
+  .sc-detail-art { width: 88px; height: 88px; }
+}
+@media (max-width: 390px) {
+  .sc-tabs button { padding: 9px 11px; }
+  .sc-art, .sc-art img { width: 48px; height: 48px; }
+  .sc-queue-status { margin-left: 62px; }
+}
 .account-card { max-width: 440px; min-width: 0; margin-top: 32px; padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); display: grid; gap: 18px; }
 .account-card h2 { margin: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .account-meta { display: grid; gap: 8px; min-width: 0; }

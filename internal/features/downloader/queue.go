@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"music-manager/internal/db"
@@ -60,12 +62,19 @@ func (s *Service) CreateJobWithOptions(ctx context.Context, rawURL, source strin
 	if err != nil {
 		return nil, err
 	}
+	if existing := s.findExistingSoundCloudJob(job.URL); existing != nil {
+		return existing, nil
+	}
 	if len(job.SelectedTrackIndices) > 0 {
 		if err := s.freezePreflightSelection(job, opts.PreflightID); err != nil {
 			return nil, err
 		}
 	}
-	return s.enqueueNewJob(ctx, job)
+	jobs, _, err := s.enqueueUniqueSoundCloudJobs(ctx, []*Job{job})
+	if err != nil {
+		return nil, err
+	}
+	return jobs[0], nil
 }
 
 func (s *Service) newQueuedJob(rawURL, source string, opts JobOptions) (*Job, error) {
@@ -140,18 +149,110 @@ func (s *Service) CreateJob(ctx context.Context, rawURL, source string) (*Job, e
 
 // CreateBatchJobs создает пачку задач загрузки.
 func (s *Service) CreateBatchJobs(ctx context.Context, urls []string, source string) ([]*Job, error) {
+	jobs, _, err := s.CreateBatchJobsWithCount(ctx, urls, source)
+	return jobs, err
+}
+
+// CreateBatchJobsWithCount reports how many tasks were actually added to the queue.
+func (s *Service) CreateBatchJobsWithCount(ctx context.Context, urls []string, source string) ([]*Job, int, error) {
 	created := make([]*Job, 0, len(urls))
 	for _, rawURL := range urls {
 		job, err := s.newQueuedJob(rawURL, source, JobOptions{})
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		created = append(created, job)
 	}
-	if err := s.enqueueNewJobs(ctx, created); err != nil {
-		return nil, err
+	return s.enqueueUniqueSoundCloudJobs(ctx, created)
+}
+
+// soundCloudJobKey identifies the permalink rather than its sharing context.
+func soundCloudJobKey(raw string) string {
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
 	}
-	return created, nil
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "soundcloud.com" && host != "www.soundcloud.com" && host != "m.soundcloud.com" {
+		return ""
+	}
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	if path == "" {
+		return ""
+	}
+	return "soundcloud.com" + path
+}
+
+func (s *Service) findExistingSoundCloudJob(rawURL string) *Job {
+	key := soundCloudJobKey(rawURL)
+	if key == "" {
+		return nil
+	}
+	s.jobsMu.RLock()
+	defer s.jobsMu.RUnlock()
+	var found *Job
+	for _, job := range s.jobs {
+		snap := job.Snapshot()
+		if !snap.IsBackfill && !snap.IsRedownload && soundCloudJobKey(snap.URL) == key &&
+			(found == nil || snap.CreatedAt < found.Snapshot().CreatedAt) {
+			found = job
+		}
+	}
+	return found
+}
+
+// enqueueUniqueSoundCloudJobs checks and writes under the same queue lock.
+// The returned slice matches input order, including existing jobs for duplicate URLs.
+func (s *Service) enqueueUniqueSoundCloudJobs(ctx context.Context, jobs []*Job) ([]*Job, int, error) {
+	if len(jobs) == 0 {
+		return []*Job{}, 0, nil
+	}
+	s.jobsMu.Lock()
+	defer s.jobsMu.Unlock()
+	byURL := make(map[string]*Job)
+	for _, existing := range s.jobs {
+		snap := existing.Snapshot()
+		if snap.IsBackfill || snap.IsRedownload {
+			continue
+		}
+		key := soundCloudJobKey(snap.URL)
+		if key == "" {
+			continue
+		}
+		if previous := byURL[key]; previous == nil || snap.CreatedAt < previous.Snapshot().CreatedAt {
+			byURL[key] = existing
+		}
+	}
+	result := make([]*Job, 0, len(jobs))
+	newJobs := make([]*Job, 0, len(jobs))
+	for _, job := range jobs {
+		key := soundCloudJobKey(job.URL)
+		if key != "" {
+			if existing := byURL[key]; existing != nil {
+				result = append(result, existing)
+				continue
+			}
+			byURL[key] = job
+		}
+		result = append(result, job)
+		newJobs = append(newJobs, job)
+	}
+	if len(newJobs) == 0 {
+		return result, 0, nil
+	}
+	if s.repo != nil {
+		if err := s.repo.createJobs(ctx, newJobs); err != nil {
+			return nil, 0, fmt.Errorf("%w: %w", errQueueStorage, err)
+		}
+	}
+	for _, job := range newJobs {
+		s.registerJobLocked(job)
+	}
+	s.wakeWorker()
+	return result, len(newJobs), nil
 }
 
 // CreateBackfillJob создает задачу дозагрузки недостающих треков релиза.
