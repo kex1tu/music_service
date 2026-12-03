@@ -50,7 +50,9 @@ function puddletagWorkstationComponent(isTagEditor = false) {
         showMobileTagInspector: false,
         isReleaseEditor: isTagEditor,
         releaseTagView: 'common',
-        commonTagSelection: [],
+        inspectedTrackIndex: null,
+        coverEditRevision: 0,
+        isReadingCover: false,
         unavailableTracks: [],
         importErrors: [],
         saveError: '',
@@ -310,17 +312,24 @@ function puddletagWorkstationComponent(isTagEditor = false) {
 
         setReleaseTagView(view) {
             if (view === this.releaseTagView) return;
-            if (view === 'track') {
-                this.commonTagSelection = this.selectedIndices.slice();
-                const index = this.selectedIndices[0] ?? this.displayTracks[0]?._trackIndex;
-                if (index !== undefined) this.selectRow(index, {});
-            } else {
-                this.selectedIndices = this.commonTagSelection.slice();
-                this._selectedSet = new Set(this.selectedIndices);
-                this.lastClickedIndex = null;
-                this.syncTagPanel();
-            }
             this.releaseTagView = view;
+            if (view === 'track' && !this.displayTracks.some(track => track._trackIndex === this.inspectedTrackIndex)) {
+                this.inspectedTrackIndex = this.displayTracks.find(track => this.isTrackSelected(track._trackIndex))?._trackIndex
+                    ?? this.displayTracks[0]?._trackIndex ?? null;
+            }
+            this.syncTagPanel();
+        },
+
+        inspectReleaseTrack(index) {
+            this.inspectedTrackIndex = index;
+            this.syncTagPanel();
+        },
+
+        get tagPanelTrackIndices() {
+            if (this.isReleaseEditor && this.releaseTagView === 'track') {
+                return this.tracks[this.inspectedTrackIndex] ? [this.inspectedTrackIndex] : [];
+            }
+            return this.selectedIndices;
         },
 
         toggleEditorTrack(index) {
@@ -399,13 +408,11 @@ function puddletagWorkstationComponent(isTagEditor = false) {
                         this.$nextTick(() => this.$refs.releaseEditorTitle?.focus());
                     } else {
                         this.$nextTick(() => {
-                            const opener = this.editorOpener;
-                            if (opener?.isConnected && opener.getClientRects().length) opener.focus();
-                            else {
-                                const queueToggle = document.getElementById('queue-pill-toggle');
-                                const fallback = queueToggle?.getClientRects().length ? queueToggle : document.getElementById('release-url');
-                                fallback?.focus();
-                            }
+                            const targets = [
+                                this.editorOpener,
+                                ...['queue-pill-toggle', 'release-url', 'batch-links', 'release-queue-details'].map(id => document.getElementById(id)),
+                            ];
+                            targets.find(target => target?.isConnected && !target.disabled && target.getClientRects().length)?.focus();
                         });
                     }
                 });

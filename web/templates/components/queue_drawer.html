@@ -65,7 +65,7 @@
                     <div class="p-2.5 mb-1 bg-surface-elevated border border-white/[0.1] rounded-md flex items-center justify-between gap-2 shadow-xs">
                         <div class="min-w-0">
                             <div class="text-xs font-semibold text-white flex items-center space-x-1.5">
-                                <span class="w-1.5 h-1.5 rounded-full bg-white/10"></span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-white/70"></span>
                                 <span>Готово к тегированию:</span>
                                 <span class="text-white font-mono" x-text="`${$store.app.queue.readyCount} рел.`"></span>
                             </div>
@@ -120,7 +120,7 @@
                                         Принять
                                     </button>
                                 </template>
-                                <template x-if="j.status === 'READY' && j.is_backfill">
+                                <template x-if="['READY', 'PARTIAL_READY'].includes(j.status) && j.is_backfill">
                                     <button
                                         type="button"
                                         @click="$store.app.queue.openBackfillJobInTagEditor(j)"
@@ -145,11 +145,11 @@
                                     title="Сменить источник релиза">
                                     Источник
                                 </button>
-                                <template x-if="j.status !== 'READY' && j.status !== 'ERROR'">
+                                <template x-if="!['READY', 'ERROR', 'CANCELLED'].includes(j.status)">
                                     <button
                                         type="button"
                                         @click="$store.app.queue.cancelJob(j.id)"
-                                        class="px-2 py-1 bg-white/10 hover:bg-white/10 text-content-secondary rounded text-xs transition border border-surface-border focus-visible:ring-2 focus-visible:ring-white/50">
+                                        class="px-2 py-1 bg-white/10 hover:bg-white/20 text-content-secondary rounded text-xs transition border border-surface-border focus-visible:ring-2 focus-visible:ring-white/50">
                                         Отмена
                                     </button>
                                 </template>
@@ -157,12 +157,12 @@
                                     <button
                                         type="button"
                                         @click="$store.app.queue.retryJob(j.id)"
-                                        class="px-2 py-1 bg-white/10 hover:bg-white/10 text-zinc-950 rounded text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-white/50"
+                                        class="release-button"
                                         title="Повторить загрузку">
                                         Повторить
                                     </button>
                                 </template>
-                                <template x-if="j.status === 'ERROR'">
+                                <template x-if="['ERROR', 'CANCELLED'].includes(j.status)">
                                     <button
                                         type="button"
                                         @click="$store.app.queue.cancelJob(j.id)"

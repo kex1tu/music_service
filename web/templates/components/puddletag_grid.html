@@ -224,7 +224,7 @@
                 <!-- Строки треков (Плотный список, h-11 / 48px) -->
                 <template x-for="track in paginatedTracks" :key="track.path || track._trackIndex">
                     <tr
-                        @click="selectRow(track._trackIndex, $event)"
+                        @click="isReleaseEditor ? (releaseTagView === 'track' ? inspectReleaseTrack(track._trackIndex) : toggleEditorTrack(track._trackIndex)) : selectRow(track._trackIndex, $event)"
                         class="hover:bg-white/[0.03] transition-colors cursor-pointer group h-11"
                         :class="{
                             'bg-white/[0.08] text-white font-medium': isTrackSelected(track._trackIndex),
@@ -464,7 +464,7 @@
                                 </button>
                                 <button
                                     type="button"
-                                    @click="promptDeleteTrack(track)"
+                                    x-show="!isReleaseEditor && !isDownloaderMode" @click="promptDeleteTrack(track)"
                                     title="Удалить трек с диска"
                                     :aria-label="'Удалить трек ' + (track.title || track.name)"
                                     class="w-6 h-6 rounded-sm bg-surface-elevated hover:bg-white/10 text-content-muted hover:text-content-primary flex items-center justify-center transition border border-surface-border hover:border-white/30 shadow-xs">
@@ -525,7 +525,7 @@
                                     <div class="py-1">
                                         <button
                                             type="button"
-                                            @click="closeMobileTrackMenu(); promptDeleteTrack(track)"
+                                            x-show="!isReleaseEditor && !isDownloaderMode" @click="closeMobileTrackMenu(); promptDeleteTrack(track)"
                                             class="w-full text-left px-3 py-2 text-xs text-content-primary hover:bg-white/10 flex items-center space-x-2">
                                             <svg class="w-3.5 h-3.5 text-content-primary" viewBox="0 0 24 24" fill="currentColor"><path d="M7 21q-.825 0-1.412-.587T5 19V6q-.425 0-.712-.288T4 5t.288-.712T5 4h4q0-.425.288-.712T10 3h4q.425 0 .713.288T15 4h4q.425 0 .713.288T20 5t-.288.713T19 6v13q0 .825-.587 1.413T17 21zm3.713-4.288Q11 16.426 11 16V9q0-.425-.288-.712T10 8t-.712.288T9 9v7q0 .425.288.713T10 17t.713-.288m4 0Q15 16.426 15 16V9q0-.425-.288-.712T14 8t-.712.288T13 9v7q0 .425.288.713T14 17t.713-.288"/></svg>
                                             <span>Удалить с диска</span>
@@ -556,8 +556,8 @@
             <span>Теги</span>
         </button>
         <button type="button"
-                @click="promptDeleteSelected()"
-                class="touch-target-44 md:min-w-0 md:min-h-0 md:h-8 px-2.5 sm:px-3 rounded-md bg-white/10 hover:bg-white/10 text-content-primary font-semibold text-xs border border-white/30 transition flex items-center space-x-1.5"
+                x-show="!isReleaseEditor && !isDownloaderMode" @click="promptDeleteSelected()"
+                class="touch-target-44 md:min-w-0 md:min-h-0 md:h-8 px-2.5 sm:px-3 rounded-md bg-white/10 hover:bg-white/20 text-content-primary font-semibold text-xs border border-white/30 transition flex items-center space-x-1.5"
                 title="Удалить выбранные треки с диска">
             <svg class="w-3.5 h-3.5 text-content-primary" viewBox="0 0 24 24" fill="currentColor"><path d="M7 21q-.825 0-1.412-.587T5 19V6q-.425 0-.712-.288T4 5t.288-.712T5 4h4q0-.425.288-.712T10 3h4q.425 0 .713.288T15 4h4q.425 0 .713.288T20 5t-.288.713T19 6v13q0 .825-.587 1.413T17 21zm3.713-4.288Q11 16.426 11 16V9q0-.425-.288-.712T10 8t-.712.288T9 9v7q0 .425.288.713T10 17t.713-.288m4 0Q15 16.426 15 16V9q0-.425-.288-.712T14 8t-.712.288T13 9v7q0 .425.288.713T14 17t.713-.288"/></svg>
             <span class="hidden sm:inline">Удалить</span>
@@ -647,7 +647,7 @@
         <div class="flex items-center space-x-3">
             <template x-if="hasDirtyChanges">
                 <span class="text-content-primary font-semibold flex items-center space-x-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-white/10 animate-pulse"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-white/70 animate-pulse"></span>
                     <span>Не сохранено: <strong x-text="dirtyIndices.size"></strong></span>
                 </span>
             </template>

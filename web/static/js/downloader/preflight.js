@@ -15,6 +15,7 @@ document.addEventListener('alpine:init', () => {
         downloadError: '',
         auditionIndex: null,
         release: null,
+        coverFailed: false,
         tracks: [],
         summary: null,
         selectedIndices: {},
@@ -43,6 +44,7 @@ document.addEventListener('alpine:init', () => {
             this.isLoading = false;
             this.isStartingDownload = false;
             this.release = null;
+            this.coverFailed = false;
             this.preflightId = '';
             this.tracks = [];
             this.summary = null;

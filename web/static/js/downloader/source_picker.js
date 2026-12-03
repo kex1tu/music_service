@@ -303,6 +303,7 @@ document.addEventListener('alpine:init', () => {
         confirmSource() {
             const url = this.activeTab === 'direct' ? this.directUrl.trim() : this.selectedCandidate?.url;
             if (url) return this.executeBind(url);
+            if (this.activeTab === 'direct') this.submitError = 'Вставьте ссылку на дорожку.';
         },
 
         async executeBind(targetUrl) {

@@ -2,7 +2,7 @@
 <dialog id="release-source-picker" class="source-dialog source-dialog-wide" aria-labelledby="release-source-title"
         x-data="{ ...sourcePickerDialog(), get picker() { return $store.releaseSourcePicker }, policySearch: 'loadCandidates' }"
         x-effect="syncDialog(picker.isOpen, picker.activeTab + ':' + picker.selectedCandidateIndex + ':' + picker.isApplying + ':' + $store.soundCloudPicker.isOpen)"
-        x-init="$watch('picker.activeTab', tab => { if (tab === 'compare') $nextTick(() => $refs.comparisonTitle?.focus()) })"
+        x-init="$watch('picker.comparisonRevision', () => $nextTick(() => $refs.comparisonTitle?.focus()))"
         @cancel.prevent="picker.close()" @click.self="picker.close()">
     <div class="source-dialog-shell">
         <header class="source-dialog-header">
@@ -28,8 +28,8 @@
                         @click="picker.activeTab = 'direct'">Вставить ссылку</button>
                 <button type="button" class="release-button" :disabled="!picker.targetTracks.length || picker.isApplying"
                         @click="picker.openSoundCloudSearch()">Поиск SoundCloud</button>
-                <button type="button" class="release-button" x-show="picker.currentCandidate()" :aria-pressed="picker.activeTab === 'compare'"
-                        :disabled="picker.isApplying" @click="picker.activeTab = 'compare'">Сравнение</button>
+                <button type="button" class="release-button" x-show="picker.targetTracks.length && picker.currentCandidate()" :aria-pressed="picker.activeTab === 'compare'"
+                        :disabled="picker.isApplying" @click="picker.showComparison()">Сравнение</button>
             </nav>
 
             <div x-show="picker.activeTab === 'direct'" class="space-y-3">
@@ -56,6 +56,9 @@
                 </div>
                 <p x-show="picker.isLoading" class="source-muted text-sm" role="status">Ищем альтернативные релизы…</p>
                 <p x-show="picker.errorMessage" class="text-sm" role="status" x-text="picker.errorMessage"></p>
+                <p x-show="!picker.isLoading && !picker.targetTracks.length" class="text-sm" role="status">
+                    Целевой треклист не найден. Откройте релиз с дорожками, чтобы сравнить источники.
+                </p>
 
                 <template x-for="group in picker.candidateGroups()" :key="group.type">
                     <section>
@@ -77,7 +80,7 @@
                                         <p x-show="entry.candidate.evaluation?.conflicts?.length" class="text-sm"
                                            x-text="$store.sourcePicker.explain(entry.candidate.evaluation)"></p>
                                     </div>
-                                    <button type="button" class="release-button" :disabled="picker.isApplying"
+                                    <button type="button" class="release-button" :disabled="!picker.targetTracks.length || picker.isApplying"
                                             :aria-label="'Сравнить ' + entry.candidate.title" @click="picker.selectCandidate(entry.index)">Сравнить</button>
                                 </li>
                             </template>

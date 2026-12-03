@@ -169,7 +169,8 @@ const puddletagWorkstationGrid = {
     // ==================== СИНХРОНИЗАЦИЯ ТЕГ-ПАНЕЛИ ====================
 
     syncTagPanel() {
-        if (this.selectedIndices.length === 0) {
+        const indices = this.tagPanelTrackIndices;
+        if (indices.length === 0) {
             // Если ничего не выбрано, очищаем поля
             this.tagPanel = {
                 title: '',
@@ -190,14 +191,14 @@ const puddletagWorkstationGrid = {
         }
 
         const fields = ['title', 'artist', 'album', 'album_artist', 'year', 'genre', 'track_number', 'track_total', 'disc_number', 'disc_total'];
-        const firstTrack = this.tracks[this.selectedIndices[0]] || {};
+        const firstTrack = this.tracks[indices[0]] || {};
         const diffs = {};
 
         for (const f of fields) {
             const firstVal = firstTrack[f] ?? '';
             let isDiff = false;
-            for (let i = 1; i < this.selectedIndices.length; i++) {
-                const t = this.tracks[this.selectedIndices[i]];
+            for (let i = 1; i < indices.length; i++) {
+                const t = this.tracks[indices[i]];
                 if (!t) continue;
                 if (String(t[f] ?? '') !== String(firstVal)) {
                     isDiff = true;
@@ -210,18 +211,20 @@ const puddletagWorkstationGrid = {
 
         this.tagPanelDiff = diffs;
         this.tagPanel.cover_url = firstTrack.cover_preview_url || null;
+        this.tagPanel.cover_base64 = firstTrack.cover_base64 || null;
         this.tagPanel.has_cover = !!firstTrack.has_cover;
     },
 
     onTagPanelInput(field, value) {
-        if (this.selectedIndices.length === 0) return;
+        const indices = this.tagPanelTrackIndices;
+        if (indices.length === 0) return;
 
         let finalVal = value.trim();
         if (field === 'track_number' || field === 'disc_number' || field === 'year' || field === 'track_total' || field === 'disc_total') {
             finalVal = finalVal === '' ? null : Number(finalVal);
         }
 
-        for (const idx of this.selectedIndices) {
+        for (const idx of indices) {
             const track = this.tracks[idx];
             if (track) {
                 track[field] = finalVal;
@@ -257,8 +260,12 @@ const puddletagWorkstationGrid = {
     },
 
     openTrackInInspector(trackIndex, event) {
-        if (this.isReleaseEditor) this.setReleaseTagView('track');
-        this.selectRow(trackIndex, event);
+        if (this.isReleaseEditor) {
+            this.setReleaseTagView('track');
+            this.inspectReleaseTrack(trackIndex);
+        } else {
+            this.selectRow(trackIndex, event);
+        }
         this.openMobileTagInspector();
         this.mobileTrackMenuIndex = null;
     },

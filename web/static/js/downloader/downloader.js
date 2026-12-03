@@ -40,6 +40,14 @@ function downloaderComponent() {
             });
         },
 
+        openWaitingSource(task) {
+            if (task.tracks?.length === 1) {
+                Alpine.store('sourcePicker').openForQueueTrack(task, task.tracks[0]);
+            } else {
+                Alpine.store('releaseSourcePicker').openForJob(task);
+            }
+        },
+
         setMode(mode) {
             this.inputMode = mode;
         },

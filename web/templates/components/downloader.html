@@ -26,6 +26,10 @@
                            x-text="getHumanError(task.error || task.current_step)"></p>
                         <button type="button" x-show="!task.is_redownload && ['READY', 'PARTIAL_READY'].includes(task.status)"
                                 class="release-button" @click="$store.app.queue.openJobInTagEditor(task.id)">Проверить теги</button>
+                        <button type="button" x-show="task.status === 'WAITING_SOURCE'" class="release-button"
+                                @click="openWaitingSource(task)">Выбрать источник</button>
+                        <button type="button" x-show="task.is_redownload && ['READY', 'PARTIAL_READY'].includes(task.status) && task.completed_tracks > (task.confirmed_redownload_tracks || []).length"
+                                class="release-button" @click="$store.app.openRedownloadReplacement(task.id)">Подтвердить замену</button>
                         <button type="button" x-show="task.status === 'ERROR'" class="release-button"
                                 @click="$store.app.queue.retryJob(task.id)">Повторить загрузку</button>
                     </li>
@@ -35,7 +39,7 @@
         </aside>
     </div>
 
-    <div id="release-queue-details">{{ template "downloader_queue" . }}</div>
+    <div id="release-queue-details" tabindex="-1">{{ template "downloader_queue" . }}</div>
 
     <!-- Информационные карточки поддерживаемых источников -->
     {{ template "downloader_sources" . }}

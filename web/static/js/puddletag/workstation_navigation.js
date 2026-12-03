@@ -83,23 +83,11 @@ const puddletagWorkstationNavigation = {
     setActiveReleaseTab(tab) {
         this.activeReleaseTab = tab;
         this.currentPage = 1;
+        this.lastClickedIndex = null;
         this.selectedIndices = [];
         this._selectedSet = new Set();
-        if (tab === 'all') {
-            this.syncTagPanel();
-        } else {
-            const rel = (this.releases || []).find(r => r.jobId === tab);
-            if (rel) {
-                this.tagPanel.album_artist = rel.album_artist || '';
-                this.tagPanel.album = rel.album || '';
-                this.tagPanel.year = rel.year || '';
-                this.tagPanel.genre = rel.genre || '';
-                this.tagPanel.cover_url = rel.coverUrl || null;
-                this.tagPanel.has_cover = !!(rel.coverUrl || rel.coverPath);
-            } else {
-                this.syncTagPanel();
-            }
-        }
+        this.inspectedTrackIndex = this.displayTracks[0]?._trackIndex ?? null;
+        this.syncTagPanel();
     },
 
     /**
@@ -107,6 +95,8 @@ const puddletagWorkstationNavigation = {
      */
     loadJobData(payload) {
         if (!payload) return;
+        this.coverEditRevision++;
+        this.isReadingCover = false;
         this.releaseAlbum = payload.album || {};
         this.saveStatus = 'idle';
         this.jobIds = payload.jobIds || payload.job_ids || (payload.jobId ? [payload.jobId] : (payload.job_id ? [payload.job_id] : []));
@@ -115,7 +105,7 @@ const puddletagWorkstationNavigation = {
         this.releases = payload.releases || [];
         this.activeReleaseTab = 'all';
         this.releaseTagView = 'common';
-        this.commonTagSelection = [];
+        this.inspectedTrackIndex = null;
         this.importErrors = [];
         this.saveError = '';
         this.unavailableTracks = payload.unavailableTracks || [];
@@ -135,18 +125,21 @@ const puddletagWorkstationNavigation = {
         const validTracks = (payload.tracks || []).map((t, idx) => {
             const trackPath = t.path || t.converted_path || '';
             const trackName = (trackPath ? trackPath.split('/').pop() : '') || t.name || t.title || 'Track';
-            const trackCover = t.cover_preview_url || t.cover_url || coverUrl;
+            const jobId = t.job_id || t.jobId || this.jobId || '';
+            const release = this.releases.find(item => item.jobId === jobId) || this.releaseAlbum;
+            const trackCover = t.cover_preview_url || t.cover_url || release.coverUrl
+                || (this.jobIds.length === 1 ? coverUrl : null);
             return {
                 _trackIndex: idx,
-                job_id: t.job_id || t.jobId || this.jobId || (this.jobIds && this.jobIds[0]) || '',
+                job_id: jobId,
                 path: trackPath,
                 name: trackName,
                 title: t.title || '',
-                artist: t.artist || payload.album?.album_artist || payload.album?.artist || '',
-                album: t.album || payload.album?.album || '',
-                album_artist: t.album_artist || payload.album?.album_artist || '',
-                year: t.year || payload.album?.year || null,
-                genre: t.genre || payload.album?.genre || '',
+                artist: t.artist || release.album_artist || release.artist || '',
+                album: t.album || release.album || '',
+                album_artist: t.album_artist || release.album_artist || '',
+                year: t.year || release.year || null,
+                genre: t.genre || release.genre || '',
                 track_number: t.track_number !== undefined && t.track_number !== null ? t.track_number : null,
                 track_total: t.track_total || payload.tracks.length,
                 disc_number: t.disc_number || 1,
@@ -155,10 +148,10 @@ const puddletagWorkstationNavigation = {
                 stream_url: trackPath ? '/api/stream?path=' + encodeURIComponent(trackPath) : '',
                 bitrate: t.bitrate || 320,
                 lyrics_status: t.lyrics_status || 'none',
-                has_cover: !!(t.has_cover || trackCover || hasCover),
+                has_cover: !!(t.has_cover || trackCover || (this.jobIds.length === 1 && hasCover)),
                 cover_preview_url: trackCover,
                 cover_url: t.cover_url || null,
-                cover_base64: t.cover_base64 || payload.coverBase64 || payload.cover_base64 || null
+                cover_base64: t.cover_base64 || (this.jobIds.length === 1 ? payload.coverBase64 || payload.cover_base64 : null) || null
             };
         });
 

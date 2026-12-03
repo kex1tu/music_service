@@ -9,7 +9,7 @@
                 x-text="isReleaseEditor ? (releaseTagView === 'common' ? 'Поля релиза' : 'Поля трека') : 'Инспектор тегов'"></h2>
         </div>
         <div class="text-xs font-mono tabular-nums text-content-muted">
-            <span x-text="selectedTracksCount > 0 ? `Выбрано: ${selectedTracksCount}` : 'Нет выбора'"></span>
+            <span x-text="tagPanelTrackIndices.length > 0 ? `Выбрано: ${tagPanelTrackIndices.length}` : 'Нет выбора'"></span>
         </div>
     </div>
 

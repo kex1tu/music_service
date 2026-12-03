@@ -2,7 +2,7 @@ const puddletagWorkstationFiles = {
     // ==================== УДАЛЕНИЕ ФАЙЛОВ И ПАПОК ====================
 
     promptDeleteTrack(track) {
-        if (!track || !track.path) return;
+        if (this.isReleaseEditor || this.isDownloaderMode || !track || !track.path) return;
         const displayName = (track.artist && track.title) ? `${track.artist} - ${track.title}` : (track.name || track.path);
         const app = Alpine.store('app');
         if (app) {
@@ -53,6 +53,7 @@ const puddletagWorkstationFiles = {
     },
 
     promptDeleteSelected() {
+        if (this.isReleaseEditor || this.isDownloaderMode) return;
         if (!this.selectedIndices || this.selectedIndices.length === 0) {
             const app = Alpine.store('app');
             if (app && app.toast) {

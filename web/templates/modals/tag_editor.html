@@ -27,10 +27,10 @@
             <template x-if="releaseTagView === 'track'">
                 <label class="release-mobile-track-picker">
                     <span>Трек для редактирования</span>
-                    <select class="release-button" @change="if ($event.target.value !== '') selectRow(Number($event.target.value), {})">
-                        <option value="" :selected="selectedTracksCount !== 1 || !paginatedTracks.some(track => track._trackIndex === selectedIndices[0])">Выберите трек</option>
-                        <template x-for="track in paginatedTracks" :key="track._trackIndex">
-                            <option :value="track._trackIndex" :selected="selectedTracksCount === 1 && selectedIndices[0] === track._trackIndex"
+                    <select class="release-button" x-model.number="inspectedTrackIndex" @change="inspectReleaseTrack(Number($event.target.value))">
+                        <option value="" disabled>Выберите трек</option>
+                        <template x-for="track in displayTracks" :key="track._trackIndex">
+                            <option :value="track._trackIndex"
                                     x-text="(track.track_number ? track.track_number + '. ' : '') + (track.title || track.name)"></option>
                         </template>
                     </select>
@@ -85,7 +85,7 @@
                 <span x-show="isDownloaderMode" x-text="'Готово к импорту: ' + tracks.length"></span>
                 <span x-show="tagChanges.length" x-text="' · Изменено: ' + tagChanges.length"></span>
             </p>
-            <button type="button" @click="saveAllChanges()" :disabled="isSaving || (isDownloaderMode ? !tracks.length : !hasDirtyChanges)"
+            <button type="button" @click="saveAllChanges()" :disabled="isSaving || isReadingCover || (isDownloaderMode ? !tracks.length : !hasDirtyChanges)"
                     class="release-button release-button-primary"
                     x-text="isDownloaderMode ? (isSaving ? 'Импортируем…' : 'Импортировать треки (' + tracks.length + ')') : (isSaving ? 'Сохраняем…' : 'Сохранить теги')"></button>
         </footer>

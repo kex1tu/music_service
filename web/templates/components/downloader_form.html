@@ -153,7 +153,7 @@
                 <label for="batch-links" class="text-sm font-semibold">Ссылки для загрузки</label>
                 <span class="source-muted text-sm font-mono tabular-nums" role="status" x-text="'Ссылок: ' + parsedBatchUrls.length"></span>
             </div>
-            <textarea id="batch-links" class="source-input source-batch-input" rows="5" spellcheck="false"
+            <textarea id="batch-links" x-ref="batchLinks" class="source-input source-batch-input" rows="5" spellcheck="false"
                       aria-describedby="batch-links-hint batch-links-error" :aria-invalid="!!batchError"
                       x-model="batchUrlsText" @input="batchError = ''" :disabled="isSubmitting"
                       placeholder="https://music.yandex.ru/album/…&#10;https://soundcloud.com/…"></textarea>

@@ -14,7 +14,7 @@
     <header class="release-preview-header">
         <h2 id="preflight-title" x-ref="preflightTitle" tabindex="-1" class="text-xl font-semibold tracking-tight">Предпросмотр релиза</h2>
         <button type="button" class="release-button shrink-0 whitespace-nowrap" :disabled="$store.preflight.isStartingDownload"
-                @click="$store.preflight.close(); $refs.releaseUrl.focus()">К ссылке</button>
+                @click="$store.preflight.close(); (inputMode === 'batch' ? $refs.batchLinks : $refs.releaseUrl)?.focus()">К ссылке</button>
     </header>
 
     <p x-show="$store.preflight.isLoading" role="status" class="release-preview-message">Проверяем треклист и совпадения в медиатеке…</p>
@@ -27,9 +27,13 @@
         <div class="release-preview-content">
             <div class="release-identity">
                 <div class="release-cover">
-                    <img x-show="$store.preflight.release.cover_url" :src="$store.preflight.release.cover_url || null"
-                         @error="$event.target.hidden = true" alt="" class="h-full w-full object-cover">
-                    <svg x-show="!$store.preflight.release.cover_url" class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <template x-for="request in [$store.preflight.requestId]" :key="request">
+                        <img x-show="$store.preflight.release?.cover_url && !$store.preflight.coverFailed"
+                             :src="$store.preflight.release?.cover_url || null"
+                             @error="if (request === $store.preflight.requestId) $store.preflight.coverFailed = true"
+                             alt="" class="h-full w-full object-cover">
+                    </template>
+                    <svg x-show="!$store.preflight.release.cover_url || $store.preflight.coverFailed" class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                         <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
                     </svg>
                 </div>

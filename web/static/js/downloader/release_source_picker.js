@@ -5,6 +5,7 @@ document.addEventListener('alpine:init', () => {
         isLoading: false,
         isParsingUrl: false,
         isApplying: false,
+        comparisonRevision: 0,
         activeTab: 'candidates', // 'candidates' | 'direct' | 'compare'
 
         jobId: null,
@@ -206,14 +207,20 @@ document.addEventListener('alpine:init', () => {
         },
 
         selectCandidate(idx) {
-            if (!this.candidates[idx]) return;
+            if (!this.targetTracks.length || !this.candidates[idx]) return;
             if (idx !== this.selectedCandidateIndex) {
                 this.selectedCandidateIndex = idx;
                 this.applyError = '';
                 this.manualOverrides = {};
                 this.activeRemapTargetIdx = null;
             }
+            this.showComparison();
+        },
+
+        showComparison() {
+            if (!this.targetTracks.length || !this.currentCandidate()) return;
             this.activeTab = 'compare';
+            this.comparisonRevision++;
         },
 
         currentCandidate() {
@@ -393,7 +400,7 @@ document.addEventListener('alpine:init', () => {
             this.manualOverrides = {};
             this.activeRemapTargetIdx = null;
             this.applyError = '';
-            this.activeTab = 'compare';
+            this.showComparison();
         },
     });
 });

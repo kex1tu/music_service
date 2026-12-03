@@ -108,7 +108,7 @@
                 <label class="source-field">
                     <span>Ссылка на дорожку</span>
                     <input type="text" inputmode="url" autocomplete="off" class="source-input" x-model="picker.directUrl"
-                           :disabled="picker.isSubmitting" @input="stopPreview(); picker.submitError = null" placeholder="https://…">
+                           @keydown.enter.prevent="picker.confirmSource()" :disabled="picker.isSubmitting" @input="stopPreview(); picker.submitError = null" placeholder="https://…">
                 </label>
                 <button type="button" class="release-button" :disabled="!picker.directUrl.trim() || picker.isSubmitting"
                         :aria-pressed="!!previewUrl" @click="listenTo(picker.directUrl.trim(), 'Фрагмент по ссылке')"
