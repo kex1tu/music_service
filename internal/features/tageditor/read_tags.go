@@ -15,7 +15,7 @@ import (
 
 // GetTags считывает теги для одного аудиофайла либо собирает сводку по всей директории (альбому).
 func (s *Service) GetTags(ctx context.Context, relPath string, asAlbum ...bool) (*GetTagsResponse, error) {
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	fullPath, isTmp, err := s.resolveLiteralPath(relPath)
 	if err != nil {
 		return nil, err
 	}

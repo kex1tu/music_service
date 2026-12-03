@@ -253,6 +253,8 @@ paths:
     $ref: paths/tags.yaml#/x-path-items/tags
   /api/tags/batch:
     $ref: paths/tags.yaml#/x-path-items/tags-batch
+  /api/tags/batch-edit:
+    $ref: paths/tags.yaml#/x-path-items/tags-batch-edit
   /api/tags/cover:
     $ref: paths/tags.yaml#/x-path-items/tags-cover
   /api/tags/covers/search:
@@ -475,6 +477,8 @@ paths:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-tag-issues-fix-selected
   /tags/batch:
     $ref: paths/tags.yaml#/x-path-items/tags-batch
+  /tags/batch-edit:
+    $ref: paths/tags.yaml#/x-path-items/tags-batch-edit
   /tags/cover:
     $ref: paths/tags.yaml#/x-path-items/tags-cover
   /tags/covers/search:
