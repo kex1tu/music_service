@@ -1,0 +1,23 @@
+type: object
+required: [success, track_results]
+properties:
+  success:
+    type: boolean
+  track_results:
+    type: array
+    items:
+      type: object
+      required: [path, status]
+      properties:
+        path:
+          type: string
+        status:
+          type: string
+          enum: [saved, failed]
+        error:
+          type: string
+  cover_status:
+    type: string
+    enum: [saved, partial, failed, skipped]
+  cover_error:
+    type: string
