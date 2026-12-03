@@ -66,11 +66,22 @@ type BatchSaveRequest struct {
 		Year        *int   `json:"year"`
 		Genre       string `json:"genre"`
 	} `json:"album"`
-	Tracks      []TrackTags `json:"tracks"`
-	SourceDir   string      `json:"source_dir"`
-	CoverBase64 string      `json:"cover_base64,omitempty"`
-	CoverURL    string      `json:"cover_url,omitempty"`
-	Reorganize  bool        `json:"reorganize"`
+	Tracks       []TrackTags               `json:"tracks"`
+	CoverUploads map[string]string         `json:"cover_uploads,omitempty"`
+	TrackEdits   map[string]BatchTrackEdit `json:"track_edits,omitempty"`
+	SourceDir    string                    `json:"source_dir"`
+	CoverBase64  string                    `json:"cover_base64,omitempty"`
+	CoverURL     string                    `json:"cover_url,omitempty"`
+	Reorganize   bool                      `json:"reorganize"`
+}
+
+// BatchTrackEdit contains explicit overrides keyed by source track path.
+type BatchTrackEdit struct {
+	ClearYear   bool   `json:"clear_year,omitempty"`
+	ClearGenre  bool   `json:"clear_genre,omitempty"`
+	RemoveCover bool   `json:"remove_cover,omitempty"`
+	CoverUpload string `json:"cover_upload,omitempty"`
+	CoverURL    string `json:"cover_url,omitempty"`
 }
 
 // BatchSaveResponse представляет результат пакетного сохранения тегов.

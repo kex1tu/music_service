@@ -33,9 +33,12 @@ func (s *Service) GetCover(ctx context.Context, relPath string) (*CoverInfo, err
 
 	// 1. Попытка прочесть встроенный APIC фрейм из MP3
 	if strings.EqualFold(filepath.Ext(fullPath), ".mp3") {
-		cover, err := id3.ReadCover(fullPath)
+		cover, placement, err := id3.ReadCoverState(fullPath)
 		if err == nil && cover != nil && len(cover.Data) > 0 {
 			return cover, nil
+		}
+		if placement == id3.CoverRemoved {
+			return nil, ErrCoverNotFound
 		}
 	}
 
@@ -491,6 +494,46 @@ func (s *Service) downloadImage(ctx context.Context, rawURL string) ([]byte, err
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	return downloadCoverImage(ctx, client, rawURL)
+}
+
+func (s *Service) downloadBatchCover(ctx context.Context, rawURL string) ([]byte, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || !isCatalogCoverURL(u) {
+		return nil, fmt.Errorf("адрес обложки вне каталогов приложения")
+	}
+
+	client := http.Client{Timeout: 10 * time.Second}
+	if s.httpClient != nil {
+		client = *s.httpClient
+	}
+	priorRedirect := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 || !isCatalogCoverURL(req.URL) {
+			return fmt.Errorf("перенаправление за пределы каталога обложек")
+		}
+		if priorRedirect != nil {
+			return priorRedirect(req, via)
+		}
+		return nil
+	}
+	return downloadCoverImage(ctx, &client, u.String())
+}
+
+func isCatalogCoverURL(u *url.URL) bool {
+	if u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, domain := range []string{"mzstatic.com", "dzcdn.net", "yandex.net", "coverartarchive.org", "archive.org"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+func downloadCoverImage(ctx context.Context, client *http.Client, rawURL string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err

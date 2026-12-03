@@ -14,6 +14,12 @@ func applyFrame(id string, data []byte, tags *TrackTags) {
 		if len(data) > 1 && data[0] == 3 {
 			description, value, ok := strings.Cut(string(data[1:]), "\x00")
 			value = strings.TrimRight(value, "\x00")
+			if ok && description == coverPlacementDescription {
+				placement := CoverPlacement(value)
+				if placement == CoverRemoved || placement == CoverTrackOnly {
+					tags.CoverPlacement = placement
+				}
+			}
 			if ok && strings.EqualFold(description, sourceURLDescription) && !strings.ContainsRune(value, 0) {
 				tags.SourceURL = strings.TrimSpace(value)
 			}

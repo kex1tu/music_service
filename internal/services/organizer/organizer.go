@@ -58,8 +58,9 @@ func (r *OrganizerResult) Complete() bool {
 }
 
 type targetAlbumInfo struct {
-	fullDir    string
-	sourceDirs map[string]bool
+	fullDir         string
+	sourceDirs      map[string]bool
+	keepSourceCover bool
 }
 
 // Service manages organizing and moving files in the music library with strict sandbox isolation.
@@ -330,11 +331,38 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 		if trCopy.TrackNumber <= 0 {
 			trCopy.TrackNumber = 1
 		}
+		writeTags := func(path string) error {
+			if err := id3.WriteTags(path, trCopy, nil); err != nil {
+				return fmt.Errorf("failed to write tags: %w", err)
+			}
+			if trCopy.CoverEdit != nil {
+				trCopy.HasCover = len(trCopy.CoverEdit.Data) > 0
+				return syncEditedTrackCover(sourceSandbox, path, trCopy.CoverEdit)
+			}
+			return nil
+		}
+		// Apply explicit edits at the source before deciding whether the destination
+		// is an identical copy. A failed edit leaves the source available for retry.
+		prepared := trCopy.ExplicitImportEdit && srcFullPath != destFullPath
+		if prepared {
+			var index TrackChanger
+			if sourceSandbox == s.musicSandbox {
+				index = s.trackIndex
+			}
+			if err := ApplyTrackChange(ctx, index, srcFullPath, srcFullPath, false, func() error {
+				return writeTags(srcFullPath)
+			}); err != nil {
+				result.Status = "tag_error"
+				result.Error = err.Error()
+				continue
+			}
+		}
+
 		var tagErr error
 		actualDestFull, err := MoveIndexedTrack(ctx, s.trackIndex, srcFullPath, destFullPath, false, func(actual string) error {
 			trCopy.Path, _ = s.musicSandbox.ToRelative(actual)
-			if err := id3.WriteTags(actual, trCopy, nil); err != nil {
-				tagErr = fmt.Errorf("failed to write tags: %w", err)
+			if !prepared {
+				tagErr = writeTags(actual)
 			}
 			return tagErr
 		})
@@ -367,6 +395,7 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 			}
 			albumInfoMap[albumDir] = info
 		}
+		info.keepSourceCover = info.keepSourceCover || trCopy.CoverEdit == nil
 		info.sourceDirs[srcDir] = true
 		parentDir := filepath.Dir(srcDir)
 		if parentDir != srcDir {
@@ -381,11 +410,10 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 			_ = saveBase64Cover(filepath.Join(info.fullDir, "cover.jpg"), coverBase64)
 		}
 
-		// Try copying covers from track source directories
-		copyCoverFromSources(info.sourceDirs, info.fullDir)
-
-		// Fallback to top-level sourceDir cover
-		s.moveSourceCover(sourceDir, info.fullDir)
+		if info.keepSourceCover {
+			copyCoverFromSources(info.sourceDirs, info.fullDir)
+			s.moveSourceCover(sourceDir, info.fullDir)
+		}
 
 		// Fallback to extracting embedded APIC cover from moved tracks if no directory cover exists
 		if !hasCoverInDir(info.fullDir) {

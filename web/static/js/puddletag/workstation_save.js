@@ -6,7 +6,7 @@ const puddletagWorkstationSave = {
     },
 
     async saveAllChanges() {
-        if (this.isSaving) return;
+        if (this.isSaving || this.isReadingCover) return;
         this.saveEdit();
         if (!this.isDownloaderMode && this.dirtyIndices.size === 0) {
             Alpine.store('app').toast('Нет несохраненных изменений', 'info');
@@ -81,21 +81,51 @@ const puddletagWorkstationSave = {
 
         for (const [jobId, tracks] of byJob) {
             const release = this.releases.find(item => item.jobId === jobId) || this.releaseAlbum;
-            const album = {
-                album_artist: release.album_artist || release.albumArtist || '',
-                album: release.album || '',
-                year: Number(release.year) || null,
-                genre: release.genre || '',
+            const commonTag = (field, fallback) => {
+                const value = tracks[0][field];
+                return tracks.every(track => track[field] === value) ? value : fallback;
             };
+            const album = {
+                album_artist: commonTag('album_artist', release.album_artist || release.albumArtist) || '',
+                album: commonTag('album', release.album) || '',
+                year: Number(commonTag('year', release.year)) || null,
+                genre: commonTag('genre', release.genre) || '',
+            };
+            const trackEdits = {};
+            const coverUploads = {};
+            const coverUploadKeys = new Map();
+            let hasCoverEdits = false;
+            const albumTracks = tracks.map(track => {
+                const index = track._trackIndex;
+                const { coverEdit, cover_preview_url, cover_base64, cover_url, ...tags } = track;
+                const edit = { ...coverEdit };
+                if (coverEdit) hasCoverEdits = true;
+                if (edit.cover_base64) {
+                    const image = edit.cover_base64;
+                    if (!coverUploadKeys.has(image)) {
+                        const key = String(coverUploadKeys.size);
+                        coverUploadKeys.set(image, key);
+                        coverUploads[key] = image;
+                    }
+                    edit.cover_upload = coverUploadKeys.get(image);
+                    delete edit.cover_base64;
+                }
+                if (!track.year && this.isCellDirty(index, 'year')) edit.clear_year = true;
+                if (!track.genre && this.isCellDirty(index, 'genre')) edit.clear_genre = true;
+                if (Object.keys(edit).length) trackEdits[track.path] = edit;
+                return tags;
+            });
             const title = album.album || tracks[0].album || tracks[0].title;
             try {
                 const result = await window.api.tags.batchSave({
                     album,
-                    tracks,
+                    tracks: albumTracks,
+                    cover_uploads: coverUploads,
                     source_dir: this.jobIds.length === 1 ? this.currentPath : `tmp_downloads/${jobId}/converted`,
                     target_album_path: release.targetAlbumPath || undefined,
-                    cover_base64: tracks[0].cover_base64 || '',
-                    cover_url: tracks[0].cover_url || release.coverUrl || '',
+                    track_edits: trackEdits,
+                    cover_base64: hasCoverEdits ? '' : tracks[0].cover_base64 || '',
+                    cover_url: hasCoverEdits ? '' : tracks[0].cover_url || release.coverUrl || '',
                     reorganize: true,
                 });
                 const confirmed = (result.track_results || []).filter(item => item.status === 'moved');
@@ -161,6 +191,7 @@ const puddletagWorkstationSave = {
         const tracks = [];
         const originals = [];
         const dirty = new Set();
+        const selected = [];
         for (const track of this.tracks) {
             const oldIndex = track._trackIndex;
             if (imported.has(oldIndex)) continue;
@@ -168,6 +199,7 @@ const puddletagWorkstationSave = {
             tracks.push({ ...track, _trackIndex: index });
             originals.push({ ...this.originalTracks[oldIndex], _trackIndex: index });
             if (this.dirtyIndices.has(oldIndex)) dirty.add(index);
+            if (this.isTrackSelected(oldIndex)) selected.push(index);
         }
         this.tracks = tracks;
         this.originalTracks = originals;
@@ -176,9 +208,9 @@ const puddletagWorkstationSave = {
         this.activeReleaseTab = 'all';
         this.currentPage = 1;
         this.releaseTagView = 'common';
-        this.commonTagSelection = [];
+        this.inspectedTrackIndex = null;
         this.lastClickedIndex = null;
-        this.selectedIndices = tracks.map(track => track._trackIndex);
+        this.selectedIndices = selected;
         this._selectedSet = new Set(this.selectedIndices);
         this.syncTagPanel();
     },

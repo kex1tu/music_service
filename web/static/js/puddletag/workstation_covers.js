@@ -22,41 +22,46 @@ const puddletagWorkstationCovers = {
             return;
         }
 
+        const targets = this.coverTargetTracks();
+        const edit = ++this.coverEditRevision;
+        this.isReadingCover = true;
         const reader = new FileReader();
-        reader.onload = (e) => {
-            const base64 = e.target.result;
-            this.tagPanel.cover_url = base64;
-            this.tagPanel.has_cover = true;
-
-            // Применяем ко всем выбранным или ко всем трекам
-            const targetIndices = this.selectedIndices.length > 0 ? this.selectedIndices : this.tracks.map((_, i) => i);
-            for (const idx of targetIndices) {
-                const t = this.tracks[idx];
-                if (t) {
-                    t.cover_preview_url = base64;
-                    t.cover_base64 = base64;
-                    t.has_cover = true;
-                    this.dirtyIndices.add(idx);
-                }
-            }
+        reader.onload = () => {
+            if (edit !== this.coverEditRevision) return;
+            this.applyCoverEdit(targets, { cover_base64: reader.result }, reader.result);
             Alpine.store('app').toast('Обложка применена к выбранным трекам', 'success');
+        };
+        reader.onerror = () => Alpine.store('app').toast('Не удалось прочитать обложку', 'error');
+        reader.onloadend = () => {
+            if (edit === this.coverEditRevision) this.isReadingCover = false;
         };
         reader.readAsDataURL(file);
     },
 
-    removeCover() {
-        this.tagPanel.cover_url = null;
-        this.tagPanel.has_cover = false;
-        const targetIndices = this.selectedIndices.length > 0 ? this.selectedIndices : this.tracks.map((_, i) => i);
-        for (const idx of targetIndices) {
-            const t = this.tracks[idx];
-            if (t) {
-                t.cover_preview_url = null;
-                t.cover_base64 = null;
-                t.has_cover = false;
-                this.dirtyIndices.add(idx);
-            }
+    coverTargetTracks() {
+        const indices = this.tagPanelTrackIndices;
+        if (!this.isReleaseEditor && !indices.length) return this.tracks.slice();
+        return indices.map(index => this.tracks[index]).filter(Boolean);
+    },
+
+    applyCoverEdit(tracks, edit, preview) {
+        for (const track of tracks) {
+            if (this.tracks[track._trackIndex] !== track) continue;
+            track.cover_preview_url = preview;
+            track.cover_url = edit.cover_url || null;
+            track.cover_base64 = edit.cover_base64 || null;
+            track.has_cover = Boolean(preview);
+            if (this.isDownloaderMode) track.coverEdit = edit;
+            this.dirtyIndices.add(track._trackIndex);
         }
+        this.syncTagPanel();
+    },
+
+    removeCover() {
+        this.coverEditRevision++;
+        this.isReadingCover = false;
+        this.applyCoverEdit(this.coverTargetTracks(), { remove_cover: true }, null);
+        this.tagPanel.cover_base64 = null;
         Alpine.store('app').toast('Обложка удалена у выбранных треков', 'info');
     },
 
@@ -126,22 +131,11 @@ const puddletagWorkstationCovers = {
     selectCover(item) {
         if (!item || !item.cover_url) return;
 
-        this.tagPanel.cover_url = item.cover_url;
-        this.tagPanel.has_cover = true;
-
-        const targetIndices = this.selectedIndices.length > 0 ? this.selectedIndices : this.tracks.map((_, i) => i);
-        for (const idx of targetIndices) {
-            const t = this.tracks[idx];
-            if (t) {
-                t.cover_preview_url = item.cover_url;
-                t.cover_url = item.cover_url;
-                t.has_cover = true;
-                this.dirtyIndices.add(idx);
-            }
-        }
-
-        // Фоновая конвертация в base64 для надежного сохранения
-        this.fetchCoverBase64(item.cover_url);
+        const targets = this.coverTargetTracks();
+        const edit = ++this.coverEditRevision;
+        this.isReadingCover = false;
+        this.applyCoverEdit(targets, { cover_url: item.cover_url }, item.cover_url);
+        if (!this.isDownloaderMode) this.fetchCoverBase64(item.cover_url, targets, edit);
 
         this.closeCoverGallery();
         const srcLabel = (item.source || 'ONLINE').toUpperCase();
@@ -149,7 +143,7 @@ const puddletagWorkstationCovers = {
         Alpine.store('app').toast(`Выбрана обложка ${srcLabel}${resLabel}`, 'success');
     },
 
-    async fetchCoverBase64(url) {
+    async fetchCoverBase64(url, tracks, edit) {
         if (!url) return;
         try {
             const res = await window.api.raw(url);
@@ -158,14 +152,8 @@ const puddletagWorkstationCovers = {
                 const reader = new FileReader();
                 reader.onload = (e) => {
                     const b64 = e.target.result;
-                    this.tagPanel.cover_base64 = b64;
-                    const targetIndices = this.selectedIndices.length > 0 ? this.selectedIndices : this.tracks.map((_, i) => i);
-                    for (const idx of targetIndices) {
-                        const t = this.tracks[idx];
-                        if (t) {
-                            t.cover_base64 = b64;
-                        }
-                    }
+                    if (edit !== this.coverEditRevision) return;
+                    this.applyCoverEdit(tracks, { cover_url: url, cover_base64: b64 }, url);
                 };
                 reader.readAsDataURL(blob);
             }

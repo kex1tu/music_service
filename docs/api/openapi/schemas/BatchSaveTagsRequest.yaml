@@ -24,6 +24,32 @@ properties:
     type: array
     items:
       $ref: TrackTags.yaml
+  track_edits:
+    type: object
+    description: Явные правки по значению tracks[].path. Отсутствие записи сохраняет прежнюю обработку дорожки.
+    additionalProperties:
+      type: object
+      properties:
+        clear_year:
+          type: boolean
+          description: Очистить год без подстановки года альбома.
+        clear_genre:
+          type: boolean
+          description: Очистить жанр без подстановки жанра альбома.
+        remove_cover:
+          type: boolean
+          description: Удалить обложку дорожки. Несовместимо с cover_upload и cover_url.
+        cover_upload:
+          type: string
+          description: Ключ новой обложки в cover_uploads.
+        cover_url:
+          type: string
+          description: Адрес новой обложки, используемый при отсутствии cover_upload.
+  cover_uploads:
+    type: object
+    description: Загруженные обложки в base64. Несколько дорожек могут ссылаться на один ключ.
+    additionalProperties:
+      type: string
   source_dir:
     type: string
     description: Исходная директория треков (не используется, если задан target_album_path)

@@ -138,13 +138,16 @@ func (s *Service) GetTrackCover(ctx context.Context, idOrHash string) ([]byte, s
 
 	// 1. Попытка извлечь встроенный APIC фрейм
 	if strings.EqualFold(filepath.Ext(fullPath), ".mp3") {
-		cover, err := id3.ReadCover(fullPath)
+		cover, placement, err := id3.ReadCoverState(fullPath)
 		if err == nil && cover != nil && len(cover.Data) > 0 {
 			mime := cover.MimeType
 			if mime == "" {
 				mime = "image/jpeg"
 			}
 			return cover.Data, mime, nil
+		}
+		if placement == id3.CoverRemoved {
+			return nil, "", ErrFileNotFound
 		}
 	}
 

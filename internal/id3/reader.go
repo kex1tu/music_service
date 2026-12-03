@@ -73,16 +73,22 @@ func readTagsFromFile(ctx context.Context, file *os.File, relPath string) (*Trac
 
 // ReadCover извлекает фронтальную обложку (APIC type=3 или первую доступную).
 func ReadCover(filePath string) (*CoverInfo, error) {
+	cover, _, err := ReadCoverState(filePath)
+	return cover, err
+}
+
+// ReadCoverState also reports whether the track uses individual artwork.
+func ReadCoverState(filePath string) (*CoverInfo, CoverPlacement, error) {
 	file, err := safefs.Open(filePath)
 	if err != nil {
-		return nil, err
+		return nil, CoverDefault, err
 	}
 	defer file.Close()
 
 	header := make([]byte, 10)
 	n, err := io.ReadFull(file, header)
 	if err != nil || n < 10 || string(header[0:3]) != "ID3" {
-		return nil, nil
+		return nil, CoverDefault, nil
 	}
 
 	version := header[3]
@@ -97,7 +103,7 @@ func ReadCover(filePath string) (*CoverInfo, error) {
 		}
 	})
 
-	return cover, nil
+	return cover, tags.CoverPlacement, nil
 }
 
 // parseFrames последовательно читает и разбирает фреймы ID3v2 тега.

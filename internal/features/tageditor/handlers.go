@@ -89,6 +89,10 @@ func (m *Module) BatchSaveTags(w http.ResponseWriter, r *http.Request) {
 
 	res, err := m.service.BatchSaveTags(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, ErrInvalidTrackEdits) {
+			httputil.RespondError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied: invalid path")
 		} else {

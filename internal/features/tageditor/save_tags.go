@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/id3"
@@ -80,8 +81,13 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 		}
 	}
 
+	if err := s.applyBatchTrackEdits(ctx, req.Tracks, req.TrackEdits, req.CoverUploads); err != nil {
+		return nil, err
+	}
+
 	// Каскадное распространение полей альбома на треки, если они пустые
 	for i := range req.Tracks {
+		edit := req.TrackEdits[req.Tracks[i].Path]
 		if strings.TrimSpace(req.Tracks[i].Album) == "" {
 			if strings.TrimSpace(req.Album.Album) != "" && !strings.EqualFold(req.Album.Album, "singles") && !strings.EqualFold(req.Album.Album, "single") {
 				req.Tracks[i].Album = strings.TrimSpace(req.Album.Album)
@@ -96,10 +102,10 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 		if strings.TrimSpace(req.Tracks[i].AlbumArtist) == "" {
 			req.Tracks[i].AlbumArtist = strings.TrimSpace(req.Album.AlbumArtist)
 		}
-		if req.Album.Year != nil && *req.Album.Year > 0 && req.Tracks[i].Year == 0 {
+		if req.Album.Year != nil && *req.Album.Year > 0 && req.Tracks[i].Year == 0 && !edit.ClearYear {
 			req.Tracks[i].Year = *req.Album.Year
 		}
-		if strings.TrimSpace(req.Album.Genre) != "" && strings.TrimSpace(req.Tracks[i].Genre) == "" {
+		if strings.TrimSpace(req.Album.Genre) != "" && strings.TrimSpace(req.Tracks[i].Genre) == "" && !edit.ClearGenre {
 			req.Tracks[i].Genre = strings.TrimSpace(req.Album.Genre)
 		}
 	}
@@ -144,4 +150,89 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 		Tracks:         res.Tracks,
 	}
 	return response, nil
+}
+
+// Resolve and validate all explicit artwork before moving any track.
+func (s *Service) applyBatchTrackEdits(ctx context.Context, tracks []TrackTags, edits map[string]BatchTrackEdit, uploads map[string]string) error {
+	if len(edits) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	byPath := make(map[string]*TrackTags, len(tracks))
+	for i := range tracks {
+		path := tracks[i].Path
+		if _, repeated := byPath[path]; repeated {
+			byPath[path] = nil
+		} else {
+			byPath[path] = &tracks[i]
+		}
+	}
+	covers := make(map[string]*id3.CoverInfo)
+	coverBytes := 0
+	for path, edit := range edits {
+		track := byPath[path]
+		if track == nil || (edit.RemoveCover && (edit.CoverUpload != "" || edit.CoverURL != "")) {
+			return fmt.Errorf("%w: %q", ErrInvalidTrackEdits, path)
+		}
+		track.ExplicitImportEdit = true
+		if edit.ClearYear {
+			track.Year = 0
+		}
+		if edit.ClearGenre {
+			track.Genre = ""
+		}
+		if edit.RemoveCover {
+			track.CoverEdit = &id3.CoverInfo{}
+			continue
+		}
+		key := edit.CoverURL
+		var upload string
+		if edit.CoverUpload != "" {
+			var exists bool
+			upload, exists = uploads[edit.CoverUpload]
+			if !exists || upload == "" {
+				return fmt.Errorf("%w: обложка не передана для %q", ErrInvalidTrackEdits, path)
+			}
+			key = "upload:" + edit.CoverUpload
+		}
+		if key == "" {
+			continue
+		}
+		if covers[key] == nil {
+			cover, err := s.resolveBatchCover(ctx, upload, edit.CoverURL)
+			if err != nil {
+				return err
+			}
+			coverBytes += len(cover.Data)
+			if coverBytes > 20*1024*1024 {
+				return fmt.Errorf("%w: общий размер обложек превышает 20 МиБ", ErrInvalidTrackEdits)
+			}
+			covers[key] = cover
+		}
+		track.CoverEdit = covers[key]
+	}
+	return nil
+}
+
+func (s *Service) resolveBatchCover(ctx context.Context, upload, coverURL string) (*id3.CoverInfo, error) {
+	var data []byte
+	var err error
+	if upload != "" {
+		raw := upload
+		if strings.HasPrefix(raw, "data:") {
+			_, raw, _ = strings.Cut(raw, ",")
+		}
+		data, err = base64.StdEncoding.DecodeString(raw)
+	} else {
+		data, err = s.downloadBatchCover(ctx, coverURL)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: не удалось получить обложку: %v", ErrInvalidTrackEdits, err)
+	}
+	data, mime := id3.OptimizeCoverForID3(data, 0, 0)
+	if len(data) == 0 {
+		return nil, fmt.Errorf("%w: не удалось прочитать изображение обложки", ErrInvalidTrackEdits)
+	}
+	return &id3.CoverInfo{Data: data, MimeType: mime}, nil
 }

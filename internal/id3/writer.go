@@ -14,6 +14,9 @@ import (
 // WriteTags записывает канонические теги стандарта ID3v2.4 в MP3-файл.
 func WriteTags(filePath string, tags TrackTags, cover *CoverInfo) error {
 	// Считываем существующие фреймы для сохранения нетипизированных тегов (COMM, TCOP, ISRC и др.)
+	if tags.CoverEdit != nil {
+		cover = tags.CoverEdit
+	}
 	existingFrames, _ := ReadRawFrames(filePath)
 	return writeTags(filePath, tags, cover, existingFrames, tags.SourceURL != "")
 }
@@ -126,8 +129,15 @@ func writeTags(filePath string, tags TrackTags, cover *CoverInfo, existingFrames
 		// Инвариант: тексты песен не вшиваются в MP3
 		"USLT": true, "SYLT": true,
 	}
-	if cover != nil && len(cover.Data) > 0 {
-		managed["APIC"] = true
+	if cover != nil {
+		managed["APIC"] = tags.CoverEdit != nil || len(cover.Data) > 0
+	}
+	if tags.CoverEdit != nil {
+		placement := CoverTrackOnly
+		if len(tags.CoverEdit.Data) == 0 {
+			placement = CoverRemoved
+		}
+		writeTextFrame(&framesBuf, "TXXX", coverPlacementDescription+"\x00"+string(placement))
 	}
 	if tags.ISRC != "" {
 		managed["TSRC"] = true
@@ -138,6 +148,9 @@ func writeTags(filePath string, tags TrackTags, cover *CoverInfo, existingFrames
 	}
 
 	for _, ef := range existingFrames {
+		if cover != nil && ef.ID == "TXXX" && ExtractTXXXDesc(ef.Data) == coverPlacementDescription {
+			continue
+		}
 		if replaceSource && ef.ID == "TXXX" && strings.EqualFold(ExtractTXXXDesc(ef.Data), sourceURLDescription) {
 			continue
 		}

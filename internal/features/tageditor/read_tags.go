@@ -52,23 +52,25 @@ func (s *Service) readSingleFileTags(ctx context.Context, fullPath, relPath stri
 	}
 
 	var coverPath *string
-	trackBase := strings.TrimSuffix(fullPath, filepath.Ext(fullPath))
-	trackRelBase := strings.TrimSuffix(relPath, filepath.Ext(relPath))
+	if tags.CoverPlacement != id3.CoverRemoved {
+		trackBase := strings.TrimSuffix(fullPath, filepath.Ext(fullPath))
+		trackRelBase := strings.TrimSuffix(relPath, filepath.Ext(relPath))
 
-	for _, candExt := range []string{".jpg", ".png", ".jpeg", ".webp"} {
-		if _, err := safefs.Stat(trackBase + candExt); err == nil {
-			cRel := trackRelBase + candExt
-			coverPath = &cRel
-			break
-		}
-	}
-	if coverPath == nil {
-		dir := filepath.Dir(fullPath)
-		for _, cand := range []string{"cover.jpg", "cover.png", "folder.jpg", "folder.png", "cover.jpeg"} {
-			if _, err := safefs.Stat(filepath.Join(dir, cand)); err == nil {
-				cRel := filepath.Join(filepath.Dir(relPath), cand)
+		for _, candExt := range []string{".jpg", ".png", ".jpeg", ".webp"} {
+			if _, err := safefs.Stat(trackBase + candExt); err == nil {
+				cRel := trackRelBase + candExt
 				coverPath = &cRel
 				break
+			}
+		}
+		if coverPath == nil {
+			dir := filepath.Dir(fullPath)
+			for _, cand := range []string{"cover.jpg", "cover.png", "folder.jpg", "folder.png", "cover.jpeg"} {
+				if _, err := safefs.Stat(filepath.Join(dir, cand)); err == nil {
+					cRel := filepath.Join(filepath.Dir(relPath), cand)
+					coverPath = &cRel
+					break
+				}
 			}
 		}
 	}

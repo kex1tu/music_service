@@ -15,6 +15,7 @@ import (
 )
 
 var (
+	ErrInvalidTrackEdits = errors.New("invalid track edits")
 	// ErrFileNotFound возвращается, если файл не найден в медиатеке.
 	ErrFileNotFound = errors.New("file not found in library")
 	// ErrDirectoryNotFound возвращается, если директория не найдена в медиатеке.

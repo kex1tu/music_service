@@ -3,11 +3,14 @@ package organizer
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
+	"io/fs"
 
 	"path/filepath"
 	"strings"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 )
 
@@ -30,8 +33,8 @@ func extractCoverFromTracks(dir string) {
 			continue
 		}
 		mp3Path := filepath.Join(dir, e.Name())
-		cover, err := id3.ReadCover(mp3Path)
-		if err == nil && cover != nil && len(cover.Data) > 0 {
+		cover, placement, err := id3.ReadCoverState(mp3Path)
+		if err == nil && placement == id3.CoverDefault && cover != nil && len(cover.Data) > 0 {
 			ext := ".jpg"
 			if cover.MimeType == "image/png" || bytes.HasPrefix(cover.Data, []byte("\x89PNG")) {
 				ext = ".png"
@@ -84,24 +87,26 @@ func syncTrackNamedCovers(dir string) {
 			}
 		}
 
+		if hasTrackCover && dirCoverPath != "" {
+			continue
+		}
+		mp3Path := filepath.Join(dir, e.Name())
+		cover, placement, err := id3.ReadCoverState(mp3Path)
+		if placement != id3.CoverDefault {
+			continue
+		}
 		if !hasTrackCover {
 			if dirCoverPath != "" {
 				covExt := filepath.Ext(dirCoverPath)
 				_ = copyFile(dirCoverPath, filepath.Join(dir, trackBase+covExt))
-			} else {
-				mp3Path := filepath.Join(dir, e.Name())
-				cover, err := id3.ReadCover(mp3Path)
-				if err == nil && cover != nil && len(cover.Data) > 0 {
-					ext := ".jpg"
-					if cover.MimeType == "image/png" || bytes.HasPrefix(cover.Data, []byte("\x89PNG")) {
-						ext = ".png"
-					}
-					_ = safefs.WriteFile(filepath.Join(dir, trackBase+ext), cover.Data, 0644)
-					if dirCoverPath == "" {
-						dirCoverPath = filepath.Join(dir, "cover"+ext)
-						_ = safefs.WriteFile(dirCoverPath, cover.Data, 0644)
-					}
+			} else if err == nil && cover != nil && len(cover.Data) > 0 {
+				ext := ".jpg"
+				if cover.MimeType == "image/png" || bytes.HasPrefix(cover.Data, []byte("\x89PNG")) {
+					ext = ".png"
 				}
+				_ = safefs.WriteFile(filepath.Join(dir, trackBase+ext), cover.Data, 0644)
+				dirCoverPath = filepath.Join(dir, "cover"+ext)
+				_ = safefs.WriteFile(dirCoverPath, cover.Data, 0644)
 			}
 		} else if dirCoverPath == "" && existingTrackCover != "" {
 			covExt := filepath.Ext(existingTrackCover)
@@ -197,4 +202,38 @@ func saveBase64Cover(targetCoverPath string, base64Data string) error {
 		return nil
 	}
 	return safefs.WriteFile(targetCoverPath, data, 0644)
+}
+
+func syncEditedTrackCover(sb *sandbox.PathSandbox, trackPath string, cover *id3.CoverInfo) error {
+	track, err := sb.ToRelative(trackPath)
+	if err != nil {
+		return err
+	}
+	base := strings.TrimSuffix(track, filepath.Ext(track))
+	var updatedPath string
+	if len(cover.Data) > 0 {
+		ext := ".jpg"
+		if cover.MimeType == "image/png" {
+			ext = ".png"
+		}
+		updatedPath, err = sb.Resolve(base+ext, false)
+		if err != nil {
+			return err
+		}
+		if err := safefs.WriteFile(updatedPath, cover.Data, 0644); err != nil {
+			return err
+		}
+	}
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+		path, err := sb.Resolve(base+ext, false)
+		if err != nil {
+			return err
+		}
+		if path != updatedPath {
+			if err := safefs.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
 }
