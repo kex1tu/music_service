@@ -212,6 +212,7 @@
                         <span class="font-medium text-white max-w-[76px] sm:max-w-[120px] truncate" x-text="$store.app.user"></span>
                     </div>
                     <button
+                        id="account-logout"
                         @click="$store.app.logout()"
                         aria-label="Выйти из учетной записи"
                         title="Выйти из учетной записи"
@@ -225,7 +226,7 @@
             </template>
             <template x-if="!$store.app.user">
                 <button
-                    @click.stop="$store.app.openLoginModal()"
+                    @click.stop="$el.focus(); $store.app.openLoginModal()"
                     aria-label="Войти в систему"
                     class="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:h-8 px-3.5 md:px-3 rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition flex items-center justify-center space-x-1.5 shadow-xs active:scale-95 focus-visible:ring-2 focus-visible:ring-white/30">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

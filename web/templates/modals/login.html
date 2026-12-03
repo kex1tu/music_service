@@ -1,18 +1,16 @@
 {{ define "modal_login" }}
 <!-- ==================== МОДАЛЬНОЕ ОКНО 4: ВХОД (LOGIN) ==================== -->
-    <div
-        x-show="$store.app.activeModal === 'login'"
-        x-cloak
-        role="dialog"
-        aria-modal="true"
+    <dialog
         aria-labelledby="modal-login-title"
+        x-data="loginModalComponent()"
+        x-effect="syncDialog($store.app.activeModal === 'login')"
+        @cancel.prevent="close()"
         @click.self="close()"
-        @keydown.escape.window="if ($store.app.activeModal === 'login') close()"
-        class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4"
-        x-data="loginModalComponent()">
+        @keydown.tab="keepFocus($event)"
+        class="fixed inset-0 m-0 h-full w-full max-h-none max-w-none open:flex justify-center overflow-y-auto modal-backdrop p-4 text-content-primary">
         <div
             @click.stop
-            class="bg-surface-panel border border-surface-border rounded-2xl max-w-sm w-full p-6 shadow-panel animate-scale-in space-y-4">
+            class="my-auto bg-surface-panel border border-surface-border rounded-2xl max-w-sm w-full p-6 shadow-panel animate-scale-in space-y-4">
             <div class="flex items-center justify-between">
                 <h3 id="modal-login-title" class="text-base font-bold text-content-primary">Авторизация</h3>
                 <button
@@ -33,6 +31,8 @@
                         id="login-username"
                         type="text"
                         x-model="loginUser"
+                        autocomplete="username"
+                        autofocus
                         required
                         class="w-full bg-surface-input border border-surface-border rounded-lg px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand">
                 </div>
@@ -42,17 +42,15 @@
                         id="login-password"
                         type="password"
                         x-model="password"
+                        autocomplete="current-password"
                         required
                         class="w-full bg-surface-input border border-surface-border rounded-lg px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand">
+                    <p role="alert" class="text-xs text-red-400" :class="{ 'mt-2': error }" x-text="error || ''"></p>
                 </div>
-
-                <template x-if="error">
-                    <p class="text-xs text-red-400" x-text="error"></p>
-                </template>
 
                 <button
                     type="submit"
-                    :disabled="isLoggingIn"
+                    :aria-disabled="isLoggingIn"
                     class="w-full py-2.5 bg-brand hover:bg-brand-hover text-zinc-950 font-bold text-xs rounded-lg transition shadow-lg shadow-brand/20 flex items-center justify-center space-x-2 active:scale-95">
                     <template x-if="isLoggingIn">
                         <svg class="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -68,5 +66,5 @@
                 </button>
             </form>
         </div>
-    </div>
+    </dialog>
 {{ end }}

@@ -40,8 +40,23 @@ func isTextFrame(id string) bool {
 
 // decodeText декодирует байты текстового фрейма с учетом байта кодировки (0=ISO-8859-1, 1=UTF-16 BOM, 2=UTF-16BE, 3=UTF-8).
 func decodeText(data []byte) string {
+	return strings.Join(decodeTextParts(data), "\\\\")
+}
+
+// HasLiteralBackslash distinguishes a legacy separator in a text frame from
+// the backslashes that decodeText inserts between separate ID3 values.
+func (f RawFrame) HasLiteralBackslash() bool {
+	for _, part := range decodeTextParts(f.Data) {
+		if strings.ContainsRune(part, '\\') {
+			return true
+		}
+	}
+	return false
+}
+
+func decodeTextParts(data []byte) []string {
 	if len(data) == 0 {
-		return ""
+		return nil
 	}
 	encoding := data[0]
 	payload := data[1:]
@@ -70,7 +85,7 @@ func decodeText(data []byte) string {
 		}
 	}
 
-	return strings.Join(parts, "\\\\")
+	return parts
 }
 
 // decodeISO88591 декодирует сырые байты ISO-8859-1 в валидную строку UTF-8.

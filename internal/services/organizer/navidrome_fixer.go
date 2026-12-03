@@ -109,23 +109,16 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 			return nil
 		}
 
-		// Считываем сырые фреймы для проверки TXXX
-		rawFrames, _ := id3.ReadRawFrames(fullPath)
-		hasConflictingTXXX := false
-		for _, f := range rawFrames {
-			if f.ID == "TXXX" {
-				desc := strings.ToLower(strings.TrimSpace(id3.ExtractTXXXDesc(f.Data)))
-				if desc == "artists" || desc == "albumartists" || desc == "album artists" || desc == "artist" {
-					hasConflictingTXXX = true
-					break
-				}
-			}
-		}
-
-		tags, tErr := id3.ReadTags(fullPath, relPath)
+		tags, tErr := id3.ReadMetadata(ctx, fullPath, relPath)
 		if tErr != nil || tags == nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return nil
 		}
+
+		rawFrames, _ := id3.ReadRawFrames(fullPath)
+		needsRewrite := hasLegacyNavidromeFrames(rawFrames)
 
 		rawTitle := strings.TrimSpace(tags.Title)
 		if rawTitle == "" {
@@ -149,8 +142,6 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 			strings.HasPrefix(lowerAlbum, "singles - ") ||
 			(rawTitle != "" && strings.EqualFold(rawAlbum, rawTitle))
 
-		hasLiteralBackslash := strings.Contains(tags.Artist, "\\") || strings.Contains(tags.AlbumArtist, "\\")
-		needsRewrite := hasLiteralBackslash || hasConflictingTXXX
 		isSingleFixed := false
 
 		// 3. Извлечение нераспарсенных соавторов из названия трека (feat. / ft. / with / при уч.)
@@ -222,4 +213,21 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 	})
 
 	return report, errors.Join(err, errors.Join(failures...))
+}
+
+func hasLegacyNavidromeFrames(frames []id3.RawFrame) bool {
+	for _, frame := range frames {
+		switch frame.ID {
+		case "TPE1", "TPE2", "TCON":
+			if frame.HasLiteralBackslash() {
+				return true
+			}
+		case "TXXX":
+			switch strings.ToLower(strings.TrimSpace(id3.ExtractTXXXDesc(frame.Data))) {
+			case "artists", "albumartists", "album artists", "artist":
+				return true
+			}
+		}
+	}
+	return false
 }

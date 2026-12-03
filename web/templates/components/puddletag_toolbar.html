@@ -114,8 +114,8 @@
                 @click="toggleGridDensity()"
                 class="hidden md:flex px-2 py-1 bg-surface-elevated hover:bg-surface-hover text-content-secondary hover:text-white text-xs font-medium rounded-sm border border-surface-border transition items-center space-x-1 shrink-0"
                 :title="gridDensity === 'compact' ? 'Переключить на обычную плотность строк' : 'Переключить на компактную плотность строк'"
-                aria-label="Переключить плотность строк таблицы">
-                <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="currentColor">
+                :aria-label="gridDensity === 'compact' ? 'Компактно — плотность строк' : 'Обычная плотность строк'">
+                <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M3 4h18v2H3V4zm0 7h18v2H3v-2zm0 7h18v2H3v-2z"/>
                 </svg>
                 <span x-text="gridDensity === 'compact' ? 'Компактно' : 'Обычная'"></span>
