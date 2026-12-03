@@ -1,4 +1,77 @@
 x-path-items:
+  files-directories:
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Поиск физических папок во всей медиатеке
+      parameters:
+      - name: query
+        in: query
+        description: Поиск по относительному пути без учёта регистра; пустая строка возвращает все папки
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+      responses:
+        '200':
+          description: Страница реальных папок в стабильном порядке
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, path]
+                      properties:
+                        name:
+                          type: string
+                        path:
+                          type: string
+                          description: Относительный путь папки в MUSIC_DIR
+                  total:
+                    type: integer
+                    minimum: 0
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '400':
+          description: Некорректные query, limit или offset
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-redownload-jobID-confirm:
     post:
       tags:

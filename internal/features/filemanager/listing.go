@@ -14,7 +14,7 @@ import (
 
 // ListFiles возвращает список файлов и директорий для навигатора медиатеки.
 func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool) (*DirectoryListingResponse, error) {
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	fullPath, isTmp, err := s.resolveListingPath(relPath)
 	if err != nil {
 		return nil, err
 	}
