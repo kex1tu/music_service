@@ -6,6 +6,7 @@
 | [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
 | [KEX-10: Загрузчик (/app/downloads)](frontend-redesign/kex-10-downloader.md) | active | Этап #8: формы, pre-flight, очередь, источники, импорт, redownload |
 | [KEX-11: SoundCloud (/app/soundcloud)](frontend-redesign/kex-11-soundcloud.md) | active | Этап #9: поиск, подробности, очередь, защита от дублей |
+| [KEX-18: Эксперимент грида](frontend-redesign/kex-18-grid-experiment.md) | active | Проверка TanStack Table и Virtual для KEX-12 |
 | [KEX-27: Поиск физических папок](kex-27-directory-search.md) | active | Предварительный API-контракт для KEX-12 |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
 | [Этапы CI/CD](backlog/ci-cd.md) | proposed | План canary-выпуска |

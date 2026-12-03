@@ -13,6 +13,7 @@ import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '.
 import { Navigation } from '../shared/ui/Navigation'
 import { AccountStatus } from './AccountStatus'
 import { ComponentPreview } from './ComponentPreview'
+import { GridExperiment } from './GridExperiment'
 import { sections, type Section } from './sections'
 
 function SectionPage({ section }: { section: Section }) {
@@ -61,7 +62,7 @@ function Shell() {
   }, [hash, navigate, normalizedPath, pathname, queryClient, search])
 
   const activeSection = sections.find(({ path }) => normalizedPath === path || normalizedPath.startsWith(`${path}/`))
-  const title = activeSection?.label ?? (normalizedPath === '/account' ? 'Аккаунт' : import.meta.env.DEV && normalizedPath === '/components' ? 'Компоненты' : 'Страница не найдена')
+  const title = activeSection?.label ?? (normalizedPath === '/account' ? 'Аккаунт' : import.meta.env.DEV && normalizedPath === '/components' ? 'Компоненты' : import.meta.env.DEV && normalizedPath === '/grid-lab' ? 'Эксперимент грида' : 'Страница не найдена')
 
   return (
     <div className="app-layout">
@@ -98,6 +99,7 @@ export function App() {
           ))}
         <Route path="/account" element={<AccountPage />} />
         {import.meta.env.DEV && <Route path="/components" element={<ComponentPreview />} />}
+        {import.meta.env.DEV && <Route path="/grid-lab" element={<GridExperiment />} />}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
