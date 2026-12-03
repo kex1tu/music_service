@@ -1,0 +1,629 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const VIEWPORT_WIDTHS = [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]
+
+function mockAuthenticatedSession(page: Page) {
+  return page.route('**/api/auth/me', (route) =>
+    route.fulfill({ json: { authenticated: true, login: 'admin' } }),
+  )
+}
+
+test('runs preflight, polls progress to READY, shows tracks, and imports directly', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+
+  let pollCount = 0
+  let importedCalled = false
+  let batchReorganize = false
+  let jobs: unknown[] = []
+
+  await page.route('**/downloads/queue/summary', (route) =>
+    route.fulfill({
+      json: {
+        active_jobs: jobs.length > 0 && pollCount < 2 ? 1 : 0,
+        queued_jobs: 0,
+        completed_jobs: pollCount >= 2 && !importedCalled ? 1 : 0,
+        error_jobs: 0,
+        total_tracks: jobs.length,
+        completed_tracks: pollCount >= 2 ? 1 : 0,
+        overall_progress: pollCount >= 2 ? 100 : 40,
+        is_paused: false,
+      },
+    }),
+  )
+
+  await page.route('**/downloads/preflight', (route) =>
+    route.fulfill({
+      json: {
+        preflight_id: 'pf-1',
+        release: {
+          title: 'Discovery',
+          artist: 'Daft Punk',
+          year: 2001,
+          genre: 'Electronic',
+          total_tracks: 2,
+          fetched_tracks: 2,
+          skipped_tracks: 0,
+          is_playlist: false,
+        },
+        tracks: [
+          {
+            index: 0,
+            track_number: 1,
+            disc_number: 1,
+            title: 'One More Time',
+            artist: 'Daft Punk',
+            duration: 320,
+            status: 'NEW',
+            default_selected: true,
+          },
+          {
+            index: 1,
+            track_number: 2,
+            disc_number: 1,
+            title: 'Aerodynamic',
+            artist: 'Daft Punk',
+            duration: 212,
+            status: 'EXISTS_HIGH_QUALITY',
+            default_selected: false,
+          },
+        ],
+        summary: {
+          total_tracks: 2,
+          new_tracks_count: 1,
+          existing_high_quality_count: 1,
+          upgrade_available_count: 0,
+          fetched_tracks_count: 2,
+          skipped_tracks_count: 0,
+        },
+      },
+    }),
+  )
+
+  await page.route(
+    (url) => url.pathname === '/downloads',
+    async (route) => {
+    const method = route.request().method()
+    if (method === 'GET') {
+      return route.fulfill({ json: importedCalled ? [] : jobs })
+    }
+    if (method === 'POST') {
+      const body = route.request().postDataJSON() as { selected_track_indices?: number[] }
+      expect(body.selected_track_indices).toEqual([0])
+      const created = {
+        id: 'job-ready-1',
+        status: 'DOWNLOADING',
+        source: 'soundcloud',
+        url: 'https://soundcloud.com/daft-punk/sets/discovery',
+        progress: 35,
+        current_step: 'Скачивание 1/1',
+        total_tracks: 1,
+        completed_tracks: 0,
+        is_backfill: false,
+        album_title: 'Discovery',
+        artist_name: 'Daft Punk',
+        created_at: '2026-12-03T12:00:00Z',
+        tracks: [],
+      }
+      jobs = [created]
+      return route.fulfill({ json: created })
+    }
+    return route.continue()
+  })
+
+  await page.route('**/downloads/job-ready-1/tracks', (route) =>
+    route.fulfill({
+      json: {
+        job_id: 'job-ready-1',
+        album_artist: 'Daft Punk',
+        album: 'Discovery',
+        year: 2001,
+        genre: 'Electronic',
+        disc_total: 1,
+        track_total: 1,
+        is_backfill: false,
+        tracks: [
+          {
+            track_id: 'tr-1',
+            track_number: 1,
+            disc_number: 1,
+            title: 'One More Time',
+            artist: 'Daft Punk',
+            album: 'Discovery',
+            album_artist: 'Daft Punk',
+            duration: 320,
+            audio_source_url: 'https://soundcloud.com/daft-punk/one-more-time',
+            converted_path: 'job-ready-1/converted/01.mp3',
+            status: 'ready',
+            version_status: 'marked',
+            source_audio: {
+              source_codec: 'opus',
+              source_bitrate: 160000,
+              spectral_rolloff_hz: 18500,
+            },
+          },
+        ],
+      },
+    }),
+  )
+
+  await page.route(
+    (url) => url.pathname === '/downloads/job-ready-1',
+    async (route) => {
+      const req = route.request()
+      if (req.method() === 'DELETE' && req.url().includes('imported=true')) {
+        importedCalled = true
+        jobs = []
+        return route.fulfill({ json: { status: 'deleted', job_id: 'job-ready-1' } })
+      }
+      pollCount += 1
+      const status = pollCount >= 2 ? 'READY' : 'DOWNLOADING'
+      const job = {
+        id: 'job-ready-1',
+        status,
+        source: 'soundcloud',
+        url: 'https://soundcloud.com/daft-punk/sets/discovery',
+        progress: status === 'READY' ? 100 : 60,
+        current_step: status === 'READY' ? 'Готово к импорту' : 'Конвертация MP3',
+        total_tracks: 1,
+        completed_tracks: status === 'READY' ? 1 : 0,
+        is_backfill: false,
+        album_title: 'Discovery',
+        artist_name: 'Daft Punk',
+        created_at: '2026-12-03T12:00:00Z',
+        tracks: [],
+      }
+      jobs = [job]
+      return route.fulfill({ json: job })
+    },
+  )
+
+  await page.route('**/tags/batch', (route) => {
+    const payload = route.request().postDataJSON() as { reorganize?: boolean }
+    batchReorganize = Boolean(payload.reorganize)
+    return route.fulfill({
+      json: {
+        success: true,
+        destination_dir: 'Daft Punk - Discovery',
+        tracks: [],
+        track_results: [{ source_path: 'job-ready-1/converted/01.mp3', status: 'moved' }],
+      },
+    })
+  })
+
+  await page.goto('/app/downloads')
+  await page
+    .getByLabel('Ссылка на трек, альбом, плейлист или артиста')
+    .fill('https://soundcloud.com/daft-punk/sets/discovery')
+  await page.getByRole('button', { name: 'Скачать' }).click()
+
+  const preflightDialog = page.getByRole('dialog', { name: 'Предпросмотр релиза (Pre-Flight)' })
+  await expect(preflightDialog).toBeVisible()
+  await expect(preflightDialog.getByText('One More Time')).toBeVisible()
+  await expect(preflightDialog.getByRole('button', { name: 'Скачать выбранные (1)' })).toBeVisible()
+
+  await preflightDialog.getByRole('button', { name: 'Скачать выбранные (1)' }).click()
+  await expect(page).toHaveURL(/\/app\/downloads\?job=job-ready-1/)
+
+  await expect(page.getByText('OPUS · 160 кбит/с · Rolloff 18,5 кГц')).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole('link', { name: 'Открыть в редакторе тегов' })).toHaveAttribute(
+    'href',
+    '/?tagEditorJob=job-ready-1',
+  )
+
+  await page.getByRole('button', { name: 'Принять в медиатеку' }).click()
+  await expect(page.getByRole('status')).toContainText('Релиз успешно принят в медиатеку!')
+  expect(batchReorganize).toBe(true)
+  expect(importedCalled).toBe(true)
+})
+
+test('supports artist discography selection, track/release source picking, and queue controls', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+
+  let isPaused = false
+  let switchedTrackUrl = ''
+  let switchedReleaseMapping: Record<string, string> = {}
+  const jobs = [
+    {
+      id: 'job-wait-1',
+      status: 'WAITING_SOURCE',
+      source: 'deezer',
+      url: 'https://www.deezer.com/album/302127',
+      progress: 0,
+      current_step: 'Выберите источник вручную',
+      total_tracks: 1,
+      completed_tracks: 0,
+      is_backfill: false,
+      album_title: 'Homework',
+      artist_name: 'Daft Punk',
+      created_at: '2026-12-03T11:00:00Z',
+      tracks: [
+        {
+          track_id: 'tr-wait-1',
+          track_number: 1,
+          disc_number: 1,
+          title: 'Da Funk',
+          artist: 'Daft Punk',
+          album: 'Homework',
+          album_artist: 'Daft Punk',
+          duration: 328,
+          audio_source_url: '',
+          status: 'waiting_source',
+          version_status: 'unverified',
+        },
+      ],
+    },
+  ]
+
+  await page.route('**/downloads/queue/summary', (route) =>
+    route.fulfill({
+      json: {
+        active_jobs: 0,
+        queued_jobs: 1,
+        completed_jobs: 0,
+        error_jobs: 0,
+        total_tracks: 1,
+        completed_tracks: 0,
+        overall_progress: 0,
+        is_paused: isPaused,
+      },
+    }),
+  )
+  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: jobs }))
+  await page.route('**/downloads/pause', (route) => {
+    isPaused = true
+    return route.fulfill({ json: { status: 'paused', is_paused: true } })
+  })
+  await page.route('**/downloads/resume', (route) => {
+    isPaused = false
+    return route.fulfill({ json: { status: 'resumed', is_paused: false } })
+  })
+  await page.route('**/downloads/discography**', (route) =>
+    route.fulfill({
+      json: {
+        artist_name: 'Daft Punk',
+        artist_id: 27,
+        source: 'deezer',
+        total_releases: 2,
+        releases: [
+          {
+            id: 1,
+            title: 'Homework',
+            type: 'album',
+            year: 1997,
+            url: 'https://www.deezer.com/album/302127',
+            track_count: 16,
+          },
+          {
+            id: 2,
+            title: 'Around the World',
+            type: 'single',
+            year: 1997,
+            url: 'https://www.deezer.com/album/302128',
+            track_count: 2,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/downloads/batch', (route) =>
+    route.fulfill({
+      json: { job_ids: ['job-wait-1'], jobs, total_queued: 1 },
+    }),
+  )
+  await page.route('**/api/downloads/candidates**', (route) =>
+    route.fulfill({
+      json: {
+        version_policy: 'uncensored',
+        selection: 'manual',
+        artist: 'Daft Punk',
+        title: 'Da Funk',
+        query: 'Daft Punk - Da Funk',
+        total: 1,
+        candidates: [
+          {
+            search_incomplete: false,
+            id: 'sc-1',
+            source: 'soundcloud',
+            title: 'Da Funk (Original)',
+            uploader: 'daftpunk',
+            url: 'https://soundcloud.com/daft/da-funk',
+            duration: 328,
+            delta_seconds: 0,
+            bitrate_info: '320k',
+            is_topic: false,
+            score: 96,
+            version_policy: 'uncensored',
+            evaluation: {
+              score: 96,
+              compatible: true,
+              title_similarity: 1,
+              artist_similarity: 1,
+              duration_known: true,
+              conflicts: [],
+              unknown: [],
+              version_claim: 'original',
+              evidence: 'duration match',
+            },
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/downloads/tracks/tr-wait-1/switch-version', (route) => {
+    const body = route.request().postDataJSON() as { target_url: string }
+    switchedTrackUrl = body.target_url
+    return route.fulfill({
+      json: {
+        track_id: 'tr-wait-1',
+        target_url: body.target_url,
+        status: 'manual',
+        duration: 328,
+        file_path: '',
+      },
+    })
+  })
+  await page.route('**/api/downloads/release-candidates**', (route) =>
+    route.fulfill({
+      json: {
+        version_policy: 'release',
+        selection: 'manual',
+        artist: 'Daft Punk',
+        album: 'Homework',
+        is_cyrillic: false,
+        target_tracks: jobs[0].tracks,
+        has_more_soundcloud: false,
+        album_offset: -1,
+        playlist_offset: -1,
+        candidates: [
+          {
+            result_type: 'album',
+            mapping_limited: false,
+            version_policy: 'release',
+            evaluation: {
+              score: 95,
+              compatible: true,
+              title_similarity: 1,
+              artist_similarity: 1,
+              duration_known: true,
+              conflicts: [],
+              unknown: [],
+              version_claim: 'original',
+              evidence: 'exact',
+            },
+            track_evaluations: {},
+            version_matches: 1,
+            mean_track_score: 95,
+            weakest_track_score: 95,
+            missing_tracks: 0,
+            extra_tracks: 0,
+            id: 'ytm-1',
+            source: 'ytmusic_album',
+            title: 'Homework',
+            artist: 'Daft Punk',
+            url: 'https://music.youtube.com/playlist?list=OLAK123',
+            track_count: 1,
+            cover_url: '',
+            tracks: [
+              {
+                video_id: 'vid-1',
+                direct_url: 'https://music.youtube.com/watch?v=vid-1',
+                title: 'Da Funk',
+                artist: 'Daft Punk',
+                duration: 328,
+                index: 1,
+              },
+            ],
+            matched_count: 1,
+            total_count: 1,
+            matched_ratio: 1,
+            track_mapping: { '0': 'https://music.youtube.com/watch?v=vid-1' },
+            is_cyrillic: false,
+            censor_status: 'recommended',
+            censor_badge: 'Без цензуры',
+            score: 95,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/downloads/releases/switch-source', (route) => {
+    const body = route.request().postDataJSON() as { track_mapping: Record<string, string> }
+    switchedReleaseMapping = body.track_mapping
+    return route.fulfill({
+      json: {
+        job_id: 'job-wait-1',
+        updated_count: 1,
+        total_tracks: 1,
+        status: 'queued',
+      },
+    })
+  })
+
+  await page.goto('/app/downloads')
+
+  // Pause & Resume queue
+  await page.getByRole('button', { name: 'Пауза' }).click()
+  await expect(page.getByRole('button', { name: 'Возобновить' })).toBeVisible()
+  await page.getByRole('button', { name: 'Возобновить' }).click()
+  await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible()
+
+  // Discography modal
+  await page
+    .getByLabel('Ссылка на трек, альбом, плейлист или артиста')
+    .fill('https://www.deezer.com/artist/27')
+  await page.getByRole('button', { name: 'Дискография' }).click()
+
+  const discoDialog = page.getByRole('dialog', { name: 'Дискография: Daft Punk' })
+  await expect(discoDialog).toBeVisible()
+  await discoDialog.getByRole('button', { name: 'Альбомы' }).click()
+  await expect(discoDialog.getByText('Homework')).toBeVisible()
+  await expect(discoDialog.getByText('Around the World')).toHaveCount(0)
+  await discoDialog.getByRole('button', { name: 'Закрыть' }).click()
+
+  // Expand inline tracks & open Track Source Picker
+  await page.getByRole('button', { name: 'Треки (1)' }).click()
+  await page.getByRole('button', { name: 'Выбрать источник: Da Funk' }).click()
+
+  const trackDialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
+  await expect(trackDialog).toBeVisible()
+  await expect(trackDialog.getByText('Da Funk (Original)')).toBeVisible()
+  await trackDialog.getByRole('button', { name: 'Выбрать', exact: true }).click()
+  expect(switchedTrackUrl).toBe('https://soundcloud.com/daft/da-funk')
+
+  // Release Source Picker
+  await page.getByRole('button', { name: 'Источник', exact: true }).click()
+  const releaseDialog = page.getByRole('dialog', { name: 'Выбор цельного источника релиза' })
+  await expect(releaseDialog).toBeVisible()
+  await releaseDialog.getByRole('button', { name: 'Применить и скачать релиз' }).click()
+  expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1' })
+})
+
+test('redirects 401 from protected queue endpoint to /app/account', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  await page.route('**/downloads/queue/summary', (route) =>
+    route.fulfill({
+      status: 401,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: '{"error":"unauthorized"}',
+    }),
+  )
+  await page.route(
+    (url) => url.pathname === '/downloads',
+    (route) =>
+      route.fulfill({
+        status: 401,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body: '{"error":"unauthorized"}',
+      }),
+  )
+
+  await page.goto('/app/downloads')
+  await expect(page).toHaveURL('/app/account')
+})
+
+for (const width of VIEWPORT_WIDTHS) {
+  test(`downloader fits ${width} CSS px without horizontal overflow`, async ({ page }) => {
+    await mockAuthenticatedSession(page)
+    await page.route('**/downloads/queue/summary', (route) =>
+      route.fulfill({
+        json: {
+          active_jobs: 0,
+          queued_jobs: 0,
+          completed_jobs: 1,
+          error_jobs: 0,
+          total_tracks: 1,
+          completed_tracks: 1,
+          overall_progress: 100,
+          is_paused: false,
+        },
+      }),
+    )
+    await page.route(
+      (url) => url.pathname === '/downloads',
+      (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 'job-view-1',
+              status: 'READY',
+              source: 'deezer',
+              url: 'https://www.deezer.com/album/302127',
+              progress: 100,
+              current_step: 'Готово к импорту',
+              total_tracks: 1,
+              completed_tracks: 1,
+              is_backfill: false,
+              album_title: 'Discovery (Very Long Album Title For Overflow Check)',
+              artist_name: 'Daft Punk',
+              created_at: '2026-12-03T12:00:00Z',
+              tracks: [],
+            },
+          ],
+        }),
+    )
+
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/app/downloads')
+    await expect(page.getByRole('heading', { name: 'Загрузки' })).toBeVisible()
+    await expect(page.getByText('Discovery (Very Long Album Title For Overflow Check)')).toBeVisible()
+
+    const overflow = await page.evaluate(() => {
+      const docOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth
+      const cards = [...document.querySelectorAll('.dl-card, .dl-queue-list, .main-content')]
+        .map((el) => ({ cls: el.className, diff: el.scrollWidth - el.clientWidth }))
+        .filter((item) => item.diff > 1)
+      return { docOverflow, cards }
+    })
+
+    expect(overflow.docOverflow).toBeLessThanOrEqual(0)
+    expect(overflow.cards).toEqual([])
+  })
+}
+
+test('respects prefers-reduced-motion on downloader controls', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  await page.route('**/downloads/queue/summary', (route) =>
+    route.fulfill({
+      json: {
+        active_jobs: 1,
+        queued_jobs: 0,
+        completed_jobs: 0,
+        error_jobs: 0,
+        total_tracks: 1,
+        completed_tracks: 0,
+        overall_progress: 50,
+        is_paused: false,
+      },
+    }),
+  )
+  await page.route(
+    (url) => url.pathname === '/downloads',
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: 'job-rm-1',
+            status: 'DOWNLOADING',
+            source: 'deezer',
+            url: 'https://www.deezer.com/album/302127',
+            progress: 50,
+            current_step: 'Скачивание',
+            total_tracks: 1,
+            completed_tracks: 0,
+            is_backfill: false,
+            album_title: 'Discovery',
+            artist_name: 'Daft Punk',
+            created_at: '2026-12-03T12:00:00Z',
+            tracks: [],
+          },
+        ],
+      }),
+  )
+  await page.route('**/downloads/job-rm-1', (route) =>
+    route.fulfill({
+      json: {
+        id: 'job-rm-1',
+        status: 'DOWNLOADING',
+        source: 'deezer',
+        url: 'https://www.deezer.com/album/302127',
+        progress: 50,
+        current_step: 'Скачивание',
+        total_tracks: 1,
+        completed_tracks: 0,
+        is_backfill: false,
+        album_title: 'Discovery',
+        artist_name: 'Daft Punk',
+        created_at: '2026-12-03T12:00:00Z',
+        tracks: [],
+      },
+    }),
+  )
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/app/downloads?job=job-rm-1')
+  const duration = await page
+    .locator('.dl-progress-fill')
+    .first()
+    .evaluate((el) => getComputedStyle(el).transitionDuration)
+  expect(duration).toBe('0s')
+})

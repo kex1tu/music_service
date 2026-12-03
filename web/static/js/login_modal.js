@@ -53,7 +53,11 @@ function loginModalComponent() {
                 Alpine.store('app').toast('Авторизация успешна', 'success');
                 this.$nextTick(() => document.getElementById('account-logout')?.focus());
                 if (Alpine.store('app').queue) {
-                    Alpine.store('app').queue.wakeUpPolling();
+                    await Alpine.store('app').queue.fetchQueue();
+                    Alpine.store('app').queue.scheduleNextPoll();
+                }
+                if (typeof Alpine.store('app').runPendingTagEditorHandoff === 'function') {
+                    await Alpine.store('app').runPendingTagEditorHandoff();
                 }
                 window.dispatchEvent(new CustomEvent('refresh-file-manager'));
             } catch (e) {
