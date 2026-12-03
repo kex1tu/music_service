@@ -1,4 +1,50 @@
 x-schemas:
+  RadarTrack:
+    type: object
+    description: Позиция сохранённого проверенного треклиста, без синтетических дорожек
+    required: [disc_number, track_number, title, artist, duration]
+    properties:
+      disc_number:
+        type: integer
+        minimum: 1
+      track_number:
+        type: integer
+        minimum: 1
+      title:
+        type: string
+        minLength: 1
+      artist:
+        type: string
+        description: Может быть пустым, если каталог не сохранил исполнителя дорожки
+      duration:
+        type: integer
+        minimum: 0
+        description: Длительность в секундах; 0 означает неизвестную длительность
+      artist_id:
+        type: integer
+        format: int64
+      deezer_id:
+        type: string
+      deezer_url:
+        type: string
+      isrc:
+        type: string
+  RadarReleaseDetail:
+    description: Проект контракта KEX-19; маршрут добавляет KEX-29 после реализации
+    allOf:
+    - $ref: '#/x-schemas/RadarRelease'
+    - type: object
+      required: [tracks, tracklist_status]
+      properties:
+        tracks:
+          type: array
+          description: Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой
+          items:
+            $ref: '#/x-schemas/RadarTrack'
+        tracklist_status:
+          type: string
+          enum: [available, unavailable]
+          description: available только при валидном непустом сохранённом треклисте
   RadarRelease:
     type: object
     required:

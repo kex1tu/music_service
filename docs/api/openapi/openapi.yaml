@@ -64,6 +64,8 @@ components:
       $ref: schemas/DiscographyRelease.yaml
     DiscographyResponse:
       $ref: schemas/DiscographyResponse.yaml
+    RadarReleaseDetail:
+      $ref: schemas/radar.yaml#/x-schemas/RadarReleaseDetail
     DownloadPreflightResponse:
       $ref: schemas/DownloadPreflightResponse.yaml
     DownloadPreflightRequest:
