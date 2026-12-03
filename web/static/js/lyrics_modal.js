@@ -1,56 +1,100 @@
-/**
- * Модальное окно управления текстами песен (Lyrics Modal).
- * Предоставляет поиск текстов в LRCLIB и Genius, ручное редактирование в textarea,
- * локальную загрузку файлов .lrc/.txt и сохранение внешним файлом рядом с MP3.
- */
-
+/** Поиск, редактирование и сохранение внешних файлов LRC и TXT. */
 function lyricsModalComponent() {
     return {
         track: null,
+        opener: null,
+        session: 0,
         content: '',
-        kind: 'lrc', // 'lrc' | 'txt'
-        source: 'none',
+        kind: 'lrc',
+        savedKind: 'none',
+        source: '',
         isLoading: false,
         isSaving: false,
 
+        get trackLabel() {
+            if (!this.track) return '';
+            return [this.track.artist, this.track.title || this.track.name].filter(Boolean).join(' — ');
+        },
+
+        get sourceLabel() {
+            return this.source ? `Источник: ${this.source}` : 'Текст пока не добавлен.';
+        },
+
         init() {
-            window.addEventListener('lyrics-modal-opened', async (e) => {
-                this.track = e.detail;
+            this.$watch('$store.app.activeModal', (modal, previous) => {
+                if (previous !== 'lyrics' || modal === 'lyrics') return;
+                this.session++;
+                this.$nextTick(() => this.opener?.focus());
+            });
+
+            window.addEventListener('lyrics-modal-opened', ({ detail }) => {
+                this.session++;
+                this.opener = document.activeElement;
+                this.track = detail;
                 this.content = '';
                 this.kind = 'lrc';
-                this.source = 'none';
-                await this.loadExistingOrSearch();
+                this.savedKind = 'none';
+                this.source = '';
+                this.isSaving = false;
+                this.$refs.lyricsFile.value = '';
+                this.$nextTick(() => this.$refs.dialog.focus());
+                this.loadExistingOrSearch();
             });
+        },
+
+        trapFocus(event) {
+            const dialog = this.$refs.dialog;
+            const controls = Array.from(dialog.querySelectorAll('button:not(:disabled), textarea'))
+                .filter(control => control.getClientRects().length);
+            const first = controls[0];
+            const last = controls.at(-1);
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+                event.preventDefault();
+                last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+            }
         },
 
         async loadExistingOrSearch() {
             if (!this.track) return;
+            const session = this.session;
             this.isLoading = true;
 
             try {
                 const res = await window.api.raw(`/lyrics?path=${encodeURIComponent(this.track.path)}`);
                 if (res.ok) {
                     const data = await res.json();
+                    if (session !== this.session) return;
                     const text = data.lyrics || data.content;
                     if (data.kind && data.kind !== 'none' && text) {
-                        this.content = text;
-                        this.kind = data.kind;
-                        this.source = `Диск (.${this.kind})`;
-                        this.isLoading = false;
+                        this.savedKind = data.kind;
+                        if (!this.content) {
+                            this.content = text;
+                            this.kind = data.kind;
+                            this.source = `Файл .${data.kind}`;
+                        }
                         return;
                     }
                 }
 
-                await this.searchOnline();
+                if (session === this.session && !this.content) await this.searchOnline();
             } catch (err) {
-                console.error('Ошибка загрузки текста:', err);
+                if (session === this.session) {
+                    console.error('Ошибка загрузки текста:', err);
+                    this.source = 'Ошибка загрузки файла';
+                }
             } finally {
-                this.isLoading = false;
+                if (session === this.session) this.isLoading = false;
             }
         },
 
         async searchOnline() {
             if (!this.track) return;
+            const session = this.session;
+            const content = this.content;
+            const kind = this.kind;
             this.isLoading = true;
 
             try {
@@ -59,198 +103,144 @@ function lyricsModalComponent() {
                     title: this.track.title || '',
                 });
                 if (this.track.album) params.append('album', this.track.album);
-                if (this.track.duration) params.append('duration', this.track.duration);
+                if (this.track.duration) params.append('duration', Math.floor(this.track.duration));
 
                 const res = await window.api.raw(`/lyrics/search?${params.toString()}`);
-                if (!res.ok) {
-                    throw new Error('Сбой при поиске текста');
-                }
+                if (!res.ok) throw new Error('Сбой при поиске текста');
 
                 const data = await res.json();
+                if (session !== this.session || this.isSaving || content !== this.content || kind !== this.kind) return;
                 const text = data.lyrics || data.content;
                 if (data.source && data.source !== 'none' && text) {
                     this.content = text;
                     this.kind = data.synced ? 'lrc' : 'txt';
-                    this.source = this.formatSourceLabel(data.source, data.synced);
+                    this.source = this.formatSourceLabel(data.source);
                     Alpine.store('app').toast(`Текст найден: ${this.source}`, 'info');
                 } else {
-                    this.source = 'Не найден';
+                    if (!this.content) this.source = '';
                     Alpine.store('app').toast('Текст не найден во внешних каталогах', 'info');
                 }
             } catch (err) {
-                Alpine.store('app').toast(`Ошибка поиска: ${err.message}`, 'error');
+                if (session === this.session) Alpine.store('app').toast(`Ошибка поиска: ${err.message}`, 'error');
             } finally {
-                this.isLoading = false;
+                if (session === this.session) this.isLoading = false;
             }
         },
 
-        formatSourceLabel(src, synced) {
-            if (src === 'lrclib' || src === 'lrclib_synced' || src === 'lrclib_plain') {
-                return synced ? 'LRCLIB (Синхронизированный)' : 'LRCLIB (Текст)';
-            }
-            if (src === 'genius') {
-                return 'Genius (Fallback)';
-            }
-            return src || 'Онлайн';
+        formatSourceLabel(source) {
+            if (source.startsWith('lrclib')) return 'LRCLIB';
+            if (source === 'genius') return 'Genius';
+            return source;
         },
 
-        setKind(newKind) {
-            this.kind = newKind === 'txt' ? 'txt' : 'lrc';
+        setKind(kind) {
+            this.kind = kind;
         },
 
-        autoDetectKind(text) {
-            const val = text !== undefined ? text : this.content;
-            if (!val || typeof val !== 'string') return;
-            const hasTimecodes = /\[\d{2}:\d{2}/.test(val);
-            this.kind = hasTimecodes ? 'lrc' : 'txt';
+        autoDetectKind() {
+            this.kind = /\[\d{2}:\d{2}/.test(this.content) ? 'lrc' : 'txt';
         },
 
         handleContentInput() {
-            if (this.source === 'none' || this.source === 'Не найден' || !this.source) {
-                this.source = 'Вручную';
-            }
-            if (this.content) {
-                this.autoDetectKind();
-            }
-        },
-
-        handleContentPaste(event) {
-            if (this.source === 'none' || this.source === 'Не найден' || !this.source) {
-                this.source = 'Вставлено вручную';
-            }
-            setTimeout(() => {
-                if (this.content) {
-                    this.autoDetectKind();
-                }
-            }, 50);
+            if (!this.source) this.source = 'Вручную';
+            if (this.content) this.autoDetectKind();
         },
 
         async pasteFromClipboard() {
+            const session = this.session;
             try {
-                const text = window.AppClipboard ? await window.AppClipboard.readText() : null;
+                const text = await window.AppClipboard?.readText();
+                if (session !== this.session) return;
                 if (text) {
                     this.content = text;
                     this.source = 'Буфер обмена';
-                    this.autoDetectKind(text);
-                    Alpine.store('app').toast('Текст песни вставлен из буфера обмена', 'info');
+                    this.autoDetectKind();
                     return;
                 }
             } catch (err) {
-                console.warn('Не удалось прочитать буфер обмена через API:', err);
+                if (session !== this.session) return;
+                console.warn('Не удалось прочитать буфер обмена:', err);
             }
-
-            const textarea = document.querySelector('textarea[x-model="content"]');
-            if (textarea) {
-                textarea.focus();
-            }
-            Alpine.store('app').toast('Вставьте текст комбинацией клавиш Ctrl+V в поле ввода', 'info');
+            this.$refs.lyricsContent.focus();
+            Alpine.store('app').toast('Вставьте текст с помощью Ctrl+V или действия «Вставить» на телефоне', 'info');
         },
 
         clearContent() {
             this.content = '';
-            this.source = 'Очищено';
+            this.source = '';
+            this.$refs.lyricsContent.focus();
         },
 
-        handleFileUpload(event) {
+        async handleFileUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
+            event.target.value = '';
+            const session = this.session;
+            try {
+                const content = await file.text();
+                if (session !== this.session || this.isSaving) return;
+                this.content = content;
+                this.kind = file.name.toLowerCase().endsWith('.lrc') ? 'lrc' : 'txt';
+                this.source = file.name;
+            } catch (err) {
+                if (session === this.session) Alpine.store('app').toast('Не удалось прочитать файл текста', 'error');
+            }
+        },
 
-            const isLrc = file.name.toLowerCase().endsWith('.lrc');
-            this.kind = isLrc ? 'lrc' : 'txt';
+        notifyLyricsChange(track, kind) {
+            const app = Alpine.store('app');
+            track.lyrics_status = kind;
+            const target = app.tagEditorData?.tracks.find(item => item.path === track.path);
+            if (target) target.lyrics_status = kind;
 
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                this.content = e.target.result;
-                this.source = `Файл (${file.name})`;
-                Alpine.store('app').toast(`Файл ${file.name} загружен в редактор`, 'info');
-            };
-            reader.readAsText(file);
+            window.dispatchEvent(new CustomEvent('lyrics-updated', { detail: { path: track.path, kind } }));
+            window.dispatchEvent(new CustomEvent('refresh-audit', { detail: { force: true } }));
+            window.dispatchEvent(new CustomEvent('refresh-file-manager'));
         },
 
         async saveLyrics() {
-            if (!this.track) return;
+            if (!this.track || this.isSaving || !this.content.trim()) return;
+            const { track, kind, content, session } = this;
             this.isSaving = true;
 
             try {
                 const res = await window.api.raw('/lyrics', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        track_path: this.track.path,
-                        content: this.content,
-                        kind: this.kind,
-                    }),
+                    body: JSON.stringify({ track_path: track.path, content, kind }),
                 });
-
                 if (!res.ok) {
                     const err = await res.json();
-                    throw new Error(err.message || 'Ошибка сохранения текста');
+                    throw new Error(err.error || err.message || 'Ошибка сохранения текста');
                 }
 
-                Alpine.store('app').toast('Текст песни успешно сохранен!', 'success');
-                this.track.lyrics_status = this.kind;
-
-                window.dispatchEvent(
-                    new CustomEvent('lyrics-updated', {
-                        detail: { path: this.track.path, kind: this.kind },
-                    })
-                );
-                window.dispatchEvent(new CustomEvent('refresh-audit', { detail: { force: true } }));
-                window.dispatchEvent(new CustomEvent('refresh-file-manager'));
-
-                if (Alpine.store('app').tagEditorData) {
-                    const target = Alpine.store('app').tagEditorData.tracks.find(
-                        (t) => t.path === this.track.path
-                    );
-                    if (target) {
-                        target.lyrics_status = this.kind;
-                    }
-                }
-
-                Alpine.store('app').closeLyricsModal();
+                this.notifyLyricsChange(track, kind);
+                Alpine.store('app').toast('Текст песни сохранён', 'success');
+                if (session === this.session) this.close();
             } catch (err) {
                 Alpine.store('app').toast(`Ошибка: ${err.message}`, 'error');
             } finally {
-                this.isSaving = false;
+                if (session === this.session) this.isSaving = false;
             }
         },
 
         async deleteLyrics() {
-            if (!this.track) return;
+            if (!this.track || this.isSaving || this.savedKind === 'none') return;
             if (!confirm('Удалить файл текста песни?')) return;
+            const { track, session } = this;
+            this.isSaving = true;
 
             try {
-                const res = await window.api.raw(`/lyrics?path=${encodeURIComponent(this.track.path)}`, {
-                    method: 'DELETE',
-                });
+                const res = await window.api.raw(`/lyrics?path=${encodeURIComponent(track.path)}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Не удалось удалить файл текста');
 
-                if (res.ok) {
-                    this.content = '';
-                    this.source = 'none';
-                    this.track.lyrics_status = 'none';
-
-                    window.dispatchEvent(
-                        new CustomEvent('lyrics-updated', {
-                            detail: { path: this.track.path, kind: 'none' },
-                        })
-                    );
-                    window.dispatchEvent(new CustomEvent('refresh-audit', { detail: { force: true } }));
-                    window.dispatchEvent(new CustomEvent('refresh-file-manager'));
-
-                    if (Alpine.store('app').tagEditorData) {
-                        const target = Alpine.store('app').tagEditorData.tracks.find(
-                            (t) => t.path === this.track.path
-                        );
-                        if (target) {
-                            target.lyrics_status = 'none';
-                        }
-                    }
-
-                    Alpine.store('app').toast('Текст песни удален', 'info');
-                    Alpine.store('app').closeLyricsModal();
-                }
+                this.notifyLyricsChange(track, 'none');
+                Alpine.store('app').toast('Текст песни удалён', 'info');
+                if (session === this.session) this.close();
             } catch (err) {
-                Alpine.store('app').toast(`Ошибка удаления: ${err.message}`, 'error');
+                Alpine.store('app').toast(err.message, 'error');
+            } finally {
+                if (session === this.session) this.isSaving = false;
             }
         },
 

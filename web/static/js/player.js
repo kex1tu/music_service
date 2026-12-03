@@ -8,6 +8,15 @@
  * 5. Аудиофильский паспорт трека (ID3v2.4 UTF-8, битрейт 320 kbps, 44.1 kHz, SHA-256 хэш).
  */
 document.addEventListener('alpine:init', () => {
+    function sameTrack(first, second) {
+        if (!first || !second) return false;
+        const path = first.path || first.file_path;
+        return Boolean(
+            (path && path === (second.path || second.file_path)) ||
+            (first.id && first.id === second.id)
+        );
+    }
+
     Alpine.store('player', {
         // Базовое состояние воспроизведения
         currentTrack: null,
@@ -31,7 +40,7 @@ document.addEventListener('alpine:init', () => {
         isShuffle: false,
 
         // Студийный монитор (Center Deck)
-        centerDeckMode: 'spectrum', // 'spectrum' | 'lyrics' | 'specs'
+        centerDeckMode: 'lyrics', // 'spectrum' | 'lyrics' | 'specs'
 
         // Web Audio API & Спектроанализатор
         audioCtx: null,
@@ -50,6 +59,7 @@ document.addEventListener('alpine:init', () => {
         vuMeterR: 0,
 
         // Движок караоке LRC
+        _lyricsRequest: 0,
         lyricsLines: [],
         rawLyrics: '',
         currentLyricIndex: -1,
@@ -58,16 +68,41 @@ document.addEventListener('alpine:init', () => {
         lyricsError: null,
         autoScrollLyrics: true,
 
-        // Аудиофильский паспорт трека
-        techSpecs: {
-            bitrate: 320,
-            sampleRate: 44100,
-            fileSize: null,
-            trackHash: '',
-            codec: 'MP3 CBR',
-            trackNumber: null,
-            year: null,
-            genre: ''
+        techSpecs: null,
+
+        get trackTitle() {
+            return this.currentTrack?.title || this.currentTrack?.name || 'Трек не выбран';
+        },
+
+        get trackPath() {
+            return this.currentTrack?.path || this.currentTrack?.file_path || '';
+        },
+
+        get coverURL() {
+            const track = this.currentTrack;
+            const id = track?.id || this.trackPath;
+            return track?.cover_url || (track?.has_cover && id ? `/api/tracks/${encodeURIComponent(id)}/cover` : '');
+        },
+
+        get playbackProgress() {
+            if (!this.duration) return 0;
+            return Math.max(0, Math.min(100, this.currentTime / this.duration * 100));
+        },
+
+        get canSwitchTracks() {
+            return this.playlist.length > 1 && this.currentIndex >= 0;
+        },
+
+        get canGoPrevious() {
+            return this.currentIndex >= 0 && (this.canSwitchTracks || this.currentTime > 3);
+        },
+
+        get loopLabel() {
+            return { none: 'Повтор выключен', all: 'Повтор всей очереди', one: 'Повтор трека' }[this.loopMode];
+        },
+
+        get hasLyrics() {
+            return this.lyricsKind === 'lrc' ? this.lyricsLines.length > 0 : this.rawLyrics.trim().length > 0;
         },
 
         init() {
@@ -84,6 +119,10 @@ document.addEventListener('alpine:init', () => {
                 // Ignore storage errors
             }
 
+            window.addEventListener('lyrics-updated', ({ detail }) => {
+                if (detail.path === this.trackPath) this.loadLyrics(this.currentTrack);
+            });
+
             // Глобальные горячие клавиши
             window.addEventListener('keydown', (e) => {
                 const target = e.target;
@@ -93,9 +132,10 @@ document.addEventListener('alpine:init', () => {
                     target.tagName === 'SELECT' ||
                     target.isContentEditable
                 );
-                if (isInput) return;
+                if (isInput || e.defaultPrevented || target?.closest?.('[role="dialog"]')) return;
 
                 if (e.code === 'Space' && this.currentTrack) {
+                    if (target?.closest?.('button, a[href], summary')) return;
                     e.preventDefault();
                     this.togglePlay();
                 } else if (e.code === 'ArrowRight' && this.currentTrack) {
@@ -183,6 +223,7 @@ document.addEventListener('alpine:init', () => {
             this.isPlaying = false;
             this.isLoading = false;
             this.resetLyrics();
+            this.techSpecs = null;
             return this._playbackVersion;
         },
 
@@ -227,8 +268,7 @@ document.addEventListener('alpine:init', () => {
         playTrack(track, playlist = []) {
             if (!track) return;
             const trackPath = track.path || track.file_path || '';
-            const currentPath = this.currentTrack?.path || this.currentTrack?.file_path || '';
-            if (this.currentTrack && ((trackPath && currentPath === trackPath) || (track.id && this.currentTrack.id === track.id))) {
+            if (sameTrack(this.currentTrack, track)) {
                 this.togglePlay();
                 return;
             }
@@ -243,8 +283,8 @@ document.addEventListener('alpine:init', () => {
 
             if (playlist && playlist.length > 0) {
                 this.playlist = playlist.filter(item => (item.type === 'file' || item.file_path) && (item.extension === '.mp3' || (item.file_path && item.file_path.endsWith('.mp3')) || item.stream_url));
-                this.currentIndex = this.playlist.findIndex(item => (item.path || item.file_path) === trackPath || (item.id && item.id === track.id));
             }
+            this.currentIndex = this.playlist.findIndex(item => sameTrack(item, track));
 
             const streamUrl = track.stream_url || `/api/tracks/${trackId}/stream`;
 
@@ -268,6 +308,7 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
             this.beginPlayback();
+            this.currentIndex = -1;
             this.currentTrack = {
                 title: title || 'Предпрослушивание',
                 artist: artist || 'Фрагмент (15 сек)',
@@ -293,6 +334,7 @@ document.addEventListener('alpine:init', () => {
             const stopDuration = Number.isFinite(spot.end_sec) ? Math.max(0.2, Math.min(60, spot.end_sec - startTime)) : 5.0;
 
             const version = this.beginPlayback();
+            this.currentIndex = -1;
             this.currentTrack = {
                 title: trackTitle || 'Отслушивание точки',
                 artist: `${trackArtist || ''} • «${spot.word}» (${spot.time_str || ''})`,
@@ -431,7 +473,6 @@ document.addEventListener('alpine:init', () => {
                     const nextIdx = (this.currentIndex + 1) % this.playlist.length;
                     const nextTrack = this.playlist[nextIdx];
                     this.playlist.splice(index, 1);
-                    this.currentIndex = this.playlist.findIndex(t => t.path === nextTrack.path);
                     this.playTrack(nextTrack, this.playlist);
                 } else {
                     this.playlist = [];
@@ -441,7 +482,7 @@ document.addEventListener('alpine:init', () => {
             } else {
                 this.playlist.splice(index, 1);
                 if (this.currentTrack) {
-                    this.currentIndex = this.playlist.findIndex(t => t.path === this.currentTrack.path);
+                    this.currentIndex = this.playlist.findIndex(track => sameTrack(track, this.currentTrack));
                 }
             }
         },
@@ -451,7 +492,7 @@ document.addEventListener('alpine:init', () => {
             const item = this.playlist.splice(fromIdx, 1)[0];
             this.playlist.splice(toIdx, 0, item);
             if (this.currentTrack) {
-                this.currentIndex = this.playlist.findIndex(t => t.path === this.currentTrack.path);
+                this.currentIndex = this.playlist.findIndex(track => sameTrack(track, this.currentTrack));
             }
         },
 
@@ -532,8 +573,7 @@ document.addEventListener('alpine:init', () => {
             const width = this.canvasEl.width;
             const height = this.canvasEl.height;
 
-            // Очистка CRT экрана (матовый угольно-черный)
-            ctx.fillStyle = '#080a0d';
+            ctx.fillStyle = '#141414';
             ctx.fillRect(0, 0, width, height);
 
             // Отрисовка тонкой измерительной сетки (децибельные уровни)
@@ -571,24 +611,16 @@ document.addEventListener('alpine:init', () => {
                     this.peakValues[i] = Math.max(2, this.peakValues[i] - this.peakVelocities[i]);
                 }
 
-                // Градиент полосы: Студийный электрический оранжевый -> Янтарный пик
-                const grad = ctx.createLinearGradient(0, height - 16, 0, y);
-                grad.addColorStop(0, '#c2410c');    // Deep warm orange
-                grad.addColorStop(0.7, '#ff5500');  // SoundCloud electric orange
-                grad.addColorStop(0.9, '#f59e0b');  // Amber warning
-                grad.addColorStop(1, '#ef4444');    // Peak red
-
-                ctx.fillStyle = grad;
+                ctx.fillStyle = '#bdbdbd';
                 ctx.fillRect(x, y, barWidth, barHeight);
 
-                // Отрисовка маркера Peak-Hold
                 const peakY = height - 16 - this.peakValues[i];
-                ctx.fillStyle = '#fbbf24'; // Warm amber peak dot
+                ctx.fillStyle = '#fafafa';
                 ctx.fillRect(x, peakY, barWidth, 2 * (window.devicePixelRatio || 1));
             }
 
             // Частотные подписи внизу
-            ctx.fillStyle = '#52525b'; // Zinc 600
+            ctx.fillStyle = '#bdbdbd';
             ctx.font = `${Math.floor(9 * (window.devicePixelRatio || 1))}px monospace`;
             ctx.textAlign = 'center';
             const labels = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
@@ -614,45 +646,48 @@ document.addEventListener('alpine:init', () => {
         // ==================== КАРАОКЕ LRC ====================
 
         resetLyrics() {
+            this._lyricsRequest++;
             this.lyricsLines = [];
             this.rawLyrics = '';
             this.lyricsKind = 'none';
             this.currentLyricIndex = -1;
             this.lyricsLoading = false;
             this.lyricsError = null;
+            const container = document.getElementById('lyrics-scroll-container');
+            if (container) container.scrollTop = 0;
         },
 
         async loadLyrics(track) {
             const trackPath = track ? (track.path || track.file_path) : null;
-            const version = this._playbackVersion;
             this.resetLyrics();
             if (!trackPath) return;
+            const request = this._lyricsRequest;
             this.lyricsLoading = true;
 
             try {
                 const res = await window.api.raw(`/lyrics?path=${encodeURIComponent(trackPath)}`);
                 if (!res.ok) throw new Error('Lyrics fetch failed');
                 const data = await res.json();
-                if (version !== this._playbackVersion) return;
-                this.lyricsKind = data.kind || 'none';
+                if (request !== this._lyricsRequest) return;
                 const text = data.content || data.lyrics || '';
-                this.rawLyrics = text;
+                if (!text.trim()) return;
 
                 if (data.kind === 'lrc' || data.synced) {
                     this.lyricsLines = this.parseLRC(text);
-                } else if (text.trim()) {
-                    // Plain text: разбиваем по строкам без таймкодов
-                    this.lyricsLines = text.split(/\r?\n/).map(line => ({
-                        time: null,
-                        text: line.trim()
-                    })).filter(item => item.text.length > 0);
+                    if (this.lyricsLines.length) {
+                        this.lyricsKind = 'lrc';
+                        this.updateCurrentLyricIndex(this.currentTime);
+                    }
+                } else {
+                    this.lyricsKind = 'txt';
+                    this.rawLyrics = text;
                 }
             } catch (e) {
-                if (version !== this._playbackVersion) return;
+                if (request !== this._lyricsRequest) return;
                 console.warn('Lyrics load error:', e);
-                this.lyricsError = 'Не удалось загрузить текст песни';
+                this.lyricsError = 'Не удалось загрузить текст песни.';
             } finally {
-                if (version === this._playbackVersion) this.lyricsLoading = false;
+                if (request === this._lyricsRequest) this.lyricsLoading = false;
             }
         },
 
@@ -698,16 +733,43 @@ document.addEventListener('alpine:init', () => {
 
             if (idx !== this.currentLyricIndex) {
                 this.currentLyricIndex = idx;
-                if (this.autoScrollLyrics && idx >= 0) {
-                    const el = document.getElementById(`lyric-line-${idx}`);
-                    if (el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                }
+                this.scrollToCurrentLyric();
             }
         },
 
-        // ==================== АУДИОФИЛЬСКИЙ ПАСПОРТ ====================
+        scrollToCurrentLyric() {
+            if (!this.autoScrollLyrics || this.centerDeckMode !== 'lyrics' ||
+                Alpine.store('app').activeTab !== 'player') return;
+
+            Alpine.nextTick(() => {
+                const container = document.getElementById('lyrics-scroll-container');
+                if (!this.autoScrollLyrics || !container?.clientHeight) return;
+                const line = document.getElementById(`lyric-line-${this.currentLyricIndex}`);
+                const isMobile = window.matchMedia('(width < 768px)').matches;
+                const top = line ? line.offsetTop - (isMobile ? line.offsetHeight / 2 : (container.clientHeight - line.offsetHeight) / 2) : 0;
+                const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                container.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+            });
+        },
+
+        toggleLyricsFollow() {
+            this.autoScrollLyrics = !this.autoScrollLyrics;
+            if (this.autoScrollLyrics) {
+                this.scrollToCurrentLyric();
+                return;
+            }
+
+            const container = document.getElementById('lyrics-scroll-container');
+            container?.scrollTo({ top: container.scrollTop, behavior: 'instant' });
+        },
+
+        openLyricsEditor() {
+            if (!this.trackPath) return;
+            const track = this.currentTrack;
+            Alpine.store('app').openLyricsModal(track.path ? track : { ...track, path: this.trackPath });
+        },
+
+        // ==================== СВЕДЕНИЯ О ФАЙЛЕ ====================
 
         async fetchTrackSpecs(track) {
             if (!track) return;
@@ -719,11 +781,11 @@ document.addEventListener('alpine:init', () => {
                     const data = await res.json();
                     if (version !== this._playbackVersion) return;
                     this.techSpecs = {
-                        bitrate: data.bitrate_kbps || 320,
-                        sampleRate: data.sample_rate || 44100,
+                        bitrate: data.bitrate_kbps,
+                        sampleRate: data.sample_rate,
                         fileSize: data.file_size || track.file_size || null,
                         trackHash: data.id ? data.id.substring(0, 16) : (track.id ? track.id.substring(0, 16) : '—'),
-                        codec: (data.codec || 'mp3').toUpperCase() + ' CBR',
+                        codec: data.codec?.toUpperCase(),
                         trackNumber: data.track_number || null,
                         year: data.year || null,
                         genre: data.genre || '—'
@@ -732,20 +794,6 @@ document.addEventListener('alpine:init', () => {
             } catch (e) {
                 if (version === this._playbackVersion) console.warn('Metadata fetch error:', e);
             }
-        },
-
-        get bufferProgressPercent() {
-            if (!this.audioElement || !this.duration || this.duration === 0) return 0;
-            try {
-                const buffered = this.audioElement.buffered;
-                if (buffered.length > 0) {
-                    const loaded = buffered.end(buffered.length - 1);
-                    return Math.min(100, Math.round((loaded / this.duration) * 100));
-                }
-            } catch (e) {
-                // Ignore buffer errors
-            }
-            return 0;
         },
 
         // ==================== ОБРАБОТЧИКИ СОБЫТИЙ AUDIO ====================
@@ -802,6 +850,7 @@ document.addEventListener('alpine:init', () => {
         close() {
             this.beginPlayback();
             this.currentTrack = null;
+            this.currentIndex = -1;
             this.isVisible = false;
             if (this.audioElement) {
                 this.audioElement.pause();
@@ -813,23 +862,29 @@ document.addEventListener('alpine:init', () => {
 
         // ==================== НАВИГАЦИЯ И ВКЛАДКИ ====================
 
-        openPlayerTab() {
-            if (Alpine.store('app')) {
-                Alpine.store('app').activeTab = 'player';
-            }
+        openPlayerTab(mode) {
+            Alpine.store('app').activeTab = 'player';
+            if (mode) this.centerDeckMode = mode;
             this.onTabOpened();
+            Alpine.nextTick(() => {
+                const heading = document.getElementById('player-title');
+                const target = mode === 'lyrics' ? document.getElementById('player-lyrics-view-button') : heading;
+                const scrollTarget = mode === 'lyrics' && window.matchMedia('(width < 768px)').matches
+                    ? target?.closest('.player-monitor')
+                    : heading;
+                scrollTarget?.scrollIntoView({ block: 'start' });
+                target?.focus({ preventScroll: true });
+            });
         },
 
         onTabOpened() {
-            this.ensureAudioContext();
-            if (this.currentTrack && (!this.lyricsLines || this.lyricsLines.length === 0)) {
-                this.loadLyrics(this.currentTrack);
-                this.fetchTrackSpecs(this.currentTrack);
-            }
+            if (this.currentTrack) this.ensureAudioContext();
+            this.scrollToCurrentLyric();
         },
 
         setCenterDeckMode(mode) {
             this.centerDeckMode = mode;
+            this.scrollToCurrentLyric();
         },
 
         // ==================== УТИЛИТЫ ФОРМАТИРОВАНИЯ ====================
@@ -843,17 +898,6 @@ document.addEventListener('alpine:init', () => {
             const m = Math.floor(sec / 60);
             const s = Math.floor(sec % 60);
             return `${m}:${s < 10 ? '0' : ''}${s}`;
-        },
-
-        formatPreciseTime(sec) {
-            if (!sec || isNaN(sec)) return '00:00.00';
-            const m = Math.floor(sec / 60);
-            const s = Math.floor(sec % 60);
-            const ms = Math.floor((sec % 1) * 100);
-            const mm = m < 10 ? '0' + m : m;
-            const ss = s < 10 ? '0' + s : s;
-            const mss = ms < 10 ? '0' + ms : ms;
-            return `${mm}:${ss}.${mss}`;
         },
 
         formatBytes(bytes) {
