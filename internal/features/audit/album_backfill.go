@@ -18,7 +18,15 @@ import (
 )
 
 func (s *Service) GetIncompleteAlbums(ctx context.Context) (*IncompleteAlbumsResponse, error) {
-	dtos, err := s.repo.GetIncompleteAlbums(ctx, 100)
+	return s.GetIncompleteAlbumsPage(ctx, 100, 0)
+}
+
+func (s *Service) GetIncompleteAlbumsPage(ctx context.Context, limit, offset int) (*IncompleteAlbumsResponse, error) {
+	total, err := s.repo.CountIncompleteAlbums(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dtos, err := s.repo.GetIncompleteAlbumsPage(ctx, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +65,7 @@ func (s *Service) GetIncompleteAlbums(ctx context.Context) (*IncompleteAlbumsRes
 
 	return &IncompleteAlbumsResponse{
 		Albums:                albums,
-		TotalIncompleteAlbums: len(albums),
+		TotalIncompleteAlbums: total,
 		TotalMissingTracks:    totalMissing,
 	}, nil
 }

@@ -2,6 +2,7 @@
 
 | Задача | Статус | Примечание |
 | --- | --- | --- |
+| [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
 | [KEX-19: Контракт подробностей релиза Радара](kex-19-radar-release-detail-contract.md) | active | Schema-only контракт для backend KEX-29 и frontend KEX-14 |
