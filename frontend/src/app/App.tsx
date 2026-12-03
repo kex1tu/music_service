@@ -6,6 +6,7 @@ import {
   AccountPage,
   sanitizeReturnTo,
 } from '../features/auth'
+import { DownloadsPage } from '../features/downloader'
 import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '../shared/api'
 import { Navigation } from '../shared/ui/Navigation'
 import { AccountStatus } from './AccountStatus'
@@ -85,7 +86,12 @@ export function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Navigate to="/downloads" replace />} />
-        {sections.map((section) => <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />)}
+        <Route path="/downloads" element={<DownloadsPage />} />
+        {sections
+          .filter((section) => section.path !== '/downloads')
+          .map((section) => (
+            <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
+          ))}
         <Route path="/account" element={<AccountPage />} />
         {import.meta.env.DEV && <Route path="/components" element={<ComponentPreview />} />}
         <Route path="*" element={<NotFound />} />

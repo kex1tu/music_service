@@ -13,6 +13,7 @@ document.addEventListener('alpine:init', () => {
         isDesktopLayout: false,
 
         tagEditorData: null,
+        tagEditorHandoffInFlight: false,
         deleteConfirmData: null,
         redownloadConfirmData: null,
         redownloadReplacement: null,
@@ -28,9 +29,51 @@ document.addEventListener('alpine:init', () => {
             });
             this.queue = window.createQueueManager();
             Alpine.store('queue', this.queue);
-            this.checkAuth();
-            this.queue.init();
+            this.bootstrapSessionAndHandoff();
             this.observeDesktopDockHeight();
+        },
+
+        async bootstrapSessionAndHandoff() {
+            await this.checkAuth();
+            await this.queue.init();
+            const params = new URLSearchParams(window.location.search);
+            const jobParam = params.get('tagEditorJob');
+            if (!jobParam) {
+                return;
+            }
+            if (!this.user) {
+                this.toast('Войдите, чтобы открыть релиз в редакторе тегов', 'info');
+                return;
+            }
+            await this.runPendingTagEditorHandoff();
+        },
+
+        async runPendingTagEditorHandoff() {
+            const params = new URLSearchParams(window.location.search);
+            const jobParam = params.get('tagEditorJob');
+            if (!jobParam || !this.user || this.tagEditorHandoffInFlight || !this.queue) {
+                return;
+            }
+            this.tagEditorHandoffInFlight = true;
+            try {
+                if (jobParam === 'all' && (!this.queue.jobs || this.queue.jobs.length === 0)) {
+                    await this.queue.fetchQueue();
+                }
+                if (!this.user) {
+                    return;
+                }
+                params.delete('tagEditorJob');
+                const nextSearch = params.toString();
+                const nextUrl = window.location.pathname + (nextSearch ? '?' + nextSearch : '') + window.location.hash;
+                window.history.replaceState(null, '', nextUrl);
+                if (jobParam === 'all') {
+                    await this.queue.openAllReadyJobsInTagEditor();
+                } else {
+                    await this.queue.openJobInTagEditor(jobParam);
+                }
+            } finally {
+                this.tagEditorHandoffInFlight = false;
+            }
         },
 
         observeDesktopDockHeight() {
