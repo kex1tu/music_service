@@ -7,6 +7,8 @@ import {
   sanitizeReturnTo,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
+import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
+import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
 import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '../shared/api'
 import { Navigation } from '../shared/ui/Navigation'
 import { AccountStatus } from './AccountStatus'
@@ -58,7 +60,7 @@ function Shell() {
     })
   }, [hash, navigate, normalizedPath, pathname, queryClient, search])
 
-  const activeSection = sections.find(({ path }) => normalizedPath === path)
+  const activeSection = sections.find(({ path }) => normalizedPath === path || normalizedPath.startsWith(`${path}/`))
   const title = activeSection?.label ?? (normalizedPath === '/account' ? 'Аккаунт' : import.meta.env.DEV && normalizedPath === '/components' ? 'Компоненты' : 'Страница не найдена')
 
   return (
@@ -87,8 +89,10 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
+        <Route path="/soundcloud" element={<SoundCloudPage />} />
+        <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections
-          .filter((section) => section.path !== '/downloads')
+          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud')
           .map((section) => (
             <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
           ))}

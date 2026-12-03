@@ -299,7 +299,7 @@ export function DownloadsPage() {
 
     setUrl('')
     selectJobInUrl(createRes.data.id)
-    showFeedback('info', 'Задача загрузки добавлена в очередь')
+    showFeedback('info', 'Задача открыта в очереди')
   }
 
   async function handleConfirmPreflight(selectedIndices: number[], preflightId: string) {
@@ -320,7 +320,7 @@ export function DownloadsPage() {
     closePreflightModal()
     setUrl('')
     selectJobInUrl(createRes.data.id)
-    showFeedback('success', `Задача добавлена в очередь (${selectedIndices.length} треков)`)
+    showFeedback('success', 'Задача открыта в очереди')
   }
 
   async function handleSubmitBatch(overrideUrls?: string[], batchSource?: SourceOption) {

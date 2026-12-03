@@ -67,7 +67,7 @@ func (m *Module) CreateBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jobs, err := m.service.CreateBatchJobs(r.Context(), req.URLs, req.Source)
+	jobs, queued, err := m.service.CreateBatchJobsWithCount(r.Context(), req.URLs, req.Source)
 	if err != nil {
 		respondQueueChangeError(w, err)
 		return
@@ -81,7 +81,7 @@ func (m *Module) CreateBatch(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, BatchJobResponse{
 		JobIDs:      jobIDs,
 		Jobs:        jobs,
-		TotalQueued: len(jobs),
+		TotalQueued: queued,
 	})
 }
 

@@ -225,7 +225,7 @@ x-path-items:
               $ref: ../schemas/CreateDownloadRequest.yaml
       responses:
         '200':
-          description: Задача создана и поставлена в очередь
+          description: Задача создана или, для SoundCloud permalink, возвращена существующая задача с тем же URL при любом статусе до удаления
           content:
             application/json:
               schema:
