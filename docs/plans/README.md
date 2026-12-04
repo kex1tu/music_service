@@ -5,9 +5,9 @@
 | [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
+| [KEX-29: API подробностей релиза Радара](kex-29-radar-release-detail.md) | active | Реализация сохранённого треклиста для KEX-14 |
 | [KEX-30: Удержание PathSandbox](kex-30-sandbox-lifetime.md) | active | Жизненный цикл дескриптора корня для safefs и mediaexec |
 | [KEX-32: Буквальные пути внешних текстов](kex-32-literal-lyrics-paths.md) | active | Совместимость `/lyrics` с каталогами, содержащими `%` |
-| [KEX-19: Контракт подробностей релиза Радара](kex-19-radar-release-detail-contract.md) | active | Schema-only контракт для backend KEX-29 и frontend KEX-14 |
 | [KEX-10: Загрузчик (/app/downloads)](frontend-redesign/kex-10-downloader.md) | active | Этап #8: формы, pre-flight, очередь, источники, импорт, redownload |
 | [KEX-11: SoundCloud (/app/soundcloud)](frontend-redesign/kex-11-soundcloud.md) | active | Этап #9: поиск, подробности, очередь, защита от дублей |
 | [KEX-28: сохранение тегов на месте](kex-28-safe-tag-save.md) | active | Backend-контракт для KEX-12 |
