@@ -2,6 +2,7 @@ type: object
 properties:
   path:
     type: string
+    description: Буквальный относительный путь файла после стандартного однократного декодирования HTTP query; в JSON передаётся без URL-кодирования
     example: Discovery - Daft Punk/01. One More Time.mp3
   title:
     type: string

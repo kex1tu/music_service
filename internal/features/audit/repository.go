@@ -73,6 +73,8 @@ type AuditRepository interface {
 
 	// 3. Incomplete Albums & Missing Tracks
 	GetIncompleteAlbums(ctx context.Context, limit int) ([]IncompleteAlbumDTO, error)
+	GetIncompleteAlbumsPage(ctx context.Context, limit, offset int) ([]IncompleteAlbumDTO, error)
+	CountIncompleteAlbums(ctx context.Context) (int, error)
 	GetPresentTrackNumbers(ctx context.Context, albumID int64) ([]int, error)
 	GetAlbumMetadataByPath(ctx context.Context, folderPath string) (*IncompleteAlbumDTO, error)
 	VerifyCatalog(ctx context.Context, albumID int64, deezerID string, catalog []db.CatalogTrack, expectedRevision ...int64) (map[db.TrackPosition]bool, error)
@@ -136,10 +138,10 @@ func (r *Repository) GetAuditSummary(ctx context.Context) (*AuditSummary, error)
 		(SELECT COUNT(*) FROM tracks),
 		(SELECT COUNT(*) FROM albums),
 		(SELECT COUNT(*) FROM tracks WHERE lyrics_status = 'none'),
-		(SELECT COUNT(*) FROM tracks WHERE has_embedded_cover = 0),
-		(SELECT COUNT(*) FROM albums WHERE catalog_checked_at IS NOT NULL AND is_complete = 0),
+		(SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id WHERE al.has_cover = 0),
+		(SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0) OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))),
 		(SELECT COUNT(*) FROM tracks WHERE is_path_valid = 0),
-		(SELECT COUNT(DISTINCT g.id) FROM genres g JOIN track_genres tg ON g.id = tg.genre_id WHERE g.is_valid_en = 0);
+		(SELECT COUNT(*) FROM genres g JOIN track_genres tg ON g.id = tg.genre_id JOIN tracks t ON tg.track_id = t.id WHERE g.is_valid_en = 0);
 	`
 	var summary AuditSummary
 	err := r.db.QueryRowContext(ctx, query).Scan(
@@ -224,8 +226,15 @@ func (r *Repository) DeleteTrackAndCleanup(ctx context.Context, path string) err
 // ----------------------------------------------------------------------------
 
 func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]IncompleteAlbumDTO, error) {
+	return r.GetIncompleteAlbumsPage(ctx, limit, 0)
+}
+
+func (r *Repository) GetIncompleteAlbumsPage(ctx context.Context, limit, offset int) ([]IncompleteAlbumDTO, error) {
 	if limit <= 0 {
 		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	query := `
 	SELECT al.id, al.folder_path, al.title, a.name, al.year, al.has_cover, al.cover_path,
@@ -236,10 +245,10 @@ func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]Inco
 	JOIN artists a ON al.artist_id = a.id
 	WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0)
 	   OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))
-	ORDER BY al.catalog_checked_at IS NULL, al.title
-	LIMIT ?;
+	ORDER BY al.catalog_checked_at IS NULL, al.title, al.id
+	LIMIT ? OFFSET ?;
 	`
-	rows, err := r.db.QueryContext(ctx, query, limit)
+	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -273,6 +282,14 @@ func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]Inco
 		list = append(list, item)
 	}
 	return list, rows.Err()
+}
+
+func (r *Repository) CountIncompleteAlbums(ctx context.Context) (int, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id
+		WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0)
+		   OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))`).Scan(&count)
+	return count, err
 }
 
 func (r *Repository) GetPresentTrackNumbers(ctx context.Context, albumID int64) ([]int, error) {

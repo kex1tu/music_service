@@ -1,4 +1,49 @@
 x-path-items:
+  tags-batch-edit:
+    post:
+      tags:
+      - Tags
+      security:
+      - sessionCookie: []
+      summary: Сохранение выбранных MP3 на месте без реорганизации
+      description: Путь каждого трека — буквальный относительный путь MUSIC_DIR. Успешные записи не откатываются при частичном сбое.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/BatchEditTagsRequest.yaml
+      responses:
+        '200':
+          description: Все выбранные треки и обложка сохранены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/BatchEditTagsResponse.yaml
+        '207':
+          description: Один или несколько треков либо локальная обложка не сохранены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/BatchEditTagsResponse.yaml
+        '400':
+          description: Некорректный запрос или изображение
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Путь выходит за пределы песочницы или указывает на внешний симлинк
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags-batch:
     post:
       tags:
@@ -97,6 +142,7 @@ x-path-items:
       - name: path
         in: query
         required: true
+        description: Буквальный относительный путь после однократного декодирования query
         schema:
           type: string
       responses:
@@ -462,6 +508,7 @@ x-path-items:
       - name: path
         in: query
         required: true
+        description: Буквальный относительный путь после однократного декодирования query
         schema:
           type: string
       - name: as_album

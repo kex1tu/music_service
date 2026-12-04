@@ -1,0 +1,26 @@
+type: object
+required: [tracks]
+properties:
+  tracks:
+    type: array
+    minItems: 1
+    maxItems: 100
+    description: Полные теги только выбранных MP3. path — буквальный относительный путь MUSIC_DIR; дубликаты запрещены.
+    items:
+      $ref: TrackTags.yaml
+  cover:
+    type: object
+    required: [scope]
+    description: Опциональная новая обложка. Ровно одно из base64 или url.
+    properties:
+      scope:
+        type: string
+        enum: [tracks, release]
+        description: tracks — APIC и sidecar выбранных дорожек; release — APIC, sidecar и общий cover.jpg при выборе всех MP3 одной папки.
+      base64:
+        type: string
+        description: JPEG/PNG в base64, исходный файл до 5 MiB
+      url:
+        type: string
+        format: uri
+        description: HTTPS-адрес от Apple, Deezer, Яндекс Музыки или Cover Art Archive; каждый редирект ограничен доверенными хостами, для Cover Art Archive разрешён archive.org

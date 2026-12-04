@@ -27,7 +27,7 @@ func (h *LyricsHandler) GetLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.service.GetLyrics(trackPath)
+	resp, err := h.service.GetLyricsLiteral(trackPath)
 	if err != nil {
 		http.Error(w, `{"error":"failed to get lyrics"}`, http.StatusInternalServerError)
 		return
@@ -86,7 +86,7 @@ func (h *LyricsHandler) SaveLyrics(w http.ResponseWriter, r *http.Request) {
 		kind = "auto"
 	}
 
-	if err := h.service.SaveLyrics(req.TrackPath, req.Content, kind); err != nil {
+	if err := h.service.SaveLyricsLiteral(req.TrackPath, req.Content, kind); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
@@ -107,7 +107,7 @@ func (h *LyricsHandler) DeleteLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deleted, err := h.service.DeleteLyrics(trackPath)
+	deleted, err := h.service.DeleteLyricsLiteral(trackPath)
 	if err != nil {
 		http.Error(w, `{"error":"failed to delete lyrics"}`, http.StatusInternalServerError)
 		return

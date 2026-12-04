@@ -311,6 +311,21 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список неполных релизов
+      description: Включает подтверждённо неполные альбомы и альбомы с треками, ещё не сверенные с каталогом. Порядок стабилен между страницами при неизменной базе.
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 100
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
       responses:
         '200':
           description: Список неполных альбомов и недостающих треков
@@ -318,6 +333,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/audit.yaml#/x-schemas/IncompleteAlbumsResponse
+        '400':
+          description: Недопустимые limit или offset
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
@@ -485,6 +506,13 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список релизов без обложек
+      description: По умолчанию возвращает первые 100 альбомов; полное число доступно в missing_covers_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
       responses:
         '200':
           description: Список альбомов без встроенной или локальной обложки
@@ -559,6 +587,7 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список треков без текстов
+      description: По умолчанию возвращает первые 100 треков; полное число доступно в missing_lyrics_count сводки. Для полной выдачи передайте limit не меньше этого числа.
       parameters:
       - name: limit
         in: query
