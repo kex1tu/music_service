@@ -70,13 +70,13 @@ x-path-items:
       - name: path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        description: Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path)
         schema:
           type: string
       - name: track_path
         in: query
         required: false
-        description: Альтернативный query-параметр пути к аудиофайлу
+        description: Альтернативный query-параметр буквального пути к аудиофайлу
         schema:
           type: string
       responses:
@@ -114,13 +114,13 @@ x-path-items:
       - name: path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        description: Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path)
         schema:
           type: string
       - name: track_path
         in: query
         required: false
-        description: Альтернативный query-параметр пути к аудиофайлу
+        description: Альтернативный query-параметр буквального пути к аудиофайлу
         schema:
           type: string
       responses:

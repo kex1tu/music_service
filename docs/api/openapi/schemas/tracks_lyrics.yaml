@@ -54,6 +54,7 @@ x-schemas:
     properties:
       track_path:
         type: string
+        description: Буквальный относительный путь MUSIC_DIR без URL-кодирования в JSON
       content:
         type: string
       kind:
