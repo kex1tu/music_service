@@ -68,6 +68,20 @@ func (s *PathSandbox) Root() string {
 	return s.root
 }
 
+// Close unregisters this instance and releases its descriptor. Callers must
+// finish operations using resolved paths before closing their sandbox.
+func (s *PathSandbox) Close() error {
+	unregister(s)
+	s.handleMu.Lock()
+	defer s.handleMu.Unlock()
+	if s.handle == nil {
+		return nil
+	}
+	err := s.handle.Close()
+	s.handle = nil
+	return err
+}
+
 type PathSyntax int
 
 // LiteralPath tells Resolve that the path already contains actual filesystem names.
