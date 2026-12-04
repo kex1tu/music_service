@@ -21,7 +21,7 @@ import (
 
 // GetCover извлекает фронтальную обложку (APIC type=3) из MP3 либо находит cover.jpg в каталоге.
 func (s *Service) GetCover(ctx context.Context, relPath string) (*CoverInfo, error) {
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	fullPath, isTmp, err := s.resolveLiteralPath(relPath)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (s *Service) GetCover(ctx context.Context, relPath string) (*CoverInfo, err
 			if err != nil {
 				continue
 			}
-			resolvedPath, err := sb.Resolve(relCand, false)
+			resolvedPath, err := sb.Resolve(relCand, false, sandbox.LiteralPath)
 			if err != nil {
 				continue
 			}

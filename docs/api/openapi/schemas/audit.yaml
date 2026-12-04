@@ -18,18 +18,25 @@ x-schemas:
         type: integer
       missing_lyrics_count:
         type: integer
+        description: Число треков без текста.
       missing_covers_count:
         type: integer
+        description: Число альбомов без обложки.
       duplicates_count:
         type: integer
+        description: Число лишних файлов в группах дубликатов; размер каждой группы минус один.
       incomplete_albums_count:
         type: integer
+        description: Число подтверждённо неполных и ещё не сверенных с каталогом альбомов с треками.
       invalid_paths_count:
         type: integer
+        description: Число треков с неканоническим путём.
       non_en_genres_count:
         type: integer
+        description: Число назначений неанглийских жанров трекам.
       tag_issues_count:
         type: integer
+        description: Число треков с хотя бы одной проблемой тегов.
   AuditSearchResult:
     type: object
     required:
@@ -522,8 +529,10 @@ x-schemas:
               nullable: true
       total_incomplete_albums:
         type: integer
+        description: Полное число альбомов категории независимо от limit и offset.
       total_missing_tracks:
         type: integer
+        description: Число недостающих треков только на возвращённой странице.
   BackfillEditorDataResponse:
     type: object
     required:

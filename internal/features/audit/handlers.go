@@ -323,7 +323,13 @@ func (m *Module) RetagGenres(w http.ResponseWriter, r *http.Request) {
 
 // IncompleteAlbums handles GET /files/audit/incomplete-albums, GET /api/audit/incomplete-albums
 func (m *Module) IncompleteAlbums(w http.ResponseWriter, r *http.Request) {
-	resp, err := m.service.GetIncompleteAlbums(r.Context())
+	limit := httputil.QueryInt(r, "limit", 100)
+	offset := httputil.QueryInt(r, "offset", 0)
+	if limit < 1 || limit > 1000 || offset < 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid pagination")
+		return
+	}
+	resp, err := m.service.GetIncompleteAlbumsPage(r.Context(), limit, offset)
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return

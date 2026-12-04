@@ -21,8 +21,8 @@ import (
 // GetTags обрабатывает GET /tags, GET /tags/, GET /api/tags
 // Возвращает ID3v2.4 метаданные для одного файла или для всей папки (альбома).
 func (m *Module) GetTags(w http.ResponseWriter, r *http.Request) {
-	relPath := strings.TrimSpace(httputil.QueryString(r, "path", ""))
-	if relPath == "" {
+	relPath := httputil.QueryString(r, "path", "")
+	if strings.TrimSpace(relPath) == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path query param")
 		return
 	}
@@ -100,11 +100,34 @@ func (m *Module) BatchSaveTags(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, res)
 }
 
+// BatchEditTags saves selected MP3 metadata in place and reports each result.
+func (m *Module) BatchEditTags(w http.ResponseWriter, r *http.Request) {
+	var req BatchEditRequest
+	if err := httputil.DecodeJSON(r, &req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	result, err := m.service.BatchEditTags(r.Context(), req)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, ErrSandboxViolation) || errors.Is(err, sandbox.ErrPathTraversal) {
+			status = http.StatusForbidden
+		}
+		httputil.RespondError(w, status, err.Error())
+		return
+	}
+	status := http.StatusOK
+	if !result.Success {
+		status = http.StatusMultiStatus
+	}
+	httputil.RespondJSON(w, status, result)
+}
+
 // GetCover обрабатывает GET /tags/cover, GET /api/tags/cover
 // Отдает встроенную APIC обложку из MP3 либо файл обложки из каталога.
 func (m *Module) GetCover(w http.ResponseWriter, r *http.Request) {
-	relPath := strings.TrimSpace(httputil.QueryString(r, "path", ""))
-	if relPath == "" {
+	relPath := httputil.QueryString(r, "path", "")
+	if strings.TrimSpace(relPath) == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path parameter")
 		return
 	}
