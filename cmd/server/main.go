@@ -62,10 +62,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("[Main] Failed to initialize MUSIC_DIR sandbox: %v", err)
 	}
+	defer musicSandbox.Close()
 	tmpSandbox, err := sandbox.NewPathSandbox(cfg.TmpDir)
 	if err != nil {
 		log.Fatalf("[Main] Failed to initialize TMP_DIR sandbox: %v", err)
 	}
+	defer tmpSandbox.Close()
 
 	// 3. Initialize SQLite database
 	_ = os.MkdirAll(filepath.Dir(cfg.DatabasePath), 0755)

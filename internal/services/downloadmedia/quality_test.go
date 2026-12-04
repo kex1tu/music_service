@@ -15,6 +15,7 @@ func TestAnalyzeSourceAudio_ShortSourceStartsAtZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = binSandbox.Close() })
 	ffprobe := `#!/bin/sh
 printf '%s\n' '{"streams":[{"codec_name":"mp3","bit_rate":"160000"}],"format":{"duration":"2.0"}}'
 `
@@ -68,6 +69,7 @@ func TestSourceAudioMatchesTranscodedStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = tempSandbox.Close() })
 	input, err := tempSandbox.Resolve("two-streams.mka", false)
 	if err != nil {
 		t.Fatal(err)
