@@ -7,6 +7,7 @@ import {
   sanitizeReturnTo,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
+import { LibraryPage } from '../features/library/LibraryPage'
 import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
 import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
 import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '../shared/api'
@@ -90,10 +91,11 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
+        <Route path="/library" element={<LibraryPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections
-          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud')
+          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library')
           .map((section) => (
             <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
           ))}

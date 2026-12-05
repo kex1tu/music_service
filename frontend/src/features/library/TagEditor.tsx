@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState } from '@tanstack/react-table'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { libraryApi, type LibraryItem, type TrackTags } from '../../shared/api'
+import { changeCase, cleanTrackMetadata, EDIT_FIELDS, FIELD_LABELS, fieldDisplay, fileNameFromTags, hasMixedValues, parseField, replaceInSelection, selectedValue, TEXT_FIELDS, trackChanged, type EditField } from './model'
+import { CoverPanel } from './CoverPanel'
+import { LyricsPanel } from './LyricsPanel'
+import { CatalogPanel } from './CatalogPanel'
+
+type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; label: string }
+type EditingCell = { path: string; field: EditField }
+
+function safeTracks(tracks: TrackTags[] | null | undefined): TrackTags[] {
+  return (tracks ?? []).filter((track) => Boolean(track.path))
+}
+
+function nameFromPath(path: string): string {
+  return path.split('/').pop() ?? path
+}
+
+export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMessage }: {
+  path: string
+  trackItems: LibraryItem[]
+  visiblePaths: Set<string>
+  onDirtyChange: (dirty: boolean) => void
+  onMessage: (message: string) => void
+}) {
+  const queryClient = useQueryClient()
+  const [selection, setSelection] = useState<RowSelectionState>({})
+  const [sorting, setSorting] = useState<SortingState>([])
+  const [drafts, setDrafts] = useState<Record<string, TrackTags>>({})
+  const [editing, setEditing] = useState<EditingCell | null>(null)
+  const [editValue, setEditValue] = useState('')
+  const [activeCell, setActiveCell] = useState<EditingCell | null>(null)
+  const [field, setField] = useState<EditField>('title')
+  const [bulkValue, setBulkValue] = useState('')
+  const [numberField, setNumberField] = useState<'track_number' | 'disc_number'>('track_number')
+  const [find, setFind] = useState('')
+  const [replace, setReplace] = useState('')
+  const [regex, setRegex] = useState(false)
+  const [transformError, setTransformError] = useState('')
+  const [showDiff, setShowDiff] = useState(false)
+  const [cover, setCover] = useState<CoverChoice | null>(null)
+  const [lyricsDirty, setLyricsDirty] = useState(false)
+  const [activeTab, setActiveTab] = useState<'tags' | 'cover' | 'lyrics' | 'catalog'>('tags')
+  const [activeTrackPath, setActiveTrackPath] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [renamePattern, setRenamePattern] = useState('{track}. {title}')
+  const [renamePreview, setRenamePreview] = useState<{ current_path: string; new_path: string; status: 'ok' | 'conflict' | 'error'; error?: string }[] | null>(null)
+  const [renameItems, setRenameItems] = useState<{ current_path: string; new_name: string }[]>([])
+  const [renaming, setRenaming] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const cancelBlurRef = useRef(false)
+
+  const tagsQuery = useQuery({
+    queryKey: ['library', 'tags', path],
+    queryFn: async ({ signal }) => {
+      if (path) return libraryApi.tags(path, signal)
+      const results: Awaited<ReturnType<typeof libraryApi.tags>>[] = new Array(trackItems.length)
+      let next = 0
+      await Promise.all(Array.from({ length: Math.min(8, trackItems.length) }, async () => {
+        while (next < trackItems.length) {
+          const index = next++
+          results[index] = await libraryApi.tags(trackItems[index].path, signal)
+        }
+      }))
+      const failed = results.find((result) => !result.ok)
+      if (failed && !failed.ok) return failed
+      return { ok: true as const, data: { tracks: results.flatMap((result) => result.ok ? result.data.tracks ?? [] : []) } }
+    },
+    retry: false,
+  })
+  const originals = useMemo(() => {
+    if (!tagsQuery.data?.ok) return []
+    const listed = new Set(trackItems.map((track) => track.path))
+    return safeTracks(tagsQuery.data.data.tracks).filter((track) => track.path && listed.has(track.path))
+  }, [tagsQuery.data, trackItems])
+  const byPath = useMemo(() => new Map(originals.map((track) => [track.path!, track])), [originals])
+  const data = useMemo(() => originals.map((track) => drafts[track.path!] ?? track), [originals, drafts])
+  const filteredData = useMemo(() => data.filter((track) => track.path && visiblePaths.has(track.path)), [data, visiblePaths])
+  const selectedPaths = Object.keys(selection).filter((key) => selection[key] && visiblePaths.has(key))
+  const draftByPath = useMemo(() => new Map(data.map((track) => [track.path, track])), [data])
+  const changedPaths = Object.keys(drafts).filter((key) => byPath.has(key) && trackChanged(byPath.get(key)!, drafts[key]))
+  const pendingTags = changedPaths.length > 0 || cover !== null
+  const pendingCell = Boolean(editing && editValue !== fieldDisplay(draftByPath.get(editing.path)?.[editing.field]))
+  const pending = pendingTags || pendingCell || lyricsDirty
+
+  useEffect(() => onDirtyChange(pending), [onDirtyChange, pending])
+  useEffect(() => {
+    if (!activeTrackPath && originals[0]?.path) setActiveTrackPath(originals[0].path)
+  }, [activeTrackPath, originals])
+
+  function updateTrack(pathToEdit: string, key: EditField, input: string) {
+    const original = byPath.get(pathToEdit)
+    if (!original) return
+    setDrafts((current) => ({ ...current, [pathToEdit]: { ...(current[pathToEdit] ?? original), [key]: parseField(key, input) } }))
+  }
+
+  function applySelected(transform: (tracks: TrackTags[]) => TrackTags[]) {
+    if (!selectedTracks.length) return
+    const changed = transform(selectedTracks)
+    setDrafts((current) => {
+      const next = { ...current }
+      for (const track of changed) if (track.path) next[track.path] = track
+      return next
+    })
+    setShowDiff(true)
+  }
+
+  function startEditing(pathToEdit: string, key: EditField, value: string) {
+    if (!activateTrack(pathToEdit)) return
+    setActiveCell({ path: pathToEdit, field: key })
+    setEditing({ path: pathToEdit, field: key })
+    setEditValue(value)
+  }
+
+  function activateTrack(nextPath: string): boolean {
+    if (nextPath === activeTrackPath) return true
+    if (lyricsDirty && !window.confirm('Есть несохранённый текст песни. Перейти к другой дорожке?')) return false
+    setLyricsDirty(false)
+    setActiveTrackPath(nextPath)
+    return true
+  }
+
+  function finishEditing(save: boolean) {
+    if (save && editing) updateTrack(editing.path, editing.field, editValue)
+    setEditing(null)
+  }
+
+  const columns: ColumnDef<TrackTags>[] = [
+    { id: 'select', header: 'Выбор', cell: ({ row }) => <input type="checkbox" aria-label={`Выбрать ${nameFromPath(row.id)}`} checked={Boolean(selection[row.id])} onChange={(event) => setSelection((current) => ({ ...current, [row.id]: event.target.checked }))}/> },
+    ...(['title', 'artist', 'album', 'genre', 'track_number'] as EditField[]).map((key) => ({
+      accessorKey: key,
+      header: FIELD_LABELS[key],
+      cell: ({ row }: { row: { original: TrackTags } }) => {
+        const trackPath = row.original.path ?? ''
+        const displayed = fieldDisplay(row.original[key])
+        return editing?.path === trackPath && editing.field === key
+          ? <input autoFocus aria-label={`Правка ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}`} value={editValue} onChange={(event) => setEditValue(event.target.value)} onBlur={() => { if (!cancelBlurRef.current) finishEditing(true); cancelBlurRef.current = false }} onKeyDown={(event) => {
+              if (event.key === 'Enter') { event.preventDefault(); finishEditing(true) }
+              if (event.key === 'Escape') { event.preventDefault(); cancelBlurRef.current = true; finishEditing(false) }
+            }}/>
+          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}`} onClick={() => startEditing(trackPath, key, displayed)}>{displayed || '—'}</button>
+      },
+    })),
+  ]
+  const table = useReactTable({ data: filteredData, columns, getRowId: (row) => row.path ?? '', state: { rowSelection: selection, sorting }, onRowSelectionChange: setSelection, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), enableRowSelection: true })
+  const rows = table.getRowModel().rows
+  const selectedTracks = rows.filter((row) => selection[row.id]).map((row) => row.original)
+  const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, getItemKey: (index) => rows[index]?.id ?? index, estimateSize: () => 55, overscan: 8, useFlushSync: false })
+
+  const saveMutation = useMutation({ mutationFn: (body: { tracks: TrackTags[]; cover?: { scope: 'tracks' | 'release'; base64?: string; url?: string } }) => libraryApi.save(body) })
+
+  async function saveSelected() {
+    if (saving || !selectedTracks.length) return
+    const changed = selectedTracks.filter((track) => track.path && (changedPaths.includes(track.path) || cover !== null))
+    if (!changed.length) { onMessage('У выбранных дорожек нет изменений.'); return }
+    if (cover?.scope === 'release' && (selectedPaths.length !== trackItems.length || changed.length !== trackItems.length || changed.length > 100)) {
+      onMessage('Для обложки релиза выберите все MP3 этой папки (не более 100 дорожек).'); return
+    }
+    setSaving(true)
+    const savedPaths = new Set<string>()
+    const failures: string[] = []
+    const coverPayload = cover ? { scope: cover.scope, base64: cover.base64, url: cover.url } : undefined
+    for (let index = 0; index < changed.length; index += 100) {
+      const group = changed.slice(index, index + 100)
+      const result = await saveMutation.mutateAsync({ tracks: group, cover: coverPayload })
+      if (!result.ok) { failures.push(result.error.message); continue }
+      for (const item of result.data.track_results) {
+        if (item.status === 'saved') savedPaths.add(item.path)
+        else failures.push(`${nameFromPath(item.path)}: ${item.error ?? 'ошибка записи'}`)
+      }
+      if (result.data.cover_error) failures.push(result.data.cover_error)
+    }
+    if (savedPaths.size) {
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedPaths.has(key))))
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['library', 'tags', path] }),
+        queryClient.invalidateQueries({ queryKey: ['library', 'listing', path] }),
+        ...(cover ? [queryClient.invalidateQueries({ queryKey: ['library', 'cover'] })] : []),
+      ])
+    }
+    if (!failures.length) setCover(null)
+    setSaving(false)
+    setShowDiff(Boolean(failures.length))
+    onMessage(failures.length ? `Сохранено: ${savedPaths.size}. Ошибки: ${failures.join('; ')}` : `Сохранено дорожек: ${savedPaths.size}`)
+  }
+
+  function copySelection(event: React.ClipboardEvent<HTMLDivElement>) {
+    if (event.target instanceof HTMLInputElement) return
+    const value = selectedTracks.length ? selectedTracks.map((track) => `${fieldDisplay(track.title)}\t${fieldDisplay(track.artist)}\t${fieldDisplay(track.genre)}`).join('\n') : activeCell ? fieldDisplay(data.find((track) => track.path === activeCell.path)?.[activeCell.field]) : ''
+    if (!value) return
+    event.clipboardData.setData('text/plain', value)
+    event.preventDefault()
+  }
+
+  function pasteSelection(event: React.ClipboardEvent<HTMLDivElement>) {
+    if (event.target instanceof HTMLInputElement) return
+    const value = event.clipboardData.getData('text/plain')
+    if (!value) return
+    event.preventDefault()
+    if (selectedTracks.length) {
+      const [title, artist, genre] = value.split(/\t|\r?\n/)
+      applySelected((tracks) => tracks.map((track) => ({ ...track, title: title ?? track.title, artist: artist ?? track.artist, genre: genre ?? track.genre })))
+    } else if (activeCell) updateTrack(activeCell.path, activeCell.field, value.split(/\t|\r?\n/)[0])
+  }
+
+  async function previewRename() {
+    if (!selectedTracks.length || pending) return
+    const items = selectedTracks.map((track) => ({ current_path: track.path!, new_name: fileNameFromTags(track, renamePattern) }))
+    if (items.some((item) => !item.new_name)) { onMessage('Шаблон дал пустое имя для одной из дорожек.'); return }
+    const result = await libraryApi.renamePreview(items)
+    if (!result.ok) { onMessage(`Предпросмотр переименования: ${result.error.message}`); return }
+    setRenameItems(items)
+    setRenamePreview(result.data)
+  }
+
+  async function confirmRename() {
+    const currentItems = selectedTracks.map((track) => ({ current_path: track.path!, new_name: fileNameFromTags(track, renamePattern) }))
+    if (pending || !renamePreview?.length || renamePreview.some((item) => item.status !== 'ok') || JSON.stringify(currentItems) !== JSON.stringify(renameItems) || !window.confirm('Переименовать выбранные MP3 и связанные файлы?')) return
+    setRenaming(true)
+    const result = await libraryApi.rename(renameItems)
+    setRenaming(false)
+    if (!result.ok) { onMessage(`Переименование не завершено: ${result.error.message}`); return }
+    const failed = result.data.filter((item) => item.status !== 'ok')
+    onMessage(failed.length ? `Переименование: ${failed.length} ошибок. Проверьте список файлов.` : `Переименовано: ${result.data.length}`)
+    setRenamePreview(null)
+    setRenameItems([])
+    setSelection({})
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['library', 'listing', path] }), queryClient.invalidateQueries({ queryKey: ['library', 'tags', path] })])
+  }
+
+  const activeTrack = draftByPath.get(activeTrackPath ?? undefined) ?? null
+  const activeHidden = Boolean(activeTrackPath && !visiblePaths.has(activeTrackPath))
+
+  return <section className="tag-editor" aria-labelledby="tag-editor-title">
+    <div className="library-subhead"><div><h2 id="tag-editor-title">Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className="tag-editor-actions"><button type="button" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button><button type="button" onClick={() => setSelection({})}>Снять выбор</button></div></div>
+    {tagsQuery.isPending && <p className="library-state">Читаем ID3…</p>}
+    {activeHidden && <p className="library-state" role="status">Активная дорожка скрыта фильтром. Инспектор и вкладки всё ещё относятся к {nameFromPath(activeTrackPath ?? '')}.</p>}
+    {tagsQuery.data && !tagsQuery.data.ok && <p role="alert" className="library-state">Не удалось прочитать теги: {tagsQuery.data.error.message}</p>}
+    {!!rows.length && <>
+      <div className="tag-grid-header">{table.getHeaderGroups()[0].headers.map((header) => <button key={header.id} type="button" disabled={header.id === 'select'} onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}</button>)}</div>
+      <div className="tag-grid-scroll" ref={scrollRef} role="grid" aria-label="Теги дорожек" aria-rowcount={rows.length} onCopy={copySelection} onPaste={pasteSelection}>
+        <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>{virtualizer.getVirtualItems().map((virtualRow) => {
+          const row = rows[virtualRow.index]
+          return <div key={row.id} role="row" aria-rowindex={virtualRow.index + 1} data-index={virtualRow.index} ref={virtualizer.measureElement} data-testid="tag-row" data-path={row.id} className={`tag-grid-row${selection[row.id] ? ' is-selected' : ''}`} tabIndex={activeTrackPath === row.id ? 0 : -1} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)` }} onFocus={() => activateTrack(row.id)} onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return
+            if (event.key === ' ') { event.preventDefault(); row.toggleSelected() }
+            if (event.key === 'Enter') startEditing(row.id, 'title', fieldDisplay(row.original.title))
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const nextIndex = Math.max(0, Math.min(rows.length - 1, virtualRow.index + (event.key === 'ArrowDown' ? 1 : -1)))
+              const next = rows[nextIndex]
+              if (!activateTrack(next.id)) return
+              virtualizer.scrollToIndex(nextIndex)
+              requestAnimationFrame(() => scrollRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(next.id)}"]`)?.focus())
+            }
+          }}>
+            {row.getVisibleCells().map((cell) => <div key={cell.id} role="gridcell" aria-selected={activeCell?.path === row.id && activeCell.field === cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>)}
+          </div>
+        })}</div>
+      </div>
+      <div className="tag-editor-tabs" role="tablist" aria-label="Разделы редактора">{(['tags', 'cover', 'lyrics', 'catalog'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст', catalog: 'Каталог' })[tab]}</button>)}</div>
+      {activeTab === 'tags' && <div className="tag-editor-panel">
+        <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : activeTrack ? nameFromPath(activeTrack.path ?? '') : 'Выберите дорожку'}</p><div className="tag-inspector-fields">{EDIT_FIELDS.map((key) => <label key={key}>{FIELD_LABELS[key]}<input value={selectedTracks.length ? selectedValue(selectedTracks, key) : fieldDisplay(activeTrack?.[key])} placeholder={hasMixedValues(selectedTracks, key) ? 'Смешанные значения' : undefined} onChange={(event) => {
+          if (selectedTracks.length) applySelected((tracks) => tracks.map((track) => ({ ...track, [key]: parseField(key, event.target.value) })))
+          else if (activeTrack?.path) updateTrack(activeTrack.path, key, event.target.value)
+        }} disabled={!selectedTracks.length && !activeTrack} type={['year', 'track_number', 'track_total', 'disc_number', 'disc_total'].includes(key) ? 'number' : 'text'}/></label>)}</div></div>
+        <div className="tag-bulk"><h3>Массовые действия</h3><p>Действуют только на выбранные строки.</p><label>Поле <select value={field} onChange={(event) => setField(event.target.value as EditField)}>{EDIT_FIELDS.map((key) => <option key={key} value={key}>{FIELD_LABELS[key]}</option>)}</select></label><label>Новое значение <input value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}/></label><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map((track) => ({ ...track, [field]: parseField(field, bulkValue) })))}>Применить значение</button><div className="tag-bulk-buttons"><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'upper'))}>ВЕРХНИЙ</button><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'lower'))}>нижний</button><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'title'))}>Каждое Слово</button><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map(cleanTrackMetadata))}>Очистить названия и feat.</button><label>Нумеровать <select value={numberField} onChange={(event) => setNumberField(event.target.value as 'track_number' | 'disc_number')}><option value="track_number">Дорожки</option><option value="disc_number">Диски</option></select></label><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map((track, index) => ({ ...track, [numberField]: index + 1 })))}>Нумеровать</button></div><label>Найти <input value={find} onChange={(event) => setFind(event.target.value)}/></label><label>Заменить <input value={replace} onChange={(event) => setReplace(event.target.value)}/></label><label className="tag-checkbox"><input type="checkbox" checked={regex} onChange={(event) => setRegex(event.target.checked)}/> Regex</label><button type="button" disabled={!selectedTracks.length || !find || !TEXT_FIELDS.includes(field)} onClick={() => { try { applySelected((tracks) => replaceInSelection(tracks, field, find, replace, regex)); setTransformError('') } catch { setTransformError('Некорректное регулярное выражение') } }}>Предпросмотр замены</button>{transformError && <p role="alert">{transformError}</p>}</div>
+      </div>}
+      {activeTab === 'tags' && <div className="tag-side-panel"><h3>Теги → имя файла</h3><p>Переименование выполняется отдельно после сохранения тегов. Папка не меняется.</p><label>Шаблон имени <input value={renamePattern} onChange={(event) => { setRenamePattern(event.target.value); setRenamePreview(null) }} placeholder="{track}. {title}"/></label><p>Поля: {'{track}'}, {'{disc}'}, {'{title}'}, {'{artist}'}, {'{album}'}</p><button type="button" disabled={!selectedTracks.length || pending || !renamePattern.trim() || renaming} onClick={() => void previewRename()}>Проверить переименование</button>{renamePreview && <><ul className="tag-rename-preview">{renamePreview.map((item) => <li key={item.current_path}>{nameFromPath(item.current_path)} → {nameFromPath(item.new_path)} · {item.status}{item.error ? `: ${item.error}` : ''}</li>)}</ul><button type="button" disabled={renamePreview.some((item) => item.status !== 'ok') || renaming} onClick={() => void confirmRename()}>{renaming ? 'Переименовываем…' : 'Подтвердить переименование'}</button></>}</div>}
+      {activeTab === 'cover' && <CoverPanel track={activeTrack} selectedCount={selectedPaths.length} cover={cover} onChoose={setCover} />}
+      <div hidden={activeTab !== 'lyrics'}><LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} /></div>
+      {activeTab === 'catalog' && <CatalogPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onApply={(updates) => { if (activeTrack?.path) setDrafts((current) => ({ ...current, [activeTrack.path!]: { ...(current[activeTrack.path!] ?? activeTrack), ...updates } })); setShowDiff(true) }} />}
+      <div className="tag-save-bar"><button type="button" onClick={() => setShowDiff((value) => !value)} disabled={!pendingTags}>Предпросмотр изменений</button><button type="button" onClick={() => { setDrafts({}); setCover(null); setShowDiff(false) }} disabled={!pendingTags}>Отменить черновик</button><button type="button" className="tag-save-primary" onClick={() => void saveSelected()} disabled={!pendingTags || !selectedPaths.length || saving}>{saving ? 'Сохраняем…' : 'Сохранить выбранные'}</button></div>
+      {showDiff && <div className="tag-diff" aria-label="Предпросмотр изменений"><h3>Изменения до сохранения</h3>{changedPaths.length ? <ul>{changedPaths.map((changedPath) => <li key={changedPath}><strong>{nameFromPath(changedPath)}</strong>{EDIT_FIELDS.filter((key) => (byPath.get(changedPath)?.[key] ?? '') !== (drafts[changedPath]?.[key] ?? '')).map((key) => <span key={key}>{FIELD_LABELS[key]}: {fieldDisplay(byPath.get(changedPath)?.[key]) || '—'} → {fieldDisplay(drafts[changedPath]?.[key]) || '—'}</span>)}</li>)}</ul> : <p>Теги не менялись.</p>}{cover && <p>Новая обложка: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : 'выбранные дорожки'}</p>}</div>}
+    </>}
+  </section>
+}

@@ -95,13 +95,13 @@ describe('auth cancellation and 401 redirect flow', () => {
     const queryClient = new QueryClient()
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/library?path=Artist']}>
+        <MemoryRouter initialEntries={['/radar']}>
           <App />
         </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Радар' })).toBeTruthy()
 
     await act(async () => {
       await getJson('/files')
@@ -117,7 +117,7 @@ describe('auth cancellation and 401 redirect flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
     })
   })
 
