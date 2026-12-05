@@ -1120,10 +1120,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список неполных релизов */
+        /**
+         * Список неполных релизов
+         * @description Включает подтверждённо неполные альбомы и альбомы с треками, ещё не сверенные с каталогом. Порядок стабилен между страницами при неизменной базе.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1137,6 +1143,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["IncompleteAlbumsResponse"];
+                    };
+                };
+                /** @description Недопустимые limit или offset */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
@@ -1437,10 +1452,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список релизов без обложек */
+        /**
+         * Список релизов без обложек
+         * @description По умолчанию возвращает первые 100 альбомов; полное число доступно в missing_covers_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1716,7 +1736,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список треков без текстов */
+        /**
+         * Список треков без текстов
+         * @description По умолчанию возвращает первые 100 треков; полное число доступно в missing_lyrics_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+         */
         get: {
             parameters: {
                 query?: {
@@ -3385,7 +3408,7 @@ export interface paths {
                 query?: {
                     /** @description Текстовый поисковый запрос (обязателен, если не указан audio_path) */
                     query?: string;
-                    /** @description Относительный путь к аудиофайлу внутри MUSIC_DIR для распознавания Shazam */
+                    /** @description Буквальный относительный путь к аудиофайлу внутри MUSIC_DIR после однократного декодирования query */
                     audio_path?: string;
                 };
                 header?: never;
@@ -3453,7 +3476,7 @@ export interface paths {
                 query?: {
                     /** @description Fallback идентификатора, если параметр пути пустой */
                     id?: string;
-                    /** @description Относительный путь к аудиофайлу в MUSIC_DIR (имеет приоритет над текстовым поиском) */
+                    /** @description Буквальный относительный путь к аудиофайлу в MUSIC_DIR после однократного декодирования query (имеет приоритет над текстовым поиском) */
                     audio_path?: string;
                     /** @description Текстовый запрос для поиска трека в Shazam (имеет приоритет над id) */
                     query?: string;
@@ -5592,7 +5615,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt */
+        /**
+         * Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+         * @description Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -6001,6 +6027,80 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radar/releases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подробности релиза с проверенным сохранённым треклистом */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Релиз; tracks всегда массив, tracklist_status показывает доступность */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadarReleaseDetail"];
+                    };
+                };
+                /** @description Некорректный ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия (auth.Middleware в text/plain) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Релиз не найден */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Сбой чтения БД */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
             };
@@ -7160,7 +7260,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt */
+        /**
+         * Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+         * @description Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11108,10 +11211,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список неполных релизов */
+        /**
+         * Список неполных релизов
+         * @description Включает подтверждённо неполные альбомы и альбомы с треками, ещё не сверенные с каталогом. Порядок стабилен между страницами при неизменной базе.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -11125,6 +11234,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["IncompleteAlbumsResponse"];
+                    };
+                };
+                /** @description Недопустимые limit или offset */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
@@ -11482,10 +11600,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список релизов без обложек */
+        /**
+         * Список релизов без обложек
+         * @description По умолчанию возвращает первые 100 альбомов; полное число доступно в missing_covers_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -11761,7 +11884,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список треков без текстов */
+        /**
+         * Список треков без текстов
+         * @description По умолчанию возвращает первые 100 треков; полное число доступно в missing_lyrics_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+         */
         get: {
             parameters: {
                 query?: {
@@ -13176,7 +13302,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt */
+        /**
+         * Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+         * @description Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -13566,9 +13695,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Относительный путь к аудиофайлу (обязателен path или track_path) */
+                    /** @description Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path) */
                     path?: string;
-                    /** @description Альтернативный query-параметр пути к аудиофайлу */
+                    /** @description Альтернативный query-параметр буквального пути к аудиофайлу */
                     track_path?: string;
                 };
                 header?: never;
@@ -13674,9 +13803,9 @@ export interface paths {
         delete: {
             parameters: {
                 query?: {
-                    /** @description Относительный путь к аудиофайлу (обязателен path или track_path) */
+                    /** @description Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path) */
                     path?: string;
-                    /** @description Альтернативный query-параметр пути к аудиофайлу */
+                    /** @description Альтернативный query-параметр буквального пути к аудиофайлу */
                     track_path?: string;
                 };
                 header?: never;
@@ -13876,7 +14005,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt */
+        /**
+         * Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+         * @description Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15820,7 +15952,7 @@ export interface components {
             total_releases?: number;
             releases?: components["schemas"]["DiscographyRelease"][];
         };
-        /** @description Проект контракта KEX-19; маршрут добавляет KEX-29 после реализации */
+        /** @description Контракт KEX-19; маршрут реализован KEX-29 */
         RadarReleaseDetail: components["schemas"]["RadarRelease"] & {
             /** @description Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой */
             tracks: components["schemas"]["RadarTrack"][];
@@ -15986,7 +16118,9 @@ export interface components {
                 is_catalog_matched?: boolean;
                 deezer_album_id?: string | null;
             }[];
+            /** @description Полное число альбомов категории независимо от limit и offset. */
             total_incomplete_albums: number;
+            /** @description Число недостающих треков только на возвращённой странице. */
             total_missing_tracks: number;
         };
         IncompleteAlbumCatalogMatchReport: {
@@ -16099,12 +16233,19 @@ export interface components {
         AuditSummary: {
             total_tracks: number;
             total_albums: number;
+            /** @description Число треков без текста. */
             missing_lyrics_count: number;
+            /** @description Число альбомов без обложки. */
             missing_covers_count: number;
+            /** @description Число лишних файлов в группах дубликатов; размер каждой группы минус один. */
             duplicates_count: number;
+            /** @description Число подтверждённо неполных и ещё не сверенных с каталогом альбомов с треками. */
             incomplete_albums_count: number;
+            /** @description Число треков с неканоническим путём. */
             invalid_paths_count: number;
+            /** @description Число назначений неанглийских жанров трекам. */
             non_en_genres_count: number;
+            /** @description Число треков с хотя бы одной проблемой тегов. */
             tag_issues_count: number;
         };
         ReorganizeLibraryResponse: {
@@ -16689,7 +16830,9 @@ export interface components {
         };
         RenamePatternRequest: {
             items: {
+                /** @description Буквальный относительный путь MP3; URL-кодировать в JSON не нужно. */
                 current_path: string;
+                /** @description Буквальное новое имя или относительный путь файла. */
                 new_name: string;
             }[];
             /** @default false */
@@ -16785,6 +16928,21 @@ export interface components {
             started_at: string;
             new_releases_found: number;
             last_error?: string;
+        };
+        /** @description Позиция сохранённого проверенного треклиста, без синтетических дорожек */
+        RadarTrack: {
+            disc_number: number;
+            track_number: number;
+            title: string;
+            /** @description Может быть пустым, если каталог не сохранил исполнителя дорожки */
+            artist: string;
+            /** @description Длительность в секундах; 0 означает неизвестную длительность */
+            duration: number;
+            /** Format: int64 */
+            artist_id?: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            isrc?: string;
         };
         SetReleaseStatusRequest: {
             /** @enum {string} */
@@ -16948,6 +17106,7 @@ export interface components {
             isrc: string;
         };
         RecognizeAudioRequest: {
+            /** @description Буквальный относительный путь аудиофайла; URL-кодировать в JSON не нужно. */
             path: string;
         };
         RecognizeAudioResponse: {
@@ -17060,6 +17219,7 @@ export interface components {
             synced: boolean;
         };
         SaveLyricsRequest: {
+            /** @description Буквальный относительный путь MUSIC_DIR без URL-кодирования в JSON */
             track_path: string;
             content: string;
             /**
@@ -17084,21 +17244,6 @@ export interface components {
             source: "lrclib" | "genius" | "none";
             track_name?: string;
             artist_name?: string;
-        };
-        /** @description Позиция сохранённого проверенного треклиста, без синтетических дорожек */
-        RadarTrack: {
-            disc_number: number;
-            track_number: number;
-            title: string;
-            /** @description Может быть пустым, если каталог не сохранил исполнителя дорожки */
-            artist: string;
-            /** @description Длительность в секундах; 0 означает неизвестную длительность */
-            duration: number;
-            /** Format: int64 */
-            artist_id?: number;
-            deezer_id?: string;
-            deezer_url?: string;
-            isrc?: string;
         };
     };
     responses: never;

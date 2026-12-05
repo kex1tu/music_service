@@ -92,6 +92,13 @@
   .tag-grid-header { display: none; }
   .tag-grid-row { grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: repeat(5, 28px); gap: 0 6px; min-height: 140px; }
   .tag-grid-row > div:first-child { grid-row: 1 / 6; }
+  .tag-grid-row > [role="gridcell"]:not(:first-child) { display: flex; align-items: center; gap: 7px; }
+  .tag-grid-row > [role="gridcell"]:not(:first-child)::before { flex: 0 0 70px; color: var(--muted); font-size: 11px; }
+  .tag-grid-row > [role="gridcell"]:nth-child(2)::before { content: "Название"; }
+  .tag-grid-row > [role="gridcell"]:nth-child(3)::before { content: "Артист"; }
+  .tag-grid-row > [role="gridcell"]:nth-child(4)::before { content: "Альбом"; }
+  .tag-grid-row > [role="gridcell"]:nth-child(5)::before { content: "Жанр"; }
+  .tag-grid-row > [role="gridcell"]:nth-child(6)::before { content: "Трек №"; }
   .tag-editor-panel { grid-template-columns: minmax(0, 1fr); }
 }
 

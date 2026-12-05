@@ -82,7 +82,7 @@ test('external lyrics stay a separate draft and use a literal path', async ({ pa
   expect(lyricsRequest).toMatchObject({ track_path: track1, content: '[00:01.00]Строка', kind: 'lrc' })
 })
 
-test('library and tag grid have no horizontal overflow on target widths', async ({ page }) => {
+test('library and tag grid have no horizontal overflow on target widths', async ({ page }, testInfo) => {
   await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '2')
   for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
@@ -93,6 +93,7 @@ test('library and tag grid have no horizontal overflow on target widths', async 
       grid: document.querySelector<HTMLElement>('.tag-grid-scroll')!.scrollWidth - document.querySelector<HTMLElement>('.tag-grid-scroll')!.clientWidth,
     }))
     expect(overflow, `width ${width}`).toEqual({ page: 0, library: 0, grid: 0 })
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`library-${width}.png`), fullPage: true })
   }
 })
 
