@@ -275,9 +275,9 @@ func (m *Module) RecognizeAudio(w http.ResponseWriter, r *http.Request) {
 // Запускает параллельный поиск по Deezer, MusicBrainz и Shazam.
 func (m *Module) SearchCatalog(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(httputil.QueryString(r, "query", ""))
-	audioPath := strings.TrimSpace(httputil.QueryString(r, "audio_path", ""))
+	audioPath := httputil.QueryString(r, "audio_path", "")
 
-	if query == "" && audioPath == "" {
+	if query == "" && strings.TrimSpace(audioPath) == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "missing query or audio_path parameter")
 		return
 	}

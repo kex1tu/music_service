@@ -295,6 +295,7 @@ x-schemas:
     properties:
       path:
         type: string
+        description: Буквальный относительный путь аудиофайла; URL-кодировать в JSON не нужно.
   RecognizeAudioResponse:
     type: object
     required:

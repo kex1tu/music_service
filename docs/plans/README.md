@@ -5,6 +5,7 @@
 | [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |
 | [Миграция frontend Tasks #3–#15](frontend-redesign/README.md) | active | Инвентарь, архитектура и проверяемые этапы React+TS+Vite |
+| [KEX-33: Буквальные пути операций редактора](kex-33-literal-editor-paths.md) | active | Безопасное переименование и распознавание при `%` в имени |
 | [KEX-29: API подробностей релиза Радара](kex-29-radar-release-detail.md) | active | Реализация сохранённого треклиста для KEX-14 |
 | [KEX-30: Удержание PathSandbox](kex-30-sandbox-lifetime.md) | active | Жизненный цикл дескриптора корня для safefs и mediaexec |
 | [KEX-32: Буквальные пути внешних текстов](kex-32-literal-lyrics-paths.md) | active | Совместимость `/lyrics` с каталогами, содержащими `%` |

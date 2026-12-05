@@ -106,7 +106,7 @@ x-path-items:
       - name: audio_path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу внутри MUSIC_DIR для распознавания Shazam
+        description: Буквальный относительный путь к аудиофайлу внутри MUSIC_DIR после однократного декодирования query
         schema:
           type: string
       responses:
@@ -157,7 +157,7 @@ x-path-items:
       - name: audio_path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу в MUSIC_DIR (имеет приоритет над текстовым поиском)
+        description: Буквальный относительный путь к аудиофайлу в MUSIC_DIR после однократного декодирования query (имеет приоритет над текстовым поиском)
         schema:
           type: string
       - name: query

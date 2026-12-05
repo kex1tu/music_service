@@ -14,7 +14,7 @@ import (
 
 // RecognizeAudio выполняет акустическое распознавание файла через Shazam songrec с безопасным фолбэком.
 func (s *Service) RecognizeAudio(ctx context.Context, relPath string) (*RecognizeAudioResponse, error) {
-	fullPath, _, err := s.ResolvePath(relPath)
+	fullPath, _, err := s.resolveLiteralPath(relPath)
 	if err != nil {
 		return &RecognizeAudioResponse{Recognized: false}, nil
 	}
