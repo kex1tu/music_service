@@ -6334,6 +6334,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    /** @description Буквальный относительный путь после однократного декодирования query */
                     path: string;
                     /** @description Принудительно читать как каталог альбома */
                     as_album?: boolean;
@@ -6613,6 +6614,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags/batch-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сохранение выбранных MP3 на месте без реорганизации
+         * @description Путь каждого трека — буквальный относительный путь MUSIC_DIR. Успешные записи не откатываются при частичном сбое.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BatchEditTagsRequest"];
+                };
+            };
+            responses: {
+                /** @description Все выбранные треки и обложка сохранены */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BatchEditTagsResponse"];
+                    };
+                };
+                /** @description Один или несколько треков либо локальная обложка не сохранены */
+                207: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BatchEditTagsResponse"];
+                    };
+                };
+                /** @description Некорректный запрос или изображение */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Путь выходит за пределы песочницы или указывает на внешний симлинк */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/cover": {
         parameters: {
             query?: never;
@@ -6624,6 +6704,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    /** @description Буквальный относительный путь после однократного декодирования query */
                     path: string;
                 };
                 header?: never;
@@ -7726,7 +7807,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Задача создана и поставлена в очередь */
+                /** @description Задача создана или, для SoundCloud permalink, возвращена существующая задача с тем же URL при любом статусе до удаления */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7896,7 +7977,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Задачи поставлены в очередь */
+                /** @description Новые задачи поставлены в очередь; повторяющиеся SoundCloud permalink возвращают существующие задачи */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -9754,6 +9835,83 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск физических папок во всей медиатеке */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Поиск по относительному пути без учёта регистра; пустая строка возвращает все папки */
+                    query?: string;
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Страница реальных папок в стабильном порядке */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                name: string;
+                                /** @description Относительный путь папки в MUSIC_DIR */
+                                path: string;
+                            }[];
+                            total: number;
+                            limit: number;
+                            offset: number;
+                        };
+                    };
+                };
+                /** @description Некорректные query, limit или offset */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Ошибка чтения медиатеки */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13796,6 +13954,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    /** @description Буквальный относительный путь после однократного декодирования query */
                     path: string;
                     /** @description Принудительно читать как каталог альбома */
                     as_album?: boolean;
@@ -14679,6 +14838,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tags/batch-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сохранение выбранных MP3 на месте без реорганизации
+         * @description Путь каждого трека — буквальный относительный путь MUSIC_DIR. Успешные записи не откатываются при частичном сбое.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BatchEditTagsRequest"];
+                };
+            };
+            responses: {
+                /** @description Все выбранные треки и обложка сохранены */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BatchEditTagsResponse"];
+                    };
+                };
+                /** @description Один или несколько треков либо локальная обложка не сохранены */
+                207: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BatchEditTagsResponse"];
+                    };
+                };
+                /** @description Некорректный запрос или изображение */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Путь выходит за пределы песочницы или указывает на внешний симлинк */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tags/cover": {
         parameters: {
             query?: never;
@@ -14690,6 +14928,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    /** @description Буквальный относительный путь после однократного декодирования query */
                     path: string;
                 };
                 header?: never;
@@ -15524,7 +15763,10 @@ export interface components {
             is_paused: boolean;
         };
         TrackTags: {
-            /** @example Discovery - Daft Punk/01. One More Time.mp3 */
+            /**
+             * @description Буквальный относительный путь файла после стандартного однократного декодирования HTTP query; в JSON передаётся без URL-кодирования
+             * @example Discovery - Daft Punk/01. One More Time.mp3
+             */
             path?: string;
             /** @example One More Time */
             title?: string;
@@ -15577,6 +15819,16 @@ export interface components {
             source?: string;
             total_releases?: number;
             releases?: components["schemas"]["DiscographyRelease"][];
+        };
+        /** @description Проект контракта KEX-19; маршрут добавляет KEX-29 после реализации */
+        RadarReleaseDetail: components["schemas"]["RadarRelease"] & {
+            /** @description Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой */
+            tracks: components["schemas"]["RadarTrack"][];
+            /**
+             * @description available только при валидном непустом сохранённом треклисте
+             * @enum {string}
+             */
+            tracklist_status: "available" | "unavailable";
         };
         DownloadPreflightResponse: {
             preflight_id?: string;
@@ -16604,6 +16856,37 @@ export interface components {
             success: boolean;
             track: components["schemas"]["TrackTags"];
         };
+        BatchEditTagsRequest: {
+            /** @description Полные теги только выбранных MP3. path — буквальный относительный путь MUSIC_DIR; дубликаты запрещены. */
+            tracks: components["schemas"]["TrackTags"][];
+            /** @description Опциональная новая обложка. Ровно одно из base64 или url. */
+            cover?: {
+                /**
+                 * @description tracks — APIC и sidecar выбранных дорожек; release — APIC, sidecar и общий cover.jpg при выборе всех MP3 одной папки.
+                 * @enum {string}
+                 */
+                scope: "tracks" | "release";
+                /** @description JPEG/PNG в base64, исходный файл до 5 MiB */
+                base64?: string;
+                /**
+                 * Format: uri
+                 * @description HTTPS-адрес от Apple, Deezer, Яндекс Музыки или Cover Art Archive; каждый редирект ограничен доверенными хостами, для Cover Art Archive разрешён archive.org
+                 */
+                url?: string;
+            };
+        };
+        BatchEditTagsResponse: {
+            success: boolean;
+            track_results: {
+                path: string;
+                /** @enum {string} */
+                status: "saved" | "failed";
+                error?: string;
+            }[];
+            /** @enum {string} */
+            cover_status?: "saved" | "partial" | "failed" | "skipped";
+            cover_error?: string;
+        };
         CoverSearchResultItem: {
             source: string;
             title: string;
@@ -16698,6 +16981,7 @@ export interface components {
         BatchJobResponse: {
             job_ids: string[];
             jobs: components["schemas"]["DownloadJob"][];
+            /** @description Число новых задач; повторы SoundCloud URL внутри пакета и в очереди не учитываются */
             total_queued: number;
         };
         ClearDownloadsResponse: {
@@ -16800,6 +17084,21 @@ export interface components {
             source: "lrclib" | "genius" | "none";
             track_name?: string;
             artist_name?: string;
+        };
+        /** @description Позиция сохранённого проверенного треклиста, без синтетических дорожек */
+        RadarTrack: {
+            disc_number: number;
+            track_number: number;
+            title: string;
+            /** @description Может быть пустым, если каталог не сохранил исполнителя дорожки */
+            artist: string;
+            /** @description Длительность в секундах; 0 означает неизвестную длительность */
+            duration: number;
+            /** Format: int64 */
+            artist_id?: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            isrc?: string;
         };
     };
     responses: never;
