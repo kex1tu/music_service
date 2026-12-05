@@ -46,6 +46,30 @@ func (m *Module) GetFeed(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetReleaseDetail returns stored release metadata and a validated tracklist.
+func (m *Module) GetReleaseDetail(w http.ResponseWriter, r *http.Request) {
+	rawID := chi.URLParam(r, "id")
+	if rawID == "" || strings.Trim(rawID, "0123456789") != "" {
+		httputil.RespondError(w, http.StatusBadRequest, "Некорректный ID релиза")
+		return
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id < 1 {
+		httputil.RespondError(w, http.StatusBadRequest, "Некорректный ID релиза")
+		return
+	}
+	result, err := m.service.GetReleaseDetail(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httputil.RespondError(w, http.StatusNotFound, "Релиз не найден")
+			return
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "Не удалось прочитать релиз")
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, result)
+}
+
 // GetLibraryArtists обрабатывает GET /api/radar/artists.
 func (m *Module) GetLibraryArtists(w http.ResponseWriter, r *http.Request) {
 	artists, err := m.service.GetLibraryArtists(r.Context())

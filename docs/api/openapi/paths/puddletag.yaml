@@ -50,6 +50,7 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
+      description: Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
       requestBody:
         required: true
         content:

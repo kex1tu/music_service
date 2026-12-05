@@ -12,6 +12,11 @@ func (s *Service) GetSummary(ctx context.Context) (*AuditSummary, error) {
 	if summary == nil {
 		summary = &AuditSummary{}
 	}
+	duplicates, err := s.GetDuplicates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	summary.DuplicatesCount = duplicates.TotalDuplicateFiles
 
 	// Compute real-time tag issues count
 	tracks, err := s.repo.GetTracksForTagAudit(ctx)
