@@ -135,7 +135,26 @@ func (s *Service) ResolvePath(relPath string) (string, bool, error) {
 // resolveLiteralPath accepts a decoded HTTP query or a JSON path containing
 // actual filesystem names, including percent signs.
 func (s *Service) resolveLiteralPath(relPath string) (string, bool, error) {
+	if err := s.validateLiteralPath(relPath); err != nil {
+		return "", false, err
+	}
 	return s.resolvePath(relPath, true)
+}
+
+// validateLiteralPath also rejects encoded or alternate-separator traversal
+// spellings without using the decoded result as the filesystem name.
+func (s *Service) validateLiteralPath(relPath string) error {
+	sb := s.musicSandbox
+	if sb == nil {
+		sb = s.tmpSandbox
+	}
+	if sb == nil {
+		return ErrSandboxViolation
+	}
+	if _, err := sb.Resolve(relPath, true); err != nil {
+		return fmt.Errorf("%w: %v", ErrSandboxViolation, err)
+	}
+	return nil
 }
 
 func (s *Service) resolvePath(relPath string, literal bool) (string, bool, error) {
