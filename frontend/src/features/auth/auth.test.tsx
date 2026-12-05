@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { App } from '../../app/App'
 import { getJson } from '../../shared/api'
@@ -93,14 +93,15 @@ describe('auth cancellation and 401 redirect flow', () => {
     )
 
     const queryClient = new QueryClient()
-    const router = createMemoryRouter([{ path: '*', element: <App /> }], { initialEntries: ['/library?path=Artist'] })
     render(
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <MemoryRouter initialEntries={['/radar']}>
+          <App />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Радар' })).toBeTruthy()
 
     await act(async () => {
       await getJson('/files')
@@ -116,7 +117,7 @@ describe('auth cancellation and 401 redirect flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Медиатека' })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
     })
   })
 
