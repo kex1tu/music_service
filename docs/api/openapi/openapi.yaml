@@ -243,6 +243,8 @@ paths:
     $ref: paths/radar.yaml#/x-path-items/api-radar-feed
   /api/radar/progress:
     $ref: paths/radar.yaml#/x-path-items/api-radar-progress
+  /api/radar/releases/{id}:
+    $ref: paths/radar.yaml#/x-path-items/api-radar-releases-id
   /api/radar/releases/{id}/status:
     $ref: paths/radar.yaml#/x-path-items/api-radar-releases-id-status
   /api/radar/scan:

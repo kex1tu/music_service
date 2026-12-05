@@ -2,9 +2,13 @@ package radar_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,11 +16,91 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"music-manager/internal/core/auth"
+	"music-manager/internal/db"
 	featureRadar "music-manager/internal/features/radar"
 	serviceRadar "music-manager/internal/services/radar"
 	"music-manager/internal/services/resolver"
 	"music-manager/internal/testkit"
 )
+
+type failingDetailRepo struct{ featureRadar.Repository }
+
+func (failingDetailRepo) GetRadarReleaseDetail(context.Context, int64) (*featureRadar.RadarRelease, sql.NullString, error) {
+	return nil, sql.NullString{}, errors.New("test database failure")
+}
+
+func TestRadar_GetReleaseDetail(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	release := &db.RadarReleaseEntity{
+		ArtistName: "Artist", Title: "Album", ReleaseType: "album", TrackCount: 3,
+		SourceURL: "https://example.test/release", Status: "new", IsRadar: true,
+		Tracklist: []db.CatalogTrack{
+			{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(2, 1)}, Title: "Second disc", Artist: "Artist", Duration: 200},
+			{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(1, 1)}, Title: "First disc", Artist: "Artist", Duration: 100},
+		},
+	}
+	if err := env.DB.UpsertRadarRelease(t.Context(), release); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/radar/releases/%d", release.ID)
+	check := func(wantStatus, wantTracks int) {
+		t.Helper()
+		resp := env.Get(path)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var got featureRadar.RadarReleaseDetail
+		if err := json.Unmarshal(env.ReadBody(resp), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.TracklistStatus != []string{"unavailable", "available"}[wantStatus] || len(got.Tracks) != wantTracks || got.TrackCount != 3 {
+			t.Fatalf("unexpected detail: %+v", got)
+		}
+		if wantTracks == 2 && (got.Tracks[0].DiscNumber != 1 || got.Tracks[1].DiscNumber != 2) {
+			t.Fatalf("tracks not sorted: %+v", got.Tracks)
+		}
+	}
+	check(1, 2)
+	for _, raw := range []string{"", "[]", "not json", `[{}]`, `[{"disc_number":1,"track_number":1,"title":"A","artist":"","duration":1},{"disc_number":1,"track_number":1,"title":"B","artist":"","duration":1}]`, `[{"disc_number":1,"track_number":1,"title":"A","artist":"","duration":-1}]`} {
+		var value any = raw
+		if raw == "" {
+			value = nil
+		}
+		if _, err := env.DB.Conn().ExecContext(t.Context(), "UPDATE radar_releases SET tracklist = ? WHERE id = ?", value, release.ID); err != nil {
+			t.Fatal(err)
+		}
+		check(0, 0)
+	}
+	for _, rawPath := range []string{"/api/radar/releases/0", "/api/radar/releases/-1", "/api/radar/releases/nope", "/api/radar/releases/999999999999999999999999"} {
+		resp := env.Get(rawPath)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d", rawPath, resp.StatusCode)
+		}
+	}
+	if resp := env.Get("/api/radar/releases/99999999"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing release: %d", resp.StatusCode)
+	}
+	env.ClearAuth()
+	if resp := env.Get(path); resp.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") {
+		t.Fatalf("unauthenticated detail: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestRadar_GetReleaseDetailDatabaseFailure(t *testing.T) {
+	env := testkit.NewEnv(t)
+	mod := featureRadar.NewModule(featureRadar.NewService(featureRadar.ServiceConfig{Repo: failingDetailRepo{}}))
+	r := chi.NewRouter()
+	r.Group(func(r chi.Router) {
+		r.Use(auth.Middleware(env.SecretKey))
+		mod.RegisterRoutes(r)
+	})
+	env.Mount(r)
+	env.SetAuthUser("admin")
+	resp := env.Get("/api/radar/releases/1")
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("database failure: expected 500, got %d", resp.StatusCode)
+	}
+}
 
 type mockScannerEngine struct {
 	customLinks     map[string]string

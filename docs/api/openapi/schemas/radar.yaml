@@ -30,7 +30,7 @@ x-schemas:
       isrc:
         type: string
   RadarReleaseDetail:
-    description: Проект контракта KEX-19; маршрут добавляет KEX-29 после реализации
+    description: Контракт KEX-19; маршрут реализован KEX-29
     allOf:
     - $ref: '#/x-schemas/RadarRelease'
     - type: object
