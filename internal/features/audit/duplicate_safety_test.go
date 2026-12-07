@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"music-manager/internal/core/sandbox"
@@ -168,6 +169,18 @@ func TestAudit_ExplicitDuplicateResolutionRequiresCurrentGroupAndMatchingFiles(t
 		assertPresent(keepFile, copyFile, otherFile, keepText, copyText)
 	}
 
+	// The legacy group-only endpoint must reject a stale group key rather than report a no-op success.
+	stale := env.PostJSON("/duplicates/fix", audit.FixDuplicatesRequest{GroupKey: "wrong-group"})
+	if stale.StatusCode != http.StatusOK {
+		t.Fatalf("legacy fix status %d: %s", stale.StatusCode, env.ReadBody(stale))
+	}
+	var staleResult audit.FixDuplicatesResponse
+	env.DecodeJSON(stale, &staleResult)
+	if staleResult.Success || staleResult.DeletedCount != 0 || len(staleResult.Errors) == 0 {
+		t.Fatalf("legacy endpoint accepted a stale group: %+v", staleResult)
+	}
+	assertPresent(keepFile, copyFile, otherFile, keepText, copyText)
+
 	result := resolve(group, keep, copy)
 	if result.DeletedCount != 0 || result.ReviewGroups != 1 {
 		t.Fatalf("different lyrics must be reviewed: %+v", result)
@@ -293,5 +306,65 @@ func TestAudit_ResolveDuplicatesPreservesLiteralPercentPaths(t *testing.T) {
 		if _, err := os.Stat(full); !os.IsNotExist(err) {
 			t.Fatalf("selected copy should be removed %s: %v", rel, err)
 		}
+	}
+}
+
+// Concurrent requests for the same current group must serialize: exactly one
+// request can remove the selected copy, and later requests must reject the stale group.
+func TestAudit_ConcurrentDuplicateResolutionDeletesOnlyOnce(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	const keep = "Album/01. Intro.mp3"
+	const copy = "Album/01. Intro (1).mp3"
+	keepFile := env.CreateDummyMP3(keep, "Intro", "Artist", "Album")
+	copyFile := env.CreateDummyMP3(copy, "Intro", "Artist", "Album")
+	if _, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil).ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	const requests = 8
+	start := make(chan struct{})
+	results := make(chan audit.FixDuplicatesResponse, requests)
+	statuses := make(chan int, requests)
+	var wg sync.WaitGroup
+	for i := 0; i < requests; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			resp := env.PostJSON("/api/audit/duplicates/resolve", audit.ResolveDuplicatesRequest{
+				GroupKey: "Album::intro", KeepPath: keep, PathsToDelete: []string{copy},
+			})
+			if resp.StatusCode != http.StatusOK {
+				statuses <- resp.StatusCode
+				return
+			}
+			var result audit.FixDuplicatesResponse
+			env.DecodeJSON(resp, &result)
+			results <- result
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	close(statuses)
+
+	successes, deleted := 0, 0
+	for status := range statuses {
+		t.Errorf("unexpected concurrent resolve status: %d", status)
+	}
+	for result := range results {
+		if result.Success {
+			successes++
+		}
+		deleted += result.DeletedCount
+	}
+	if successes != 1 || deleted != 1 {
+		t.Fatalf("concurrent resolve should delete once: successes=%d deleted=%d", successes, deleted)
+	}
+	if _, err := os.Stat(keepFile); err != nil {
+		t.Fatalf("surviving file is missing: %v", err)
+	}
+	if _, err := os.Stat(copyFile); !os.IsNotExist(err) {
+		t.Fatalf("selected duplicate should be removed: %v", err)
 	}
 }
