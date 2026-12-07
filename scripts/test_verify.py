@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Offline smoke tests of verify.sh orchestration; not tests of Music Service."""
+import os
+import pathlib
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).with_name('verify.sh').resolve()
+
+class VerifySmoke(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='verify-fixture-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name) / 'repo'
+        self.root.mkdir()
+        self.bin = pathlib.Path(self.temp.name) / 'mock-bin'
+        self.bin.mkdir()
+        self.log_dir = pathlib.Path(self.temp.name) / 'logs'
+        self.log_dir.mkdir()
+        self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', TMPDIR=str(self.log_dir))
+        self.put('scripts/verify.sh', SCRIPT.read_text())
+        self.put('scripts/build-production.sh', '#!/usr/bin/env bash\nexit "${MOCK_BUILD_RC:-0}"\n')
+        self.put('frontend/package.json', '{"devDependencies":{}}\n')
+        self.put('frontend/src/shared/api/generated/openapi.ts', 'generated\n')
+        for name in ('navigation', 'library', 'components'):
+            self.put(f'frontend/tests/{name}.spec.ts', '// fixture\n')
+        self.mock('go', '#!/usr/bin/env bash\nif [[ ${1:-} == test && ${2:-} == -v && ${3:-} == ./... ]]; then exit "${MOCK_GO_RC:-0}"; fi\nexit 0\n')
+        self.mock('pnpm', '#!/usr/bin/env bash\nif [[ ${3:-} == exec ]]; then printf "%s\\n" "${MOCK_API:-generated}" > "${@: -1}"; fi\nif [[ ${3:-} == test:e2e ]]; then exit "${MOCK_E2E_RC:-0}"; fi\nexit 0\n')
+        self.mock('gitleaks', '#!/usr/bin/env bash\n[[ $* == *--redact=100* ]] || exit 3\nif grep -q "SYNTHETIC_TEST_MARKER"; then exit 1; fi\nexit 0\n')
+        self.git('init', '-q'); self.git('config', 'user.email', 'fixture@example.invalid'); self.git('config', 'user.name', 'Fixture')
+        self.git('add', '.'); self.git('commit', '-qm', 'fixture')
+        self.base = self.git('rev-parse', 'HEAD').strip()
+    def put(self, rel, content):
+        p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content)
+    def mock(self, name, content):
+        p = self.bin / name; p.write_text(content); p.chmod(0o755)
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.root, env=self.env, text=True)
+    def verify(self, mode, *args, **env):
+        p = subprocess.run(['bash', 'scripts/verify.sh', mode, *args], cwd=self.root, env=dict(self.env, **env), text=True, capture_output=True, timeout=15)
+        return p.returncode, p.stdout + p.stderr
+    def baseline(self, **env): return self.verify('baseline', '--base', self.base, **env)
+    def test_quick(self):
+        rc, out = self.verify('quick'); self.assertEqual(rc, 0, out); self.assertIn('PASS  api-types', out)
+    def test_docs(self):
+        rc, out = self.verify('docs'); self.assertEqual(rc, 0, out); self.assertIn('PASS  doccheck', out)
+    def test_baseline(self):
+        rc, out = self.baseline(); self.assertEqual(rc, 0, out); self.assertIn('Baseline is not full coverage', out)
+    def test_full_missing(self):
+        rc, out = self.verify('full', '--base', self.base); self.assertNotEqual(rc, 0); self.assertIn('FAIL  full-test-prerequisites', out); self.assertIn('audit.spec.ts', out); self.assertIn('radar.spec.ts', out); self.assertIn('@axe-core/playwright', out)
+    @unittest.skipUnless(shutil.which('node'), 'node required for prerequisite test')
+    def test_full_wired(self):
+        for name in ('audit','radar','accessibility'): self.put(f'frontend/tests/{name}.spec.ts', '// fixture only\n')
+        self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}\n')
+        self.git('add', '.'); rc, out = self.verify('full', '--base', self.base); self.assertEqual(rc, 0, out)
+    def test_api_drift_does_not_overwrite(self):
+        rc, out = self.verify('quick', MOCK_API='different'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  api-types', out); self.assertEqual((self.root/'frontend/src/shared/api/generated/openapi.ts').read_text(), 'generated\n')
+    def test_secret_staged(self):
+        self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n'); self.git('add', 'marker.txt'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out); self.assertNotIn('SYNTHETIC_TEST_MARKER', out)
+    def test_secret_unstaged(self):
+        self.put('frontend/package.json', '{"marker":"SYNTHETIC_TEST_MARKER"}\n'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out); self.assertNotIn('SYNTHETIC_TEST_MARKER', out)
+    def test_secret_committed(self):
+        self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n'); self.git('add', '.'); self.git('commit', '-qm', 'fixture change'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out)
+    def test_untracked(self):
+        self.put('new.txt', 'untracked\n'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out)
+    def test_go_failure(self):
+        rc, out = self.baseline(MOCK_GO_RC='7'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  go-tests (exit 7', out)
+    def test_build_failure(self):
+        rc, out = self.baseline(MOCK_BUILD_RC='9'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  production-build (exit 9', out)
+    def test_e2e_failure(self):
+        rc, out = self.baseline(MOCK_E2E_RC='4'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  playwright (exit 4', out)
+    def test_base_required(self):
+        rc, out = self.verify('baseline'); self.assertEqual(rc, 2, out)
+    def test_invalid_base(self):
+        rc, out = self.verify('full', '--base', 'not-a-ref'); self.assertNotEqual(rc, 0); self.assertNotIn('RESULT full', out)
+    def test_diff_failure(self):
+        self.put('marker.txt', 'trailing space \n'); self.git('add', '.'); rc, out = self.verify('docs'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  diff-check', out)
+
+if __name__ == '__main__': unittest.main(verbosity=2)
