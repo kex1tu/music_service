@@ -78,7 +78,7 @@ test('eight metrics navigate to lists and duplicate candidates stay read-only un
     '1',
   )
   await page.getByRole('link', { name: /Дубликаты/ }).click()
-  await expect(page).toHaveURL(/\\/app\\/audit\\/duplicates$/)
+  await expect(page).toHaveURL(/\/app\/audit\/duplicates$/)
   await expect(page.getByText('Artist — Track')).toBeVisible()
   await expect(page.getByText('Artist/Album/01.mp3')).toBeVisible()
   await expect(page.getByText('Artist/Album/01 copy.mp3')).toBeVisible()
