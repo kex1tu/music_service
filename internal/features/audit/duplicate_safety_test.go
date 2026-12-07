@@ -1,7 +1,9 @@
 package audit_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -322,41 +324,72 @@ func TestAudit_ConcurrentDuplicateResolutionDeletesOnlyOnce(t *testing.T) {
 	}
 
 	const requests = 8
+	if env.Server == nil {
+		t.Fatal("audit test server is not mounted")
+	}
+	payload, err := json.Marshal(audit.ResolveDuplicatesRequest{
+		GroupKey: "Album::intro", KeepPath: keep, PathsToDelete: []string{copy},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		result audit.FixDuplicatesResponse
+		status int
+		err    error
+	}
 	start := make(chan struct{})
-	results := make(chan audit.FixDuplicatesResponse, requests)
-	statuses := make(chan int, requests)
+	outcomes := make(chan outcome, requests)
 	var wg sync.WaitGroup
 	for i := 0; i < requests; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
-			resp := env.PostJSON("/api/audit/duplicates/resolve", audit.ResolveDuplicatesRequest{
-				GroupKey: "Album::intro", KeepPath: keep, PathsToDelete: []string{copy},
-			})
+			req, err := http.NewRequest(http.MethodPost, env.Server.URL+"/api/audit/duplicates/resolve", bytes.NewReader(payload))
+			if err != nil {
+				outcomes <- outcome{err: err}
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := env.Client.Do(req)
+			if err != nil {
+				outcomes <- outcome{err: err}
+				return
+			}
+			defer resp.Body.Close()
 			if resp.StatusCode != http.StatusOK {
-				statuses <- resp.StatusCode
+				outcomes <- outcome{status: resp.StatusCode}
 				return
 			}
 			var result audit.FixDuplicatesResponse
-			env.DecodeJSON(resp, &result)
-			results <- result
+			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+				outcomes <- outcome{err: err}
+				return
+			}
+			outcomes <- outcome{result: result, status: resp.StatusCode}
 		}()
 	}
 	close(start)
 	wg.Wait()
-	close(results)
-	close(statuses)
+	close(outcomes)
 
 	successes, deleted := 0, 0
-	for status := range statuses {
-		t.Errorf("unexpected concurrent resolve status: %d", status)
-	}
-	for result := range results {
-		if result.Success {
-			successes++
+	for outcome := range outcomes {
+		if outcome.err != nil {
+			t.Errorf("concurrent resolve request failed: %v", outcome.err)
+			continue
 		}
-		deleted += result.DeletedCount
+		if outcome.status != http.StatusOK {
+			t.Errorf("unexpected concurrent resolve status: %d", outcome.status)
+			continue
+		}
+		if outcome.result.Success {
+			successes++
+		} else if len(outcome.result.Errors) == 0 {
+			t.Errorf("rejected concurrent resolve did not report an error")
+		}
+		deleted += outcome.result.DeletedCount
 	}
 	if successes != 1 || deleted != 1 {
 		t.Fatalf("concurrent resolve should delete once: successes=%d deleted=%d", successes, deleted)
