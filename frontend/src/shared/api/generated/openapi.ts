@@ -16033,7 +16033,15 @@ export interface components {
                 algorithm?: string;
                 coverage?: string;
                 limitations?: string[];
-                evidence?: Record<string, never>[];
+                evidence?: {
+                    start: number;
+                    end: number;
+                    kind: string;
+                    expected?: string;
+                    heard?: string;
+                    origin: string;
+                    reference?: string;
+                }[];
                 checked_windows?: number;
                 total_windows?: number;
             };
@@ -16102,6 +16110,16 @@ export interface components {
             message: string;
             detail?: string;
         };
+        AlbumCatalogStoredTrack: {
+            track_number: number;
+            disc_number: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            title: string;
+            artist: string;
+            duration: number;
+            isrc?: string;
+        };
         IncompleteAlbumsResponse: {
             albums: {
                 path?: string;
@@ -16112,7 +16130,7 @@ export interface components {
                 cover_url?: string | null;
                 present_count?: number;
                 expected_count?: number;
-                missing_tracks?: Record<string, never>[] | null;
+                missing_tracks?: components["schemas"]["AlbumCatalogStoredTrack"][] | null;
                 missing_track_numbers?: number[] | null;
                 completeness?: string;
                 is_catalog_matched?: boolean;
@@ -16122,6 +16140,17 @@ export interface components {
             total_incomplete_albums: number;
             /** @description Число недостающих треков только на возвращённой странице. */
             total_missing_tracks: number;
+        };
+        AlbumCatalogTrack: {
+            track_number: number;
+            disc_number: number;
+            title: string;
+            artist: string;
+            duration: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            is_present: boolean;
+            isrc?: string;
         };
         IncompleteAlbumCatalogMatchReport: {
             path: string;
@@ -16133,8 +16162,8 @@ export interface components {
             present_count: number;
             expected_count: number;
             missing_track_numbers: number[];
-            missing_tracks: Record<string, never>[];
-            all_tracks: Record<string, never>[];
+            missing_tracks: components["schemas"]["AlbumCatalogTrack"][];
+            all_tracks: components["schemas"]["AlbumCatalogTrack"][];
             is_catalog_matched: boolean;
             /** @enum {string} */
             completeness: "complete" | "incomplete" | "unknown";
@@ -16292,8 +16321,30 @@ export interface components {
                 name?: string;
             }[] | null;
         };
+        TagIssue: {
+            /** Format: int64 */
+            id: number;
+            file_path: string;
+            title: string;
+            artist: string;
+            album: string;
+            year: number;
+            track_number: number;
+            duration: number;
+            issues: string[];
+            /** @enum {string} */
+            severity: "safe_autofix" | "review_needed" | "info";
+            proposed: {
+                title: string;
+                artist: string;
+                artists: string[];
+                album: string;
+                album_artist?: string;
+                year: number;
+            };
+        };
         TagIssuesResponse: {
-            issues: Record<string, never>[];
+            issues: components["schemas"]["TagIssue"][];
             total_count: number;
         };
         ApplyCatalogTagsRequest: {
@@ -16325,11 +16376,24 @@ export interface components {
             total_found: number;
             errors: string[] | null;
         };
+        CatalogTrackMatch: {
+            source: string;
+            title: string;
+            artist: string;
+            artists: string[];
+            album: string;
+            year: number;
+            track_number: number;
+            duration: number;
+            cover_url: string;
+            is_best_feat?: boolean;
+            match_score: number;
+        };
         TrackCatalogMatchResult: {
             current: {
                 [key: string]: unknown;
             } | null;
-            matches: Record<string, never>[] | null;
+            matches: components["schemas"]["CatalogTrackMatch"][] | null;
         };
         AlbumCatalogMatchResponse: {
             folder_path: string;
@@ -16341,7 +16405,15 @@ export interface components {
             catalog_year: number;
             catalog_genre: string;
             source: string;
-            tracks: Record<string, never>[] | null;
+            tracks: {
+                track_number?: number;
+                local_title?: string;
+                local_artist?: string;
+                local_path?: string;
+                catalog_title?: string;
+                catalog_artist?: string;
+                is_matched?: boolean;
+            }[] | null;
         };
         FixTagIssueRequest: {
             path: string;

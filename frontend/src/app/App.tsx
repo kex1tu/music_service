@@ -7,6 +7,7 @@ import {
   sanitizeReturnTo,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
+import { AuditPage } from '../features/audit/AuditPage'
 import { LibraryPage } from '../features/library/LibraryPage'
 import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
 import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
@@ -92,10 +93,12 @@ export function App() {
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/audit" element={<AuditPage />} />
+        <Route path="/audit/:category" element={<AuditPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections
-          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library')
+          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library' && section.path !== '/audit')
           .map((section) => (
             <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
           ))}
