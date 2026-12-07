@@ -12,6 +12,27 @@ const summary = {
   tag_issues_count: 1,
 }
 
+
+function silentWav(seconds: number): Buffer {
+  const sampleRate = 8000
+  const dataSize = sampleRate * seconds * 2
+  const wav = Buffer.alloc(44 + dataSize)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + dataSize, 4)
+  wav.write('WAVE', 8)
+  wav.write('fmt ', 12)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(sampleRate, 24)
+  wav.writeUInt32LE(sampleRate * 2, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(dataSize, 40)
+  return wav
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({ json: { authenticated: false, login: '' } }),
@@ -24,11 +45,10 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-test('eight metrics navigate to lists and duplicate resolution keeps an explicit file', async ({
+test('eight metrics navigate to lists and duplicate candidates stay read-only until KEX-34 is integrated', async ({
   page,
 }) => {
-  let resolution: unknown = null
-  let reviewRequired = false
+  let resolutionRequests = 0
   await page.route('**/api/audit/duplicates', (route) =>
     route.fulfill({
       json: {
@@ -49,15 +69,8 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     }),
   )
   await page.route('**/api/audit/duplicates/resolve', (route) => {
-    resolution = route.request().postDataJSON()
-    return route.fulfill({
-      json: reviewRequired ? { success: true, review_groups: 1, deleted_count: 0, deleted_files: [], errors: [] } : {
-        success: true,
-        deleted_count: 1,
-        deleted_files: ['Artist/Album/01 copy.mp3'],
-        errors: [],
-      },
-    })
+    resolutionRequests += 1
+    return route.fulfill({ status: 500 })
   })
   await page.goto('/app/audit')
   await expect(page.locator('.audit-metric')).toHaveCount(8)
@@ -65,30 +78,16 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     '1',
   )
   await page.getByRole('link', { name: /Дубликаты/ }).click()
-  await expect(page).toHaveURL(/\/app\/audit\/duplicates$/)
+  await expect(page).toHaveURL(/\\/app\\/audit\\/duplicates$/)
   await expect(page.getByText('Artist — Track')).toBeVisible()
+  await expect(page.getByText('Artist/Album/01.mp3')).toBeVisible()
+  await expect(page.getByText('Artist/Album/01 copy.mp3')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('KEX-34')
   await expect(
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
-  ).toBeDisabled()
-  await page.getByRole('radio').first().check()
-  page.once('dialog', (dialog) => {
-    expect(dialog.message()).toContain('01 copy.mp3')
-    void dialog.accept()
-  })
-  await page
-    .getByRole('button', { name: 'Удалить выбранные дубликаты' })
-    .click()
-  await expect
-    .poll(() => resolution)
-    .toMatchObject({
-      group_key: 'group-1',
-      keep_path: 'Artist/Album/01.mp3',
-      paths_to_delete: ['Artist/Album/01 copy.mp3'],
-    })
-  reviewRequired = true
-  page.once('dialog', (dialog) => void dialog.accept())
-  await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
-  await expect(page.getByRole('status')).toContainText('ручная проверка групп: 1; удалено файлов: 0')
+  ).toHaveCount(0)
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  expect(resolutionRequests).toBe(0)
 })
 
 test('incomplete album queues only confirmed missing positions', async ({
@@ -176,6 +175,13 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   page,
 }) => {
   let decision: unknown = null
+  await page.route('**/api/audit/censorship-items/12/audio**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'audio/wav',
+      body: silentWav(10),
+    }),
+  )
   await page.route(/\/api\/audit\/censorship(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -235,6 +241,18 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByText('Сохранённое решение устарело', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Слушать эталон 1' })).toBeVisible()
   await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true')
+  const targetAudio = page.getByLabel('Фрагмент Artist/Track.mp3')
+  const referenceAudio = page.getByLabel('Эталон Artist/Track.mp3')
+  await page.getByRole('button', { name: 'Слушать фрагмент 1' }).click()
+  await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(false)
+  await page.getByRole('button', { name: 'Слушать эталон 1' }).click()
+  await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(true)
+  await expect
+    .poll(() => referenceAudio.evaluate((audio) => audio.currentTime))
+    .toBeGreaterThanOrEqual(5)
+  await expect.poll(() => referenceAudio.evaluate((audio) => audio.paused)).toBe(false)
+  await expect.poll(() => referenceAudio.evaluate((audio) => audio.paused)).toBe(true)
+  expect(await referenceAudio.evaluate((audio) => audio.currentTime)).toBeLessThan(9)
   await page
     .getByRole('combobox', { name: 'Решение' })
     .selectOption('uncertain')
