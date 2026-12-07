@@ -56,6 +56,12 @@ jobs:
         run: |
           go test -v ./...
 
+      - name: Run Go race detector
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          go test -race -count=1 ./...
+
   build:
     name: Build Static Binary
     needs: test
