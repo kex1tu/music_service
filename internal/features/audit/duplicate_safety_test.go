@@ -346,11 +346,7 @@ func TestAudit_ConcurrentDuplicateResolutionDeletesOnlyOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			req, err := http.NewRequest(http.MethodPost, env.Server.URL+"/api/audit/duplicates/resolve", bytes.NewReader(payload))
-			if err != nil {
-				outcomes <- outcome{err: err}
-				return
-			}
+			req := env.NewRequest(http.MethodPost, "/api/audit/duplicates/resolve", bytes.NewReader(payload))
 			req.Header.Set("Content-Type", "application/json")
 			resp, err := env.Client.Do(req)
 			if err != nil {
