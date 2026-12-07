@@ -2,16 +2,13 @@ package audit
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"music-manager/internal/core/safefs"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/organizer"
 )
@@ -76,72 +73,102 @@ func (s *Service) GetDuplicates(ctx context.Context) (*DuplicatesResponse, error
 	}, nil
 }
 
-func (s *Service) deleteTrackAndCompanions(ctx context.Context, relPath string) error {
-	if s.musicSandbox == nil {
-		return errors.New("music sandbox not initialized")
-	}
-
-	// 1. Resolve target file through PathSandbox strictly
-	fullPath, err := s.musicSandbox.Resolve(relPath, false)
-	if err != nil {
-		return fmt.Errorf("%w: %s (%v)", ErrSandboxViolation, relPath, err)
-	}
-
-	relPath, err = s.musicSandbox.ToRelative(fullPath)
-	if err != nil {
-		return err
-	}
-	remove := func() error {
-		if err := safefs.Remove(fullPath); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("failed to remove audio file: %w", err)
-		}
-		base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
-		for _, ext := range []string{".lrc", ".txt"} {
-			if companion, err := s.musicSandbox.Resolve(base+ext, false); err == nil {
-				_ = safefs.Remove(companion)
-			}
-		}
-		return nil
-	}
-
-	if s.deletionIndex != nil {
-		_, err = s.deletionIndex.DeletePath(ctx, fullPath, false, remove)
-	} else if err = remove(); err == nil {
-		err = s.repo.DeleteTrackAndCleanup(ctx, relPath)
-	}
-	if err != nil {
-		return err
-	}
-
-	// 5. Clean empty parent directories up to sandbox root
-	organizer.CleanEmptyParents(filepath.Dir(fullPath), s.musicSandbox.Root())
-
-	return nil
-}
-
 var duplicateMutationMu sync.Mutex
 
 func (s *Service) FixDuplicates(ctx context.Context, pathsToDelete []string) (*FixDuplicatesResponse, error) {
+	return s.FixSelectedDuplicates(ctx, "", pathsToDelete)
+}
+
+// FixSelectedDuplicates validates the current indexed groups before touching files.
+// Each selected group must retain at least one track; the organizer then checks
+// audio and sidecar hashes before removing any selected copy.
+func (s *Service) FixSelectedDuplicates(ctx context.Context, groupKey string, pathsToDelete []string) (*FixDuplicatesResponse, error) {
 	duplicateMutationMu.Lock()
 	defer duplicateMutationMu.Unlock()
 
-	var deleted []string
-	var errs []string
-
-	for _, p := range pathsToDelete {
-		if err := s.deleteTrackAndCompanions(ctx, p); err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", p, err))
-		} else {
-			deleted = append(deleted, p)
+	report, err := s.GetDuplicates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byPath := make(map[string]DuplicateGroup)
+	groupFound := groupKey == ""
+	for _, group := range report.Groups {
+		if group.Key == groupKey {
+			groupFound = true
+		}
+		for _, track := range group.Tracks {
+			byPath[track.Path] = group
 		}
 	}
+	if !groupFound {
+		return rejectedDuplicateSelection("duplicate group no longer exists"), nil
+	}
+	selected := make(map[string]bool, len(pathsToDelete))
+	for _, path := range pathsToDelete {
+		group, ok := byPath[path]
+		if !ok || (groupKey != "" && group.Key != groupKey) || selected[path] {
+			return rejectedDuplicateSelection("selected path is not a unique member of the current duplicate group"), nil
+		}
+		selected[path] = true
+	}
+	type mergePlan struct {
+		groupKey, keepPath string
+		selected           []string
+	}
+	var plans []mergePlan
+	for _, group := range report.Groups {
+		var survivors []DuplicateFile
+		var selectedPaths []string
+		for _, track := range group.Tracks {
+			if selected[track.Path] {
+				selectedPaths = append(selectedPaths, track.Path)
+			} else {
+				survivors = append(survivors, track)
+			}
+		}
+		if len(selectedPaths) == 0 {
+			continue
+		}
+		if len(survivors) == 0 {
+			return rejectedDuplicateSelection("duplicate group has no surviving file"), nil
+		}
+		keep := survivors[s.selectCanonicalTrack(survivors)].Path
+		plans = append(plans, mergePlan{groupKey: group.Key, keepPath: keep, selected: selectedPaths})
+	}
+	result := &FixDuplicatesResponse{}
+	for _, plan := range plans {
+		if err := ctx.Err(); err != nil {
+			result.Errors = append(result.Errors, err.Error())
+			break
+		}
+		s.mergeDuplicateSelection(ctx, result, plan.groupKey, plan.keepPath, plan.selected)
+	}
+	result.DeletedCount = len(result.DeletedFiles)
+	result.Success = len(result.Errors) == 0
+	return result, nil
+}
 
-	return &FixDuplicatesResponse{
-		Success:      len(errs) == 0,
-		DeletedCount: len(deleted),
-		DeletedFiles: deleted,
-		Errors:       errs,
-	}, nil
+func rejectedDuplicateSelection(reason string) *FixDuplicatesResponse {
+	return &FixDuplicatesResponse{Success: false, Errors: []string{reason}}
+}
+
+func (s *Service) mergeDuplicateSelection(ctx context.Context, result *FixDuplicatesResponse, groupKey, keepPath string, selected []string) {
+	paths := append([]string{keepPath}, selected...)
+	removed, err := organizer.MergeIndexedDuplicateGroup(ctx, s.trackIndex, s.musicSandbox, paths)
+	if err != nil {
+		result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", groupKey, err))
+	}
+	if len(removed) < len(selected) {
+		result.ReviewGroups++
+	}
+	for _, path := range removed {
+		result.DeletedFiles = append(result.DeletedFiles, path)
+		if s.trackIndex == nil {
+			if err := s.repo.DeleteTrackAndCleanup(ctx, path); err != nil {
+				result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", path, err))
+			}
+		}
+	}
 }
 
 func (s *Service) FixAllDuplicates(ctx context.Context) (*FixDuplicatesResponse, error) {
@@ -205,19 +232,40 @@ func (s *Service) fixDuplicateGroups(ctx context.Context, groupKey string) (*Fix
 }
 
 func (s *Service) ResolveDuplicates(ctx context.Context, groupKey, keepPath string, pathsToDelete []string) (*FixDuplicatesResponse, error) {
-	if len(pathsToDelete) == 0 {
-		return &FixDuplicatesResponse{Success: true}, nil
+	duplicateMutationMu.Lock()
+	defer duplicateMutationMu.Unlock()
+	if groupKey == "" || keepPath == "" || len(pathsToDelete) == 0 {
+		return rejectedDuplicateSelection("group, surviving file, and files to remove are required"), nil
 	}
-
-	var filtered []string
-	for _, p := range pathsToDelete {
-		if keepPath != "" && p == keepPath {
+	report, err := s.GetDuplicates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, group := range report.Groups {
+		if group.Key != groupKey {
 			continue
 		}
-		filtered = append(filtered, p)
+		members := make(map[string]bool, len(group.Tracks))
+		for _, track := range group.Tracks {
+			members[track.Path] = true
+		}
+		if !members[keepPath] {
+			return rejectedDuplicateSelection("surviving file is not in the current duplicate group"), nil
+		}
+		selected := make(map[string]bool, len(pathsToDelete))
+		for _, path := range pathsToDelete {
+			if path == keepPath || !members[path] || selected[path] {
+				return rejectedDuplicateSelection("selected path is not a unique removable member of the current duplicate group"), nil
+			}
+			selected[path] = true
+		}
+		result := &FixDuplicatesResponse{}
+		s.mergeDuplicateSelection(ctx, result, groupKey, keepPath, pathsToDelete)
+		result.DeletedCount = len(result.DeletedFiles)
+		result.Success = len(result.Errors) == 0
+		return result, nil
 	}
-
-	return s.FixDuplicates(ctx, filtered)
+	return rejectedDuplicateSelection("duplicate group no longer exists"), nil
 }
 
 func (s *Service) selectCanonicalTrack(tracks []DuplicateFile) int {

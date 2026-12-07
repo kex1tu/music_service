@@ -168,7 +168,7 @@ func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
 	if len(req.PathsToDelete) == 0 {
 		res, err = m.service.FixDuplicateGroup(r.Context(), req.GroupKey)
 	} else {
-		res, err = m.service.FixDuplicates(r.Context(), req.PathsToDelete)
+		res, err = m.service.FixSelectedDuplicates(r.Context(), req.GroupKey, req.PathsToDelete)
 	}
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())

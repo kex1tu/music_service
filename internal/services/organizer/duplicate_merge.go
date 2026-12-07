@@ -37,7 +37,8 @@ func MergeIndexedDuplicateGroup(ctx context.Context, index TrackChanger, sb *san
 	companionHashes := make(map[string]string)
 	var audioHash string
 	for i, rel := range paths {
-		full, err := sb.Resolve(rel, false)
+		// Indexed paths contain literal filesystem names, including percent signs.
+		full, err := sb.Resolve(rel, false, sandbox.LiteralPath)
 		if err != nil {
 			return nil, err
 		}
@@ -59,7 +60,7 @@ func MergeIndexedDuplicateGroup(ctx context.Context, index TrackChanger, sb *san
 
 		base := strings.TrimSuffix(rel, filepath.Ext(rel))
 		for _, ext := range companionExtensions {
-			sidecar, err := sb.Resolve(base+ext, false)
+			sidecar, err := sb.Resolve(base+ext, false, sandbox.LiteralPath)
 			if err != nil {
 				return nil, err
 			}

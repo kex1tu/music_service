@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/features/audit"
 	"music-manager/internal/services/scanner"
 )
@@ -84,5 +86,212 @@ func TestAudit_AutomaticDuplicateCleanupPreservesRecordingsAndLyrics(t *testing.
 	merged, err := os.ReadFile(strings.TrimSuffix(first, ".mp3") + ".txt")
 	if err != nil || string(merged) != "only plain lyrics" {
 		t.Fatalf("unique text was not preserved: %q, %v", merged, err)
+	}
+}
+
+func TestAudit_ExplicitDuplicateResolutionRequiresCurrentGroupAndMatchingFiles(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	const keep = "Album/01. Intro.mp3"
+	const copy = "Album/01. Intro (1).mp3"
+	const other = "Album/02. Other.mp3"
+	keepFile := env.CreateDummyMP3(keep, "Intro", "Artist", "Album")
+	copyFile := env.CreateDummyMP3(copy, "Intro", "Artist", "Album")
+	otherFile := env.CreateDummyMP3(other, "Other", "Artist", "Album")
+	keepText := env.CreateDummyFile(env.MusicSandbox, "Album/01. Intro.lrc", []byte("first text"))
+	copyText := env.CreateDummyFile(env.MusicSandbox, "Album/01. Intro (1).lrc", []byte("different text"))
+	if _, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil).ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	const group = "Album::intro"
+	checked := func(path string) string {
+		t.Helper()
+		rel, err := env.MusicSandbox.ToRelative(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolved, err := env.MusicSandbox.Resolve(rel, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved
+	}
+	resolve := func(key, survivor string, deleted ...string) audit.FixDuplicatesResponse {
+		t.Helper()
+		resp := env.PostJSON("/api/audit/duplicates/resolve", audit.ResolveDuplicatesRequest{
+			GroupKey: key, KeepPath: survivor, PathsToDelete: deleted,
+		})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("resolve status %d: %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var result audit.FixDuplicatesResponse
+		env.DecodeJSON(resp, &result)
+		return result
+	}
+	assertPresent := func(paths ...string) {
+		t.Helper()
+		for _, path := range paths {
+			if _, err := os.Stat(checked(path)); err != nil {
+				t.Fatalf("file must remain %s: %v", path, err)
+			}
+		}
+	}
+	for _, req := range []struct {
+		key, survivor string
+		delete        []string
+	}{
+		{"wrong-group", keep, []string{copy}},
+		{group, other, []string{copy}},
+		{group, keep, []string{other}},
+		{group, keep, []string{copy, copy}},
+		{group, keep, []string{keep}},
+	} {
+		result := resolve(req.key, req.survivor, req.delete...)
+		if result.Success || result.DeletedCount != 0 || len(result.Errors) == 0 {
+			t.Fatalf("invalid selection accepted: %+v", result)
+		}
+		assertPresent(keepFile, copyFile, otherFile, keepText, copyText)
+	}
+	for _, req := range []audit.FixDuplicatesRequest{
+		{GroupKey: "wrong-group", PathsToDelete: []string{copy}},
+		{PathsToDelete: []string{other}},
+		{GroupKey: group, PathsToDelete: []string{keep, copy}},
+	} {
+		resp := env.PostJSON("/api/audit/duplicates/fix", req)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("fix status %d: %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var result audit.FixDuplicatesResponse
+		env.DecodeJSON(resp, &result)
+		if result.Success || result.DeletedCount != 0 || len(result.Errors) == 0 {
+			t.Fatalf("invalid explicit deletion accepted: %+v", result)
+		}
+		assertPresent(keepFile, copyFile, otherFile, keepText, copyText)
+	}
+
+	result := resolve(group, keep, copy)
+	if result.DeletedCount != 0 || result.ReviewGroups != 1 {
+		t.Fatalf("different lyrics must be reviewed: %+v", result)
+	}
+	assertPresent(keepFile, copyFile, keepText, copyText)
+
+	resp := env.PostJSON("/api/audit/duplicates/fix", audit.FixDuplicatesRequest{GroupKey: group, PathsToDelete: []string{copy}})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("fix status %d: %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	var explicit audit.FixDuplicatesResponse
+	env.DecodeJSON(resp, &explicit)
+	if explicit.DeletedCount != 0 || explicit.ReviewGroups != 1 {
+		t.Fatalf("explicit fix must preserve different lyrics: %+v", explicit)
+	}
+	assertPresent(keepFile, copyFile, keepText, copyText)
+
+	if err := os.WriteFile(checked(copyText), []byte("first text"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	audio, err := os.ReadFile(checked(copyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio[len(audio)-1] ^= 1
+	if err := os.WriteFile(checked(copyFile), audio, 0644); err != nil {
+		t.Fatal(err)
+	}
+	result = resolve(group, keep, copy)
+	if result.DeletedCount != 0 || result.ReviewGroups != 1 {
+		t.Fatalf("different audio must be reviewed: %+v", result)
+	}
+	assertPresent(keepFile, copyFile, keepText, copyText)
+
+	original, err := os.ReadFile(checked(keepFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(checked(copyFile), original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	result = resolve(group, keep, copy)
+	if !result.Success || result.DeletedCount != 1 || result.DeletedFiles[0] != copy {
+		t.Fatalf("identical duplicate should merge: %+v", result)
+	}
+	assertPresent(keepFile, keepText, otherFile)
+	for _, path := range []string{copyFile, copyText} {
+		if _, err := os.Stat(checked(path)); !os.IsNotExist(err) {
+			t.Fatalf("merged file should be absent %s: %v", path, err)
+		}
+	}
+}
+
+func TestAudit_ResolveDuplicatesPreservesLiteralPercentPaths(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	env.CreateDummyMP3("seed.mp3", "Intro", "Artist", "Album")
+	seed, err := env.MusicSandbox.Resolve("seed.mp3", false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio, err := os.ReadFile(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(rel string, data []byte) string {
+		t.Helper()
+		dir, err := env.MusicSandbox.Resolve(filepath.Dir(rel), true, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		full, err := env.MusicSandbox.Resolve(rel, false, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+		return full
+	}
+	const keep = "Album %25/01. Intro.mp3"
+	const copy = "Album %25/01. Intro (1).mp3"
+	const otherKeep = "Album %/01. Intro.mp3"
+	const otherCopy = "Album %/01. Intro (1).mp3"
+	create(keep, audio)
+	create(copy, audio)
+	create(otherKeep, audio)
+	create(otherCopy, audio)
+	create("Album %25/01. Intro.lrc", []byte("text from percent-25"))
+	create("Album %25/01. Intro (1).lrc", []byte("text from percent-25"))
+	create("Album %/01. Intro.lrc", []byte("text from percent"))
+	create("Album %/01. Intro (1).lrc", []byte("text from percent"))
+	if _, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil).ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	resp := env.PostJSON("/api/audit/duplicates/resolve", audit.ResolveDuplicatesRequest{
+		GroupKey: "Album %25::intro", KeepPath: keep, PathsToDelete: []string{copy},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("resolve status %d: %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	var result audit.FixDuplicatesResponse
+	env.DecodeJSON(resp, &result)
+	if !result.Success || result.DeletedCount != 1 || result.DeletedFiles[0] != copy {
+		t.Fatalf("literal percent group was not resolved: %+v", result)
+	}
+	for _, rel := range []string{keep, otherKeep, otherCopy, "Album %25/01. Intro.lrc", "Album %/01. Intro.lrc", "Album %/01. Intro (1).lrc"} {
+		full, err := env.MusicSandbox.Resolve(rel, false, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(full); err != nil {
+			t.Fatalf("literal file must remain %s: %v", rel, err)
+		}
+	}
+	for _, rel := range []string{copy, "Album %25/01. Intro (1).lrc"} {
+		full, err := env.MusicSandbox.Resolve(rel, false, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(full); !os.IsNotExist(err) {
+			t.Fatalf("selected copy should be removed %s: %v", rel, err)
+		}
 	}
 }
