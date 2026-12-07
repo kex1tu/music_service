@@ -190,6 +190,18 @@ func (s *Service) fixDuplicateGroups(ctx context.Context, groupKey string) (*Fix
 	if err != nil {
 		return nil, err
 	}
+	if groupKey != "" {
+		found := false
+		for _, grp := range report.Groups {
+			if grp.Key == groupKey {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return rejectedDuplicateSelection("duplicate group no longer exists"), nil
+		}
+	}
 
 	result := &FixDuplicatesResponse{}
 	for _, grp := range report.Groups {
