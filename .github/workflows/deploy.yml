@@ -27,7 +27,7 @@ concurrency:
 jobs:
   test:
     name: Run Tests & Linters
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Enforce manual deploy only from main
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
@@ -67,7 +67,7 @@ jobs:
     name: Build Static Binary
     needs: test
     if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       binary_sha256: ${{ steps.compile.outputs.binary_sha256 }}
     steps:
@@ -121,7 +121,7 @@ jobs:
     name: Deploy via scripts/deploy.sh
     needs: build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Validate explicit deployment target
         env:
