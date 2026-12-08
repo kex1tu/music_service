@@ -113,7 +113,7 @@ function CensorshipRow({
           </strong>
           <span
             className={
-              item.verdict === 'suspected' ? 'audit-review' : 'audit-safe'
+              item.verdict === 'suspected' ? 'audit-review' : item.verdict === 'checked_words_preserved' ? 'audit-safe' : 'audit-info'
             }
           >
             {verdicts[item.verdict ?? ''] || item.verdict}
@@ -285,7 +285,7 @@ export function CensorshipPanel() {
       auditApi.censorshipRuns(runID || undefined, signal),
     retry: false,
     refetchInterval: (query) =>
-      query.state.data?.ok && query.state.data.data.active ? 3000 : false,
+      query.state.data?.ok ? (query.state.data.data.active ? 3000 : false) : (activeWasRunning.current ? 3000 : false),
   })
   const selected =
     runID || (runs.data?.ok ? (runs.data.data.runs?.[0]?.id ?? '') : '')
@@ -295,7 +295,7 @@ export function CensorshipPanel() {
       auditApi.censorshipItems(selected, itemsOffset, signal),
     enabled: Boolean(selected),
     retry: false,
-    refetchInterval: runs.data?.ok && runs.data.data.active ? 3000 : false,
+    refetchInterval: (runs.data?.ok ? runs.data.data.active : activeWasRunning.current) ? 3000 : false,
   })
 
   async function act(
@@ -324,11 +324,11 @@ export function CensorshipPanel() {
   const data = runs.data?.ok ? runs.data.data : null
   useEffect(() => {
     if (data?.active) activeWasRunning.current = true
-    else if (activeWasRunning.current) {
+    else if (data && activeWasRunning.current) {
       activeWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'censorship', 'items'] })
     }
-  }, [data?.active, qc])
+  }, [data, qc])
   const allRuns = [...(data?.runs ?? []), ...olderRuns]
   const current =
     data?.selected_run?.id === selected
@@ -363,6 +363,7 @@ export function CensorshipPanel() {
           {message}
         </p>
       )}
+      {(runs.isPending || (selected && items.isPending)) && <p role="status">Загружаем результаты аудита цензуры…</p>}
       {auditError(runs.data) && <p role="alert">{auditError(runs.data)}</p>}
       {auditError(items.data) && <p role="alert">{auditError(items.data)}</p>}
       <div className="audit-censorship-form">

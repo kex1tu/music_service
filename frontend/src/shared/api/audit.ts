@@ -1,4 +1,5 @@
-import { getJson, postJson } from './client'
+import { getJson, postJson, type ApiResult } from './client'
+import { libraryApi } from './library'
 import type { components } from './generated/openapi'
 
 type Schemas = components['schemas']
@@ -93,6 +94,26 @@ export const auditApi = {
     postJson<{ success: boolean }>('/api/audit/missing-covers/cancel', {}),
   nonEnGenres: (signal?: AbortSignal) =>
     getJson<NonEnGenre[]>('/api/audit/non-en-genres', { signal }),
+  async fixGenre(item: NonEnGenre): Promise<ApiResult<{ success: boolean; errors?: string[] }>> {
+    // Read the exact current track and replace only the chosen genre assignment.
+    // Use the existing library editor write path (no rename, no cover mutation).
+    const result = await libraryApi.tags(item.path)
+    if (!result.ok) return result
+    const tracks = result.data.tracks ?? []
+    const track = tracks.length === 1 && tracks[0].path === item.path ? tracks[0] : undefined
+    const parts = (track?.genre ?? '').replaceAll('\x00', '\\').split('\\').map((part) => part.trim()).filter(Boolean)
+    if (!track || !parts.includes(item.current_genre) || !item.canonical_genre || item.current_genre === item.canonical_genre) {
+      return { ok: true, data: { success: false, errors: ['Запись жанра изменилась или нет канонического предложения. Обновите аудит.'] } }
+    }
+    const genre = [...new Set(parts.flatMap((part) => part === item.current_genre
+      ? item.canonical_genre.replaceAll('\x00', '\\').split('\\').map((value) => value.trim()).filter(Boolean)
+      : [part]))].join('\x00')
+    const saved = await libraryApi.save({ tracks: [{ ...track, genre }] })
+    if (!saved.ok) return saved
+    const entry = saved.data.track_results.find((value) => value.path === item.path)
+    return { ok: true, data: { success: saved.data.success && entry?.status === 'saved',
+      errors: entry?.status === 'saved' ? [] : [entry?.error ?? 'Сервер не подтвердил запись жанра'] } }
+  },
   retagGenres: () =>
     postJson<Schemas['RetagGenresResponse']>('/api/audit/retag-genres', {}),
   incompleteAlbums: (offset: number, signal?: AbortSignal) =>

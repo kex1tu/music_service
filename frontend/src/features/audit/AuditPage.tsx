@@ -88,6 +88,7 @@ export function AuditPage() {
 
   async function refresh() {
     setRefreshing(true)
+    setMessage('')
     const result = await auditApi.refresh()
     setRefreshing(false)
     if (!result.ok) {
@@ -119,12 +120,14 @@ export function AuditPage() {
         </div>
         <button
           type="button"
+          aria-busy={refreshing}
           onClick={() => void refresh()}
           disabled={refreshing}
         >
           {refreshing ? 'Сканирование…' : 'Обновить индекс'}
         </button>
       </header>
+      {refreshing && <p role="status">Сканирование медиатеки… <progress aria-label="Сканирование" /></p>}
       {message && (
         <p className="audit-message" role="status">
           {message}

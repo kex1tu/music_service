@@ -59,7 +59,9 @@ type MissingPosition = {
 function AlbumRow({
   album,
   onDownload,
+  busy,
 }: {
+  busy: boolean
   album: IncompleteAlbum
   onDownload: (path: string, positions: MissingPosition[]) => void
 }) {
@@ -78,16 +80,17 @@ function AlbumRow({
     }
   }, [match.data, qc])
   const report = match.data?.ok ? match.data.data : null
-  const missing = report?.is_catalog_matched
-    ? report.missing_tracks
-    : album.is_catalog_matched
-      ? (album.missing_tracks ?? [])
-      : []
-  const positions = missing.map((track) => ({
-    track_number: track.track_number,
-    disc_number: track.disc_number,
-    deezer_id: track.deezer_id,
-  }))
+  // Never queue a previously cached list when a fresh catalog check fails.
+  const positions = report?.is_catalog_matched && report.completeness === 'incomplete'
+    && !match.isFetching
+    ? (report.missing_tracks ?? []).filter((track) =>
+        !track.is_present && track.track_number > 0 && track.disc_number > 0 && Boolean(track.deezer_id)
+      ).map((track) => ({
+        track_number: track.track_number,
+        disc_number: track.disc_number,
+        deezer_id: track.deezer_id,
+      }))
+    : []
   return (
     <li className="audit-row">
       <div className="audit-row-main">
@@ -133,6 +136,7 @@ function AlbumRow({
               {positions.length > 0 && (
                 <button
                   type="button"
+                  disabled={busy || !album.path}
                   onClick={() => onDownload(album.path ?? '', positions)}
                 >
                   Поставить недостающие позиции (
@@ -160,7 +164,9 @@ function TagRow({
   issue,
   onFix,
   onCatalog,
+  busy,
 }: {
+  busy: boolean
   issue: TagIssue
   onFix: (issue: TagIssue) => void
   onCatalog: (match: CatalogTrackMatch) => void
@@ -187,7 +193,7 @@ function TagRow({
                 className={
                   issue.severity === 'safe_autofix'
                     ? 'audit-safe'
-                    : 'audit-review'
+                    : issue.severity === 'info' ? 'audit-info' : 'audit-review'
                 }
                 key={item}
               >
@@ -205,7 +211,7 @@ function TagRow({
         </div>
         <div className="audit-actions">
           {issue.severity === 'safe_autofix' && (
-            <button type="button" onClick={() => onFix(issue)}>
+            <button type="button" disabled={busy} onClick={() => onFix(issue)}>
               Применить предложение
             </button>
           )}
@@ -233,7 +239,7 @@ function TagRow({
                 <small>
                   {match.source} · совпадение {match.match_score}%
                 </small>
-                <button type="button" onClick={() => onCatalog(match)}>
+                <button type="button" disabled={busy} onClick={() => onCatalog(match)}>
                   Применить это совпадение
                 </button>
               </div>
@@ -281,7 +287,7 @@ export function AuditCategory({ category }: { category: string }) {
     queryFn: ({ signal }) => auditApi.lyricsProgress(signal),
     enabled: id === 'lyrics',
     refetchInterval: (query) =>
-      query.state.data?.ok && query.state.data.data.is_running ? 2000 : false,
+      query.state.data?.ok ? (query.state.data.data.is_running ? 2000 : false) : (lyricsWasRunning.current ? 2000 : false),
     retry: false,
   })
   const covers = useQuery({
@@ -295,7 +301,7 @@ export function AuditCategory({ category }: { category: string }) {
     queryFn: ({ signal }) => auditApi.coversProgress(signal),
     enabled: id === 'covers',
     refetchInterval: (query) =>
-      query.state.data?.ok && query.state.data.data.is_running ? 2000 : false,
+      query.state.data?.ok ? (query.state.data.data.is_running ? 2000 : false) : (coversWasRunning.current ? 2000 : false),
     retry: false,
   })
   const albums = useQuery({
@@ -328,16 +334,24 @@ export function AuditCategory({ category }: { category: string }) {
     operation: () => Promise<ApiResult<T>>,
     confirmation?: string,
   ) {
-    if (confirmation && !window.confirm(confirmation)) return
+    if (busy || (confirmation && !window.confirm(confirmation))) return
     setBusy(true)
     setMessage('')
     const result = await operation()
     setBusy(false)
     if (!result.ok) {
       setMessage(`${label}: ${result.error.message}`)
+      await qc.invalidateQueries({ queryKey: ['audit'] })
       return
     }
+    if (label === 'Сбор текстов') lyricsWasRunning.current = true
+    if (label === 'Сбор обложек') coversWasRunning.current = true
     if (label === 'Дозагрузка релиза' && Array.isArray(result.data)) {
+      if (!result.data.length) {
+        setMessage('Дозагрузка релиза: сервер не создал задачу. Обновите сверку.')
+        await qc.invalidateQueries({ queryKey: ['audit'] })
+        return
+      }
       const firstJob = result.data[0] as { id?: unknown } | undefined
       setBackfillJob(typeof firstJob?.id === 'string' ? firstJob.id : '')
     }
@@ -387,23 +401,29 @@ export function AuditCategory({ category }: { category: string }) {
   const coverJob = coversProgress.data?.ok ? coversProgress.data.data : null
   useEffect(() => {
     if (lyricJob?.is_running) lyricsWasRunning.current = true
-    else if (lyricsWasRunning.current) {
+    else if (lyricJob && lyricsWasRunning.current) {
       lyricsWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'summary'] })
       void qc.invalidateQueries({ queryKey: ['audit', 'lyrics'] })
     }
-  }, [lyricJob?.is_running, qc])
+  }, [lyricJob, qc])
   useEffect(() => {
     if (coverJob?.is_running) coversWasRunning.current = true
-    else if (coversWasRunning.current) {
+    else if (coverJob && coversWasRunning.current) {
       coversWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'summary'] })
       void qc.invalidateQueries({ queryKey: ['audit', 'covers'] })
     }
-  }, [coverJob?.is_running, qc])
+  }, [coverJob, qc])
 
+  const categoryQuery = {
+    duplicates, paths, lyrics, covers, albums, genres, tags, artists,
+    maintenance: null,
+  }[id]
+  const loading = Boolean(categoryQuery?.isPending)
   return (
-    <div className="audit-category" aria-busy={busy}>
+    <div className="audit-category" aria-busy={busy || loading}>
+      {loading && <p role="status">Загружаем список проблем…</p>}
       {message && (
         <p className="audit-message" role="status">
           {message}
@@ -482,7 +502,7 @@ export function AuditCategory({ category }: { category: string }) {
               )
             })}
           </ul>
-          {report && !report.groups.length && <p>Дубликатов нет.</p>}
+          {report && !(report.groups ?? []).length && <p>Дубликатов нет.</p>}
         </>
       )}
       {id === 'paths' && (
@@ -534,7 +554,7 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Треки без текста</h2>
             <button
-              disabled={busy || lyricJob?.is_running || !lyricItems?.length}
+              disabled={busy || lyricJob?.is_running || lyricsWasRunning.current || !lyricItems?.length}
               onClick={() =>
                 void run(
                   'Сбор текстов',
@@ -549,7 +569,9 @@ export function AuditCategory({ category }: { category: string }) {
           {lyricJob?.is_running && (
             <Progress label="Поиск текстов" {...lyricJob} />
           )}
-          <p>Показаны первые 200 записей; полный счётчик находится в сводке.</p>
+          <p>Показано {lyricItems?.length ?? 0} (до 200 записей); полный счётчик находится в сводке.</p>
+          {lyricItems && !lyricItems.length && <p>Треков без текста нет.</p>}
+          {lyricsProgress.data && !lyricsProgress.data.ok && lyricsWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
           <ul className="audit-list">
             {(lyricItems ?? []).map((item) => (
               <li className="audit-row" key={item.path}>
@@ -569,7 +591,7 @@ export function AuditCategory({ category }: { category: string }) {
             <h2>Альбомы без обложки</h2>
             <div className="audit-actions">
               <button
-                disabled={busy || coverJob?.is_running || !coverItems?.length}
+                disabled={busy || coverJob?.is_running || coversWasRunning.current || !coverItems?.length}
                 onClick={() =>
                   void run(
                     'Сбор обложек',
@@ -581,7 +603,7 @@ export function AuditCategory({ category }: { category: string }) {
                 Найти все
               </button>
               <button
-                disabled={busy || !coverJob?.is_running}
+                disabled={busy || !(coverJob?.is_running || coversWasRunning.current)}
                 onClick={() =>
                   void run('Остановка поиска', auditApi.cancelCovers)
                 }
@@ -594,8 +616,10 @@ export function AuditCategory({ category }: { category: string }) {
             <Progress label="Поиск обложек" {...coverJob} />
           )}
           <p>
-            Показаны первые 200 альбомов; полный счётчик находится в сводке.
+            Показано {coverItems?.length ?? 0} (до 200 альбомов); полный счётчик находится в сводке.
           </p>
+          {coverItems && !coverItems.length && <p>Альбомов без обложки нет.</p>}
+          {coversProgress.data && !coversProgress.data.ok && coversWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
           <ul className="audit-list">
             {(coverItems ?? []).map((item) => (
               <li className="audit-row" key={item.path}>
@@ -636,6 +660,7 @@ export function AuditCategory({ category }: { category: string }) {
               <AlbumRow
                 key={album.path}
                 album={album}
+                busy={busy}
                 onDownload={(path, positions) =>
                   void run(
                     'Дозагрузка релиза',
@@ -700,6 +725,15 @@ export function AuditCategory({ category }: { category: string }) {
                   {item.current_genre} →{' '}
                   {item.canonical_genre || 'требует проверки'}
                 </small>
+                <span className={item.canonical_genre ? 'audit-safe' : 'audit-review'}>
+                  {item.canonical_genre ? 'Предложение' : 'Ручная проверка'}
+                </span>
+                <button disabled={busy || !item.canonical_genre || item.current_genre === item.canonical_genre}
+                  onClick={() => void run(
+                    'Исправление жанра',
+                    () => auditApi.fixGenre(item),
+                    `Заменить жанр ${item.current_genre} на ${item.canonical_genre} в ${item.path}? Остальные жанры сохранятся.`,
+                  )}>Исправить жанр</button>
               </li>
             ))}
           </ul>
@@ -737,6 +771,7 @@ export function AuditCategory({ category }: { category: string }) {
               <TagRow
                 key={item.file_path}
                 issue={item}
+                busy={busy}
                 onFix={(issue) =>
                   void run(
                     'Исправление тегов',
@@ -788,7 +823,7 @@ export function AuditCategory({ category }: { category: string }) {
                     ))}
                   </select>
                   <button
-                    disabled={busy || !artistChoices[key]}
+                    disabled={busy || !item.choices?.some((choice) => choice.id === artistChoices[key])}
                     onClick={() =>
                       void run(
                         'Выбор исполнителя',
