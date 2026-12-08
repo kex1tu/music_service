@@ -575,7 +575,10 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
   page.once('dialog', (dialog) => void dialog.accept())
   await apply.click()
   await expect.poll(() => selected).toEqual({ path, album_artist: true, artist_id: 2 })
-  await page.getByLabel('Категория', { exact: true }).selectOption('maintenance')
+  const categoryFilter = page.getByRole('combobox', { name: 'Категория', exact: true })
+  await expect(categoryFilter).toHaveCount(1)
+  await categoryFilter.selectOption('maintenance')
+  await expect(page).toHaveURL(/\/app\/audit\/maintenance$/)
   for (const name of ['Реорганизовать', 'Нормализовать']) {
     const button = page.getByRole('button', { name, exact: true })
     const before = actions.length

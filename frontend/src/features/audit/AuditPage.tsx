@@ -173,8 +173,9 @@ export function AuditPage() {
         </span>
       </div>
       <label className="audit-category-control">
-        Категория{' '}
+        <span id="audit-category-label">Категория</span>
         <select
+          aria-labelledby="audit-category-label"
           value={category}
           onChange={(event) =>
             navigate(
