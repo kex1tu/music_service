@@ -112,5 +112,20 @@
       "docs/operations/deployment.md",
       "docs/operations/configuration.md"
     ]
+  },
+  {
+    "paths": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/verify.yml",
+      "scripts/verify.sh",
+      "scripts/test_verify.py",
+      "scripts/resolve-ci-base.sh",
+      "scripts/test_ci_base.py"
+    ],
+    "documents": [
+      "docs/development/testing.md",
+      "docs/development/contributing.md",
+      "docs/operations/deployment.md"
+    ]
   }
 ]

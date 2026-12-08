@@ -1,0 +1,126 @@
+name: Verification (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      base_sha:
+        required: false
+        type: string
+        default: ''
+    outputs:
+      binary_sha256:
+        description: SHA256 of verified executable
+        value: ${{ jobs.verify.outputs.binary_sha256 }}
+      commit_sha:
+        description: Checked out commit
+        value: ${{ jobs.verify.outputs.commit_sha }}
+      artifact_name:
+        description: Artifact from this verification attempt
+        value: ${{ jobs.verify.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      binary_sha256: ${{ steps.artifact.outputs.binary_sha256 }}
+      commit_sha: ${{ steps.artifact.outputs.commit_sha }}
+      artifact_name: ${{ steps.artifact.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve comparison base
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          base=$(bash scripts/resolve-ci-base.sh "$EVENT_NAME" "$REF_NAME" "$BASE_SHA")
+          printf 'sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - name: Locate pnpm store
+        id: pnpm-store
+        run: |
+          store=$(pnpm --dir frontend store path --silent)
+          test -n "$store"
+          printf 'path=%s\n' "$store" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+
+      - name: Install system test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
+          chrome_path=$(command -v google-chrome)
+          test -x "$chrome_path"
+          printf 'PLAYWRIGHT_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
+
+      - name: Install pinned CI tools
+        run: |
+          export GOBIN="$RUNNER_TEMP/ci-tools"
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          printf '%s\n' "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Check workflow and runner syntax
+        run: |
+          actionlint
+          for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh; do
+            bash -n "$script"
+          done
+          python3 scripts/test_verify.py
+          python3 scripts/test_ci_base.py
+
+      - name: Verify code and build production binary
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: bash scripts/verify.sh baseline --base "$BASE_SHA"
+
+      - name: Identify verified artifact
+        id: artifact
+        run: |
+          test -s bin/music-manager
+          chmod +x bin/music-manager
+          commit=$(git rev-parse HEAD)
+          test "$commit" = "$GITHUB_SHA"
+          checksum=$(sha256sum bin/music-manager | cut -d ' ' -f1)
+          {
+            printf 'binary_sha256=%s\n' "$checksum"
+            printf 'commit_sha=%s\n' "$commit"
+            printf 'artifact_name=music-manager-bin-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+          printf 'Verified commit: %s\n\nBinary SHA256: %s\n' "$commit" "$checksum" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified binary
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.artifact.outputs.artifact_name }}
+          path: bin/music-manager
+          if-no-files-found: error
+          retention-days: 1

@@ -3,6 +3,7 @@
 import os
 import pathlib
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ class VerifySmoke(unittest.TestCase):
         self.log_dir = pathlib.Path(self.temp.name) / 'logs'
         self.log_dir.mkdir()
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', TMPDIR=str(self.log_dir))
+        self.env.pop('GITHUB_STEP_SUMMARY', None)
         self.put('scripts/verify.sh', SCRIPT.read_text())
         self.put('scripts/build-production.sh', '#!/usr/bin/env bash\nexit "${MOCK_BUILD_RC:-0}"\n')
         self.put('frontend/package.json', '{"devDependencies":{}}\n')
@@ -38,8 +40,8 @@ class VerifySmoke(unittest.TestCase):
         p = self.bin / name; p.write_text(content); p.chmod(0o755)
     def git(self, *args):
         return subprocess.check_output(['git', *args], cwd=self.root, env=self.env, text=True)
-    def verify(self, mode, *args, **env):
-        p = subprocess.run(['bash', 'scripts/verify.sh', mode, *args], cwd=self.root, env=dict(self.env, **env), text=True, capture_output=True, timeout=15)
+    def verify(self, mode, *args, caller_umask=0o022, **env):
+        p = subprocess.run(['bash', 'scripts/verify.sh', mode, *args], cwd=self.root, env=dict(self.env, **env), text=True, capture_output=True, timeout=15, umask=caller_umask)
         return p.returncode, p.stdout + p.stderr
     def baseline(self, **env): return self.verify('baseline', '--base', self.base, **env)
     def test_quick(self):
@@ -67,10 +69,41 @@ class VerifySmoke(unittest.TestCase):
         self.put('new.txt', 'untracked\n'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out)
     def test_go_failure(self):
         rc, out = self.baseline(MOCK_GO_RC='7'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  go-tests (exit 7', out)
+    def test_preserves_caller_umask_and_private_logs(self):
+        self.mock('go', '#!/usr/bin/env bash\nif [[ $* == "test -v ./..." ]]; then umask > "$MOCK_UMASK_FILE"; fi\n')
+        observed = self.log_dir / 'observed-umask'
+        for mask in (0o022, 0o077):
+            with self.subTest(mask=mask):
+                rc, out = self.baseline(caller_umask=mask, MOCK_UMASK_FILE=str(observed))
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(int(observed.read_text().strip(), 8), mask)
+        dirs = list(self.log_dir.glob('music-verify.*'))
+        self.assertEqual(len(dirs), 2)
+        for directory in dirs:
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+            for name in ('go-tests.log', 'secrets.log'):
+                self.assertEqual(stat.S_IMODE((directory / name).stat().st_mode), 0o600)
+    def test_go_failure_context_not_lost_after_passing_tests(self):
+        self.mock('go', '#!/usr/bin/env bash\nif [[ $* == "test -v ./..." ]]; then\n  echo "    fixture_test.go:42: expected 0644, got 0600"\n  echo "--- FAIL: TestFixturePermissions (0.00s)"\n  for i in {1..100}; do echo "--- PASS: TestOther (0.00s)"; done\n  exit 7\nfi\n')
+        rc, out = self.baseline()
+        self.assertNotEqual(rc, 0)
+        self.assertIn('FAIL  go-tests (exit 7', out)
+        self.assertIn('--- FAIL: TestFixturePermissions', out)
+        self.assertIn('expected 0644, got 0600', out)
     def test_build_failure(self):
         rc, out = self.baseline(MOCK_BUILD_RC='9'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  production-build (exit 9', out)
     def test_e2e_failure(self):
         rc, out = self.baseline(MOCK_E2E_RC='4'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  playwright (exit 4', out)
+    def test_summary_does_not_expose_secret(self):
+        summary = self.log_dir / 'summary.md'
+        self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n'); self.git('add', 'marker.txt')
+        rc, out = self.baseline(GITHUB_STEP_SUMMARY=str(summary))
+        self.assertNotEqual(rc, 0, out)
+        content = summary.read_text()
+        self.assertIn('| secrets | FAIL (1) |', content)
+        self.assertIn('| go-tests | PASS |', content)
+        self.assertIn('failed/blocked', content)
+        self.assertNotIn('SYNTHETIC_TEST_MARKER', content)
     def test_base_required(self):
         rc, out = self.verify('baseline'); self.assertEqual(rc, 2, out)
     def test_invalid_base(self):

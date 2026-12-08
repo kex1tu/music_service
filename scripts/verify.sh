@@ -2,7 +2,6 @@
 # Music Service verification runner. Run with bash scripts/verify.sh.
 # Full logs are private temporary files. No deployment or production services.
 set -euo pipefail
-umask 077
 usage() {
   cat <<'HELP'
 Usage: bash scripts/verify.sh MODE [--base REF]
@@ -38,21 +37,42 @@ if [[ -n "$base_ref" ]]; then
   base_commit=$(git rev-parse --verify --end-of-options "${base_ref}^{commit}") || exit 2
   base=$(git merge-base "$base_commit" HEAD) || exit 2
 fi
-logs=$(mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
+logs=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
 printf 'Logs: %s\n' "$logs"
 passed=0; failed=0
+summary() {
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; fi
+}
+summary "## Verification: $mode"
+summary '| Check | Result |'
+summary '| --- | --- |'
 run() {
   local name=$1; shift
   local file="$logs/$name.log" rc
+  # Keep logs private without changing the umask inherited by tests/builds.
+  (umask 077; : >"$file")
   if "$@" >"$file" 2>&1; then
     printf 'PASS  %s\n' "$name"; passed=$((passed + 1))
+    summary "| $name | PASS |"
   else
     rc=$?; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
+    summary "| $name | FAIL ($rc) |"
     # Scanner logs are redacted; never echo their content automatically.
-    if [[ "$name" != secrets ]]; then tail -n 25 "$file"; fi
+    case "$name" in
+      secrets) ;;
+      go-tests|sandbox-tests|doccheck)
+        # Go's verbose output may end with unrelated passing packages.
+        # Keep failure markers and nearby diagnostics, with bounded output.
+        if ! grep -E -B 12 -A 8 '(^[[:space:]]*--- FAIL:|^FAIL[[:space:]]|^panic:|^fatal error:|^WARNING: DATA RACE)' "$file" |
+          awk 'NR <= 200 {print} NR == 201 {print "[additional failure context omitted]"}'; then
+          tail -n 25 "$file"
+        fi
+        ;;
+      *) tail -n 25 "$file" ;;
+    esac
   fi
 }
-blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); }
+blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
 need() { command -v "$1" >/dev/null 2>&1; }
 diff_check() {
   git diff --check && git diff --cached --check || return
@@ -136,6 +156,11 @@ case "$mode" in
     ;;
 esac
 printf 'RESULT %s: %d passed, %d failed/blocked\n' "$mode" "$passed" "$failed"
-if [[ "$mode" == baseline ]]; then echo 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'; fi
+summary ""
+summary "Result: $passed passed, $failed failed/blocked."
+if [[ "$mode" == baseline ]]; then
+  echo 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
+  summary 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
+fi
 if [[ "$mode" == full || "$mode" == baseline ]]; then echo 'go vet is general static analysis, not a proof of PathSandbox coverage; review remains mandatory.'; fi
 (( failed == 0 ))
