@@ -16072,6 +16072,7 @@ export interface components {
             album_path?: string;
             paths_to_delete?: string[];
         };
+        /** @description review_groups counts groups left intact because audio or sidecars differ; errors report invalid or failed selections. deleted_files lists only files actually removed. */
         FixDuplicatesResponse: {
             review_groups?: number;
             success: boolean;
@@ -16079,10 +16080,11 @@ export interface components {
             deleted_files: string[] | null;
             errors: string[] | null;
         };
+        /** @description Current duplicate group, one surviving path, and unique paths to remove from that group. Audio and sidecars must match before removal. */
         ResolveDuplicatesRequest: {
-            group_key?: string;
-            keep_path?: string;
-            paths_to_delete?: string[];
+            group_key: string;
+            keep_path: string;
+            paths_to_delete: string[];
         };
         FixAllPathsResponse: {
             success: boolean;

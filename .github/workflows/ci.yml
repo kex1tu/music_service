@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: 'Optional full ancestor SHA for the diff (default: develop merge base or integration branch parent)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-v2-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    with:
+      base_sha: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base_sha || '' }}

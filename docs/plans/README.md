@@ -2,6 +2,7 @@
 
 | Задача | Статус | Примечание |
 | --- | --- | --- |
+| [KEX-33: изоляция CI и deploy](kex-33-ci-workflow-isolation.md) | active | Согласованный этап KEX-21: verify.sh и независимые очереди |
 | [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [KEX-34: безопасное разрешение дубликатов](kex-34-safe-duplicate-resolution.md) | active | Проверка группы и содержимого до удаления; блокер KEX-13 |
 | [Ошибки статусов API](backlog/api-error-statuses.md) | proposed | Унификация JSON-ошибок согласована |

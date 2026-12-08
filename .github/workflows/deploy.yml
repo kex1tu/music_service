@@ -1,148 +1,75 @@
-name: CI & Manual Deploy
+name: Manual Deploy
 
 on:
-  pull_request:
-    branches: [ develop, main ]
-  push:
-    branches: [ main ]
   workflow_dispatch:
     inputs:
       target:
-        description: 'Deployment target'
+        description: 'Deployment target (server2 is retired)'
         required: true
         type: choice
         options:
           - nl_music
-          - server2
-          - all
+      base_sha:
+        description: 'Optional full ancestor SHA for verification (default: first parent of main)'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: deploy-${{ github.ref }}
-  # Cancel obsolete PR validation runs, but never interrupt a deployment.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
-  test:
-    name: Run Tests & Linters
+  guard:
+    name: Require explicit main deployment
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Enforce manual deploy only from main
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        run: |
-          echo "Manual deployment is allowed only from main (got $GITHUB_REF)" >&2
-          exit 1
-
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
-
-      - name: Install FFmpeg and FFprobe
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffprobe -version
-
-      - name: Run unit tests
-        env:
-          GOTOOLCHAIN: auto
-        run: |
-          go test -v ./...
-
-      - name: Run Go race detector
-        env:
-          GOTOOLCHAIN: auto
-        run: |
-          go test -race -count=1 ./...
-
-  build:
-    name: Build Static Binary
-    needs: test
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    outputs:
-      binary_sha256: ${{ steps.compile.outputs.binary_sha256 }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.25.0
-
-      - name: Install frontend dependencies
-        run: pnpm --dir frontend install --frozen-lockfile
-
-      - name: Run frontend browser tests
-        run: |
-          chrome_path="$(command -v google-chrome)"
-          test -x "$chrome_path"
-          PLAYWRIGHT_CHROME_PATH="$chrome_path" pnpm --dir frontend test:e2e
-
-      - name: Compile pure Go binary (CGO_ENABLED=0)
-        id: compile
-        env:
-          GOTOOLCHAIN: auto
-        run: |
-          bash scripts/build-production.sh
-          chmod +x bin/music-manager
-          ls -lh bin/music-manager
-          printf 'binary_sha256=%s\n' "$(sha256sum bin/music-manager | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Binary Artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: music-manager-bin
-          path: bin/music-manager
-          retention-days: 1
-
-  deploy:
-    name: Deploy via scripts/deploy.sh
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate explicit deployment target
+      - name: Validate branch and target
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
         run: |
-          case "$DEPLOY_TARGET" in
-            nl_music|server2|all) ;;
-            *)
-              echo "Explicit deployment target (nl_music, server2, or all) is required" >&2
-              exit 2
-              ;;
-          esac
+          test "$GITHUB_REF" = refs/heads/main
+          test "$DEPLOY_TARGET" = nl_music
 
-      - name: Checkout code
-        uses: actions/checkout@v5
+  verify:
+    needs: guard
+    uses: ./.github/workflows/verify.yml
+    with:
+      base_sha: ${{ inputs.base_sha }}
 
-      - name: Download Binary Artifact
-        uses: actions/download-artifact@v7
+  deploy:
+    name: Deploy via scripts/deploy.sh
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify checked commit and target
+        env:
+          VERIFIED_SHA: ${{ needs.verify.outputs.commit_sha }}
+          DEPLOY_TARGET: ${{ inputs.target }}
+        run: |
+          test "$VERIFIED_SHA" = "$GITHUB_SHA"
+          test "$DEPLOY_TARGET" = nl_music
+
+      - uses: actions/checkout@v5
         with:
-          name: music-manager-bin
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.verify.outputs.artifact_name }}
           path: bin
+
+      - name: Verify binary checksum
+        env:
+          BINARY_SHA256: ${{ needs.verify.outputs.binary_sha256 }}
+        run: |
+          [[ "$BINARY_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  bin/music-manager\n' "$BINARY_SHA256" | sha256sum --check --strict
+          chmod +x bin/music-manager
 
       - name: Configure SSH
         env:
@@ -155,5 +82,5 @@ jobs:
       - name: Deploy and verify
         env:
           DEPLOY_TARGET: ${{ inputs.target }}
-          BINARY_SHA256: ${{ needs.build.outputs.binary_sha256 }}
+          BINARY_SHA256: ${{ needs.verify.outputs.binary_sha256 }}
         run: bash scripts/deploy.sh "$DEPLOY_TARGET" --prebuilt "$BINARY_SHA256"
