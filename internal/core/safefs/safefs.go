@@ -128,6 +128,13 @@ func RemoveAll(name string) error {
 		if rel == "." {
 			return sandbox.ErrPathTraversal
 		}
+		if _, statErr := root.Lstat(rel); statErr == nil {
+			if err := RejectRecoveryTree(name); err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(statErr) {
+			return statErr
+		}
 		return root.RemoveAll(rel)
 	}
 	return os.RemoveAll(name)
@@ -158,6 +165,11 @@ func Rename(src, dst string) error {
 		return os.Rename(src, dst)
 	}
 	if a != nil && a == b {
+		if info, err := a.Lstat(ar); err == nil && info.IsDir() {
+			if err := RejectRecoveryTree(src); err != nil {
+				return err
+			}
+		}
 		return a.Rename(ar, br)
 	}
 	return &os.LinkError{Op: "rename", Old: src, New: dst, Err: syscall.EXDEV}

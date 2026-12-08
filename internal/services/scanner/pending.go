@@ -134,6 +134,13 @@ func (s *Scanner) reconcileChange(ctx context.Context, p pendingChange) error {
 	if err != nil {
 		return err
 	}
+	// A crash can leave audio absent from its original name but still in
+	// staging. Do not declare the merge complete until recovery is resolved.
+	if p.merged {
+		if err := safefs.CheckAlbumRecovery(filepath.Dir(target)); err != nil {
+			return err
+		}
+	}
 	_, sourceErr := safefs.Lstat(source)
 	if sourceErr != nil && !errors.Is(sourceErr, os.ErrNotExist) {
 		return sourceErr

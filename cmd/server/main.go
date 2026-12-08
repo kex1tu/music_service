@@ -16,6 +16,7 @@ import (
 	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/mediaexec"
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	featureAudit "music-manager/internal/features/audit"
@@ -119,6 +120,13 @@ func main() {
 	defer downloaderFeatureSvc.Close()
 	downloaderModule := featureDownloader.NewModule(downloaderFeatureSvc, deezerClient)
 
+	if stages, err := safefs.FindDuplicateRecovery(musicSandbox.Root()); err != nil {
+		log.Printf("[Recovery] Cannot fully inspect duplicate recovery directories: %v", err)
+	} else {
+		for _, stage := range stages {
+			log.Printf("[Recovery] ACTION REQUIRED: unfinished duplicate merge at %s; see backup-and-recovery.md", stage)
+		}
+	}
 	if err := scannerService.RetryPending(appCtx); err != nil {
 		log.Printf("[Main] Pending library index changes will be retried: %v", err)
 	}

@@ -278,6 +278,11 @@ func restoreDuplicateStage(files []stagedDuplicateFile, ops duplicateMergeOps) e
 // cannot be made atomic with pathname operations; external writers must be
 // quiesced for a strong no-data-loss guarantee.
 func mergeDuplicatePair(src, dst string, source duplicateTrackSnapshot, survivor *duplicateTrackSnapshot, ops duplicateMergeOps) (committed bool, err error) {
+	unlock := safefs.LockMediaMutation()
+	defer unlock()
+	if err := safefs.CheckAlbumRecovery(filepath.Dir(src)); err != nil {
+		return false, err
+	}
 	for _, path := range []string{src, dst} {
 		shared, err := duplicateSharedStem(path)
 		if err != nil {

@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/services/lyrics"
 	"music-manager/internal/services/resolver"
 )
@@ -88,7 +90,11 @@ func (h *LyricsHandler) SaveLyrics(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.service.SaveLyricsLiteral(req.TrackPath, req.Content, kind); err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		status := http.StatusInternalServerError
+		if errors.Is(err, safefs.ErrMediaMutationBusy) || errors.Is(err, safefs.ErrDuplicateRecovery) {
+			status = http.StatusConflict
+		}
+		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -109,6 +115,12 @@ func (h *LyricsHandler) DeleteLyrics(w http.ResponseWriter, r *http.Request) {
 
 	deleted, err := h.service.DeleteLyricsLiteral(trackPath)
 	if err != nil {
+		if errors.Is(err, safefs.ErrMediaMutationBusy) || errors.Is(err, safefs.ErrDuplicateRecovery) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
 		http.Error(w, `{"error":"failed to delete lyrics"}`, http.StatusInternalServerError)
 		return
 	}
