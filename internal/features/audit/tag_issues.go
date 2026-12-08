@@ -9,6 +9,7 @@ import (
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
+	"music-manager/internal/services/organizer"
 )
 
 func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*TagIssuesResponse, error) {
@@ -255,3 +256,45 @@ func (s *Service) writeLibraryTags(ctx context.Context, fullPath string, tags id
 	}
 	return nil
 }
+
+
+// mutateLibraryTags reads current metadata inside the shared index change lock.
+// The callback must not perform remote I/O or call the index recursively.
+func (s *Service) mutateLibraryTags(ctx context.Context, fullPath, relPath string, cover *id3.CoverInfo, mutate func(*id3.TrackTags) error) (*id3.TrackTags, error) {
+	var tags *id3.TrackTags
+	change := func() error {
+		info, err := safefs.Stat(fullPath)
+		if err != nil || !info.Mode().IsRegular() {
+			return ErrFileNotFound
+		}
+		tags, err = id3.ReadTags(fullPath, relPath)
+		if err != nil {
+			return err
+		}
+		if err := mutate(tags); err != nil {
+			return err
+		}
+		return id3.WriteTags(fullPath, *tags, cover)
+	}
+	index := s.trackIndex
+	if index == nil {
+		index, _ = s.scanner.(organizer.TrackChanger)
+	}
+	if index != nil {
+		err := index.ChangeTrack(ctx, fullPath, fullPath, false, change)
+		if err != nil {
+			return nil, err
+		}
+		return tags, nil
+	}
+	if err := change(); err != nil {
+		return nil, err
+	}
+	if s.scanner != nil {
+		if err := s.scanner.IndexFile(fullPath, relPath); err != nil {
+			return nil, err
+		}
+	}
+	return tags, nil
+}
+

@@ -470,39 +470,33 @@ test('paths show loading and partial errors, update global count, and require co
   expect(actions).toHaveLength(2)
 })
 
-test('individual genre edit preserves other tags and rejects stale assignments', async ({ page }) => {
+test('individual genre mutation targets one assignment and rejects stale selections', async ({ page }) => {
   const path = 'Artist/Track.mp3'
-  const original = { path, title: 'Track', artist: 'Main\x00Guest', album: 'Album',
-    album_artist: 'Main', genre: 'Рок\x00Jazz', track_number: 2, disc_number: 1, year: 2020 }
-  let track = original
-  let saved: unknown = null
-  let savedCount = 0
+  const requests: string[][] = []
   let stale = false
   await page.route('**/api/audit/non-en-genres', (route) =>
     route.fulfill({ json: [{ path, current_genre: 'Рок', canonical_genre: 'Rock', is_auto_fixed: false }] }))
-  await page.route('**/tags?*', (route) => {
-    expect(new URL(route.request().url()).searchParams.get('path')).toBe(path)
-    return route.fulfill({ json: { tracks: [stale ? { ...track, genre: 'Jazz' } : track] } })
-  })
-  await page.route('**/tags/batch-edit', (route) => {
-    saved = route.request().postDataJSON()
-    savedCount++
-    track = { ...original, genre: 'Rock\x00Jazz' }
-    return route.fulfill({ json: { success: true, track_results: [{ path, status: 'saved' }] } })
+  await page.route('**/api/audit/retag-genres?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    requests.push([params.get('path') ?? '', params.get('current_genre') ?? ''])
+    expect(route.request().postDataJSON()).toEqual({})
+    return stale
+      ? route.fulfill({ status: 409, json: { error: 'Запись жанра изменилась' } })
+      : route.fulfill({ json: { success: true, updated_count: 1, total_checked: 1, errors: [] } })
   })
   await page.goto('/app/audit/genres')
   await expect(page.getByText('Рок → Rock')).toBeVisible()
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
-  expect(saved).toBeNull()
+  expect(requests).toEqual([])
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
-  await expect.poll(() => saved).toEqual({ tracks: [{ ...original, genre: 'Rock\x00Jazz' }] })
+  await expect.poll(() => requests).toEqual([[path, 'Рок']])
   await expect(page.getByRole('button', { name: 'Исправить жанр' })).toBeEnabled()
   stale = true
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
   await expect(page.getByText(/Запись жанра изменилась/)).toBeVisible()
-  expect(savedCount).toBe(1)
+  expect(requests).toHaveLength(2)
 })
 
 for (const kind of ['lyrics', 'covers'] as const) {

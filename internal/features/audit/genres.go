@@ -13,10 +13,23 @@ func (s *Service) GetNonEnGenres(ctx context.Context) ([]NonEnGenreItem, error) 
 	return s.repo.GetNonEnGenreTracks(ctx)
 }
 
-func (s *Service) RetagGenres(ctx context.Context) (*RetagGenresResponse, error) {
+func (s *Service) RetagGenres(ctx context.Context, selected ...NonEnGenreItem) (*RetagGenresResponse, error) {
 	items, err := s.repo.GetNonEnGenreTracks(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(selected) > 0 {
+		var matching []NonEnGenreItem
+		for _, item := range items {
+			if item.Path == selected[0].Path && strings.EqualFold(item.CurrentGenre, selected[0].CurrentGenre) {
+				matching = append(matching, item)
+			}
+		}
+		if len(matching) != 1 {
+			return nil, ErrAuditConflict
+		}
+		items = matching
 	}
 
 	var updatedItems []NonEnGenreItem
@@ -39,33 +52,31 @@ func (s *Service) RetagGenres(ctx context.Context) (*RetagGenresResponse, error)
 			continue
 		}
 
-		currentTags, err := id3.ReadTags(fullPath, t.Path)
-		if err != nil {
-			errs = append(errs, fmt.Sprintf("read tags error %s: %v", t.Path, err))
-			continue
-		}
-
-		// The repository returns one row per genre assignment, not one row per
-		// track. Replace that assignment only; never overwrite all other genres.
-		parts := id3.ParseGenres(currentTags.Genre)
-		replacement := id3.ParseGenres(canon)
-		var merged []string
-		matched := false
-		for _, part := range parts {
-			if strings.EqualFold(part, t.CurrentGenre) {
-				matched = true
-				merged = append(merged, replacement...)
-			} else {
-				merged = append(merged, part)
+		currentTags, err := s.mutateLibraryTags(ctx, fullPath, t.Path, nil, func(tags *id3.TrackTags) error {
+			// Replace one assignment on the current file, not a stale snapshot.
+			parts := id3.ParseGenres(tags.Genre)
+			replacement := id3.ParseGenres(canon)
+			var merged []string
+			matched := false
+			for _, part := range parts {
+				if strings.EqualFold(part, t.CurrentGenre) {
+					matched = true
+					merged = append(merged, replacement...)
+				} else {
+					merged = append(merged, part)
+				}
 			}
-		}
-		if !matched || len(replacement) == 0 || strings.EqualFold(t.CurrentGenre, canon) {
-			errs = append(errs, fmt.Sprintf("genre %q in %s requires a fresh or manual review", t.CurrentGenre, t.Path))
-			continue
-		}
-		currentTags.Genre = id3.FormatGenres(merged)
-		if err := s.writeLibraryTags(ctx, fullPath, *currentTags, nil); err != nil {
-			errs = append(errs, fmt.Sprintf("write tags error %s: %v", t.Path, err))
+			if !matched || len(replacement) == 0 || strings.EqualFold(t.CurrentGenre, canon) {
+				return ErrAuditConflict
+			}
+			tags.Genre = id3.FormatGenres(merged)
+			return nil
+		})
+		if err != nil {
+			if len(selected) > 0 {
+				return nil, err
+			}
+			errs = append(errs, fmt.Sprintf("write genre %q in %s: %v", t.CurrentGenre, t.Path, err))
 			continue
 		}
 

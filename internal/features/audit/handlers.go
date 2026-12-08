@@ -327,8 +327,22 @@ func (m *Module) NonEnGenres(w http.ResponseWriter, r *http.Request) {
 
 // RetagGenres handles POST /files/audit/retag-genres, POST /api/audit/retag-genres
 func (m *Module) RetagGenres(w http.ResponseWriter, r *http.Request) {
-	resp, err := m.service.RetagGenres(r.Context())
+	var selected []NonEnGenreItem
+	query := r.URL.Query()
+	if query.Has("path") || query.Has("current_genre") {
+		path, current := query.Get("path"), query.Get("current_genre")
+		if path == "" || current == "" {
+			httputil.RespondError(w, http.StatusBadRequest, "path and current_genre must both be provided")
+			return
+		}
+		selected = append(selected, NonEnGenreItem{Path: path, CurrentGenre: current})
+	}
+	resp, err := m.service.RetagGenres(r.Context(), selected...)
 	if err != nil {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, "Запись жанра изменилась. Обновите аудит.")
+			return
+		}
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

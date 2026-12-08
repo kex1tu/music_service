@@ -5,6 +5,7 @@ import (
 	"context"
 	"music-manager/internal/db"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -452,9 +453,18 @@ func TestAudit_RetagGenresPreservesOtherAssignmentsAndGuestArtists(t *testing.T)
 	if before.NonEnGenresCount != 2 {
 		t.Fatalf("want two invalid genre assignments, got %d", before.NonEnGenresCount)
 	}
+	singleURL := "/api/audit/retag-genres?path=" + url.QueryEscape(relPath) + "&current_genre=" + url.QueryEscape("Рок")
+	var single audit.RetagGenresResponse
+	env.DecodeJSON(env.PostJSON(singleURL, nil), &single)
+	if !single.Success || single.UpdatedCount != 1 {
+		t.Fatalf("single retag failed: %+v", single)
+	}
+	if resp := env.PostJSON(singleURL, nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale genre selection status: %d", resp.StatusCode)
+	}
 	var result audit.RetagGenresResponse
 	env.DecodeJSON(env.PostJSON("/api/audit/retag-genres", nil), &result)
-	if !result.Success || result.UpdatedCount != 2 {
+	if !result.Success || result.UpdatedCount != 1 {
 		t.Fatalf("retag failed: %+v", result)
 	}
 	current, err := id3.ReadTags(fullPath, relPath)

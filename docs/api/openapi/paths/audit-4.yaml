@@ -729,6 +729,17 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Массовое приведение жанров к каноническим англоязычным названиям
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: current_genre
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: Результат обновления жанров
@@ -736,12 +747,24 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/audit.yaml#/x-schemas/RetagGenresResponse
+        '400':
+          description: path и current_genre должны быть указаны вместе
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Назначение жанра устарело
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка обновления жанров
           content:

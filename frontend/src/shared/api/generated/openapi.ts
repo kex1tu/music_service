@@ -2115,7 +2115,10 @@ export interface paths {
         /** Массовое приведение жанров к каноническим англоязычным названиям */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    path?: string;
+                    current_genre?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2131,6 +2134,15 @@ export interface paths {
                         "application/json": components["schemas"]["RetagGenresResponse"];
                     };
                 };
+                /** @description path и current_genre должны быть указаны вместе */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
                     headers: {
@@ -2138,6 +2150,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Назначение жанра устарело */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Ошибка обновления жанров */
@@ -12263,7 +12284,10 @@ export interface paths {
         /** Массовое приведение жанров к каноническим англоязычным названиям */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    path?: string;
+                    current_genre?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -12279,6 +12303,15 @@ export interface paths {
                         "application/json": components["schemas"]["RetagGenresResponse"];
                     };
                 };
+                /** @description path и current_genre должны быть указаны вместе */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
                     headers: {
@@ -12286,6 +12319,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Назначение жанра устарело */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Ошибка обновления жанров */
