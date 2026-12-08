@@ -90,13 +90,14 @@ export function AuditPage() {
     setRefreshing(true)
     setMessage('')
     const result = await auditApi.refresh()
-    setRefreshing(false)
     if (!result.ok) {
       setMessage(result.error.message)
+      setRefreshing(false)
       return
     }
     setMessage('Индекс аудита обновлён')
     await queryClient.invalidateQueries({ queryKey: ['audit'] })
+    setRefreshing(false)
   }
 
   if (!categories.some((item) => item.id === category))

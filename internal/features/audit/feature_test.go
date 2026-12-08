@@ -418,3 +418,61 @@ func TestAudit_IncompleteAlbums_DownloadMissing(t *testing.T) {
 		t.Fatal("expected mock backfill starter to receive call")
 	}
 }
+
+
+func TestAudit_RetagGenresPreservesOtherAssignmentsAndGuestArtists(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	relPath := "Artist/Album/01. Song.mp3"
+	env.CreateDummyMP3(relPath, "Song", "Artist", "Album")
+	fullPath, err := env.MusicSandbox.Resolve(relPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags.Artist = "Artist\x00Guest"
+	tags.AlbumArtist = "Artist"
+	tags.Genre = "Рок\x00Поп\x00Jazz"
+	if err := id3.WriteTags(fullPath, *tags, nil); err != nil {
+		t.Fatal(err)
+	}
+	original, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var before audit.AuditSummary
+	env.DecodeJSON(env.Get("/api/audit/summary"), &before)
+	if before.NonEnGenresCount != 2 {
+		t.Fatalf("want two invalid genre assignments, got %d", before.NonEnGenresCount)
+	}
+	var result audit.RetagGenresResponse
+	env.DecodeJSON(env.PostJSON("/api/audit/retag-genres", nil), &result)
+	if !result.Success || result.UpdatedCount != 2 {
+		t.Fatalf("retag failed: %+v", result)
+	}
+	current, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genres := make(map[string]bool)
+	for _, genre := range id3.ParseGenres(current.Genre) {
+		genres[genre] = true
+	}
+	if len(genres) != 3 || !genres["Rock"] || !genres["Pop"] || !genres["Jazz"] {
+		t.Fatalf("genre assignments changed incorrectly: %q", current.Genre)
+	}
+	if current.Artist != original.Artist || current.AlbumArtist != original.AlbumArtist {
+		t.Fatalf("artist assignments changed: %q / %q", current.Artist, current.AlbumArtist)
+	}
+	var after audit.AuditSummary
+	env.DecodeJSON(env.Get("/api/audit/summary"), &after)
+	if after.NonEnGenresCount != 0 {
+		t.Fatalf("stale summary: %+v", after)
+	}
+}

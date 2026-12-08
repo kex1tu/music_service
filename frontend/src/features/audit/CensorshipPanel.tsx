@@ -406,7 +406,7 @@ export function CensorshipPanel() {
           />
         </label>
         <button
-          disabled={busy || data?.active}
+          disabled={busy || data?.active || activeWasRunning.current}
           onClick={() => {
             const references = parseReferences()
             if (!references) return
@@ -422,7 +422,11 @@ export function CensorshipPanel() {
                   references,
                   provider,
                 )
-                if (result.ok) setRunID(result.data.id)
+                if (result.ok) {
+                  activeWasRunning.current = true
+                  setRunID(result.data.id)
+                  setItemsOffset(0)
+                }
                 return result
               },
               `Проверить ${paths.trim() ? 'указанные файлы' : folder.trim() ? `папку ${folder.trim()}` : 'всю медиатеку'} без изменения MP3/LRC?`,
@@ -567,7 +571,7 @@ export function CensorshipPanel() {
             busy={busy}
             onSave={(id, decision, note) =>
               void act('Ручное решение', () =>
-                auditApi.decideCensorship(id, decision || null, note),
+                auditApi.decideCensorship(id, decision, note),
               )
             }
             onRelink={(id, role, path) =>

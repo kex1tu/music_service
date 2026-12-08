@@ -3,7 +3,9 @@ package audit
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 )
 
@@ -31,7 +33,7 @@ func (s *Service) RetagGenres(ctx context.Context) (*RetagGenresResponse, error)
 			canon = t.CurrentGenre
 		}
 
-		fullPath, err := s.musicSandbox.Resolve(t.Path, false)
+		fullPath, err := s.musicSandbox.Resolve(t.Path, false, sandbox.LiteralPath)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("invalid path %s: %v", t.Path, err))
 			continue
@@ -43,7 +45,25 @@ func (s *Service) RetagGenres(ctx context.Context) (*RetagGenresResponse, error)
 			continue
 		}
 
-		currentTags.Genre = canon
+		// The repository returns one row per genre assignment, not one row per
+		// track. Replace that assignment only; never overwrite all other genres.
+		parts := id3.ParseGenres(currentTags.Genre)
+		replacement := id3.ParseGenres(canon)
+		var merged []string
+		matched := false
+		for _, part := range parts {
+			if strings.EqualFold(part, t.CurrentGenre) {
+				matched = true
+				merged = append(merged, replacement...)
+			} else {
+				merged = append(merged, part)
+			}
+		}
+		if !matched || len(replacement) == 0 || strings.EqualFold(t.CurrentGenre, canon) {
+			errs = append(errs, fmt.Sprintf("genre %q in %s requires a fresh or manual review", t.CurrentGenre, t.Path))
+			continue
+		}
+		currentTags.Genre = id3.FormatGenres(merged)
 		if err := s.writeLibraryTags(ctx, fullPath, *currentTags, nil); err != nil {
 			errs = append(errs, fmt.Sprintf("write tags error %s: %v", t.Path, err))
 			continue
@@ -53,7 +73,7 @@ func (s *Service) RetagGenres(ctx context.Context) (*RetagGenresResponse, error)
 			var trackID int64
 			err := s.db.QueryRowContext(ctx, "SELECT id FROM tracks WHERE file_path = ?", t.Path).Scan(&trackID)
 			if err == nil {
-				err = s.repo.RetagTrackGenre(ctx, trackID, canon)
+				err = s.repo.RetagTrackGenre(ctx, trackID, currentTags.Genre)
 			}
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("index %s: %v", t.Path, err))

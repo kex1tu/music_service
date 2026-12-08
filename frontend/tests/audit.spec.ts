@@ -201,6 +201,9 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   page,
 }) => {
   let decision: unknown = null
+  let storedDecision = 'cleared'
+  let storedNote = ''
+  let decisionVerified = false
   const wav = silentWav(10)
   const audioRequests = new Set<string>()
   await page.route('**/api/audit/censorship-items/12/audio**', (route) => {
@@ -264,9 +267,9 @@ test('censorship shows evidence and saves decision through separate endpoint', a
                 { start: 5, end: 8, kind: 'possible_beep', origin: 'audio' },
               ],
             },
-            manual_decision: 'cleared',
-            manual_note: '',
-            decision_verified: false,
+            manual_decision: storedDecision,
+            manual_note: storedNote,
+            decision_verified: decisionVerified,
           },
         ],
       },
@@ -274,6 +277,10 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   )
   await page.route('**/api/audit/censorship-items/12/decision', (route) => {
     decision = route.request().postDataJSON()
+    const body = decision as { decision: string; note: string }
+    storedDecision = body.decision
+    storedNote = body.note
+    decisionVerified = Boolean(storedDecision)
     return route.fulfill({ json: { ok: true } })
   })
   await page.goto('/app/audit/censorship')
@@ -333,6 +340,13 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect
     .poll(() => decision)
     .toMatchObject({ decision: 'uncertain', note: 'Слушал фрагмент' })
+  await expect(page.getByText('Ручное решение подтверждено для текущего аудио.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Решение' })).toHaveValue('uncertain')
+  await page.getByRole('combobox', { name: 'Решение' }).selectOption('')
+  await page.getByRole('button', { name: 'Сохранить решение' }).click()
+  await expect.poll(() => decision).toMatchObject({ decision: '', note: 'Слушал фрагмент' })
+  await expect(page.getByText('Ручное решение подтверждено для текущего аудио.')).toHaveCount(0)
 })
 
 test('searches audit index and applies only a confirmed catalog tag match', async ({ page }) => {
@@ -593,4 +607,44 @@ test('scan indicator remains visible until refresh and summary finish', async ({
   release()
   await expect(page.getByRole('link', { name: /Треков/ }).first().locator('strong')).toHaveText('21')
   await expect(page.getByRole('progressbar', { name: 'Сканирование' })).toHaveCount(0)
+})
+
+
+test('safe individual and batch tag fixes preserve confirmation and update totals', async ({ page }) => {
+  const calls: unknown[] = []
+  const makeIssue = (path: string, title: string) => ({
+    id: 1, file_path: path, title, artist: 'Artist', album: 'Album', year: 2020,
+    track_number: 1, duration: 200, issues: ['Лишние слова в названии'],
+    severity: 'safe_autofix', proposed: { title: 'Clean', artist: 'Artist',
+      artists: ['Artist'], album: 'Album', year: 2020 },
+  })
+  let issues = [makeIssue('Artist/one.mp3', 'One'), makeIssue('Artist/two.mp3', 'Two')]
+  await page.route('**/api/audit/summary', (route) =>
+    route.fulfill({ json: { ...summary, tag_issues_count: issues.length } }))
+  await page.route('**/api/audit/tag-issues?*', (route) =>
+    route.fulfill({ json: { issues, total_count: issues.length } }))
+  await page.route('**/api/audit/tag-issues/fix', (route) => {
+    calls.push(route.request().postDataJSON())
+    issues = issues.slice(1)
+    return route.fulfill({ json: { success: true } })
+  })
+  await page.route('**/api/audit/tag-issues/fix-safe', (route) => {
+    calls.push('batch')
+    issues = []
+    return route.fulfill({ json: { success: true, fixed_count: 1, total_found: 1, errors: [] } })
+  })
+  await page.goto('/app/audit/tags')
+  await expect(page.locator('.audit-safe')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Применить предложение' }).first().click()
+  expect(calls).toEqual([])
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Применить предложение' }).first().click()
+  await expect(page.getByRole('link', { name: /Теги/ }).locator('strong')).toHaveText('1')
+  expect(calls[0]).toMatchObject({ path: 'Artist/one.mp3', title: 'Clean' })
+  await expect(page.getByRole('button', { name: 'Исправить безопасные' })).toBeEnabled()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Исправить безопасные' }).click()
+  await expect(page.getByRole('link', { name: /Теги/ }).locator('strong')).toHaveText('0')
+  await expect(page.getByText('Проблем с тегами нет.')).toBeVisible()
+  expect(calls).toHaveLength(2)
 })
