@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"time"
 
 	"music-manager/internal/db"
@@ -96,7 +97,21 @@ type DuplicatesResponse struct {
 type FixDuplicatesRequest struct {
 	GroupKey      string   `json:"group_key,omitempty"`
 	AlbumPath     string   `json:"album_path,omitempty"`
-	PathsToDelete []string `json:"paths_to_delete"`
+	PathsToDelete []string `json:"paths_to_delete,omitempty"`
+}
+
+// MarshalJSON preserves the difference between no selection field (automatic
+// group mode) and a non-nil empty selection (which the server rejects).
+func (r FixDuplicatesRequest) MarshalJSON() ([]byte, error) {
+	var paths *[]string
+	if r.PathsToDelete != nil {
+		paths = &r.PathsToDelete
+	}
+	return json.Marshal(struct {
+		GroupKey      string    `json:"group_key,omitempty"`
+		AlbumPath     string    `json:"album_path,omitempty"`
+		PathsToDelete *[]string `json:"paths_to_delete,omitempty"`
+	}{r.GroupKey, r.AlbumPath, paths})
 }
 
 // ResolveDuplicatesRequest — запрос на разрешение конкретной группы дубликатов.

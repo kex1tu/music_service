@@ -19,7 +19,7 @@ func TestSQLite_HighConcurrencyWAL(t *testing.T) {
 	}
 	defer database.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*concurrencyStressTimeLimit)
 	defer cancel()
 
 	// Предварительное заполнение базовыми данными для чтения
@@ -155,7 +155,7 @@ func TestSQLite_HighConcurrencyWAL(t *testing.T) {
 		t.Fatalf("Encountered %d errors during high concurrency test. First error: %v", len(errList), errList[0])
 	}
 
-	if duration > 5*time.Second {
-		t.Errorf("expected 500 operations to complete within 5 seconds, took %v", duration)
+	if duration > concurrencyStressTimeLimit {
+		t.Errorf("expected 500 operations to complete within %v, took %v", concurrencyStressTimeLimit, duration)
 	}
 }

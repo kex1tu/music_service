@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/resolver"
 )
@@ -28,6 +29,9 @@ func FixLibraryPermissions(musicRootDir string) (dirsFixed, filesFixed int, err 
 	err = safefs.WalkDir(musicRootDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil // пропускаем недоступные единичные элементы без падения
+		}
+		if d.IsDir() && strings.HasPrefix(d.Name(), sandbox.DuplicateRecoveryPrefix) {
+			return filepath.SkipDir
 		}
 		info, err := d.Info()
 		if err != nil {
@@ -70,6 +74,9 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 			return nil
 		}
 
+		if d.IsDir() && strings.HasPrefix(d.Name(), sandbox.DuplicateRecoveryPrefix) {
+			return filepath.SkipDir
+		}
 		info, err := d.Info()
 		if err != nil {
 			return nil

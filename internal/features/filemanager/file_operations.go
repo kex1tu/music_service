@@ -53,6 +53,17 @@ func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteRespon
 	var deletedTracks int64
 	ext := strings.ToLower(filepath.Ext(fullPath))
 	remove := func() error {
+		unlock := safefs.LockMediaMutation()
+		defer unlock()
+		if !isTmp {
+			if st.IsDir() {
+				if err := safefs.RejectRecoveryTree(fullPath); err != nil {
+					return err
+				}
+			} else if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
+				return err
+			}
+		}
 		if st.IsDir() {
 			return safefs.RemoveAll(fullPath)
 		}
