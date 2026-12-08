@@ -200,13 +200,28 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   page,
 }) => {
   let decision: unknown = null
-  await page.route('**/api/audit/censorship-items/12/audio**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'audio/wav',
-      body: silentWav(10),
-    }),
-  )
+  const wav = silentWav(10)
+  const audioRequests = new Set<string>()
+  await page.route('**/api/audit/censorship-items/12/audio**', (route) => {
+    audioRequests.add(new URL(route.request().url()).search)
+    const range = route.request().headers().range
+    const match = range?.match(/^bytes=(\d+)-(\d*)$/)
+    const headers = { 'accept-ranges': 'bytes', 'content-type': 'audio/wav' }
+    if (!range) return route.fulfill({ status: 200, headers, body: wav })
+    const start = match ? Number(match[1]) : wav.length
+    const end = match?.[2] ? Math.min(Number(match[2]), wav.length - 1) : wav.length - 1
+    if (start >= wav.length || end < start) {
+      return route.fulfill({
+        status: 416,
+        headers: { ...headers, 'content-range': `bytes */${wav.length}` },
+      })
+    }
+    return route.fulfill({
+      status: 206,
+      headers: { ...headers, 'content-range': `bytes ${start}-${end}/${wav.length}` },
+      body: wav.subarray(start, end + 1),
+    })
+  })
   await page.route(/\/api\/audit\/censorship(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -268,16 +283,40 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true')
   const targetAudio = page.getByLabel('Фрагмент Artist/Track.mp3')
   const referenceAudio = page.getByLabel('Эталон Artist/Track.mp3')
+  // Capture the first actual playing event, not an arbitrary polling sample.
+  for (const player of [targetAudio, referenceAudio]) {
+    expect(await player.evaluate((audio) => audio.readyState)).toBe(0)
+    await player.evaluate((audio) => {
+      audio.addEventListener('playing', () => {
+        audio.dataset.fragmentStart = String(audio.currentTime)
+      }, { once: true })
+    })
+  }
   await page.getByRole('button', { name: 'Слушать фрагмент 1' }).click()
+  await expect(targetAudio).toHaveAttribute('data-fragment-start', /.+/)
+  const targetStart = Number(await targetAudio.getAttribute('data-fragment-start'))
+  expect(targetStart).toBeGreaterThanOrEqual(4.95)
+  expect(targetStart).toBeLessThan(5.5)
   await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(false)
   await page.getByRole('button', { name: 'Слушать эталон 1' }).click()
   await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(true)
-  await expect
-    .poll(() => referenceAudio.evaluate((audio) => audio.currentTime))
-    .toBeGreaterThanOrEqual(5)
-  await expect.poll(() => referenceAudio.evaluate((audio) => audio.paused)).toBe(false)
+  await expect(referenceAudio).toHaveAttribute('data-fragment-start', /.+/)
+  const referenceStart = Number(await referenceAudio.getAttribute('data-fragment-start'))
+  expect(referenceStart).toBeGreaterThanOrEqual(4.95)
+  expect(referenceStart).toBeLessThan(5.5)
   await expect.poll(() => referenceAudio.evaluate((audio) => audio.paused)).toBe(true)
-  expect(await referenceAudio.evaluate((audio) => audio.currentTime)).toBeLessThan(9)
+  const referenceEnd = await referenceAudio.evaluate((audio) => audio.currentTime)
+  expect(referenceEnd).toBeGreaterThanOrEqual(8)
+  expect(referenceEnd).toBeLessThan(9)
+  expect(audioRequests.has('')).toBe(true)
+  expect(audioRequests.has('?reference=true')).toBe(true)
+  // Replay the already loaded target and verify its end boundary as well.
+  await page.getByRole('button', { name: 'Слушать фрагмент 1' }).click()
+  await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(false)
+  await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(true)
+  const targetEnd = await targetAudio.evaluate((audio) => audio.currentTime)
+  expect(targetEnd).toBeGreaterThanOrEqual(8)
+  expect(targetEnd).toBeLessThan(9)
   await page
     .getByRole('combobox', { name: 'Решение' })
     .selectOption('uncertain')

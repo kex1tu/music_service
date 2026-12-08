@@ -32,8 +32,12 @@ function CensorshipRow({
 }) {
   const [decision, setDecision] = useState(item.manual_decision ?? '')
   const [note, setNote] = useState(item.manual_note ?? '')
-  const [targetSpotEnd, setTargetSpotEnd] = useState<number | null>(null)
-  const [referenceSpotEnd, setReferenceSpotEnd] = useState<number | null>(null)
+  const fragment = useRef<{
+    player: HTMLAudioElement
+    start: number
+    end: number
+    waitingForMetadata: boolean
+  } | null>(null)
   const [relinkRole, setRelinkRole] = useState<'target' | 'reference' | null>(
     null,
   )
@@ -46,15 +50,59 @@ function CensorshipRow({
     setDecision(item.manual_decision ?? '')
     setNote(item.manual_note ?? '')
   }, [item.id, item.manual_decision, item.manual_note])
+  function playbackFailed(player: HTMLAudioElement) {
+    if (fragment.current?.player === player) fragment.current = null
+    if (player === referenceAudioRef.current) setReferenceError(true)
+    else if (player === audioRef.current) setAudioError(true)
+  }
+
+  function startFragment(player: HTMLAudioElement) {
+    const request = fragment.current
+    if (!request || request.player !== player || !request.waitingForMetadata) return
+    request.waitingForMetadata = false
+    try {
+      if (!Number.isFinite(player.duration) || request.start >= player.duration) {
+        playbackFailed(player)
+        return
+      }
+      player.currentTime = request.start
+      void player.play().catch(() => {
+        if (fragment.current === request) playbackFailed(player)
+      })
+    } catch {
+      playbackFailed(player)
+    }
+  }
+
   function listen(start: number, end: number, reference = false) {
     const player = reference ? referenceAudioRef.current : audioRef.current
     if (!player) return
     const other = reference ? audioRef.current : referenceAudioRef.current
     other?.pause()
-    player.currentTime = start
-    if (reference) setReferenceSpotEnd(end)
-    else setTargetSpotEnd(end)
-    void player.play().catch(() => undefined)
+    player.pause()
+    fragment.current = { player, start, end, waitingForMetadata: true }
+    if (reference) setReferenceError(false)
+    else setAudioError(false)
+    if (player.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      startFragment(player)
+    } else {
+      // Keep unused rows lazy; request metadata only for the selected player.
+      player.preload = 'metadata'
+      player.load()
+    }
+  }
+
+  function stopFragment(player: HTMLAudioElement) {
+    const request = fragment.current
+    if (
+      request?.player === player &&
+      !request.waitingForMetadata &&
+      !player.seeking &&
+      player.currentTime >= request.end
+    ) {
+      player.pause()
+      fragment.current = null
+    }
   }
   return (
     <li className="audit-row">
@@ -110,21 +158,24 @@ function CensorshipRow({
           controls
           preload="none"
           src={auditApi.audioUrl(item.id)}
-          onError={() => setAudioError(true)}
-          onLoadedData={() => setAudioError(false)}
-          onTimeUpdate={(event) => {
-            if (
-              targetSpotEnd !== null &&
-              event.currentTarget.currentTime >= targetSpotEnd
-            ) {
-              event.currentTarget.pause()
-              setTargetSpotEnd(null)
-            }
-          }}
+          onError={(event) => playbackFailed(event.currentTarget)}
+          onLoadedMetadata={(event) => startFragment(event.currentTarget)}
+          onTimeUpdate={(event) => stopFragment(event.currentTarget)}
           aria-label={`Фрагмент ${item.path}`}
         />
       )}
-      {item.id && item.result?.reference_audio_hash && <audio ref={referenceAudioRef} controls preload="none" src={auditApi.audioUrl(item.id, true)} onError={() => setReferenceError(true)} onLoadedData={() => setReferenceError(false)} onTimeUpdate={(event) => { if (referenceSpotEnd !== null && event.currentTarget.currentTime >= referenceSpotEnd) { event.currentTarget.pause(); setReferenceSpotEnd(null) } }} aria-label={`Эталон ${item.path}`} />}
+      {item.id && item.result?.reference_audio_hash && (
+        <audio
+          ref={referenceAudioRef}
+          controls
+          preload="none"
+          src={auditApi.audioUrl(item.id, true)}
+          onError={(event) => playbackFailed(event.currentTarget)}
+          onLoadedMetadata={(event) => startFragment(event.currentTarget)}
+          onTimeUpdate={(event) => stopFragment(event.currentTarget)}
+          aria-label={`Эталон ${item.path}`}
+        />
+      )}
       {audioError && <small role="alert">Проверенная аудиозапись недоступна или изменилась. Укажите актуальный файл; сохранённое решение не удаляется.</small>}
       {referenceError && <small role="alert">Аудио эталона недоступно или изменилось. Укажите актуальный эталон.</small>}
       {item.state === 'done' && (
