@@ -250,6 +250,12 @@ func restoreDuplicateStage(files []stagedDuplicateFile, ops duplicateMergeOps) e
 			failures = append(failures, fmt.Errorf("restore %s: %w", file.original, err))
 			continue
 		}
+		stagedInfo, stagedErr := safefs.Lstat(file.staged)
+		originalInfo, originalErr := safefs.Lstat(file.original)
+		if stagedErr != nil || originalErr != nil || !os.SameFile(stagedInfo, originalInfo) {
+			failures = append(failures, fmt.Errorf("restored name changed: %s", file.original), stagedErr, originalErr)
+			continue
+		}
 		if err := syncDuplicateDirectory(filepath.Dir(file.original)); err != nil {
 			failures = append(failures, err)
 			continue
@@ -309,6 +315,11 @@ func mergeDuplicatePair(src, dst string, source duplicateTrackSnapshot, survivor
 			// Check the entire staged set before removing any backup.
 			for _, file := range files {
 				cleanupErr = errors.Join(cleanupErr, verifyDuplicateFile(file.staged, file.expected))
+			}
+			if cleanupErr == nil {
+				// Recheck the survivor after reading the staged originals.
+				// If it changed, keep all recovery files instead of discarding them.
+				cleanupErr = verifyDuplicateTrack(dst, *survivor)
 			}
 			if cleanupErr == nil {
 				for _, file := range files {

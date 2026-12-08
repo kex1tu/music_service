@@ -412,10 +412,12 @@ func TestAudit_LegacyFixRejectsExplicitEmptySelection(t *testing.T) {
 	if _, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil).ScanAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for _, paths := range []any{[]string{}, nil} {
-		resp := env.PostJSON("/files/audit/duplicates/fix", map[string]any{
-			"group_key": "Album::intro", "paths_to_delete": paths,
-		})
+	for _, payload := range []any{
+		map[string]any{"group_key": "Album::intro", "paths_to_delete": []string{}},
+		map[string]any{"group_key": "Album::intro", "paths_to_delete": nil},
+		audit.FixDuplicatesRequest{GroupKey: "Album::intro", PathsToDelete: []string{}},
+	} {
+		resp := env.PostJSON("/files/audit/duplicates/fix", payload)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("unexpected status: %d", resp.StatusCode)
 		}

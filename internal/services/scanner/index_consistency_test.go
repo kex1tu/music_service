@@ -274,3 +274,54 @@ func TestRetryPendingDeletionAfterIndexError(t *testing.T) {
 		t.Fatal("retry did not remove the stale track")
 	}
 }
+
+func TestDuplicateMergeRecoversIndexAfterSQLiteFailure(t *testing.T) {
+	s, _ := newIndexFixture(t)
+	ctx := context.Background()
+	const keepPath, copyPath = "Album/keep.mp3", "Album/copy.mp3"
+	keep := writeIndexFixtureTrack(t, s, keepPath, "Song", "Rock")
+	copy := writeIndexFixtureTrack(t, s, copyPath, "Song", "Rock")
+	audio, err := os.ReadFile(keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copy, audio, 0644); err != nil {
+		t.Fatal(err)
+	}
+	copyLyrics := strings.TrimSuffix(copy, ".mp3") + ".lrc"
+	keepLyrics := strings.TrimSuffix(keep, ".mp3") + ".lrc"
+	if err := os.WriteFile(copyLyrics, []byte("[00:01] preserved lyrics"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ScanAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	keepID := indexFixtureInt(t, s, "SELECT id FROM tracks WHERE file_path = ?", keepPath)
+	indexFixtureExec(t, s, "CREATE TRIGGER fail_duplicate_merge BEFORE DELETE ON tracks BEGIN SELECT RAISE(ABORT, 'index unavailable'); END")
+	removed, err := organizer.MergeIndexedDuplicateGroup(ctx, s, s.musicSandbox, []string{keepPath, copyPath})
+	if len(removed) != 1 || removed[0] != copyPath || err == nil || !strings.Contains(err.Error(), "queued") {
+		t.Fatalf("expected merged file and queued index failure, got %v, %v", removed, err)
+	}
+	if _, err := os.Stat(copy); !os.IsNotExist(err) {
+		t.Fatalf("source audio still exists: %v", err)
+	}
+	if data, err := os.ReadFile(keepLyrics); err != nil || string(data) != "[00:01] preserved lyrics" {
+		t.Fatalf("unique lyrics lost: %q, %v", data, err)
+	}
+	if n := indexFixtureInt(t, s, "SELECT COUNT(*) FROM library_index_pending WHERE target_path = ?", keepPath); n != 1 {
+		t.Fatal("merge intent was lost")
+	}
+	indexFixtureExec(t, s, "DROP TRIGGER fail_duplicate_merge")
+	if err := s.RetryPending(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := indexFixtureInt(t, s, "SELECT COUNT(*) FROM library_index_pending"); n != 0 {
+		t.Fatalf("pending merge not cleared: %d", n)
+	}
+	if id := indexFixtureInt(t, s, "SELECT id FROM tracks WHERE file_path = ?", keepPath); id != keepID {
+		t.Fatalf("survivor ID changed: %d != %d", id, keepID)
+	}
+	if n := indexFixtureInt(t, s, "SELECT COUNT(*) FROM tracks WHERE file_path = ?", copyPath); n != 0 {
+		t.Fatalf("deleted copy remains in index: %d", n)
+	}
+}

@@ -203,3 +203,45 @@ func TestDuplicateMergePreservesUniqueCompanionsOnSuccess(t *testing.T) {
 		t.Fatalf("unexpected recovery leftovers: %v, %v", dirs, err)
 	}
 }
+
+func TestDuplicateMergeRollsBackWhenSurvivorChangesAfterStaging(t *testing.T) {
+	dir, src, dst := duplicateFixture(t)
+	source, survivor := duplicateTestSnapshots(t, src, dst)
+	ops := defaultDuplicateMergeOps()
+	ops.rename = func(from, to string) error {
+		if from == filepath.Join(dir, "A.txt") {
+			if err := os.WriteFile(dst, []byte("changed survivor"), 0644); err != nil {
+				return err
+			}
+		}
+		return safefs.Rename(from, to)
+	}
+	committed, err := mergeDuplicatePair(src, dst, source, &survivor, ops)
+	if committed || err == nil {
+		t.Fatalf("changed survivor accepted: %t, %v", committed, err)
+	}
+	requireDuplicateContent(t, src, "identical audio")
+	requireDuplicateContent(t, dst, "changed survivor")
+	requireDuplicateContent(t, filepath.Join(dir, "A.lrc"), "unique lyrics")
+	requireDuplicateContent(t, filepath.Join(dir, "A.txt"), "plain lyrics")
+}
+
+func TestDuplicateMergeRollsBackAfterPartialPublication(t *testing.T) {
+	dir, src, dst := duplicateFixture(t)
+	source, survivor := duplicateTestSnapshots(t, src, dst)
+	ops := defaultDuplicateMergeOps()
+	ops.link = func(from, to string) error {
+		if to == filepath.Join(dir, "B.txt") {
+			return errors.New("injected second publication failure")
+		}
+		return safefs.Link(from, to)
+	}
+	committed, err := mergeDuplicatePair(src, dst, source, &survivor, ops)
+	if committed || err == nil {
+		t.Fatalf("partial publication accepted: %t, %v", committed, err)
+	}
+	requireDuplicateContent(t, src, "identical audio")
+	requireDuplicateContent(t, filepath.Join(dir, "A.lrc"), "unique lyrics")
+	requireDuplicateContent(t, filepath.Join(dir, "A.txt"), "plain lyrics")
+	requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+}
