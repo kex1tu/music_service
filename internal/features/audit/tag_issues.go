@@ -95,7 +95,7 @@ func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3
 	}
 
 	return s.mutateLibraryTags(ctx, fullPath, req.Path, nil, func(tags *id3.TrackTags) error {
-		if req.ExpectedVersion != "" && req.ExpectedVersion != tagVersion(tags) {
+		if (req.requireVersion || req.ExpectedVersion != "") && req.ExpectedVersion != tagVersion(tags) {
 			return ErrAuditConflict
 		}
 		if strings.TrimSpace(req.Title) != "" {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -221,10 +222,21 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 	if albumPath != "" && s.musicSandbox != nil {
 		if _, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath); err != nil {
 			albumPath = ""
+		} else {
+			albumPath = db.AlbumRoot(filepath.ToSlash(albumPath))
+			root, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath)
+			if err != nil {
+				albumPath = ""
+			} else if info, err := safefs.Stat(root); errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+				// An absent local release is a valid editor state (staged
+				// tracks may still be available). Never reinterpret its name.
+				albumPath = ""
+			} else if err != nil {
+				return nil, err
+			}
 		}
 	}
 	if albumPath != "" && s.musicSandbox != nil {
-		albumPath = db.AlbumRoot(filepath.ToSlash(albumPath))
 		dirs := []string{albumPath}
 		root, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath)
 		if err != nil {

@@ -112,6 +112,15 @@ func TestManualReleaseBackfillPersistsOnlyItsCatalogPositions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Once verified, even the manual release-picker must reject a new
+	// explicit selection for an already present catalog position.
+	if _, err := svc.SwitchReleaseSource(ctx, SwitchReleaseSourceRequest{
+		TargetPath: "CD edition", SourceURL: source, MissingOnly: true,
+		TrackMapping: map[int]string{0: source},
+		TargetTracks: []resolver.ResolvedTrack{{TrackID: "dz_442", TrackNumber: 1, DiscNumber: 2, Title: "Intro"}},
+	}); !errors.Is(err, db.ErrCatalogAlbumChanged) {
+		t.Fatalf("manual picker accepted a stale verified gap: %v", err)
+	}
 	_, tracks, err = svc.resolveBackfill(ctx, job)
 	if err != nil || len(tracks) != 0 {
 		t.Fatalf("selected position is now present: %+v, %v", tracks, err)

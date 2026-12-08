@@ -58,7 +58,7 @@ func (r BackfillRequest) selectionCount() int {
 	return 0
 }
 
-func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, selection *BackfillRequest) error {
+func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, selection *BackfillRequest, manualUnverified ...bool) error {
 	seen := make(map[db.TrackPosition]bool)
 	for i := range selection.Positions {
 		position := &selection.Positions[i]
@@ -72,6 +72,18 @@ func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, se
 	}
 	if s.repo == nil || folder == "" {
 		return nil
+	}
+	// Only the explicitly mapped release-picker flow can target a release
+	// that has never been verified or does not yet exist locally. The audit
+	// queue always requires matching persisted gaps.
+	if len(selection.Positions) > 0 && len(manualUnverified) > 0 && manualUnverified[0] {
+		checked, err := s.repo.albumCatalogChecked(ctx, folder)
+		if err != nil {
+			return err
+		}
+		if !checked {
+			return nil
+		}
 	}
 	missing, err := s.repo.GetMissingTracksForAlbum(ctx, folder)
 	if err != nil {

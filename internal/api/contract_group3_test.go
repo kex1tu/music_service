@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -195,13 +196,44 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 		}
 		nf := env.doReq(t, "POST", p, []byte(`{"path":"missing.mp3"}`), env.adminCookie)
 		nf.Body.Close()
-		if nf.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("POST %s missing in 2220e82 expected 500, got %d", p, nf.StatusCode)
+		if nf.StatusCode != http.StatusNotFound {
+			t.Fatalf("POST %s missing expected 404, got %d", p, nf.StatusCode)
 		}
-		ok := env.doReq(t, "POST", p, []byte(fmt.Sprintf(`{"path":%q,"title":"Audit Song Fixed","artist":"AuditArtist","album":"AuditAlbum","year":2026}`, relTrack)), env.adminCookie)
+		payload := map[string]any{"path": relTrack, "title": "Audit Song Fixed", "artist": "AuditArtist", "album": "AuditAlbum", "year": 2026}
+		if p == "/api/audit/tag-issues/fix" {
+			unversioned, _ := json.Marshal(payload)
+			rejected := env.doReq(t, "POST", p, unversioned, env.adminCookie)
+			rejected.Body.Close()
+			if rejected.StatusCode != http.StatusConflict {
+				t.Fatalf("POST %s missing version expected 409, got %d", p, rejected.StatusCode)
+			}
+			match := env.doReq(t, "GET", "/api/audit/tag-issues/catalog-match?path="+url.QueryEscape(relTrack), nil, env.adminCookie)
+			var proposal struct {
+				TagVersion string `json:"tag_version"`
+			}
+			err := json.NewDecoder(match.Body).Decode(&proposal)
+			match.Body.Close()
+			if match.StatusCode != http.StatusOK || err != nil || proposal.TagVersion == "" {
+				t.Fatalf("GET catalog-match missing current tag version: %d %v", match.StatusCode, err)
+			}
+			payload["expected_version"] = proposal.TagVersion
+			payload["title"] = "Audit Song Fixed Again"
+		}
+		body, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok := env.doReq(t, "POST", p, body, env.adminCookie)
 		ok.Body.Close()
 		if ok.StatusCode != http.StatusOK {
 			t.Fatalf("POST %s valid expected 200, got %d", p, ok.StatusCode)
+		}
+		if p == "/api/audit/tag-issues/fix" {
+			stale := env.doReq(t, "POST", p, body, env.adminCookie)
+			stale.Body.Close()
+			if stale.StatusCode != http.StatusConflict {
+				t.Fatalf("POST %s stale expected 409, got %d", p, stale.StatusCode)
+			}
 		}
 	}
 
@@ -218,8 +250,8 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 		}
 		nf := env.doReq(t, "GET", p+"?folder_path=NoSuch/Dir", nil, env.adminCookie)
 		nf.Body.Close()
-		if nf.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("GET %s missing folder in 2220e82 expected 500, got %d", p, nf.StatusCode)
+		if nf.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s missing folder expected 404, got %d", p, nf.StatusCode)
 		}
 	}
 

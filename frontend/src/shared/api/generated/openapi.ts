@@ -2627,7 +2627,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2636,7 +2636,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -2714,7 +2714,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2732,7 +2732,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -12836,7 +12836,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12845,7 +12845,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -12923,7 +12923,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12941,7 +12941,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -14690,7 +14690,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14699,7 +14699,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -14777,7 +14777,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14795,7 +14795,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;

@@ -38,7 +38,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '404':
-          description: Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500)
+          description: Файл не найден или путь внутри песочницы недоступен
           content:
             application/json:
               schema:
@@ -50,7 +50,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Файл отсутствует на диске или ошибка чтения/записи ID3-тегов
+          description: Ошибка чтения или записи ID3-тегов
           content:
             application/json:
               schema:

@@ -975,13 +975,13 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500)
+          description: Каталог отсутствует или путь недоступен в песочнице
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Каталог отсутствует на диске или ошибка сверки альбома
+          description: Ошибка чтения каталога или сверки альбома
           content:
             application/json:
               schema:

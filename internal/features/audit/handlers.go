@@ -460,10 +460,7 @@ func (m *Module) FixTagIssue(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/audit/") && req.ExpectedVersion == "" {
-		httputil.RespondError(w, http.StatusConflict, "refresh audit proposal before applying it")
-		return
-	}
+	req.requireVersion = strings.HasPrefix(r.URL.Path, "/api/audit/")
 
 	tags, err := m.service.FixTagIssue(r.Context(), req)
 	if err != nil {
@@ -567,10 +564,7 @@ func (m *Module) ApplyCatalogTags(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/audit/") && req.ExpectedVersion == "" {
-		httputil.RespondError(w, http.StatusConflict, "refresh audit proposal before applying it")
-		return
-	}
+	req.requireVersion = strings.HasPrefix(r.URL.Path, "/api/audit/")
 
 	if err := m.service.ApplyCatalogTags(r.Context(), req); err != nil {
 		if errors.Is(err, ErrAuditConflict) {

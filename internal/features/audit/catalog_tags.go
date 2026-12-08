@@ -237,7 +237,17 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 		return nil, fmt.Errorf("%w: %v", ErrFolderNotFound, err)
 	}
 
+	info, err := safefs.Stat(fullDir)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+		return nil, ErrFolderNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
 	entries, err := safefs.ReadDir(fullDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrFolderNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -440,6 +450,14 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 		return fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullPath); errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return ErrFileNotFound
+	} else if err != nil {
+		return err
+	}
+	if req.requireVersion && req.ExpectedVersion == "" {
+		return ErrAuditConflict
+	}
 
 	var coverInfo *id3.CoverInfo
 	if req.CoverURL != "" {
@@ -457,7 +475,7 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 	}
 
 	_, err = s.mutateLibraryTags(ctx, fullPath, req.Path, coverInfo, func(tags *id3.TrackTags) error {
-		if req.ExpectedVersion != "" && req.ExpectedVersion != tagVersion(tags) {
+		if (req.requireVersion || req.ExpectedVersion != "") && req.ExpectedVersion != tagVersion(tags) {
 			return ErrAuditConflict
 		}
 		if req.Title != "" {

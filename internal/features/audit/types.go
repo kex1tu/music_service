@@ -305,6 +305,7 @@ type TagIssuesResponse struct {
 
 // FixTagIssueRequest — запрос на исправление тегов одного трека.
 type FixTagIssueRequest struct {
+	requireVersion bool
 	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path            string `json:"path"`
 	Title           string `json:"title"`
@@ -386,6 +387,7 @@ type AlbumCatalogMatchResponse struct {
 
 // ApplyCatalogTagsRequest — запрос на применение каталожных тегов к файлу.
 type ApplyCatalogTagsRequest struct {
+	requireVersion bool
 	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`

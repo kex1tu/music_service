@@ -240,7 +240,7 @@ func (s *Service) SwitchReleaseSource(ctx context.Context, req SwitchReleaseSour
 			}
 			draft.IsBackfill = true
 			draft.Backfill = &BackfillRequest{Positions: req.Backfill}
-			if err := s.freezeBackfillSelection(ctx, req.TargetPath, draft.Backfill); err != nil {
+			if err := s.freezeBackfillSelection(ctx, req.TargetPath, draft.Backfill, true); err != nil {
 				return nil, err
 			}
 		}
