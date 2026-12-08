@@ -66,11 +66,27 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		return rec.Code
 	}
+	unlock := safefs.LockMediaMutation()
+	if got := decide(item.Result.AudioHash, item.Result.ReferenceAudioHash, "cleared"); got != http.StatusConflict {
+		unlock()
+		t.Fatalf("concurrent file mutation did not prevent decision: HTTP %d", got)
+	}
+	unlock()
 	if got := decide("stale", item.Result.ReferenceAudioHash, "cleared"); got != http.StatusConflict {
 		t.Fatalf("stale decision: HTTP %d", got)
 	}
 	if got := decide(item.Result.AudioHash, item.Result.ReferenceAudioHash, "uncertain"); got != http.StatusOK {
 		t.Fatalf("current decision: HTTP %d", got)
+	}
+	if _, err := database.Conn().Exec("UPDATE censorship_items SET manual_reference_audio_hash='older-reference' WHERE id=?", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	mismatch, err := a.Items(ctx, run, "", 100, 0)
+	if err != nil || len(mismatch) != 1 || mismatch[0].DecisionVerified {
+		t.Fatalf("mismatched reference was marked verified: %+v %v", mismatch, err)
+	}
+	if got := decide(item.Result.AudioHash, item.Result.ReferenceAudioHash, "uncertain"); got != http.StatusOK {
+		t.Fatalf("restore current decision: HTTP %d", got)
 	}
 	listen := func(method, params string) int {
 		rec := httptest.NewRecorder()

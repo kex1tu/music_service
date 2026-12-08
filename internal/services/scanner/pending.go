@@ -310,3 +310,21 @@ func (s *Scanner) reconcileDeletion(ctx context.Context, path string, directory 
 	}
 	return count, tx.Commit()
 }
+
+
+// WithStableMedia serializes a read-only evidence check and its database
+// publication with ordinary scanner-mediated track changes. The callback
+// must not invoke another scanner operation or acquire the media gate.
+func (s *Scanner) WithStableMedia(ctx context.Context, read func() error) error {
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
+	unlock, err := safefs.TryMediaMutation()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return read()
+}

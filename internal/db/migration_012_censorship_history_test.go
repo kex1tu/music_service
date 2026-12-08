@@ -53,6 +53,8 @@ func TestMigrationCensorshipHistory(t *testing.T) {
 		{"SELECT count(*) FROM censorship_evidence_archive", 1},
 		{"SELECT sum(json_array_length(evidence_rows_json)) FROM censorship_evidence_archive WHERE item_id=2", 2},
 		{"SELECT count(*) FROM censorship_items WHERE manual_note!='' AND manual_audio_hash='' AND decided_at IS NULL", 2},
+		{"SELECT count(*) FROM pragma_table_info('censorship_items') WHERE name='manual_reference_audio_hash'", 1},
+		{"SELECT count(*) FROM censorship_items WHERE manual_reference_audio_hash!=''", 0},
 		{"SELECT count(*) FROM censorship_items WHERE id=1 AND audio_hash='hash' AND current_file_path='track.mp3' AND current_reference_path='ref.mp3'", 1},
 		{"SELECT count(*) FROM censorship_cloud_usage WHERE seconds=42", 1},
 		{"SELECT count(*) FROM censorship_transcripts", 1},
