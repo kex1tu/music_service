@@ -261,6 +261,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Каталог, отсутствующие позиции или активная задача изменились
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка постановки задач бэкфилла
           content:
@@ -729,6 +735,17 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Массовое приведение жанров к каноническим англоязычным названиям
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: current_genre
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: Результат обновления жанров
@@ -736,12 +753,24 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/audit.yaml#/x-schemas/RetagGenresResponse
+        '400':
+          description: path и current_genre должны быть указаны вместе
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Назначение жанра устарело
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка обновления жанров
           content:
@@ -901,6 +930,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Предложение устарело или отсутствует версия тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка применения тегов к файлу
           content:
@@ -940,13 +975,13 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500)
+          description: Каталог отсутствует или путь недоступен в песочнице
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Каталог отсутствует на диске или ошибка сверки альбома
+          description: Ошибка чтения каталога или сверки альбома
           content:
             application/json:
               schema:

@@ -1,9 +1,11 @@
 package audit_test
 
 import (
+	"bytes"
 	"context"
 	"music-manager/internal/db"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -383,7 +385,7 @@ func TestAudit_InvalidPaths_Fix(t *testing.T) {
 	}
 }
 
-func TestAudit_IncompleteAlbums_DownloadMissing(t *testing.T) {
+func TestAudit_IncompleteAlbums_LegacyDownloadMissingRequiresFreshCatalog(t *testing.T) {
 	env, _, mockBackfill := setupAuditTest(t)
 
 	env.CreateDummyMP3("Artist/Incomplete Album/01. Track One.mp3", "Track One", "Artist", "Incomplete Album")
@@ -401,20 +403,210 @@ func TestAudit_IncompleteAlbums_DownloadMissing(t *testing.T) {
 	}
 
 	resp := env.PostJSON("/files/audit/incomplete-albums/download-missing", req)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusConflict || len(mockBackfill.calls) != 0 {
+		t.Fatalf("unverified legacy selection queued: status=%d calls=%v", resp.StatusCode, mockBackfill.calls)
 	}
+}
 
-	var jobs []*audit.BackfillJobInfo
-	env.DecodeJSON(resp, &jobs)
 
-	if len(jobs) == 0 {
-		t.Fatal("expected at least 1 backfill job returned")
+func TestAudit_RetagGenresPreservesOtherAssignmentsAndGuestArtists(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	relPath := "Artist/Album/01. Song.mp3"
+	env.CreateDummyMP3(relPath, "Song", "Artist", "Album")
+	fullPath, err := env.MusicSandbox.Resolve(relPath, false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if jobs[0].ID != "backfill-job-12345" {
-		t.Fatalf("expected job ID 'backfill-job-12345', got %q", jobs[0].ID)
+	tags, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(mockBackfill.calls) == 0 {
-		t.Fatal("expected mock backfill starter to receive call")
+	tags.Artist = "Artist\x00Guest"
+	tags.AlbumArtist = "Artist"
+	tags.Genre = "Рок\x00Поп\x00Jazz"
+	if err := id3.WriteTags(fullPath, *tags, nil); err != nil {
+		t.Fatal(err)
+	}
+	original, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var before audit.AuditSummary
+	env.DecodeJSON(env.Get("/api/audit/summary"), &before)
+	if before.NonEnGenresCount != 2 {
+		t.Fatalf("want two invalid genre assignments, got %d", before.NonEnGenresCount)
+	}
+	singleURL := "/api/audit/retag-genres?path=" + url.QueryEscape(relPath) + "&current_genre=" + url.QueryEscape("Рок")
+	var single audit.RetagGenresResponse
+	env.DecodeJSON(env.PostJSON(singleURL, nil), &single)
+	if !single.Success || single.UpdatedCount != 1 {
+		t.Fatalf("single retag failed: %+v", single)
+	}
+	if resp := env.PostJSON(singleURL, nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale genre selection status: %d", resp.StatusCode)
+	}
+	var result audit.RetagGenresResponse
+	env.DecodeJSON(env.PostJSON("/api/audit/retag-genres", nil), &result)
+	if !result.Success || result.UpdatedCount != 1 {
+		t.Fatalf("retag failed: %+v", result)
+	}
+	current, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genres := make(map[string]bool)
+	for _, genre := range id3.ParseGenres(current.Genre) {
+		genres[genre] = true
+	}
+	if len(genres) != 3 || !genres["Rock"] || !genres["Pop"] || !genres["Jazz"] {
+		t.Fatalf("genre assignments changed incorrectly: %q", current.Genre)
+	}
+	if current.Artist != original.Artist || current.AlbumArtist != original.AlbumArtist {
+		t.Fatalf("artist assignments changed: %q / %q", current.Artist, current.AlbumArtist)
+	}
+	var after audit.AuditSummary
+	env.DecodeJSON(env.Get("/api/audit/summary"), &after)
+	if after.NonEnGenresCount != 0 {
+		t.Fatalf("stale summary: %+v", after)
+	}
+}
+
+
+func TestAuditLiteralPathsAndPartialFix(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	// The generic fixture helper decodes percent escapes, so rename a plain
+	// fixture to the literal name before scanning.
+	selected := env.CreateDummyMP3("Downloads/plain.mp3", "Selected", "Artist", "Album")
+	other := env.CreateDummyMP3("Downloads/100%.mp3", "Unselected", "Artist", "Album")
+	literal := filepath.Join(filepath.Dir(selected), "100%25.mp3")
+	if err := os.Rename(selected, literal); err != nil {
+		t.Fatal(err)
+	}
+	otherLyrics := strings.TrimSuffix(other, ".mp3") + ".lrc"
+	selectedLyrics := strings.TrimSuffix(literal, ".mp3") + ".lrc"
+	for path, content := range map[string]string{otherLyrics: "other", selectedLyrics: "selected"} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return content
+	}
+	before, beforeLyrics := read(other), read(otherLyrics)
+	rel := "Downloads/100%25.mp3"
+	for _, endpoint := range []string{"/files/audit/tag-issues/fix", "/files/audit/tag-issues/apply-catalog"} {
+		var proposal audit.TrackCatalogMatchResult
+		env.DecodeJSON(env.Get("/api/audit/tag-issues/catalog-match?path="+url.QueryEscape(rel)), &proposal)
+		if proposal.TagVersion == "" { t.Fatal("missing tag version") }
+		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "title": "Changed", "expected_version": proposal.TagVersion})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s status %d", endpoint, resp.StatusCode)
+		}
+		tags, err := id3.ReadTags(literal, rel)
+		if err != nil || tags.Title != "Changed" {
+			t.Fatalf("selected tags: %+v %v", tags, err)
+		}
+		if !bytes.Equal(before, read(other)) || !bytes.Equal(beforeLyrics, read(otherLyrics)) {
+			t.Fatal("unselected file or sidecar modified")
+		}
+	}
+	missing := env.CreateDummyMP3("Downloads/missing.mp3", "Missing", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.DB.Conn().Exec("UPDATE tracks SET is_path_valid=1"); err != nil {
+		t.Fatal(err)
+	}
+	for path, target := range map[string]string{rel: "Fixed/100%25.mp3", "Downloads/missing.mp3": "Fixed/missing.mp3"} {
+		if _, err := env.DB.Conn().Exec("UPDATE tracks SET is_path_valid=0, suggested_path=?, path_violation_reason='non_canonical' WHERE file_path=?", target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var report audit.FixAllPathsResponse
+	env.DecodeJSON(env.PostJSON("/api/audit/fix-all-paths", nil), &report)
+	if report.Success || report.FixedCount != 1 || len(report.Errors) != 1 {
+		t.Fatalf("expected partial result: %+v", report)
+	}
+	if !bytes.Equal(before, read(other)) || !bytes.Equal(beforeLyrics, read(otherLyrics)) {
+		t.Fatal("unselected file or sidecar changed by path repair")
+	}
+	if got := read(filepath.Join(env.MusicSandbox.Root(), "Fixed/100%25.lrc")); string(got) != "selected" {
+		t.Fatalf("selected sidecar lost: %q", got)
+	}
+}
+
+
+func TestAuditRejectsStaleTagProposal(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	rel := "Artist/Album/01.mp3"
+	full := env.CreateDummyMP3(rel, "01. Song [Official Video]", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var report audit.TagIssuesResponse
+	env.DecodeJSON(env.Get("/api/audit/tag-issues?limit=200"), &report)
+	if len(report.Issues) != 1 || report.Issues[0].TagVersion == "" {
+		t.Fatalf("missing proposal version: %+v", report)
+	}
+	version := report.Issues[0].TagVersion
+	tags, err := id3.ReadTags(full, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags.Artist = "Artist\x00New Guest"
+	if err := id3.WriteTags(full, *tags, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog", "/files/audit/tag-issues/fix", "/files/audit/tag-issues/apply-catalog", "/tags/audit/fix", "/tags/audit/apply-catalog"} {
+		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "expected_version": version, "title": "Old proposal", "artist": "Artist"})
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("%s stale proposal status %d", endpoint, resp.StatusCode)
+		}
+		after, err := os.ReadFile(full)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("stale proposal changed file")
+		}
+	}
+}
+
+
+func TestAuditExplicitBackfillRequiresFreshCatalog(t *testing.T) {
+	env, _, starter := setupAuditTest(t)
+	rel := "Artist/Album"
+	env.CreateDummyMP3(rel+"/01.mp3", "Track", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.DB.Conn().Exec("UPDATE albums SET deezer_id='44', catalog_checked_at=CURRENT_TIMESTAMP, is_complete=0"); err != nil {
+		t.Fatal(err)
+	}
+	albumID := "44"
+	req := audit.DownloadMissingRequest{Path: rel, DeezerAlbumID: &albumID, Positions: []db.BackfillSelection{
+		{TrackPosition: db.ReleasePosition(1, 2), DeezerID: "442"},
+	}}
+	// No provider is configured in this fixture: a stale successful
+	// catalog snapshot must not be used to queue explicit positions.
+	resp := env.PostJSON("/api/audit/incomplete-albums/download-missing", req)
+	if resp.StatusCode != http.StatusConflict || len(starter.calls) != 0 {
+		t.Fatalf("stale catalog queued: status=%d calls=%v", resp.StatusCode, starter.calls)
 	}
 }

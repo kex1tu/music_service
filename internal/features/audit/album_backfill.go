@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/resolver"
@@ -85,7 +87,7 @@ func (s *Service) CatalogMatchAlbum(ctx context.Context, albumPath, deezerID str
 		matchedAlbum, _ = s.deezer.GetAlbum(ctx, deezerID)
 	}
 
-	if matchedAlbum == nil && s.deezer != nil && meta.Artist != "" && meta.Title != "" {
+	if matchedAlbum == nil && deezerID == "" && s.deezer != nil && meta.Artist != "" && meta.Title != "" {
 		q := fmt.Sprintf(`artist:"%s" album:"%s"`, meta.Artist, meta.Title)
 		albums, _ := s.deezer.SearchAlbums(ctx, q)
 		for _, album := range albums {
@@ -110,6 +112,9 @@ func (s *Service) CatalogMatchAlbum(ctx context.Context, albumPath, deezerID str
 		}, nil
 	}
 
+	if deezerID != "" && strconv.FormatInt(matchedAlbum.ID, 10) != deezerID {
+		return nil, ErrAuditConflict
+	}
 	if !matchedAlbum.MatchesArtistID(meta.DeezerArtistID) {
 		return nil, fmt.Errorf("релиз Deezer %d не связан с исполнителем Deezer %s", matchedAlbum.ID, meta.DeezerArtistID)
 	}
@@ -218,14 +223,25 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 	var backfillTracks []id3.TrackTags
 
 	if albumPath != "" && s.musicSandbox != nil {
-		if _, err := s.musicSandbox.Resolve(albumPath, true); err != nil {
+		if _, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath); err != nil {
 			albumPath = ""
+		} else {
+			albumPath = db.AlbumRoot(filepath.ToSlash(albumPath))
+			root, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath)
+			if err != nil {
+				albumPath = ""
+			} else if info, err := safefs.Stat(root); errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+				// An absent local release is a valid editor state (staged
+				// tracks may still be available). Never reinterpret its name.
+				albumPath = ""
+			} else if err != nil {
+				return nil, err
+			}
 		}
 	}
 	if albumPath != "" && s.musicSandbox != nil {
-		albumPath = db.AlbumRoot(filepath.ToSlash(albumPath))
 		dirs := []string{albumPath}
-		root, err := s.musicSandbox.Resolve(albumPath, true)
+		root, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath)
 		if err != nil {
 			return nil, err
 		}
@@ -239,7 +255,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 			}
 		}
 		for _, dir := range dirs {
-			full, err := s.musicSandbox.Resolve(dir, true)
+			full, err := s.musicSandbox.Resolve(dir, true, sandbox.LiteralPath)
 			if err != nil {
 				return nil, err
 			}
@@ -252,7 +268,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 					continue
 				}
 				rel := filepath.Join(dir, entry.Name())
-				item, err := s.musicSandbox.Resolve(rel, false)
+				item, err := s.musicSandbox.Resolve(rel, false, sandbox.LiteralPath)
 				if err != nil {
 					continue
 				}
@@ -290,7 +306,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 
 	if jobID != "" && s.tmpSandbox != nil {
 		jobDirRel := filepath.Join(jobID, "converted")
-		if fullJobDir, err := s.tmpSandbox.Resolve(jobDirRel, false); err == nil {
+		if fullJobDir, err := s.tmpSandbox.Resolve(jobDirRel, false, sandbox.LiteralPath); err == nil {
 			entries, _ := safefs.ReadDir(fullJobDir)
 			for _, e := range entries {
 				if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".mp3") {
@@ -331,7 +347,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 	if albumPath != "" && s.musicSandbox != nil {
 		for _, name := range []string{"cover.jpg", "cover.png", "folder.jpg", "front.jpg"} {
 			rel := filepath.Join(albumPath, name)
-			if full, err := s.musicSandbox.Resolve(rel, true); err == nil {
+			if full, err := s.musicSandbox.Resolve(rel, true, sandbox.LiteralPath); err == nil {
 				if _, err := safefs.Stat(full); err == nil {
 					coverPath = rel
 					hasCover = true
@@ -342,7 +358,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 	}
 	if !hasCover && jobID != "" && s.tmpSandbox != nil {
 		rel := filepath.Join(jobID, "converted", "cover.jpg")
-		if full, err := s.tmpSandbox.Resolve(rel, false); err == nil {
+		if full, err := s.tmpSandbox.Resolve(rel, false, sandbox.LiteralPath); err == nil {
 			if _, err := safefs.Stat(full); err == nil {
 				coverPath = filepath.Join("tmp_downloads", jobID, "converted", "cover.jpg")
 				hasCover = true
@@ -351,7 +367,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 	}
 	if !hasCover && jobID != "" && s.tmpSandbox != nil {
 		rel := filepath.Join(jobID, "cover.jpg")
-		if full, err := s.tmpSandbox.Resolve(rel, false); err == nil {
+		if full, err := s.tmpSandbox.Resolve(rel, false, sandbox.LiteralPath); err == nil {
 			if _, err := safefs.Stat(full); err == nil {
 				coverPath = filepath.Join("tmp_downloads", jobID, "cover.jpg")
 				hasCover = true
@@ -392,7 +408,7 @@ func (s *Service) DownloadMissing(ctx context.Context, req DownloadMissingReques
 
 	if req.Path != "" {
 		if s.musicSandbox != nil {
-			full, err := s.musicSandbox.Resolve(req.Path, true)
+			full, err := s.musicSandbox.Resolve(req.Path, true, sandbox.LiteralPath)
 			if err != nil {
 				return nil, err
 			}
@@ -405,6 +421,84 @@ func (s *Service) DownloadMissing(ctx context.Context, req DownloadMissingReques
 	}
 
 	meta, _ := s.repo.GetAlbumMetadataByPath(ctx, req.Path)
+	if req.Path == "" {
+		return nil, ErrAuditConflict
+	}
+	{
+		// All audit selections are accepted only from a freshly verified
+		// official catalog and must still represent missing positions.
+		if meta == nil || meta.DeezerAlbumID == nil || meta.Completeness != "incomplete" {
+			return nil, ErrAuditConflict
+		}
+		if req.DeezerAlbumID == nil || *req.DeezerAlbumID != *meta.DeezerAlbumID {
+			return nil, ErrAuditConflict
+		}
+		expectedAlbumID := *meta.DeezerAlbumID
+		verified, err := s.CatalogMatchAlbum(ctx, req.Path, expectedAlbumID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrAuditConflict, err)
+		}
+		if verified["is_catalog_matched"] != true || verified["completeness"] != "incomplete" || verified["deezer_album_id"] != expectedAlbumID {
+			return nil, ErrAuditConflict
+		}
+		meta, err = s.repo.GetAlbumMetadataByPath(ctx, req.Path)
+		if err != nil || meta == nil || meta.DeezerAlbumID == nil || *meta.DeezerAlbumID != expectedAlbumID || meta.Completeness != "incomplete" {
+			return nil, ErrAuditConflict
+		}
+		gaps, err := s.repo.GetMissingTracksForAlbum(ctx, req.Path)
+		if err != nil {
+			return nil, err
+		}
+		missing := make(map[db.TrackPosition]db.BackfillSelection, len(gaps))
+		for _, gap := range gaps {
+			missing[gap.TrackPosition] = gap.BackfillSelection
+		}
+		// Translate legacy number/URL selections against the same freshly
+		// verified gaps. Ambiguous numbers and unknown URLs fail closed.
+		if len(req.Positions) == 0 {
+			if len(req.TrackURLs) > 0 && len(req.TrackNumbers) > 0 {
+				return nil, ErrAuditConflict
+			}
+			if len(req.TrackURLs) > 0 {
+				for _, u := range req.TrackURLs {
+					var candidates []db.BackfillSelection
+					for _, gap := range missing {
+						if gap.DeezerURL == u && u != "" {
+							candidates = append(candidates, gap)
+						}
+					}
+					if len(candidates) != 1 { return nil, ErrAuditConflict }
+					req.Positions = append(req.Positions, candidates[0])
+				}
+			} else if len(req.TrackNumbers) > 0 {
+				for _, n := range req.TrackNumbers {
+					var candidates []db.BackfillSelection
+					for _, gap := range missing {
+						if gap.TrackNumber == n { candidates = append(candidates, gap) }
+					}
+					if len(candidates) != 1 { return nil, ErrAuditConflict }
+					req.Positions = append(req.Positions, candidates[0])
+				}
+			} else {
+				for _, gap := range gaps {
+					req.Positions = append(req.Positions, gap.BackfillSelection)
+				}
+			}
+		}
+		if len(req.Positions) == 0 { return nil, ErrAuditConflict }
+		seen := make(map[db.TrackPosition]bool)
+		for i, position := range req.Positions {
+			gap, ok := missing[position.TrackPosition]
+			if !ok || seen[position.TrackPosition] || position.DeezerID == "" || position.DeezerID != gap.DeezerID {
+				return nil, ErrAuditConflict
+			}
+			seen[position.TrackPosition] = true
+			req.Positions[i] = gap
+		}
+		// Ignore caller-provided fallback URLs and numbers for explicit gaps.
+		req.TrackURLs, req.TrackNumbers = nil, nil
+		req.DeezerAlbumID = meta.DeezerAlbumID
+	}
 	albumTitle := ""
 	artistName := ""
 	deezerID := ""

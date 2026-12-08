@@ -110,109 +110,42 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 			return nil
 		}
 
-		fullPath, err = s.musicSandbox.Resolve(relPath, false)
+		fullPath, err = s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%q: %w", relPath, err))
 			return nil
 		}
 
-		tags, tErr := id3.ReadMetadata(ctx, fullPath, relPath)
-		if tErr != nil || tags == nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+		// Fast read to avoid reindexing every already-normalized track.
+		// The actual decision and write are repeated under the index lock.
+		_, needsRewrite, _, err := navidromeTags(ctx, fullPath, relPath)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%q: %w", relPath, err))
 			return nil
 		}
-
-		rawFrames, _ := id3.ReadRawFrames(fullPath)
-		needsRewrite := hasLegacyNavidromeFrames(rawFrames)
-
-		rawTitle := strings.TrimSpace(tags.Title)
-		if rawTitle == "" {
-			rawTitle = id3.CleanTitle("", filepath.Base(fullPath))
-			if rawTitle != "" {
-				tags.Title = rawTitle
-			}
-		}
-
-		rawArtist := strings.TrimSpace(tags.Artist)
-		rawAlbum := strings.TrimSpace(tags.Album)
-		rawAlbumArtist := strings.TrimSpace(tags.AlbumArtist)
-		lowerAlbum := strings.ToLower(rawAlbum)
-
-		isSingle := rawAlbum == "" ||
-			lowerAlbum == "single" ||
-			lowerAlbum == "singles" ||
-			lowerAlbum == "unknown album" ||
-			lowerAlbum == "." ||
-			strings.HasPrefix(lowerAlbum, "single - ") ||
-			strings.HasPrefix(lowerAlbum, "singles - ") ||
-			(rawTitle != "" && strings.EqualFold(rawAlbum, rawTitle))
-
-		isSingleFixed := false
-
-		// 3. Извлечение нераспарсенных соавторов из названия трека (feat. / ft. / with / при уч.)
-		if rawTitle != "" {
-			cleanTitle, feats := resolver.ExtractFeatFromText(rawTitle)
-			if len(feats) > 0 && cleanTitle != "" {
-				tags.Title = cleanTitle
-				rawTitle = cleanTitle
-
-				currentArts := id3.ParseMultiValue(tags.Artist)
-				for _, f := range feats {
-					fTrimmed := strings.TrimSpace(f)
-					if fTrimmed != "" {
-						found := false
-						for _, a := range currentArts {
-							if strings.EqualFold(a, fTrimmed) {
-								found = true
-								break
-							}
-						}
-						if !found {
-							currentArts = append(currentArts, fTrimmed)
-						}
-					}
-				}
-				tags.Artist = id3.FormatMultiValue(currentArts)
-				rawArtist = tags.Artist
-				needsRewrite = true
-				if isSingle {
-					isSingleFixed = true
-				}
-			}
-		}
-
-		// 4. Нормализация метаданных сингла: Album = Title, AlbumArtist = Artist
-		if isSingle && rawTitle != "" {
-			if tags.Album != rawTitle {
-				tags.Album = rawTitle
-				needsRewrite = true
-				isSingleFixed = true
-			}
-			if rawArtist != "" && (rawAlbumArtist == "" || rawAlbumArtist != rawArtist || strings.EqualFold(rawAlbumArtist, "unknown artist")) {
-				tags.AlbumArtist = rawArtist
-				needsRewrite = true
-				isSingleFixed = true
-			}
-		}
-
-		// Если есть слеши, конфликтные TXXX или исправлены метаданные сингла — переписываем теги
 		if needsRewrite {
-			// WriteTags автоматически кодирует TPE1/TPE2 в ID3v2.4 \x00 и отфильтровывает TXXX:ARTISTS
+			rewritten, singleFixed := false, false
 			err := ApplyTrackChange(ctx, s.trackIndex, fullPath, fullPath, false, func() error {
-				return id3.WriteTags(fullPath, *tags, nil)
+				tags, needed, single, err := navidromeTags(ctx, fullPath, relPath)
+				if err != nil || !needed {
+					return err
+				}
+				if err := id3.WriteTags(fullPath, *tags, nil); err != nil {
+					return err
+				}
+				rewritten, singleFixed = true, single
+				return nil
 			})
-			if err == nil {
+			if err != nil {
+				failures = append(failures, fmt.Errorf("%q: %w", relPath, err))
+			} else if rewritten {
 				report.TagsNormalized++
-				if isSingleFixed {
+				if singleFixed {
 					report.SinglesFixed++
 				}
 				if onTrackNormalized != nil {
 					onTrackNormalized(relPath)
 				}
-			} else {
-				failures = append(failures, fmt.Errorf("%q: %w", relPath, err))
 			}
 		}
 
@@ -220,6 +153,94 @@ func (s *Service) NormalizeNavidromeLibrary(ctx context.Context, onTrackNormaliz
 	})
 
 	return report, errors.Join(err, errors.Join(failures...))
+}
+
+func navidromeTags(ctx context.Context, fullPath, relPath string) (*id3.TrackTags, bool, bool, error) {
+	tags, tErr := id3.ReadMetadata(ctx, fullPath, relPath)
+	if tErr != nil {
+		return nil, false, false, tErr
+	}
+	if tags == nil {
+		return nil, false, false, fmt.Errorf("missing metadata")
+	}
+
+	rawFrames, err := id3.ReadRawFrames(fullPath)
+	if err != nil {
+		return nil, false, false, err
+	}
+	needsRewrite := hasLegacyNavidromeFrames(rawFrames)
+
+	rawTitle := strings.TrimSpace(tags.Title)
+	if rawTitle == "" {
+		rawTitle = id3.CleanTitle("", filepath.Base(fullPath))
+		if rawTitle != "" {
+			tags.Title = rawTitle
+		}
+	}
+
+	rawArtist := strings.TrimSpace(tags.Artist)
+	rawAlbum := strings.TrimSpace(tags.Album)
+	rawAlbumArtist := strings.TrimSpace(tags.AlbumArtist)
+	lowerAlbum := strings.ToLower(rawAlbum)
+
+	isSingle := rawAlbum == "" ||
+		lowerAlbum == "single" ||
+		lowerAlbum == "singles" ||
+		lowerAlbum == "unknown album" ||
+		lowerAlbum == "." ||
+		strings.HasPrefix(lowerAlbum, "single - ") ||
+		strings.HasPrefix(lowerAlbum, "singles - ") ||
+		(rawTitle != "" && strings.EqualFold(rawAlbum, rawTitle))
+
+	isSingleFixed := false
+
+	// 3. Извлечение нераспарсенных соавторов из названия трека (feat. / ft. / with / при уч.)
+	if rawTitle != "" {
+		cleanTitle, feats := resolver.ExtractFeatFromText(rawTitle)
+		if len(feats) > 0 && cleanTitle != "" {
+			tags.Title = cleanTitle
+			rawTitle = cleanTitle
+
+			currentArts := id3.ParseMultiValue(tags.Artist)
+			for _, f := range feats {
+				fTrimmed := strings.TrimSpace(f)
+				if fTrimmed != "" {
+					found := false
+					for _, a := range currentArts {
+						if strings.EqualFold(a, fTrimmed) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						currentArts = append(currentArts, fTrimmed)
+					}
+				}
+			}
+			tags.Artist = id3.FormatMultiValue(currentArts)
+			rawArtist = tags.Artist
+			needsRewrite = true
+			if isSingle {
+				isSingleFixed = true
+			}
+		}
+	}
+
+	// 4. Нормализация метаданных сингла: Album = Title, AlbumArtist = Artist
+	if isSingle && rawTitle != "" {
+		if tags.Album != rawTitle {
+			tags.Album = rawTitle
+			needsRewrite = true
+			isSingleFixed = true
+		}
+		if rawArtist != "" && (rawAlbumArtist == "" || rawAlbumArtist != rawArtist || strings.EqualFold(rawAlbumArtist, "unknown artist")) {
+			tags.AlbumArtist = rawArtist
+			needsRewrite = true
+			isSingleFixed = true
+		}
+	}
+
+	return tags, needsRewrite, isSingleFixed, nil
 }
 
 func hasLegacyNavidromeFrames(frames []id3.RawFrame) bool {

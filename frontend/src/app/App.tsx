@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import {
@@ -7,6 +7,8 @@ import {
   sanitizeReturnTo,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
+import { AuditPage } from '../features/audit/AuditPage'
+import { AuditBackgroundMonitor } from '../features/audit/AuditBackgroundMonitor'
 import { LibraryPage } from '../features/library/LibraryPage'
 import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
 import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
@@ -39,6 +41,12 @@ function Shell() {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const isAudit = normalizedPath === '/audit' || normalizedPath.startsWith('/audit/')
+  const [visitedAudit, setVisitedAudit] = useState(false)
+  useEffect(() => {
+    if (isAudit) setVisitedAudit(true)
+    if (normalizedPath === '/account') setVisitedAudit(false)
+  }, [isAudit, normalizedPath])
 
   useEffect(() => {
     const currentPath = `${pathname}${search}${hash}`
@@ -67,6 +75,7 @@ function Shell() {
 
   return (
     <div className="app-layout">
+      <AuditBackgroundMonitor enabled={visitedAudit && !isAudit && normalizedPath !== "/account"} />
       <a className="skip-link" href="#main-content">К содержимому</a>
       <Navigation variant="sidebar" items={sections} />
       <div className="main-shell">
@@ -92,10 +101,11 @@ export function App() {
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/audit/:category?" element={<AuditPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections
-          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library')
+          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library' && section.path !== '/audit')
           .map((section) => (
             <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
           ))}

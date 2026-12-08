@@ -188,6 +188,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: {
                     Range?: string;
@@ -292,6 +293,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: never;
                 path: {
@@ -392,6 +394,8 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        expected_audio_hash?: string;
+                        expected_reference_hash?: string;
                     };
                 };
             };
@@ -435,7 +439,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Для решения требуется завершённый элемент с аудиохэшем */
+                /** @description Для решения требуется актуальный завершённый элемент с совпадающими аудиохэшами */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1317,6 +1321,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка постановки задач бэкфилла */
                 500: {
                     headers: {
@@ -2115,7 +2128,10 @@ export interface paths {
         /** Массовое приведение жанров к каноническим англоязычным названиям */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    path?: string;
+                    current_genre?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2131,6 +2147,15 @@ export interface paths {
                         "application/json": components["schemas"]["RetagGenresResponse"];
                     };
                 };
+                /** @description path и current_genre должны быть указаны вместе */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
                     headers: {
@@ -2138,6 +2163,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Назначение жанра устарело */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Ошибка обновления жанров */
@@ -2396,6 +2430,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -2584,7 +2627,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2593,7 +2636,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -2671,7 +2714,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2680,7 +2723,16 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -7784,6 +7836,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка постановки задач бэкфилла */
                 500: {
                     headers: {
@@ -10346,6 +10407,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: {
                     Range?: string;
@@ -10450,6 +10512,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: never;
                 path: {
@@ -10550,6 +10613,8 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        expected_audio_hash?: string;
+                        expected_reference_hash?: string;
                     };
                 };
             };
@@ -10593,7 +10658,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Для решения требуется завершённый элемент с аудиохэшем */
+                /** @description Для решения требуется актуальный завершённый элемент с совпадающими аудиохэшами */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11465,6 +11530,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка постановки задач бэкфилла */
                 500: {
                     headers: {
@@ -12263,7 +12337,10 @@ export interface paths {
         /** Массовое приведение жанров к каноническим англоязычным названиям */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    path?: string;
+                    current_genre?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -12279,6 +12356,15 @@ export interface paths {
                         "application/json": components["schemas"]["RetagGenresResponse"];
                     };
                 };
+                /** @description path и current_genre должны быть указаны вместе */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
                     headers: {
@@ -12286,6 +12372,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Назначение жанра устарело */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Ошибка обновления жанров */
@@ -12544,6 +12639,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -12732,7 +12836,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12741,7 +12845,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -12819,7 +12923,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12828,7 +12932,16 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -14380,6 +14493,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -14568,7 +14690,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500) */
+                /** @description Каталог отсутствует или путь недоступен в песочнице */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14577,7 +14699,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Каталог отсутствует на диске или ошибка сверки альбома */
+                /** @description Ошибка чтения каталога или сверки альбома */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -14655,7 +14777,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
+                /** @description Файл не найден или путь внутри песочницы недоступен */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14664,7 +14786,16 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Файл отсутствует на диске или ошибка чтения/записи ID3-тегов */
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Ошибка чтения или записи ID3-тегов */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -16055,7 +16186,15 @@ export interface components {
                 algorithm?: string;
                 coverage?: string;
                 limitations?: string[];
-                evidence?: Record<string, never>[];
+                evidence?: {
+                    start: number;
+                    end: number;
+                    kind: string;
+                    expected?: string;
+                    heard?: string;
+                    origin: string;
+                    reference?: string;
+                }[];
                 checked_windows?: number;
                 total_windows?: number;
             };
@@ -16126,6 +16265,16 @@ export interface components {
             message: string;
             detail?: string;
         };
+        AlbumCatalogStoredTrack: {
+            track_number: number;
+            disc_number: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            title: string;
+            artist: string;
+            duration: number;
+            isrc?: string;
+        };
         IncompleteAlbumsResponse: {
             albums: {
                 path?: string;
@@ -16136,7 +16285,7 @@ export interface components {
                 cover_url?: string | null;
                 present_count?: number;
                 expected_count?: number;
-                missing_tracks?: Record<string, never>[] | null;
+                missing_tracks?: components["schemas"]["AlbumCatalogStoredTrack"][] | null;
                 missing_track_numbers?: number[] | null;
                 completeness?: string;
                 is_catalog_matched?: boolean;
@@ -16146,6 +16295,17 @@ export interface components {
             total_incomplete_albums: number;
             /** @description Число недостающих треков только на возвращённой странице. */
             total_missing_tracks: number;
+        };
+        AlbumCatalogTrack: {
+            track_number: number;
+            disc_number: number;
+            title: string;
+            artist: string;
+            duration: number;
+            deezer_id?: string;
+            deezer_url?: string;
+            is_present: boolean;
+            isrc?: string;
         };
         IncompleteAlbumCatalogMatchReport: {
             path: string;
@@ -16157,8 +16317,8 @@ export interface components {
             present_count: number;
             expected_count: number;
             missing_track_numbers: number[];
-            missing_tracks: Record<string, never>[];
-            all_tracks: Record<string, never>[];
+            missing_tracks: components["schemas"]["AlbumCatalogTrack"][];
+            all_tracks: components["schemas"]["AlbumCatalogTrack"][];
             is_catalog_matched: boolean;
             /** @enum {string} */
             completeness: "complete" | "incomplete" | "unknown";
@@ -16316,11 +16476,36 @@ export interface components {
                 name?: string;
             }[] | null;
         };
+        TagIssue: {
+            tag_version?: string;
+            /** Format: int64 */
+            id: number;
+            file_path: string;
+            title: string;
+            artist: string;
+            album: string;
+            year: number;
+            track_number: number;
+            duration: number;
+            issues: string[];
+            /** @enum {string} */
+            severity: "safe_autofix" | "review_needed" | "info";
+            proposed: {
+                title: string;
+                artist: string;
+                artists: string[];
+                album: string;
+                album_artist?: string;
+                year: number;
+            };
+        };
         TagIssuesResponse: {
-            issues: Record<string, never>[];
+            issues: components["schemas"]["TagIssue"][];
             total_count: number;
+            safe_count?: number;
         };
         ApplyCatalogTagsRequest: {
+            expected_version: string;
             path: string;
             title?: string;
             artist?: string;
@@ -16338,6 +16523,7 @@ export interface components {
             cover_url?: string;
             tracks: {
                 path: string;
+                expected_version: string;
                 title?: string;
                 artist?: string;
                 track_number?: number;
@@ -16349,11 +16535,25 @@ export interface components {
             total_found: number;
             errors: string[] | null;
         };
+        CatalogTrackMatch: {
+            source: string;
+            title: string;
+            artist: string;
+            artists: string[];
+            album: string;
+            year: number;
+            track_number: number;
+            duration: number;
+            cover_url: string;
+            is_best_feat?: boolean;
+            match_score: number;
+        };
         TrackCatalogMatchResult: {
+            tag_version?: string;
             current: {
                 [key: string]: unknown;
             } | null;
-            matches: Record<string, never>[] | null;
+            matches: components["schemas"]["CatalogTrackMatch"][] | null;
         };
         AlbumCatalogMatchResponse: {
             folder_path: string;
@@ -16365,13 +16565,24 @@ export interface components {
             catalog_year: number;
             catalog_genre: string;
             source: string;
-            tracks: Record<string, never>[] | null;
+            tracks: {
+                track_number?: number;
+                local_title?: string;
+                local_artist?: string;
+                local_path?: string;
+                tag_version?: string;
+                catalog_title?: string;
+                catalog_artist?: string;
+                is_matched?: boolean;
+            }[] | null;
         };
         FixTagIssueRequest: {
+            expected_version: string;
             path: string;
             title?: string;
             artist?: string;
             album?: string;
+            album_artist?: string;
             year?: number;
         };
         FixTagIssueResponse: {

@@ -311,6 +311,7 @@ func (s *Service) CreateBackfillJob(
 		}
 		job.ArtistID = id
 	}
+
 	return s.enqueueNewJob(ctx, job)
 }
 

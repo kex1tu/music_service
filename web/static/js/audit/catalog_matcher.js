@@ -109,13 +109,17 @@ window.AuditCatalogMatcher = {
         this.downloadingTracks = { ...this.downloadingTracks, [key]: true };
 
         try {
-            const selected = track && typeof track === 'object' ? [track] : (album.missing_tracks || []);
+            const selected = track && typeof track === 'object' ? [track] : (typeof track === 'string' ? (album.missing_tracks || []).filter(t => t.deezer_url === track) : (album.missing_tracks || []));
             const positions = selected.filter(t => t.track_number > 0).map(t => ({
                 disc_number: t.disc_number || 1,
                 track_number: t.track_number,
                 deezer_id: t.deezer_id || '',
                 deezer_url: t.deezer_url || '',
             }));
+            if (positions.length === 0 || !album.deezer_album_id || positions.some(t => !t.deezer_id)) {
+                Alpine.store('app').toast('Повторите сверку: нет подтверждённых отсутствующих позиций', 'error');
+                return;
+            }
             const payload = {
                 path: album.path,
                 deezer_album_id: album.deezer_album_id || null,

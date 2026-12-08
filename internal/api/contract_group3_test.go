@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -169,7 +170,7 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 		{"POST", "/api/audit/duplicates/resolve", []byte(`{"group_key":"none"}`), 200},
 		{"POST", "/backfill/covers", []byte(`{}`), 400},
 		{"POST", "/api/audit/missing-covers/backfill", []byte(`{"folder_path":"../../etc"}`), 404},
-		{"POST", "/api/audit/missing-covers/backfill", []byte(`{"folder_path":"missing/dir"}`), 500},
+		{"POST", "/api/audit/missing-covers/backfill", []byte(`{"folder_path":"missing/dir"}`), 404},
 		{"GET", "/files/audit/missing-covers/progress", nil, 200},
 		{"GET", "/api/audit/missing-covers/progress", nil, 200},
 		{"POST", "/files/audit/missing-covers/cancel", nil, 200},
@@ -187,7 +188,7 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 	}
 
 	// 4. TagIssues Fix (400/403/404/200), CatalogMatchAlbum (400/404), ApplyCatalogAlbum (400/200)
-	for _, p := range []string{"/files/audit/tag-issues/fix", "/api/audit/tag-issues/fix", "/tags/audit/fix"} {
+	for i, p := range []string{"/files/audit/tag-issues/fix", "/api/audit/tag-issues/fix", "/tags/audit/fix"} {
 		bad := env.doReq(t, "POST", p, []byte(`{"path":"../../etc/passwd"}`), env.adminCookie)
 		bad.Body.Close()
 		if bad.StatusCode != http.StatusForbidden {
@@ -195,13 +196,44 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 		}
 		nf := env.doReq(t, "POST", p, []byte(`{"path":"missing.mp3"}`), env.adminCookie)
 		nf.Body.Close()
-		if nf.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("POST %s missing in 2220e82 expected 500, got %d", p, nf.StatusCode)
+		if nf.StatusCode != http.StatusNotFound {
+			t.Fatalf("POST %s missing expected 404, got %d", p, nf.StatusCode)
 		}
-		ok := env.doReq(t, "POST", p, []byte(fmt.Sprintf(`{"path":%q,"title":"Audit Song Fixed","artist":"AuditArtist","album":"AuditAlbum","year":2026}`, relTrack)), env.adminCookie)
+		payload := map[string]any{"path": relTrack, "title": "Audit Song Fixed", "artist": "AuditArtist", "album": "AuditAlbum", "year": 2026}
+		{
+			unversioned, _ := json.Marshal(payload)
+			rejected := env.doReq(t, "POST", p, unversioned, env.adminCookie)
+			rejected.Body.Close()
+			if rejected.StatusCode != http.StatusConflict {
+				t.Fatalf("POST %s missing version expected 409, got %d", p, rejected.StatusCode)
+			}
+			match := env.doReq(t, "GET", "/api/audit/tag-issues/catalog-match?path="+url.QueryEscape(relTrack), nil, env.adminCookie)
+			var proposal struct {
+				TagVersion string `json:"tag_version"`
+			}
+			err := json.NewDecoder(match.Body).Decode(&proposal)
+			match.Body.Close()
+			if match.StatusCode != http.StatusOK || err != nil || proposal.TagVersion == "" {
+				t.Fatalf("GET catalog-match missing current tag version: %d %v", match.StatusCode, err)
+			}
+			payload["expected_version"] = proposal.TagVersion
+			payload["title"] = fmt.Sprintf("Audit Song Fixed %d", i)
+		}
+		body, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok := env.doReq(t, "POST", p, body, env.adminCookie)
 		ok.Body.Close()
 		if ok.StatusCode != http.StatusOK {
 			t.Fatalf("POST %s valid expected 200, got %d", p, ok.StatusCode)
+		}
+		{
+			stale := env.doReq(t, "POST", p, body, env.adminCookie)
+			stale.Body.Close()
+			if stale.StatusCode != http.StatusConflict {
+				t.Fatalf("POST %s stale expected 409, got %d", p, stale.StatusCode)
+			}
 		}
 	}
 
@@ -218,24 +250,31 @@ func TestContract_Group3_AuditRouteOnlyAndAliases(t *testing.T) {
 		}
 		nf := env.doReq(t, "GET", p+"?folder_path=NoSuch/Dir", nil, env.adminCookie)
 		nf.Body.Close()
-		if nf.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("GET %s missing folder in 2220e82 expected 500, got %d", p, nf.StatusCode)
+		if nf.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s missing folder expected 404, got %d", p, nf.StatusCode)
 		}
 	}
 
-	applyPayload, _ := json.Marshal(map[string]any{
+	for _, p := range []string{"/files/audit/tag-issues/apply-catalog-album", "/api/audit/tag-issues/apply-catalog-album", "/tags/audit/apply-catalog-album"} {
+		match := env.doReq(t, "GET", "/api/audit/tag-issues/catalog-match?path="+url.QueryEscape(relTrack), nil, env.adminCookie)
+		var proposal struct { TagVersion string `json:"tag_version"` }
+		err := json.NewDecoder(match.Body).Decode(&proposal)
+		match.Body.Close()
+		if err != nil || proposal.TagVersion == "" { t.Fatalf("missing version: %v", err) }
+		applyPayload, _ := json.Marshal(map[string]any{
 		"folder_path":  "AuditArtist/AuditAlbum",
 		"album":        "AuditAlbum",
 		"album_artist": "AuditArtist",
 		"tracks": []map[string]any{
-			{"path": relTrack, "title": "Audit Song Catalog", "artist": "AuditArtist", "track_number": 1},
+			{"path": relTrack, "expected_version": proposal.TagVersion, "title": "Audit Song Catalog", "artist": "AuditArtist", "track_number": 1},
 		},
-	})
-	for _, p := range []string{"/files/audit/tag-issues/apply-catalog-album", "/api/audit/tag-issues/apply-catalog-album", "/tags/audit/apply-catalog-album"} {
+		})
 		ok := env.doReq(t, "POST", p, applyPayload, env.adminCookie)
+		var result struct { Success bool `json:"success"`; FixedCount int `json:"fixed_count"` }
+		err = json.NewDecoder(ok.Body).Decode(&result)
 		ok.Body.Close()
-		if ok.StatusCode != http.StatusOK {
-			t.Fatalf("POST %s expected 200, got %d", p, ok.StatusCode)
+		if ok.StatusCode != http.StatusOK || err != nil || !result.Success || result.FixedCount != 1 {
+			t.Fatalf("POST %s expected one successful update, got %d %+v %v", p, ok.StatusCode, result, err)
 		}
 	}
 

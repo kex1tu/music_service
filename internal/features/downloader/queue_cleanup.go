@@ -27,12 +27,18 @@ var errCleanupPending = errors.New("очистка временных файло
 // Write the intent before touching files, including for memory-only compatibility jobs.
 func (s *Service) beginCleanupLocked(ctx context.Context, job *Job, action JobStatus) error {
 	draft := job.Snapshot()
+	previous := draft.Status
 	draft.CleanupPending = action
 	draft.Status = StatusError
 	message := errCleanupPending.Error()
 	draft.Error, draft.CurrentStep = &message, message
 	if s.repo != nil {
-		err := s.repo.UpdateJobStatus(ctx, job.ID, action, message, &message)
+		var err error
+		if action == cleanupRetry && draft.IsBackfill {
+			err = s.repo.updateJobWithSelection(ctx, draft, previous)
+		} else {
+			err = s.repo.UpdateJobStatus(ctx, job.ID, action, message, &message)
+		}
 		if errors.Is(err, ErrJobNotFound) {
 			err = s.repo.CreateJob(ctx, draft)
 		}

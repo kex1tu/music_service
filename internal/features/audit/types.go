@@ -282,6 +282,7 @@ type ProposedTagChange struct {
 
 // TagIssue представляет трек с обнаруженными дефектами ID3-тегов.
 type TagIssue struct {
+	TagVersion  string            `json:"tag_version,omitempty"`
 	ID          int64             `json:"id"`
 	FilePath    string            `json:"file_path"`
 	Title       string            `json:"title"`
@@ -299,15 +300,19 @@ type TagIssue struct {
 type TagIssuesResponse struct {
 	Issues     []TagIssue `json:"issues"`
 	TotalCount int        `json:"total_count"`
+	SafeCount  int        `json:"safe_count"`
 }
 
 // FixTagIssueRequest — запрос на исправление тегов одного трека.
 type FixTagIssueRequest struct {
-	Path   string `json:"path"`
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
-	Album  string `json:"album"`
-	Year   int    `json:"year"`
+	requireVersion bool
+	ExpectedVersion string `json:"expected_version,omitempty"`
+	Path            string `json:"path"`
+	Title           string `json:"title"`
+	Artist          string `json:"artist"`
+	Album           string `json:"album"`
+	AlbumArtist     string `json:"album_artist,omitempty"`
+	Year            int    `json:"year"`
 }
 
 // FixTagIssueResponse — результат исправления одного трека.
@@ -347,12 +352,14 @@ type CatalogTrackMatch struct {
 
 // TrackCatalogMatchResult — результат сверки трека с каталогами.
 type TrackCatalogMatchResult struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	Current any                 `json:"current"`
 	Matches []CatalogTrackMatch `json:"matches"`
 }
 
 // AlbumCatalogTrackDiff содержит Diff между локальным треком и каталожным источником.
 type AlbumCatalogTrackDiff struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	TrackNumber        int      `json:"track_number"`
 	LocalTitle         string   `json:"local_title"`
 	LocalArtist        string   `json:"local_artist"`
@@ -381,6 +388,8 @@ type AlbumCatalogMatchResponse struct {
 
 // ApplyCatalogTagsRequest — запрос на применение каталожных тегов к файлу.
 type ApplyCatalogTagsRequest struct {
+	requireVersion bool
+	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`
@@ -403,6 +412,7 @@ type ApplyCatalogAlbumRequest struct {
 
 // ApplyCatalogAlbumTrackItem — элемент списка треков при обновлении альбома из каталога.
 type ApplyCatalogAlbumTrackItem struct {
+	ExpectedVersion string `json:"expected_version"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`

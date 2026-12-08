@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"music-manager/internal/core/httputil"
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/services/censorcheck"
 )
@@ -61,7 +62,7 @@ func (m *Module) CensorshipRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var active bool
-	if err := a.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM censorship_runs WHERE state='running')").Scan(&active); err != nil {
+	if err := a.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM censorship_runs WHERE state IN ('running','queued','waiting'))").Scan(&active); err != nil {
 		httputil.RespondError(w, 500, "failed to read audit state")
 		return
 	}
@@ -137,18 +138,35 @@ func (m *Module) DecideCensorship(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Decision *string `json:"decision"`
-		Note     *string `json:"note"`
+		Decision              *string `json:"decision"`
+		Note                  *string `json:"note"`
+		ExpectedAudioHash     string  `json:"expected_audio_hash"`
+		ExpectedReferenceHash string  `json:"expected_reference_hash"`
 	}
 	if httputil.DecodeJSON(r, &body) != nil {
 		httputil.RespondError(w, 400, "invalid decision")
 		return
 	}
-	if e = m.service.censorship.saveDecision(r.Context(), id, body.Decision, body.Note); e != nil {
+	a := m.service.censorship
+	save := func() error {
+		if body.Decision == nil || *body.Decision == "" {
+			return a.saveDecision(r.Context(), id, body.Decision, body.Note)
+		}
+		if body.ExpectedAudioHash == "" {
+			return errCensorshipAudio
+		}
+		return a.saveVerifiedDecision(r.Context(), id, body.Decision, body.Note, body.ExpectedAudioHash, body.ExpectedReferenceHash)
+	}
+	if body.Decision != nil && *body.Decision != "" {
+		e = m.service.withStableMedia(r.Context(), save)
+	} else {
+		e = save()
+	}
+	if e != nil {
 		switch {
 		case errors.Is(e, sql.ErrNoRows):
 			httputil.RespondError(w, 404, "audit item not found")
-		case errors.Is(e, ErrAuditState):
+		case errors.Is(e, ErrAuditState), errors.Is(e, errCensorshipAudio), errors.Is(e, safefs.ErrMediaMutationBusy):
 			httputil.RespondError(w, 409, "Для решения нужен завершённый результат с аудиохэшем")
 		case errors.Is(e, errCensorshipInput):
 			httputil.RespondError(w, 400, "invalid decision")
@@ -175,6 +193,10 @@ func (m *Module) CensorshipAudio(w http.ResponseWriter, r *http.Request) {
 	path, hash, e := a.audioBinding(ctx, id, ref)
 	if e != nil {
 		respondCensorshipAudioError(w, e)
+		return
+	}
+	if expected := r.URL.Query().Get("expected_audio_hash"); expected != "" && expected != hash {
+		respondCensorshipAudioError(w, errCensorshipAudio)
 		return
 	}
 	f, info, e := a.verifiedAudio(ctx, path, hash)
@@ -234,7 +256,7 @@ func respondCensorshipAudioError(w http.ResponseWriter, err error) {
 		httputil.RespondError(w, 404, "audit item not found")
 	case errors.Is(err, errCensorshipInput):
 		httputil.RespondError(w, 400, "Укажите относительный путь к MP3 в медиатеке")
-	case errors.Is(err, errCensorshipAudio):
+	case errors.Is(err, errCensorshipAudio), errors.Is(err, safefs.ErrMediaMutationBusy):
 		httputil.RespondError(w, 409, errCensorshipAudio.Error())
 	default:
 		httputil.RespondError(w, 500, "failed to read audit evidence")
@@ -254,7 +276,9 @@ func (m *Module) RelinkCensorshipAudio(w http.ResponseWriter, r *http.Request) {
 		respondCensorshipAudioError(w, errCensorshipInput)
 		return
 	}
-	if err := m.service.censorship.relinkAudio(r.Context(), id, body.Role == "reference", body.Path); err != nil {
+	if err := m.service.withStableMedia(r.Context(), func() error {
+		return m.service.censorship.relinkAudio(r.Context(), id, body.Role == "reference", body.Path)
+	}); err != nil {
 		respondCensorshipAudioError(w, err)
 		return
 	}
@@ -313,4 +337,54 @@ func (m *Module) registerCensorshipRoutes(r chi.Router) {
 	r.Post("/censorship-items/{itemID}/relink", m.RelinkCensorshipAudio)
 	r.Get("/censorship-items/{itemID}/audio", m.CensorshipAudio)
 	r.Head("/censorship-items/{itemID}/audio", m.CensorshipAudio)
+}
+
+
+// Keep file verification and the database write inside the same read-only
+// media critical section. Acquire the index lock before the global media gate.
+type stableMediaReader interface {
+	WithStableMedia(context.Context, func() error) error
+}
+
+func (s *Service) withStableMedia(ctx context.Context, read func() error) error {
+	if index, ok := s.trackIndex.(stableMediaReader); ok {
+		return index.WithStableMedia(ctx, read)
+	}
+	if index, ok := s.scanner.(stableMediaReader); ok {
+		return index.WithStableMedia(ctx, read)
+	}
+	unlock, err := safefs.TryMediaMutation()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return read()
+}
+
+// Caller holds the media critical section. Verify both exact path bindings
+// and pass them to the conditional SQL write; a concurrent DB relink or
+// changed analysis cannot adopt an older verification.
+func (a *CensorshipAudit) saveVerifiedDecision(ctx context.Context, id int64, decision, note *string, audioHash, referenceHash string) error {
+	var paths [2]string
+	for i, expected := range []string{audioHash, referenceHash} {
+		path, hash, err := a.audioBinding(ctx, id, i == 1)
+		if err != nil {
+			return err
+		}
+		if hash != expected || (i == 0 && hash == "") {
+			return errCensorshipAudio
+		}
+		paths[i] = path
+		if hash != "" {
+			f, _, err := a.verifiedAudio(ctx, path, hash)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+		}
+	}
+	return a.saveDecision(ctx, id, decision, note, audioHash, referenceHash, paths[0], paths[1])
 }

@@ -18,6 +18,11 @@ x-path-items:
         schema:
           type: boolean
           default: false
+      - name: expected_audio_hash
+        in: query
+        required: false
+        schema:
+          type: string
       - name: Range
         in: header
         required: false
@@ -111,6 +116,11 @@ x-path-items:
         schema:
           type: boolean
           default: false
+      - name: expected_audio_hash
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: Заголовки аудиопотока (Accept-Ranges, Content-Length, Content-Type)
@@ -185,6 +195,10 @@ x-path-items:
                 note:
                   type: string
                   maxLength: 4000
+                expected_audio_hash:
+                  type: string
+                expected_reference_hash:
+                  type: string
       responses:
         '200':
           description: Решение сохранено; MP3 и теги не изменены
@@ -217,7 +231,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '409':
-          description: Для решения требуется завершённый элемент с аудиохэшем
+          description: Для решения требуется актуальный завершённый элемент с совпадающими аудиохэшами
           content:
             application/json:
               schema:

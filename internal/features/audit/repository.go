@@ -462,7 +462,7 @@ func (r *Repository) SetTrackLyricsStatusAndResolve(ctx context.Context, path, k
 }
 
 func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]MissingCoverItem, error) {
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 100
 	}
 	query := `
@@ -472,6 +472,7 @@ func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]M
 	LEFT JOIN tracks t ON t.album_id = al.id
 	WHERE al.has_cover = 0
 	GROUP BY al.id
+	ORDER BY al.id
 	LIMIT ?;
 	`
 	rows, err := r.db.QueryContext(ctx, query, limit)
@@ -489,7 +490,7 @@ func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]M
 			list = append(list, it)
 		}
 	}
-	return list, nil
+	return list, rows.Err()
 }
 
 func (r *Repository) UpdateAlbumCover(ctx context.Context, folderPath, coverPath, mime string) error {

@@ -206,6 +206,12 @@ func writeJobSnapshot(ctx context.Context, tx *sql.Tx, snap *Job, query string, 
 	if snap.selectionCorrupt {
 		return ErrCorruptJobSelection
 	}
+	if snap.IsBackfill && snap.TargetAlbumPath != nil && *snap.TargetAlbumPath != "" &&
+		(snap.Status == StatusQueued || snap.CleanupPending == cleanupRetry) {
+		if err := reserveBackfill(ctx, tx, snap); err != nil {
+			return err
+		}
+	}
 	var backfill any
 	if snap.Backfill != nil {
 		payload, err := json.Marshal(snap.Backfill)
@@ -566,4 +572,80 @@ func (r *Repository) albumArtistForFolder(ctx context.Context, folder string) (*
 		return nil, err
 	}
 	return &id, nil
+}
+
+
+// reserveBackfill runs before every persisted queued backfill, including
+// retries and the manual release picker. The no-op write acquires SQLite's
+// writer lock before inspecting the index, pending intents, and queue.
+func reserveBackfill(ctx context.Context, tx *sql.Tx, job *Job) error {
+	folder := *job.TargetAlbumPath
+	if _, err := tx.ExecContext(ctx, `UPDATE albums SET catalog_revision=catalog_revision WHERE folder_path=?`, folder); err != nil {
+		return err
+	}
+	var pending bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS(SELECT 1 FROM library_index_pending p
+			WHERE ?1='.' OR p.target_path=?1
+			OR substr(p.target_path,1,length(?1)+1)=?1||'/'
+			OR (p.delete_kind=2 AND substr(?1,1,length(p.target_path)+1)=p.target_path||'/')
+			OR (p.source_is_staging=0 AND (p.source_path=?1
+				OR substr(p.source_path,1,length(?1)+1)=?1||'/'
+				OR substr(?1,1,length(p.source_path)+1)=p.source_path||'/')))
+	`, folder).Scan(&pending)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return db.ErrCatalogAlbumChanged
+	}
+	var active bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM download_jobs
+		WHERE id<>? AND is_backfill=1 AND target_album_path=? AND status IN
+		('QUEUED','WAITING_SOURCE','RESOLVING','DOWNLOADING','CONVERTING','TAGGING',
+		 'READY','PARTIAL_READY','CLEANUP_RETRY','CLEANUP_DELETE'))`, job.ID, folder).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if active {
+		return db.ErrCatalogAlbumChanged
+	}
+	var albumID int64
+	var albumDeezerID string
+	var checked bool
+	err = tx.QueryRowContext(ctx, `SELECT id, COALESCE(deezer_id,''), catalog_checked_at IS NOT NULL
+		FROM albums WHERE folder_path=?`, folder).Scan(&albumID, &albumDeezerID, &checked)
+	// The separate explicit manual mapping flow supports unindexed releases.
+	// It still reserves the target against other queued/unimported jobs.
+	if job.Source == "release_picker" && (errors.Is(err, sql.ErrNoRows) || (err == nil && !checked)) {
+		return nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.ErrCatalogAlbumChanged
+	}
+	if err != nil {
+		return err
+	}
+	if job.Backfill == nil || len(job.Backfill.Positions) == 0 {
+		return db.ErrCatalogAlbumChanged
+	}
+	if albumDeezerID != "" && job.Backfill.AlbumID != "" && albumDeezerID != job.Backfill.AlbumID {
+		return db.ErrCatalogAlbumChanged
+	}
+	gaps, err := db.ReleaseTracklist(ctx, tx, albumID, true)
+	if err != nil {
+		return err
+	}
+	missing := make(map[db.TrackPosition]string, len(gaps))
+	for _, gap := range gaps {
+		missing[gap.TrackPosition] = gap.DeezerID
+	}
+	seen := make(map[db.TrackPosition]bool)
+	for _, selection := range job.Backfill.Positions {
+		if seen[selection.TrackPosition] || selection.DeezerID == "" || missing[selection.TrackPosition] != selection.DeezerID {
+			return db.ErrCatalogAlbumChanged
+		}
+		seen[selection.TrackPosition] = true
+	}
+	return nil
 }

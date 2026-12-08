@@ -327,8 +327,22 @@ func (m *Module) NonEnGenres(w http.ResponseWriter, r *http.Request) {
 
 // RetagGenres handles POST /files/audit/retag-genres, POST /api/audit/retag-genres
 func (m *Module) RetagGenres(w http.ResponseWriter, r *http.Request) {
-	resp, err := m.service.RetagGenres(r.Context())
+	var selected []NonEnGenreItem
+	query := r.URL.Query()
+	if query.Has("path") || query.Has("current_genre") {
+		path, current := query.Get("path"), query.Get("current_genre")
+		if path == "" || current == "" {
+			httputil.RespondError(w, http.StatusBadRequest, "path and current_genre must both be provided")
+			return
+		}
+		selected = append(selected, NonEnGenreItem{Path: path, CurrentGenre: current})
+	}
+	resp, err := m.service.RetagGenres(r.Context(), selected...)
 	if err != nil {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, "Запись жанра изменилась. Обновите аудит.")
+			return
+		}
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -403,8 +417,20 @@ func (m *Module) DownloadMissing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && (req.Path == "" || len(req.Positions) == 0) {
+		httputil.RespondError(w, http.StatusBadRequest, "explicit missing positions required")
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && (req.DeezerAlbumID == nil || *req.DeezerAlbumID == "") {
+		httputil.RespondError(w, http.StatusConflict, "Повторите сверку: требуется идентификатор подтверждённого релиза")
+		return
+	}
 	jobs, err := m.service.DownloadMissing(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, ErrAuditConflict) || errors.Is(err, db.ErrCatalogAlbumChanged) {
+			httputil.RespondError(w, http.StatusConflict, "Каталог или очередь изменились. Повторите сверку.")
+			return
+		}
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -438,10 +464,13 @@ func (m *Module) FixTagIssue(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
+	req.requireVersion = true
 
 	tags, err := m.service.FixTagIssue(r.Context(), req)
 	if err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, err.Error())
+		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied")
 		} else if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "file not found in sandbox")
@@ -539,9 +568,12 @@ func (m *Module) ApplyCatalogTags(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
+	req.requireVersion = true
 
 	if err := m.service.ApplyCatalogTags(r.Context(), req); err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, err.Error())
+		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied")
 		} else if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "file not found")

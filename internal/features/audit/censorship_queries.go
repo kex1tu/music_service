@@ -151,7 +151,7 @@ func (a *CensorshipAudit) Items(ctx context.Context, run, verdict string, limit,
 		)
 		SELECT i.id,i.file_path,i.reference_path,coalesce(i.current_file_path,i.file_path),
 		       coalesce(i.current_reference_path,i.reference_path),i.state,i.verdict,i.result_json,
-		       i.error,i.manual_decision,i.manual_note,i.manual_audio_hash,i.audio_hash,
+		       i.error,i.manual_decision,i.manual_note,i.manual_audio_hash,i.manual_reference_audio_hash,i.audio_hash,
 		       coalesce(i.decided_at,''),p.run_id,p.manual_decision,p.decided_at
 		FROM page i LEFT JOIN censorship_items p ON p.id=(
 			SELECT prior.id FROM censorship_items prior
@@ -168,10 +168,10 @@ func (a *CensorshipAudit) Items(ctx context.Context, run, verdict string, limit,
 	out := []CensorshipItem{}
 	for rows.Next() {
 		var i CensorshipItem
-		var raw, manualHash, audioHash string
+		var raw, manualHash, manualReferenceHash, audioHash string
 		var priorRun, priorDecision, priorDate sql.NullString
 		if err := rows.Scan(&i.ID, &i.Path, &i.Reference, &i.CurrentPath, &i.CurrentReference, &i.State,
-			&i.Verdict, &raw, &i.Error, &i.Decision, &i.Note, &manualHash, &audioHash, &i.DecidedAt,
+			&i.Verdict, &raw, &i.Error, &i.Decision, &i.Note, &manualHash, &manualReferenceHash, &audioHash, &i.DecidedAt,
 			&priorRun, &priorDecision, &priorDate); err != nil {
 			return nil, err
 		}
@@ -183,7 +183,8 @@ func (a *CensorshipAudit) Items(ctx context.Context, run, verdict string, limit,
 				i.Result.Evidence[j].Reference = i.CurrentReference
 			}
 		}
-		i.DecisionVerified = i.Decision != "" && manualHash != "" && manualHash == audioHash
+		i.DecisionVerified = i.State == "done" && i.Decision != "" && manualHash != "" && manualHash == audioHash &&
+			manualReferenceHash == i.Result.ReferenceAudioHash
 		if priorRun.Valid {
 			i.PreviousDecision = &CensorshipDecision{RunID: priorRun.String, Decision: priorDecision.String, DecidedAt: priorDate.String}
 		}
@@ -196,7 +197,7 @@ func (a *CensorshipAudit) Decide(ctx context.Context, id int64, decision, note s
 	return a.saveDecision(ctx, id, &decision, &note)
 }
 
-func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, note *string) error {
+func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, note *string, expected ...string) error {
 	if decision != nil {
 		switch *decision {
 		case "confirmed_censored", "cleared", "uncertain", "":
@@ -207,15 +208,28 @@ func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, 
 	if note != nil && utf8.RuneCountInString(*note) > 4000 {
 		return fmt.Errorf("%w: note too long", errCensorshipInput)
 	}
+	var audioHash, referenceHash, targetPath, referencePath *string
+	if len(expected) >= 2 {
+		audioHash, referenceHash = &expected[0], &expected[1]
+	}
+	if len(expected) == 4 {
+		targetPath, referencePath = &expected[2], &expected[3]
+	}
 	res, err := a.db.ExecContext(ctx, `
 		UPDATE censorship_items
 		SET manual_note=coalesce(?2,manual_note),
 		    manual_decision=coalesce(?1,manual_decision),
 		    manual_audio_hash=CASE WHEN ?1 IS NULL THEN manual_audio_hash WHEN ?1='' THEN '' ELSE audio_hash END,
+		    manual_reference_audio_hash=CASE WHEN ?1 IS NULL THEN manual_reference_audio_hash WHEN ?1='' THEN ''
+		        ELSE coalesce(json_extract(result_json,'$.reference_audio_hash'),'') END,
 		    decided_at=CASE WHEN ?1 IS NULL THEN decided_at WHEN ?1='' THEN NULL
 				ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now') END
-		WHERE id=?3 AND (?1 IS NULL OR ?1='' OR (state='done' AND audio_hash!=''))
-	`, decision, note, id)
+		WHERE id=?3 AND (?1 IS NULL OR ?1='' OR (state='done' AND audio_hash!=''
+		  AND (?4 IS NULL OR audio_hash=?4)
+		  AND (?5 IS NULL OR coalesce(json_extract(result_json,'$.reference_audio_hash'),'')=?5)
+		  AND (?6 IS NULL OR coalesce(current_file_path,file_path)=?6)
+		  AND (?7 IS NULL OR coalesce(current_reference_path,reference_path)=?7)))
+	`, decision, note, id, audioHash, referenceHash, targetPath, referencePath)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ var (
 	ErrBatchAlreadyRunning = errors.New("batch operation is already running")
 	ErrSandboxViolation    = errors.New("path traversal attempt outside sandbox root")
 	ErrInvalidRequest      = errors.New("invalid request parameters")
+	ErrAuditConflict       = errors.New("audit selection is stale; refresh before retrying")
 )
 
 // ServiceConfig defines dependencies for constructing the Audit service.

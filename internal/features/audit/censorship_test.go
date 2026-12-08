@@ -96,7 +96,18 @@ func TestCensorshipQueueEvidenceCacheAndReadOnly(t *testing.T) {
 	}
 	defer a.Close()
 	full, _ := sb.Resolve("track.mp3", false)
-	before, _ := safefs.ReadFile(full)
+	before, e := safefs.ReadFile(full)
+	if e != nil {
+		t.Fatal(e)
+	}
+	lrc, e := sb.Resolve("track.lrc", false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	beforeLyrics, e := safefs.ReadFile(lrc)
+	if e != nil {
+		t.Fatal(e)
+	}
 	id, e := a.Start(context.Background(), CensorshipOptions{Paths: []string{"track.mp3"}, Provider: "gemini"})
 	if e != nil {
 		t.Fatal(e)
@@ -115,6 +126,18 @@ func TestCensorshipQueueEvidenceCacheAndReadOnly(t *testing.T) {
 	}
 	if e = a.Decide(context.Background(), items[0].ID, "confirmed_censored", "manual fixture"); e != nil {
 		t.Fatal(e)
+	}
+	decided, e := a.Items(context.Background(), id, "", 100, 0)
+	if e != nil || len(decided) != 1 || decided[0].Decision != "confirmed_censored" || decided[0].Note != "manual fixture" || !decided[0].DecisionVerified {
+		t.Fatalf("decision not persisted: %+v err=%v", decided, e)
+	}
+	afterDecision, e := safefs.ReadFile(full)
+	if e != nil || sha256.Sum256(before) != sha256.Sum256(afterDecision) {
+		t.Fatal("manual decision modified audio or audio is unreadable")
+	}
+	afterLyrics, e := safefs.ReadFile(lrc)
+	if e != nil || sha256.Sum256(beforeLyrics) != sha256.Sum256(afterLyrics) {
+		t.Fatal("audit or manual decision modified lyrics or lyrics are unreadable")
 	}
 	// Changing ID3 must neither invalidate the audio digest nor repeat transcription.
 	if e = id3.WriteTags(full, id3.TrackTags{Title: "New title", Artist: "Fixture"}, nil); e != nil {

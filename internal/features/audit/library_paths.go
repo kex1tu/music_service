@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/organizer"
 )
@@ -20,11 +22,14 @@ func (s *Service) FixPath(ctx context.Context, relPath string, overwrite bool) (
 		return nil, errors.New("music sandbox not initialized")
 	}
 
-	fullPath, err := s.musicSandbox.Resolve(relPath, false)
+	fullPath, err := s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullPath); err != nil || !info.Mode().IsRegular() {
+		return nil, ErrFileNotFound
+	}
 	tags, err := id3.ReadTags(fullPath, relPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read tags: %w", err)
@@ -51,7 +56,7 @@ func (s *Service) FixPath(ctx context.Context, relPath string, overwrite bool) (
 		targetRel = filepath.Join(artist, album, fmt.Sprintf("%02d. %s.mp3", tags.TrackNumber, tags.Title))
 	}
 
-	targetFull, err := s.musicSandbox.Resolve(targetRel, true)
+	targetFull, err := s.musicSandbox.Resolve(targetRel, true, sandbox.LiteralPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: failed to resolve target %s: %v", ErrSandboxViolation, targetRel, err)
 	}
@@ -89,12 +94,18 @@ func (s *Service) FixAllPaths(ctx context.Context) (*FixAllPathsResponse, error)
 	oldDirs := make(map[string]bool)
 
 	for _, p := range paths {
-		fullPath, err := s.musicSandbox.Resolve(p.FilePath, false)
+		fullPath, err := s.musicSandbox.Resolve(p.FilePath, false, sandbox.LiteralPath)
 		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", p.FilePath, err))
 			continue
 		}
-		targetFull, err := s.musicSandbox.Resolve(p.SuggestedPath, true)
+		if _, err := safefs.Stat(fullPath); err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", p.FilePath, err))
+			continue
+		}
+		targetFull, err := s.musicSandbox.Resolve(p.SuggestedPath, true, sandbox.LiteralPath)
 		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", p.FilePath, err))
 			continue
 		}
 
@@ -134,12 +145,18 @@ func (s *Service) Reorganize(ctx context.Context) (*ReorganizeLibraryResponse, e
 
 	for _, tr := range paths {
 		if tr.SuggestedPath != tr.FilePath {
-			srcFull, err := s.musicSandbox.Resolve(tr.FilePath, false)
+			srcFull, err := s.musicSandbox.Resolve(tr.FilePath, false, sandbox.LiteralPath)
 			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", tr.FilePath, err))
 				continue
 			}
-			dstFull, err := s.musicSandbox.Resolve(tr.SuggestedPath, true)
+			if _, err := safefs.Stat(srcFull); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", tr.FilePath, err))
+				continue
+			}
+			dstFull, err := s.musicSandbox.Resolve(tr.SuggestedPath, true, sandbox.LiteralPath)
 			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", tr.FilePath, err))
 				continue
 			}
 
@@ -184,7 +201,7 @@ func (s *Service) NormalizeNavidrome(ctx context.Context) (*NavidromeReport, err
 	var indexFailures []error
 	if s.trackIndex == nil && s.scanner != nil {
 		onTrack = func(relPath string) {
-			full, err := s.musicSandbox.Resolve(relPath, false)
+			full, err := s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
 			if err == nil {
 				err = s.scanner.IndexFile(full, relPath)
 			}
