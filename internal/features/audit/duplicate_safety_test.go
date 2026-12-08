@@ -397,3 +397,37 @@ func TestAudit_ConcurrentDuplicateResolutionDeletesOnlyOnce(t *testing.T) {
 		t.Fatalf("selected duplicate should be removed: %v", err)
 	}
 }
+
+func TestAudit_LegacyFixRejectsExplicitEmptySelection(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	first := env.CreateDummyMP3("Album/Intro.mp3", "Intro", "Artist", "Album")
+	second := env.CreateDummyMP3("Album/Intro (1).mp3", "Intro", "Artist", "Album")
+	audio, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, audio, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil).ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, paths := range []any{[]string{}, nil} {
+		resp := env.PostJSON("/files/audit/duplicates/fix", map[string]any{
+			"group_key": "Album::intro", "paths_to_delete": paths,
+		})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("unexpected status: %d", resp.StatusCode)
+		}
+		var result audit.FixDuplicatesResponse
+		env.DecodeJSON(resp, &result)
+		if result.Success || result.DeletedCount != 0 || len(result.Errors) == 0 {
+			t.Fatalf("empty selection accepted: %+v", result)
+		}
+		for _, path := range []string{first, second} {
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("file lost: %s: %v", path, err)
+			}
+		}
+	}
+}

@@ -83,6 +83,9 @@ func (s *Service) FixDuplicates(ctx context.Context, pathsToDelete []string) (*F
 // Each selected group must retain at least one track; the organizer then checks
 // audio and sidecar hashes before removing any selected copy.
 func (s *Service) FixSelectedDuplicates(ctx context.Context, groupKey string, pathsToDelete []string) (*FixDuplicatesResponse, error) {
+	if len(pathsToDelete) == 0 {
+		return rejectedDuplicateSelection("paths_to_delete must not be empty"), nil
+	}
 	duplicateMutationMu.Lock()
 	defer duplicateMutationMu.Unlock()
 

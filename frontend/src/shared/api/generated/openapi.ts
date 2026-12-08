@@ -16072,7 +16072,7 @@ export interface components {
             album_path?: string;
             paths_to_delete?: string[];
         };
-        /** @description review_groups counts groups left intact because audio or sidecars differ; errors report invalid or failed selections. deleted_files lists only files actually removed. */
+        /** @description review_groups counts groups not fully resolved, including content conflicts and partial failures; errors report invalid or failed selections. deleted_files lists only files actually removed. */
         FixDuplicatesResponse: {
             review_groups?: number;
             success: boolean;

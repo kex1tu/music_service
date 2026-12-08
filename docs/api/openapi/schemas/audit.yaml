@@ -307,12 +307,16 @@ x-schemas:
     properties:
       group_key:
         type: string
+        minLength: 1
       album_path:
         type: string
       paths_to_delete:
         type: array
+        minItems: 1
+        uniqueItems: true
         items:
           type: string
+          minLength: 1
   ResolveDuplicatesRequest:
     type: object
     description: Current duplicate group, one surviving path, and unique paths to remove from that group. Audio and sidecars must match before removal.
@@ -320,15 +324,20 @@ x-schemas:
     properties:
       group_key:
         type: string
+        minLength: 1
       keep_path:
         type: string
+        minLength: 1
       paths_to_delete:
         type: array
+        minItems: 1
+        uniqueItems: true
         items:
           type: string
+          minLength: 1
   FixDuplicatesResponse:
     type: object
-    description: review_groups counts groups left intact because audio or sidecars differ; errors report invalid or failed selections. deleted_files lists only files actually removed.
+    description: review_groups counts groups not fully resolved, including content conflicts and partial failures; errors report invalid or failed selections. deleted_files lists only files actually removed.
     required:
     - success
     - deleted_count

@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -157,7 +158,11 @@ func (m *Module) Duplicates(w http.ResponseWriter, r *http.Request) {
 
 // FixDuplicates handles POST /files/audit/duplicates/fix, POST /duplicates/fix, POST /api/duplicates/fix
 func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
-	var req FixDuplicatesRequest
+	// Only an absent paths_to_delete field selects the automatic legacy mode.
+	var req struct {
+		GroupKey      string          `json:"group_key"`
+		PathsToDelete json.RawMessage `json:"paths_to_delete"`
+	}
 	if err := httputil.DecodeJSON(r, &req); err != nil {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid json")
 		return
@@ -165,10 +170,19 @@ func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
 
 	var res *FixDuplicatesResponse
 	var err error
-	if len(req.PathsToDelete) == 0 {
+	if req.PathsToDelete == nil {
 		res, err = m.service.FixDuplicateGroup(r.Context(), req.GroupKey)
 	} else {
-		res, err = m.service.FixSelectedDuplicates(r.Context(), req.GroupKey, req.PathsToDelete)
+		var paths []string
+		if err := json.Unmarshal(req.PathsToDelete, &paths); err != nil {
+			httputil.RespondError(w, http.StatusBadRequest, "invalid paths_to_delete")
+			return
+		}
+		if len(paths) == 0 {
+			httputil.RespondJSON(w, http.StatusOK, rejectedDuplicateSelection("paths_to_delete must not be empty"))
+			return
+		}
+		res, err = m.service.FixSelectedDuplicates(r.Context(), req.GroupKey, paths)
 	}
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())

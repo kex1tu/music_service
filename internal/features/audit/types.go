@@ -96,7 +96,7 @@ type DuplicatesResponse struct {
 type FixDuplicatesRequest struct {
 	GroupKey      string   `json:"group_key,omitempty"`
 	AlbumPath     string   `json:"album_path,omitempty"`
-	PathsToDelete []string `json:"paths_to_delete"`
+	PathsToDelete []string `json:"paths_to_delete,omitempty"`
 }
 
 // ResolveDuplicatesRequest — запрос на разрешение конкретной группы дубликатов.

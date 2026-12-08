@@ -122,8 +122,27 @@ document.addEventListener('alpine:init', () => {
 
         async executeDeleteConfirm() {
             const item = this.deleteConfirmData;
-            if (!item) return;
+            if (!item || item.busy) return;
+            item.busy = true;
             try {
+                if (item.duplicateResolution) {
+                    const res = await window.api.raw('/api/audit/duplicates/resolve', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item.duplicateResolution),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || data.detail || data.message || 'Ошибка проверки копии');
+                    const review = data.review_groups || 0;
+                    const errors = (data.errors || []).join('; ');
+                    this.toast(`Удалено копий — ${data.deleted_count}${review ? `. Групп для ручной проверки — ${review}` : ''}${errors ? `. ${errors}` : ''}`,
+                        data.success !== true ? 'error' : review ? 'warning' : 'success');
+                    this.activeModal = null;
+                    this.deleteConfirmData = null;
+                    if (item.onDeleted) await item.onDeleted();
+                    window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' }));
+                    return;
+                }
                 if (item.paths && Array.isArray(item.paths) && item.paths.length > 0) {
                     if (window.api && window.api.files) {
                         await window.api.files.deleteBatch(item.paths);
@@ -160,6 +179,8 @@ document.addEventListener('alpine:init', () => {
                 window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' }));
             } catch (e) {
                 this.toast(`Ошибка: ${e.message}`, 'error');
+            } finally {
+                item.busy = false;
             }
         },
 

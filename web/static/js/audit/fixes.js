@@ -161,7 +161,8 @@ window.AuditFixes = {
                 const data = await res.json();
                 const review = data.review_groups || 0;
                 const suffix = review ? `. Групп для ручной проверки — ${review}` : '';
-                Alpine.store('app').toast(`Удалено копий — ${data.deleted_count}${suffix}`, review ? 'warning' : 'success');
+                const errors = (data.errors || []).join('; ');
+                Alpine.store('app').toast(`Удалено копий — ${data.deleted_count}${suffix}${errors ? `. ${errors}` : ''}`, data.success !== true ? 'error' : review ? 'warning' : 'success');
                 if (this.loadDuplicates) await this.loadDuplicates();
                 if (this.loadSummary) await this.loadSummary();
                 window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' }));
@@ -194,7 +195,8 @@ window.AuditFixes = {
                 const data = await res.json();
                 const review = data.review_groups || 0;
                 const suffix = review ? `. Групп для ручной проверки — ${review}` : '';
-                Alpine.store('app').toast(`Удалено копий — ${data.deleted_count}${suffix}`, review ? 'warning' : 'success');
+                const errors = (data.errors || []).join('; ');
+                Alpine.store('app').toast(`Удалено копий — ${data.deleted_count}${suffix}${errors ? `. ${errors}` : ''}`, data.success !== true ? 'error' : review ? 'warning' : 'success');
                 if (this.loadDuplicates) await this.loadDuplicates();
                 if (this.loadSummary) await this.loadSummary();
                 window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: '' }));
@@ -219,13 +221,26 @@ window.AuditFixes = {
         window.dispatchEvent(new CustomEvent('refresh-file-manager', { detail: path }));
     },
 
-    promptDeleteDuplicate(track) {
-        Alpine.store('app').deleteConfirmData = {
-            path: track.path,
-            name: track.title || track.path.split('/').pop(),
-            isDirectory: false,
+    promptDeleteDuplicate(group, track) {
+        const keep = group.tracks.find(candidate => candidate.path !== track.path);
+        const app = Alpine.store('app');
+        if (!group.key || !keep || !track.path || !keep.path) {
+            app.toast('Группа дубликатов устарела. Обновите список.', 'error');
+            return;
+        }
+        app.deleteConfirmData = {
+            name: track.filename || track.path,
+            duplicateResolution: {
+                group_key: group.key,
+                keep_path: keep.path,
+                paths_to_delete: [track.path],
+            },
+            onDeleted: async () => {
+                if (this.loadDuplicates) await this.loadDuplicates();
+                if (this.loadSummary) await this.loadSummary();
+            },
         };
-        Alpine.store('app').activeModal = 'delete_confirm';
+        app.activeModal = 'delete_confirm';
     },
 
     async normalizeNavidrome() {
