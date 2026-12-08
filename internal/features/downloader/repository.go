@@ -567,3 +567,63 @@ func (r *Repository) albumArtistForFolder(ctx context.Context, folder string) (*
 	}
 	return &id, nil
 }
+
+
+// createVerifiedBackfillJob validates the persisted catalog and active queue in
+// the same SQLite write transaction that creates the job. A concurrent catalog
+// or index update cannot slip between checking the gaps and inserting the job.
+func (r *Repository) createVerifiedBackfillJob(ctx context.Context, job *Job) error {
+	if job.TargetAlbumPath == nil || job.Backfill == nil || len(job.Backfill.Positions) == 0 {
+		return db.ErrCatalogAlbumChanged
+	}
+	folder := *job.TargetAlbumPath
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var albumID int64
+	var albumDeezerID string
+	err = tx.QueryRowContext(ctx, `UPDATE albums SET catalog_revision=catalog_revision
+		WHERE folder_path=? AND NOT EXISTS (
+			SELECT 1 FROM library_index_pending p WHERE
+			p.target_path=albums.folder_path OR substr(p.target_path,1,length(albums.folder_path)+1)=albums.folder_path||'/'
+			OR (albums.folder_path='.' AND instr(p.target_path,'/')=0))
+		RETURNING id, COALESCE(deezer_id,'')`, folder).Scan(&albumID, &albumDeezerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.ErrCatalogAlbumChanged
+	}
+	if err != nil {
+		return err
+	}
+	if albumDeezerID != "" && albumDeezerID != job.Backfill.AlbumID {
+		return db.ErrCatalogAlbumChanged
+	}
+	gaps, err := db.ReleaseTracklist(ctx, tx, albumID, true)
+	if err != nil {
+		return err
+	}
+	missing := make(map[db.TrackPosition]string, len(gaps))
+	for _, gap := range gaps {
+		missing[gap.TrackPosition] = gap.DeezerID
+	}
+	for _, selection := range job.Backfill.Positions {
+		if selection.DeezerID == "" || missing[selection.TrackPosition] != selection.DeezerID {
+			return db.ErrCatalogAlbumChanged
+		}
+	}
+	var active bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM download_jobs
+		WHERE is_backfill=1 AND target_album_path=? AND status IN
+		('QUEUED','WAITING_SOURCE','RESOLVING','DOWNLOADING','CONVERTING','TAGGING'))`, folder).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if active {
+		return db.ErrCatalogAlbumChanged
+	}
+	if err := writeJobSnapshot(ctx, tx, job.Snapshot(), insertJobSQL, true); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

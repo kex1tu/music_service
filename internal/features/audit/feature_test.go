@@ -596,3 +596,26 @@ func TestAuditRejectsStaleTagProposal(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAuditExplicitBackfillRequiresFreshCatalog(t *testing.T) {
+	env, _, starter := setupAuditTest(t)
+	rel := "Artist/Album"
+	env.CreateDummyMP3(rel+"/01.mp3", "Track", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.DB.Conn().Exec("UPDATE albums SET deezer_id='44', catalog_checked_at=CURRENT_TIMESTAMP, is_complete=0"); err != nil {
+		t.Fatal(err)
+	}
+	req := audit.DownloadMissingRequest{Path: rel, Positions: []db.BackfillSelection{
+		{TrackPosition: db.ReleasePosition(1, 2), DeezerID: "442"},
+	}}
+	// No provider is configured in this fixture: a stale successful
+	// catalog snapshot must not be used to queue explicit positions.
+	resp := env.PostJSON("/api/audit/incomplete-albums/download-missing", req)
+	if resp.StatusCode != http.StatusConflict || len(starter.calls) != 0 {
+		t.Fatalf("stale catalog queued: status=%d calls=%v", resp.StatusCode, starter.calls)
+	}
+}

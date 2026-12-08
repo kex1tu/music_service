@@ -1321,6 +1321,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка постановки задач бэкфилла */
                 500: {
                     headers: {
@@ -7827,6 +7836,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка постановки задач бэкфилла */
                 500: {
                     headers: {
@@ -11510,6 +11528,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Ошибка постановки задач бэкфилла */

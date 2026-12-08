@@ -311,6 +311,25 @@ func (s *Service) CreateBackfillJob(
 		}
 		job.ArtistID = id
 	}
+	if len(positions) > 0 && targetAlbumPath != "" && s.repo != nil {
+		s.jobsMu.Lock()
+		defer s.jobsMu.Unlock()
+		for _, existing := range s.jobs {
+			snap := existing.Snapshot()
+			if snap.IsBackfill && snap.TargetAlbumPath != nil && *snap.TargetAlbumPath == targetAlbumPath {
+				switch snap.Status {
+				case StatusQueued, StatusWaitingSource, StatusResolving, StatusDownloading, StatusConverting, StatusTagging:
+					return nil, db.ErrCatalogAlbumChanged
+				}
+			}
+		}
+		if err := s.repo.createVerifiedBackfillJob(ctx, job); err != nil {
+			return nil, err
+		}
+		s.registerJobLocked(job)
+		s.wakeWorker()
+		return job, nil
+	}
 	return s.enqueueNewJob(ctx, job)
 }
 

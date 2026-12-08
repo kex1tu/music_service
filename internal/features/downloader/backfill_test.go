@@ -1,7 +1,9 @@
 package downloader
 
 import (
+	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"music-manager/internal/core/sandbox"
@@ -121,5 +123,61 @@ func TestManualReleaseBackfillPersistsOnlyItsCatalogPositions(t *testing.T) {
 	_, tracks, err = svc.resolveBackfill(ctx, job)
 	if err != nil || len(tracks) != 1 || tracks[0].TrackID != "dz_442" || tracks[0].AudioSourceURL != source {
 		t.Fatalf("confirmed gap lost its selected source: %+v, %v", tracks, err)
+	}
+}
+
+
+func TestVerifiedBackfillQueueRejectsStaleAndConcurrentSelections(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(filepath.Join(t.TempDir(), "backfill.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	_, err = database.Conn().ExecContext(ctx, `
+		INSERT INTO artists (id, name, clean_name) VALUES (1, 'Band', 'band');
+		INSERT INTO albums (id, artist_id, title, clean_title, folder_path, deezer_id, catalog_checked_at)
+		VALUES (1, 1, 'Live', 'live', 'Live', '44', CURRENT_TIMESTAMP);
+		INSERT INTO release_tracklist (album_id, title, artist_id, artist_credit, track_number, disc_number, deezer_id, is_present)
+		VALUES (1, 'Intro', 1, 'Band', 1, 1, '441', 1), (1, 'Outro', 1, 'Band', 1, 2, '442', 0);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(database.Conn())
+	svc := NewService(ServiceConfig{Repo: repo})
+	t.Cleanup(func() { _ = svc.Close() })
+	create := func(disc int, id string) (*Job, error) {
+		return svc.CreateBackfillJob(ctx, "Live", "Live", "Band", "44", nil, nil,
+			db.BackfillSelection{TrackPosition: db.ReleasePosition(disc, 1), DeezerID: id})
+	}
+	for _, stale := range []struct{ disc int; id string }{{1, "441"}, {2, "old"}} {
+		if _, err := create(stale.disc, stale.id); !errors.Is(err, db.ErrCatalogAlbumChanged) {
+			t.Fatalf("stale selection accepted: %+v %v", stale, err)
+		}
+	}
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for range 2 {
+		wg.Go(func() {
+			_, err := create(2, "442")
+			results <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	success, conflicts := 0, 0
+	for err := range results {
+		if err == nil {
+			success++
+		} else if errors.Is(err, db.ErrCatalogAlbumChanged) {
+			conflicts++
+		} else {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := repo.GetAllJobs(ctx)
+	if err != nil || success != 1 || conflicts != 1 || len(jobs) != 1 {
+		t.Fatalf("queue: success=%d conflicts=%d jobs=%d err=%v", success, conflicts, len(jobs), err)
 	}
 }

@@ -70,12 +70,26 @@ func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, se
 			position.DeezerID = deezerTrackID(position.DeezerURL)
 		}
 	}
-	if s.repo == nil || folder == "" || len(selection.Positions) > 0 {
+	if s.repo == nil || folder == "" {
 		return nil
 	}
 	missing, err := s.repo.GetMissingTracksForAlbum(ctx, folder)
 	if err != nil {
 		return err
+	}
+	if len(selection.Positions) > 0 {
+		gaps := make(map[db.TrackPosition]db.BackfillSelection, len(missing))
+		for _, gap := range missing {
+			gaps[gap.TrackPosition] = gap.BackfillSelection
+		}
+		for i, selected := range selection.Positions {
+			gap, ok := gaps[selected.TrackPosition]
+			if !ok || selected.DeezerID == "" || selected.DeezerID != gap.DeezerID {
+				return db.ErrCatalogAlbumChanged
+			}
+			selection.Positions[i] = gap
+		}
+		return nil
 	}
 	var positions []db.BackfillSelection
 	numbers := make(map[int]bool)

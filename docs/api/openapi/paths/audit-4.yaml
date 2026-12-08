@@ -261,6 +261,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Каталог, отсутствующие позиции или активная задача изменились
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка постановки задач бэкфилла
           content:

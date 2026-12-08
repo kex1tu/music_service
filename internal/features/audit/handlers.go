@@ -417,8 +417,16 @@ func (m *Module) DownloadMissing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && (req.Path == "" || len(req.Positions) == 0) {
+		httputil.RespondError(w, http.StatusBadRequest, "explicit missing positions required")
+		return
+	}
 	jobs, err := m.service.DownloadMissing(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, ErrAuditConflict) || errors.Is(err, db.ErrCatalogAlbumChanged) {
+			httputil.RespondError(w, http.StatusConflict, "Каталог или очередь изменились. Повторите сверку.")
+			return
+		}
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
