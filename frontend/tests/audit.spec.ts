@@ -45,10 +45,11 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-test('eight metrics navigate to lists and duplicate candidates stay read-only until KEX-34 is integrated', async ({
+test('eight metrics navigate to lists and duplicate resolution keeps an explicit file', async ({
   page,
 }) => {
-  let resolutionRequests = 0
+  let resolution: unknown = null
+  let reviewRequired = false
   await page.route('**/api/audit/duplicates', (route) =>
     route.fulfill({
       json: {
@@ -69,8 +70,15 @@ test('eight metrics navigate to lists and duplicate candidates stay read-only un
     }),
   )
   await page.route('**/api/audit/duplicates/resolve', (route) => {
-    resolutionRequests += 1
-    return route.fulfill({ status: 500 })
+    resolution = route.request().postDataJSON()
+    return route.fulfill({
+      json: reviewRequired ? { success: true, review_groups: 1, deleted_count: 0, deleted_files: [], errors: [] } : {
+        success: true,
+        deleted_count: 1,
+        deleted_files: ['Artist/Album/01 copy.mp3'],
+        errors: [],
+      },
+    })
   })
   await page.goto('/app/audit')
   await expect(page.locator('.audit-metric')).toHaveCount(8)
@@ -80,14 +88,31 @@ test('eight metrics navigate to lists and duplicate candidates stay read-only un
   await page.getByRole('link', { name: /Дубликаты/ }).click()
   await expect(page).toHaveURL(/\/app\/audit\/duplicates$/)
   await expect(page.getByText('Artist — Track')).toBeVisible()
-  await expect(page.getByText('Artist/Album/01.mp3')).toBeVisible()
-  await expect(page.getByText('Artist/Album/01 copy.mp3')).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('KEX-34')
   await expect(
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
-  ).toHaveCount(0)
-  await expect(page.getByRole('radio')).toHaveCount(0)
-  expect(resolutionRequests).toBe(0)
+  ).toBeDisabled()
+  await page.getByRole('radio').first().check()
+  page.once('dialog', (dialog) => void dialog.dismiss())
+  await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  expect(resolution).toBeNull()
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('01 copy.mp3')
+    void dialog.accept()
+  })
+  await page
+    .getByRole('button', { name: 'Удалить выбранные дубликаты' })
+    .click()
+  await expect
+    .poll(() => resolution)
+    .toMatchObject({
+      group_key: 'group-1',
+      keep_path: 'Artist/Album/01.mp3',
+      paths_to_delete: ['Artist/Album/01 copy.mp3'],
+    })
+  reviewRequired = true
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  await expect(page.getByRole('status')).toContainText('ручная проверка групп: 1; удалено файлов: 0')
 })
 
 test('incomplete album queues only confirmed missing positions', async ({
