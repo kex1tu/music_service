@@ -719,6 +719,8 @@ x-schemas:
         type: string
       album:
         type: string
+      album_artist:
+        type: string
       year:
         type: integer
   FixTagIssueResponse:

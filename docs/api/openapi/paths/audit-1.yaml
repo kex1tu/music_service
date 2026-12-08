@@ -116,6 +116,11 @@ x-path-items:
         schema:
           type: boolean
           default: false
+      - name: expected_audio_hash
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: Заголовки аудиопотока (Accept-Ranges, Content-Length, Content-Type)

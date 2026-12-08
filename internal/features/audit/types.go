@@ -306,11 +306,12 @@ type TagIssuesResponse struct {
 // FixTagIssueRequest — запрос на исправление тегов одного трека.
 type FixTagIssueRequest struct {
 	ExpectedVersion string `json:"expected_version,omitempty"`
-	Path   string `json:"path"`
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
-	Album  string `json:"album"`
-	Year   int    `json:"year"`
+	Path            string `json:"path"`
+	Title           string `json:"title"`
+	Artist          string `json:"artist"`
+	Album           string `json:"album"`
+	AlbumArtist     string `json:"album_artist,omitempty"`
+	Year            int    `json:"year"`
 }
 
 // FixTagIssueResponse — результат исправления одного трека.

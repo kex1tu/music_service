@@ -107,6 +107,9 @@ func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3
 		if strings.TrimSpace(req.Album) != "" {
 			tags.Album = strings.TrimSpace(req.Album)
 		}
+		if tags.AlbumArtist == "" && strings.TrimSpace(req.AlbumArtist) != "" {
+			tags.AlbumArtist = strings.TrimSpace(req.AlbumArtist)
+		}
 		if req.Year > 0 {
 			tags.Year = req.Year
 		}

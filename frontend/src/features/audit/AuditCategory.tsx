@@ -174,12 +174,14 @@ function TagRow({
   onCatalog: (match: CatalogTrackMatch, version: string) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  const qc = useQueryClient()
   const catalog = useQuery({
-    queryKey: ['audit', 'tag-catalog', issue.file_path],
+    queryKey: ['audit', 'tag-catalog', issue.file_path, issue.tag_version],
     queryFn: ({ signal }) => auditApi.tagCatalogMatch(issue.file_path, signal),
     enabled: expanded,
     retry: false,
   })
+  const catalogCurrent = catalog.data?.ok && !!issue.tag_version && catalog.data.data.tag_version === issue.tag_version
   return (
     <li className="audit-row">
       <div className="audit-row-main">
@@ -228,6 +230,11 @@ function TagRow({
           {auditError(catalog.data) && (
             <p role="alert">{auditError(catalog.data)}</p>
           )}
+          {catalog.data?.ok && !catalogCurrent && (
+            <div role="alert">Теги изменились или не подтверждены. Обновите список перед применением.
+              <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['audit', 'tags'] })}>Обновить список</button>
+            </div>
+          )}
           {catalog.data?.ok &&
             (catalog.data.data.matches ?? []).map((match, index) => (
               <div
@@ -241,7 +248,7 @@ function TagRow({
                 <small>
                   {match.source} · совпадение {match.match_score}%
                 </small>
-                <button type="button" disabled={busy || catalog.isFetching || !(catalog.data?.ok && catalog.data.data.tag_version)} onClick={() => { if (catalog.data?.ok && catalog.data.data.tag_version) onCatalog(match, catalog.data.data.tag_version) }}>
+                <button type="button" disabled={busy || catalog.isFetching || !catalogCurrent} onClick={() => { if (catalogCurrent && issue.tag_version) onCatalog(match, issue.tag_version) }}>
                   Применить это совпадение
                 </button>
               </div>

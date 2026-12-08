@@ -117,6 +117,8 @@ window.AuditTagAudit = {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           path: item.file_path,
+          expected_version: item.tag_version,
+          album_artist: item.issues?.includes('missing_album_artist') ? item.proposed.album_artist : undefined,
           title: item.proposed.title,
           artist: item.proposed.artist,
           album: item.proposed.album,
@@ -228,6 +230,8 @@ window.AuditTagAudit = {
       const payload = {
         items: selectedItems.map((item) => ({
                                    path: item.file_path,
+                                   expected_version: item.tag_version,
+                                   album_artist: item.issues?.includes('missing_album_artist') ? item.proposed.album_artist : undefined,
                                    title: item.proposed.title,
                                    artist: item.proposed.artist,
                                    album: item.proposed.album,
@@ -310,6 +314,12 @@ window.AuditTagAudit = {
           queryParams.toString()}&_t=${Date.now()}`);
       if (res.ok) {
         const data = await res.json();
+        if (this.activeDiffItem !== item) return;
+        if (!item.tag_version || data.tag_version !== item.tag_version) {
+          Alpine.store('app').toast('Теги изменились. Обновите список и повторите сравнение.', 'error');
+          await this.loadTagIssues();
+          return;
+        }
         this.catalogDiffMatches = data.matches || [];
       }
     } catch (e) {
@@ -335,6 +345,7 @@ window.AuditTagAudit = {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           path: this.activeDiffItem.file_path,
+          expected_version: this.activeDiffItem.tag_version,
           title: match.title,
           artist: match.artist,
           album: match.album,

@@ -363,8 +363,9 @@ test('censorship shows evidence and saves decision through separate endpoint', a
 
 test('searches audit index and applies only a confirmed catalog tag match', async ({ page }) => {
   let applied: unknown = null
+  let issueVersion = 'old-version'
   await page.route('**/api/audit/search?*', (route) => route.fulfill({ json: { tracks: [{ id: 1, title: 'Local', artist: 'Artist', path: 'Artist/Local.mp3' }], albums: [], artists: [] } }))
-  await page.route('**/api/audit/tag-issues?*', (route) => route.fulfill({ json: { issues: [{ id: 1, file_path: 'Artist/Local.mp3', title: 'Local', artist: 'Artist', album: 'Album', year: 2020, track_number: 1, duration: 200, issues: ['Название отличается'], severity: 'review_needed', proposed: { title: 'Local', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020 } }], total_count: 1 } }))
+  await page.route('**/api/audit/tag-issues?*', (route) => route.fulfill({ json: { issues: [{ id: 1, tag_version: issueVersion, file_path: 'Artist/Local.mp3', title: 'Local', artist: 'Artist', album: 'Album', year: 2020, track_number: 1, duration: 200, issues: ['Название отличается'], severity: 'review_needed', proposed: { title: 'Local', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020 } }], total_count: 1 } }))
   await page.route('**/api/audit/tag-issues/catalog-match?*', (route) => route.fulfill({ json: { tag_version: 'catalog-version', current: {}, matches: [{ source: 'deezer', title: 'Catalog', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020, track_number: 1, duration: 200, cover_url: '', match_score: 91 }] } }))
   await page.route('**/api/audit/tag-issues/apply-catalog', (route) => { applied = route.request().postDataJSON(); return route.fulfill({ json: { success: true } }) })
   await page.goto('/app/audit')
@@ -376,9 +377,13 @@ test('searches audit index and applies only a confirmed catalog tag match', asyn
   await page.getByRole('button', { name: 'Сравнить с каталогом' }).click()
   await expect(page.getByText('совпадение 91%')).toBeVisible()
   expect(applied).toBeNull()
+  await expect(page.getByRole('button', { name: 'Применить это совпадение' })).toBeDisabled()
+  issueVersion = 'catalog-version'
+  await page.getByRole('button', { name: 'Обновить список' }).click()
+  await expect(page.getByRole('button', { name: 'Применить это совпадение' })).toBeEnabled()
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Применить это совпадение' }).click()
-  await expect.poll(() => applied).toMatchObject({ path: 'Artist/Local.mp3', title: 'Catalog', artist: 'Artist' })
+  await expect.poll(() => applied).toMatchObject({ path: 'Artist/Local.mp3', title: 'Catalog', artist: 'Artist', expected_version: 'catalog-version' })
 })
 
 test('audit has no horizontal overflow at target widths', async ({
@@ -410,8 +415,9 @@ test('audit has no horizontal overflow at target widths', async ({
 test('album pagination and unsuccessful fresh match cannot queue stale positions', async ({ page }) => {
   let requested = 0
   let queueRequests = 0
+  let total = 51
   await page.route('**/api/audit/summary', (route) =>
-    route.fulfill({ json: { ...summary, incomplete_albums_count: 51 } }))
+    route.fulfill({ json: { ...summary, incomplete_albums_count: total } }))
   await page.route('**/api/audit/incomplete-albums?*', (route) => {
     const params = new URL(route.request().url()).searchParams
     requested = Number(params.get('offset'))
@@ -420,7 +426,7 @@ test('album pagination and unsuccessful fresh match cannot queue stale positions
       albums: [{ path: 'Artist/Album ' + requested, album: 'Album ' + requested,
         artist: 'Artist', is_catalog_matched: true, present_count: 2, expected_count: 3,
         missing_tracks: [{ track_number: 3, disc_number: 1, deezer_id: '3', title: 'Old', artist: 'Artist', duration: 200 }] }],
-      total_incomplete_albums: 51, total_missing_tracks: 1,
+      total_incomplete_albums: total, total_missing_tracks: 1,
     } })
   })
   await page.route('**/api/audit/incomplete-albums/catalog-match?*', (route) =>
@@ -442,6 +448,11 @@ test('album pagination and unsuccessful fresh match cannot queue stale positions
   await expect(page.getByText('Подтверждённых отсутствующих позиций пока нет.')).toBeVisible()
   await expect(page.getByRole('button', { name: /Поставить недостающие позиции/ })).toHaveCount(0)
   expect(queueRequests).toBe(0)
+  total = 49
+  await page.getByRole('button', { name: 'Обновить индекс' }).click()
+  await expect.poll(() => requested).toBe(0)
+  await expect(page.getByText('Album 0', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
 })
 
 test('paths show loading and partial errors, update global count, and require confirmation', async ({ page }) => {

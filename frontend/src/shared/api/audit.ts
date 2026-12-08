@@ -149,6 +149,7 @@ export const auditApi = {
       title: issue.proposed?.title !== issue.title ? issue.proposed?.title : undefined,
       artist: issue.proposed?.artist !== issue.artist ? issue.proposed?.artist : undefined,
       album: issue.proposed?.album !== issue.album ? issue.proposed?.album : undefined,
+      album_artist: issue.issues?.includes('missing_album_artist') ? issue.proposed?.album_artist : undefined,
       year: issue.proposed?.year !== issue.year ? issue.proposed?.year : undefined,
     }),
   fixSafeTags: () =>

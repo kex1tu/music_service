@@ -16580,6 +16580,7 @@ export interface components {
             title?: string;
             artist?: string;
             album?: string;
+            album_artist?: string;
             year?: number;
         };
         FixTagIssueResponse: {
