@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 )
@@ -65,7 +66,7 @@ func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3
 		return nil, errors.New("music sandbox not initialized")
 	}
 
-	fullPath, err := s.musicSandbox.Resolve(req.Path, false)
+	fullPath, err := s.musicSandbox.Resolve(req.Path, false, sandbox.LiteralPath)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) {
 			return nil, ErrSandboxViolation
@@ -73,6 +74,9 @@ func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3
 		return nil, fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullPath); err != nil || !info.Mode().IsRegular() {
+		return nil, ErrFileNotFound
+	}
 	tags, err := id3.ReadTags(fullPath, req.Path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read tags: %w", err)
@@ -116,7 +120,7 @@ func (s *Service) FixSafeTagIssues(ctx context.Context) (*FixBatchResponse, erro
 	var errs []string
 
 	for _, item := range report.Issues {
-		fullPath, err := s.musicSandbox.Resolve(item.FilePath, false)
+		fullPath, err := s.musicSandbox.Resolve(item.FilePath, false, sandbox.LiteralPath)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
 			continue
@@ -188,13 +192,15 @@ func (s *Service) FixAllTagIssues(ctx context.Context) (*FixBatchResponse, error
 	var errs []string
 
 	for _, item := range report.Issues {
-		fullPath, err := s.musicSandbox.Resolve(item.FilePath, false)
+		fullPath, err := s.musicSandbox.Resolve(item.FilePath, false, sandbox.LiteralPath)
 		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
 			continue
 		}
 
 		tags, err := id3.ReadTags(fullPath, item.FilePath)
 		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
 			continue
 		}
 

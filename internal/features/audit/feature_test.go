@@ -1,6 +1,7 @@
 package audit_test
 
 import (
+	"bytes"
 	"context"
 	"music-manager/internal/db"
 	"net/http"
@@ -474,5 +475,75 @@ func TestAudit_RetagGenresPreservesOtherAssignmentsAndGuestArtists(t *testing.T)
 	env.DecodeJSON(env.Get("/api/audit/summary"), &after)
 	if after.NonEnGenresCount != 0 {
 		t.Fatalf("stale summary: %+v", after)
+	}
+}
+
+
+func TestAuditLiteralPathsAndPartialFix(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	// The generic fixture helper decodes percent escapes, so rename a plain
+	// fixture to the literal name before scanning.
+	selected := env.CreateDummyMP3("Downloads/plain.mp3", "Selected", "Artist", "Album")
+	other := env.CreateDummyMP3("Downloads/100%.mp3", "Unselected", "Artist", "Album")
+	literal := filepath.Join(filepath.Dir(selected), "100%25.mp3")
+	if err := os.Rename(selected, literal); err != nil {
+		t.Fatal(err)
+	}
+	otherLyrics := strings.TrimSuffix(other, ".mp3") + ".lrc"
+	selectedLyrics := strings.TrimSuffix(literal, ".mp3") + ".lrc"
+	for path, content := range map[string]string{otherLyrics: "other", selectedLyrics: "selected"} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return content
+	}
+	before, beforeLyrics := read(other), read(otherLyrics)
+	rel := "Downloads/100%25.mp3"
+	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog"} {
+		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "title": "Changed"})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s status %d", endpoint, resp.StatusCode)
+		}
+		tags, err := id3.ReadTags(literal, rel)
+		if err != nil || tags.Title != "Changed" {
+			t.Fatalf("selected tags: %+v %v", tags, err)
+		}
+		if !bytes.Equal(before, read(other)) || !bytes.Equal(beforeLyrics, read(otherLyrics)) {
+			t.Fatal("unselected file or sidecar modified")
+		}
+	}
+	missing := env.CreateDummyMP3("Downloads/missing.mp3", "Missing", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.DB.Conn().Exec("UPDATE tracks SET is_path_valid=1"); err != nil {
+		t.Fatal(err)
+	}
+	for path, target := range map[string]string{rel: "Fixed/100%25.mp3", "Downloads/missing.mp3": "Fixed/missing.mp3"} {
+		if _, err := env.DB.Conn().Exec("UPDATE tracks SET is_path_valid=0, suggested_path=?, path_violation_reason='non_canonical' WHERE file_path=?", target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var report audit.FixAllPathsResponse
+	env.DecodeJSON(env.PostJSON("/api/audit/fix-all-paths", nil), &report)
+	if report.Success || report.FixedCount != 1 || len(report.Errors) != 1 {
+		t.Fatalf("expected partial result: %+v", report)
+	}
+	if !bytes.Equal(before, read(other)) || !bytes.Equal(beforeLyrics, read(otherLyrics)) {
+		t.Fatal("unselected file or sidecar changed by path repair")
+	}
+	if got := read(filepath.Join(env.MusicSandbox.Root(), "Fixed/100%25.lrc")); string(got) != "selected" {
+		t.Fatalf("selected sidecar lost: %q", got)
 	}
 }

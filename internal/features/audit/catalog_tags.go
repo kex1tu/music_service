@@ -221,7 +221,7 @@ func (s *Service) CatalogMatchTrack(ctx context.Context, path, title, artist str
 }
 
 func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath string) (*AlbumCatalogMatchResponse, error) {
-	fullDir, err := s.musicSandbox.Resolve(folderPath, false)
+	fullDir, err := s.musicSandbox.Resolve(folderPath, false, sandbox.LiteralPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFolderNotFound, err)
 	}
@@ -421,7 +421,7 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 }
 
 func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequest) error {
-	fullPath, err := s.musicSandbox.Resolve(req.Path, false)
+	fullPath, err := s.musicSandbox.Resolve(req.Path, false, sandbox.LiteralPath)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) {
 			return ErrSandboxViolation
@@ -429,6 +429,9 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 		return fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullPath); err != nil || !info.Mode().IsRegular() {
+		return ErrFileNotFound
+	}
 	tags, err := id3.ReadTags(fullPath, req.Path)
 	if err != nil {
 		return fmt.Errorf("failed to read tags: %w", err)
@@ -488,11 +491,14 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 }
 
 func (s *Service) ApplyCatalogAlbum(ctx context.Context, req ApplyCatalogAlbumRequest) (*FixBatchResponse, error) {
-	fullDir, err := s.musicSandbox.Resolve(req.FolderPath, false)
+	fullDir, err := s.musicSandbox.Resolve(req.FolderPath, false, sandbox.LiteralPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFolderNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullDir); err != nil || !info.IsDir() {
+		return nil, ErrFolderNotFound
+	}
 	var coverInfo *id3.CoverInfo
 	if req.CoverURL != "" {
 		client := s.httpClient
@@ -510,15 +516,16 @@ func (s *Service) ApplyCatalogAlbum(ctx context.Context, req ApplyCatalogAlbumRe
 	var errs []string
 
 	for _, tr := range req.Tracks {
-		fullPath, rErr := s.musicSandbox.Resolve(tr.Path, false)
+		fullPath, rErr := s.musicSandbox.Resolve(tr.Path, false, sandbox.LiteralPath)
 		if rErr != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, rErr))
 			continue
 		}
 
-		tags, _ := id3.ReadTags(fullPath, tr.Path)
-		if tags == nil {
-			tags = &id3.TrackTags{Path: tr.Path}
+		tags, readErr := id3.ReadTags(fullPath, tr.Path)
+		if readErr != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, readErr))
+			continue
 		}
 
 		if tr.Title != "" {
