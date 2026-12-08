@@ -253,6 +253,7 @@ export function AuditCategory({ category }: { category: string }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [albumOffset, setAlbumOffset] = useState(0)
+  const [kept, setKept] = useState<Record<string, string>>({})
   const [artistChoices, setArtistChoices] = useState<Record<string, number>>({})
   const [backfillJob, setBackfillJob] = useState('')
   const lyricsWasRunning = useRef(false)
@@ -418,34 +419,68 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Кандидаты в дубликаты</h2>
             <p>
-              {report?.total_duplicate_files ?? 0} лишних файлов · группы
-              требуют проверки содержимого
+              {report?.total_duplicate_files ?? 0} лишних файлов · выбор
+              сохраняемого файла обязателен
             </p>
           </div>
-          <p className="audit-review" role="status">
-            Удаление временно отключено до интеграции KEX-34 в develop.
-            Совпадение названия и папки не доказывает идентичность MP3 и текстов.
-          </p>
           <ul className="audit-list">
-            {(report?.groups ?? []).map((group) => (
-              <li className="audit-row" key={group.key}>
-                <strong>
-                  {group.artist} — {group.title}
-                </strong>
-                <small>{group.album_dir}</small>
-                <ul className="audit-list">
-                  {(group.tracks ?? []).map((track) => (
-                    <li className="audit-row" key={track.path}>
-                      <strong className="audit-path">{track.path}</strong>
-                      <small>
-                        {track.bitrate ? `${track.bitrate} kbps` : ''}{' '}
-                        {track.size_bytes ? `· ${track.size_bytes} Б` : ''}
-                      </small>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
+            {(report?.groups ?? []).map((group) => {
+              const keep = (group.tracks ?? []).some((track) => track.path === kept[group.key ?? ''])
+                 ? kept[group.key ?? ''] : ''
+              const remove = (group.tracks ?? [])
+                .filter((track) => track.path !== keep)
+                .map((track) => track.path ?? '')
+                .filter(Boolean)
+              return (
+                <li className="audit-row" key={group.key}>
+                  <strong>
+                    {group.artist} — {group.title}
+                  </strong>
+                  <small>{group.album_dir}</small>
+                  <fieldset>
+                    <legend>Сохранить файл</legend>
+                    {(group.tracks ?? []).map((track) => (
+                      <label className="audit-choice" key={track.path}>
+                        <input
+                          type="radio"
+                          name={`keep-${group.key}`}
+                          checked={keep === track.path}
+                          onChange={() =>
+                            setKept({
+                              ...kept,
+                              [group.key ?? '']: track.path ?? '',
+                            })
+                          }
+                        />
+                        <span className="audit-path">{track.path}</span>
+                        <small>
+                          {track.bitrate ? `${track.bitrate} kbps` : ''}{' '}
+                          {track.size_bytes ? `· ${track.size_bytes} Б` : ''}
+                        </small>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <button
+                    type="button"
+                    disabled={busy || !group.key || !keep || remove.length === 0}
+                    onClick={() =>
+                      void run(
+                        'Разбор дубликатов',
+                        () =>
+                          auditApi.resolveDuplicates(
+                            group.key ?? '',
+                            keep,
+                            remove,
+                          ),
+                        `Сохранить ${keep} и проверить перед удалением ${remove.length} файл(ов)?\n${remove.join('\n')}`,
+                      )
+                    }
+                  >
+                    Удалить выбранные дубликаты
+                  </button>
+                </li>
+              )
+            })}
           </ul>
           {report && !report.groups.length && <p>Дубликатов нет.</p>}
         </>
