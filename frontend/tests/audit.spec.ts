@@ -353,7 +353,7 @@ test('searches audit index and applies only a confirmed catalog tag match', asyn
   let applied: unknown = null
   await page.route('**/api/audit/search?*', (route) => route.fulfill({ json: { tracks: [{ id: 1, title: 'Local', artist: 'Artist', path: 'Artist/Local.mp3' }], albums: [], artists: [] } }))
   await page.route('**/api/audit/tag-issues?*', (route) => route.fulfill({ json: { issues: [{ id: 1, file_path: 'Artist/Local.mp3', title: 'Local', artist: 'Artist', album: 'Album', year: 2020, track_number: 1, duration: 200, issues: ['Название отличается'], severity: 'review_needed', proposed: { title: 'Local', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020 } }], total_count: 1 } }))
-  await page.route('**/api/audit/tag-issues/catalog-match?*', (route) => route.fulfill({ json: { current: {}, matches: [{ source: 'deezer', title: 'Catalog', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020, track_number: 1, duration: 200, cover_url: '', match_score: 91 }] } }))
+  await page.route('**/api/audit/tag-issues/catalog-match?*', (route) => route.fulfill({ json: { tag_version: 'catalog-version', current: {}, matches: [{ source: 'deezer', title: 'Catalog', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020, track_number: 1, duration: 200, cover_url: '', match_score: 91 }] } }))
   await page.route('**/api/audit/tag-issues/apply-catalog', (route) => { applied = route.request().postDataJSON(); return route.fulfill({ json: { success: true } }) })
   await page.goto('/app/audit')
   await page.getByRole('textbox', { name: 'Поиск по индексу аудита' }).fill('Local')
@@ -612,7 +612,7 @@ test('safe individual and batch tag fixes preserve confirmation and update total
   const makeIssue = (path: string, title: string) => ({
     id: 1, file_path: path, title, artist: 'Artist', album: 'Album', year: 2020,
     track_number: 1, duration: 200, issues: ['Лишние слова в названии'],
-    severity: 'safe_autofix', proposed: { title: 'Clean', artist: 'Artist',
+    severity: 'safe_autofix', tag_version: 'tag-version', proposed: { title: 'Clean', artist: 'Artist',
       artists: ['Artist'], album: 'Album', year: 2020 },
   })
   let issues = [makeIssue('Artist/one.mp3', 'One'), makeIssue('Artist/two.mp3', 'Two')]

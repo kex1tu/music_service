@@ -2417,6 +2417,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -2694,6 +2703,15 @@ export interface paths {
                 };
                 /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12586,6 +12604,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -12863,6 +12890,15 @@ export interface paths {
                 };
                 /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14422,6 +14458,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Ошибка применения тегов к файлу */
                 500: {
                     headers: {
@@ -14699,6 +14744,15 @@ export interface paths {
                 };
                 /** @description Ошибка разрешения пути внутри песочницы без traversal (для несуществующего файла в 2220e82 id3.ReadTags возвращает os.ErrNotExist и статус 500) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Предложение устарело или отсутствует версия тегов */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -16388,6 +16442,7 @@ export interface components {
             }[] | null;
         };
         TagIssue: {
+            tag_version?: string;
             /** Format: int64 */
             id: number;
             file_path: string;
@@ -16414,6 +16469,7 @@ export interface components {
             total_count: number;
         };
         ApplyCatalogTagsRequest: {
+            expected_version?: string;
             path: string;
             title?: string;
             artist?: string;
@@ -16456,6 +16512,7 @@ export interface components {
             match_score: number;
         };
         TrackCatalogMatchResult: {
+            tag_version?: string;
             current: {
                 [key: string]: unknown;
             } | null;
@@ -16482,6 +16539,7 @@ export interface components {
             }[] | null;
         };
         FixTagIssueRequest: {
+            expected_version?: string;
             path: string;
             title?: string;
             artist?: string;

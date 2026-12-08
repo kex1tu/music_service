@@ -282,6 +282,7 @@ type ProposedTagChange struct {
 
 // TagIssue представляет трек с обнаруженными дефектами ID3-тегов.
 type TagIssue struct {
+	TagVersion  string            `json:"tag_version,omitempty"`
 	ID          int64             `json:"id"`
 	FilePath    string            `json:"file_path"`
 	Title       string            `json:"title"`
@@ -303,6 +304,7 @@ type TagIssuesResponse struct {
 
 // FixTagIssueRequest — запрос на исправление тегов одного трека.
 type FixTagIssueRequest struct {
+	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path   string `json:"path"`
 	Title  string `json:"title"`
 	Artist string `json:"artist"`
@@ -347,6 +349,7 @@ type CatalogTrackMatch struct {
 
 // TrackCatalogMatchResult — результат сверки трека с каталогами.
 type TrackCatalogMatchResult struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	Current any                 `json:"current"`
 	Matches []CatalogTrackMatch `json:"matches"`
 }
@@ -381,6 +384,7 @@ type AlbumCatalogMatchResponse struct {
 
 // ApplyCatalogTagsRequest — запрос на применение каталожных тегов к файлу.
 type ApplyCatalogTagsRequest struct {
+	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`

@@ -658,6 +658,8 @@ x-schemas:
     type: object
     required: [id, file_path, title, artist, album, year, track_number, duration, issues, severity, proposed]
     properties:
+      tag_version:
+        type: string
       id:
         type: integer
         format: int64
@@ -705,6 +707,8 @@ x-schemas:
     required:
     - path
     properties:
+      expected_version:
+        type: string
       path:
         type: string
       title:
@@ -761,6 +765,8 @@ x-schemas:
     - current
     - matches
     properties:
+      tag_version:
+        type: string
       current:
         type: object
         additionalProperties: true
@@ -837,6 +843,8 @@ x-schemas:
     required:
     - path
     properties:
+      expected_version:
+        type: string
       path:
         type: string
       title:

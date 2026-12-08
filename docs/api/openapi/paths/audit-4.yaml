@@ -924,6 +924,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Предложение устарело или отсутствует версия тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка применения тегов к файлу
           content:

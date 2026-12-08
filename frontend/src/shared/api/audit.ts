@@ -131,9 +131,10 @@ export const auditApi = {
       query: { path },
       signal,
     }),
-  applyCatalogTag: (path: string, match: CatalogTrackMatch) =>
+  applyCatalogTag: (path: string, match: CatalogTrackMatch, version: string) =>
     postJson<{ success: boolean }>('/api/audit/tag-issues/apply-catalog', {
       path,
+      expected_version: version,
       title: match.title,
       artist: match.artist,
       album: match.album,
@@ -144,10 +145,11 @@ export const auditApi = {
   fixTag: (issue: TagIssue) =>
     postJson<Schemas['FixTagIssueResponse']>('/api/audit/tag-issues/fix', {
       path: issue.file_path,
-      title: issue.proposed?.title ?? issue.title,
-      artist: issue.proposed?.artist ?? issue.artist,
-      album: issue.proposed?.album ?? issue.album,
-      year: issue.proposed?.year ?? issue.year,
+      expected_version: issue.tag_version,
+      title: issue.proposed?.title !== issue.title ? issue.proposed?.title : undefined,
+      artist: issue.proposed?.artist !== issue.artist ? issue.proposed?.artist : undefined,
+      album: issue.proposed?.album !== issue.album ? issue.proposed?.album : undefined,
+      year: issue.proposed?.year !== issue.year ? issue.proposed?.year : undefined,
     }),
   fixSafeTags: () =>
     postJson<Schemas['FixBatchResponse']>('/api/audit/tag-issues/fix-safe', {}),

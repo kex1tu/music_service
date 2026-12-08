@@ -2,6 +2,8 @@ package audit
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -52,6 +54,18 @@ func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*
 
 		totalCount++
 		if limit <= 0 || len(issues) < limit {
+			// Bind proposals on the visible page to actual full file tags.
+			if limit > 0 && s.musicSandbox != nil {
+				if full, err := s.musicSandbox.Resolve(t.FilePath, false, sandbox.LiteralPath); err == nil {
+					if tags, err := id3.ReadTags(full, t.FilePath); err == nil {
+						actual := analyzeTrackIssues(t.ID, t.FilePath, tags.Title, tags.Artist, tags.Album, tags.Year, tags.TrackNumber, tags.Duration, tags.AlbumArtist)
+						if actual != nil {
+							item = actual
+							item.TagVersion = tagVersion(tags)
+						}
+					}
+				}
+			}
 			issues = append(issues, *item)
 		}
 	}
@@ -75,40 +89,24 @@ func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3
 		return nil, fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
-	if info, err := safefs.Stat(fullPath); err != nil || !info.Mode().IsRegular() {
-		return nil, ErrFileNotFound
-	}
-	tags, err := id3.ReadTags(fullPath, req.Path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read tags: %w", err)
-	}
-
-	if strings.TrimSpace(req.Title) != "" {
-		tags.Title = strings.TrimSpace(req.Title)
-	}
-	if strings.TrimSpace(req.Artist) != "" {
-		tags.Artist = strings.TrimSpace(req.Artist)
-	}
-	if strings.TrimSpace(req.Album) != "" {
-		tags.Album = strings.TrimSpace(req.Album)
-	}
-	if req.Year > 0 {
-		tags.Year = req.Year
-	}
-
-	if s.enricher != nil {
-		currentArts := id3.ParseMultiValue(tags.Artist)
-		enriched := s.enricher.EnrichTrackArtists(ctx, tags.Title, currentArts)
-		if len(enriched) > len(currentArts) {
-			tags.Artist = id3.FormatMultiValue(enriched)
+	return s.mutateLibraryTags(ctx, fullPath, req.Path, nil, func(tags *id3.TrackTags) error {
+		if req.ExpectedVersion != "" && req.ExpectedVersion != tagVersion(tags) {
+			return ErrAuditConflict
 		}
-	}
-
-	if err := s.writeLibraryTags(ctx, fullPath, *tags, nil); err != nil {
-		return nil, fmt.Errorf("failed to write tags: %w", err)
-	}
-
-	return tags, nil
+		if strings.TrimSpace(req.Title) != "" {
+			tags.Title = strings.TrimSpace(req.Title)
+		}
+		if strings.TrimSpace(req.Artist) != "" {
+			tags.Artist = strings.TrimSpace(req.Artist)
+		}
+		if strings.TrimSpace(req.Album) != "" {
+			tags.Album = strings.TrimSpace(req.Album)
+		}
+		if req.Year > 0 {
+			tags.Year = req.Year
+		}
+		return nil
+	})
 }
 
 func (s *Service) FixSafeTagIssues(ctx context.Context) (*FixBatchResponse, error) {
@@ -127,23 +125,23 @@ func (s *Service) FixSafeTagIssues(ctx context.Context) (*FixBatchResponse, erro
 			continue
 		}
 
-		tags, err := id3.ReadTags(fullPath, item.FilePath)
+		_, err = s.mutateLibraryTags(ctx, fullPath, item.FilePath, nil, func(tags *id3.TrackTags) error {
+			actual := analyzeTrackIssues(item.ID, item.FilePath, tags.Title, tags.Artist, tags.Album, tags.Year, tags.TrackNumber, tags.Duration, tags.AlbumArtist)
+			if actual == nil || actual.Severity != "safe_autofix" {
+				return ErrAuditConflict
+			}
+			if actual.Proposed.Title != "" {
+				tags.Title = actual.Proposed.Title
+			}
+			if actual.Proposed.Artist != "" {
+				tags.Artist = actual.Proposed.Artist
+			}
+			if tags.AlbumArtist == "" && actual.Proposed.AlbumArtist != "" {
+				tags.AlbumArtist = actual.Proposed.AlbumArtist
+			}
+			return nil
+		})
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
-			continue
-		}
-
-		if item.Proposed.Title != "" {
-			tags.Title = item.Proposed.Title
-		}
-		if item.Proposed.Artist != "" {
-			tags.Artist = item.Proposed.Artist
-		}
-		if item.Proposed.AlbumArtist != "" {
-			tags.AlbumArtist = item.Proposed.AlbumArtist
-		}
-
-		if err := s.writeLibraryTags(ctx, fullPath, *tags, nil); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
 			continue
 		}
@@ -199,29 +197,29 @@ func (s *Service) FixAllTagIssues(ctx context.Context) (*FixBatchResponse, error
 			continue
 		}
 
-		tags, err := id3.ReadTags(fullPath, item.FilePath)
+		_, err = s.mutateLibraryTags(ctx, fullPath, item.FilePath, nil, func(tags *id3.TrackTags) error {
+			actual := analyzeTrackIssues(item.ID, item.FilePath, tags.Title, tags.Artist, tags.Album, tags.Year, tags.TrackNumber, tags.Duration, tags.AlbumArtist)
+			if actual == nil {
+				return ErrAuditConflict
+			}
+			if actual.Proposed.Title != "" {
+				tags.Title = actual.Proposed.Title
+			}
+			if actual.Proposed.Artist != "" {
+				tags.Artist = actual.Proposed.Artist
+			}
+			if tags.AlbumArtist == "" && actual.Proposed.AlbumArtist != "" {
+				tags.AlbumArtist = actual.Proposed.AlbumArtist
+			}
+			if actual.Proposed.Album != "" {
+				tags.Album = actual.Proposed.Album
+			}
+			if actual.Proposed.Year > 0 && tags.Year == 0 {
+				tags.Year = actual.Proposed.Year
+			}
+			return nil
+		})
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
-			continue
-		}
-
-		if item.Proposed.Title != "" {
-			tags.Title = item.Proposed.Title
-		}
-		if item.Proposed.Artist != "" {
-			tags.Artist = item.Proposed.Artist
-		}
-		if item.Proposed.AlbumArtist != "" {
-			tags.AlbumArtist = item.Proposed.AlbumArtist
-		}
-		if item.Proposed.Album != "" {
-			tags.Album = item.Proposed.Album
-		}
-		if item.Proposed.Year > 0 && tags.Year == 0 {
-			tags.Year = item.Proposed.Year
-		}
-
-		if err := s.writeLibraryTags(ctx, fullPath, *tags, nil); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", item.FilePath, err))
 			continue
 		}
@@ -298,3 +296,8 @@ func (s *Service) mutateLibraryTags(ctx context.Context, fullPath, relPath strin
 	return tags, nil
 }
 
+// tagVersion binds the actual metadata shown to the user to the locked write.
+func tagVersion(tags *id3.TrackTags) string {
+	data, _ := json.Marshal(tags)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}

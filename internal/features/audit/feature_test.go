@@ -516,7 +516,7 @@ func TestAuditLiteralPathsAndPartialFix(t *testing.T) {
 	}
 	before, beforeLyrics := read(other), read(otherLyrics)
 	rel := "Downloads/100%25.mp3"
-	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog"} {
+	for _, endpoint := range []string{"/files/audit/tag-issues/fix", "/files/audit/tag-issues/apply-catalog"} {
 		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "title": "Changed"})
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s status %d", endpoint, resp.StatusCode)
@@ -555,5 +555,44 @@ func TestAuditLiteralPathsAndPartialFix(t *testing.T) {
 	}
 	if got := read(filepath.Join(env.MusicSandbox.Root(), "Fixed/100%25.lrc")); string(got) != "selected" {
 		t.Fatalf("selected sidecar lost: %q", got)
+	}
+}
+
+
+func TestAuditRejectsStaleTagProposal(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	rel := "Artist/Album/01.mp3"
+	full := env.CreateDummyMP3(rel, "01. Song [Official Video]", "Artist", "Album")
+	scannerSvc := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := scannerSvc.ScanAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var report audit.TagIssuesResponse
+	env.DecodeJSON(env.Get("/api/audit/tag-issues?limit=200"), &report)
+	if len(report.Issues) != 1 || report.Issues[0].TagVersion == "" {
+		t.Fatalf("missing proposal version: %+v", report)
+	}
+	version := report.Issues[0].TagVersion
+	tags, err := id3.ReadTags(full, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags.Artist = "Artist\x00New Guest"
+	if err := id3.WriteTags(full, *tags, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog"} {
+		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "expected_version": version, "title": "Old proposal", "artist": "Artist"})
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("%s stale proposal status %d", endpoint, resp.StatusCode)
+		}
+		after, err := os.ReadFile(full)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("stale proposal changed file")
+		}
 	}
 }

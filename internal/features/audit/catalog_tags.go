@@ -44,6 +44,16 @@ func (s *Service) CatalogMatchTrack(ctx context.Context, path, title, artist str
 		}
 	}
 
+	var version string
+	if path != "" && s.musicSandbox != nil {
+		if full, err := s.musicSandbox.Resolve(path, false, sandbox.LiteralPath); err == nil {
+			if tags, err := id3.ReadTags(full, path); err == nil {
+				currentItem.Title, currentItem.Artist, currentItem.Album = tags.Title, tags.Artist, tags.Album
+				currentItem.Year, currentItem.TrackNumber, currentItem.Duration = tags.Year, tags.TrackNumber, tags.Duration
+				version = tagVersion(tags)
+			}
+		}
+	}
 	if currentItem.Title == "" {
 		currentItem.Title = title
 	}
@@ -215,6 +225,7 @@ func (s *Service) CatalogMatchTrack(ctx context.Context, path, title, artist str
 	}
 
 	return &TrackCatalogMatchResult{
+		TagVersion: version,
 		Current: currentItem,
 		Matches: matches,
 	}, nil
@@ -429,36 +440,6 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 		return fmt.Errorf("%w: %v", ErrFileNotFound, err)
 	}
 
-	if info, err := safefs.Stat(fullPath); err != nil || !info.Mode().IsRegular() {
-		return ErrFileNotFound
-	}
-	tags, err := id3.ReadTags(fullPath, req.Path)
-	if err != nil {
-		return fmt.Errorf("failed to read tags: %w", err)
-	}
-
-	if req.Title != "" {
-		tags.Title = req.Title
-	}
-	if req.Artist != "" {
-		tags.Artist = req.Artist
-	}
-	if req.Album != "" {
-		tags.Album = req.Album
-	}
-	if req.Year > 0 {
-		tags.Year = req.Year
-	}
-	if req.TrackNumber > 0 {
-		tags.TrackNumber = req.TrackNumber
-	}
-
-	if strings.TrimSpace(tags.AlbumArtist) == "" || resolver.AreArtistsEquivalent(tags.AlbumArtist, tags.Artist) {
-		primaryArt := resolver.ExtractPrimaryArtist(tags.Artist)
-		if primaryArt != "" {
-			tags.AlbumArtist = primaryArt
-		}
-	}
 
 	var coverInfo *id3.CoverInfo
 	if req.CoverURL != "" {
@@ -475,8 +456,32 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 		}
 	}
 
-	if err := s.writeLibraryTags(ctx, fullPath, *tags, coverInfo); err != nil {
-		return fmt.Errorf("failed to write tags: %w", err)
+	_, err = s.mutateLibraryTags(ctx, fullPath, req.Path, coverInfo, func(tags *id3.TrackTags) error {
+		if req.ExpectedVersion != "" && req.ExpectedVersion != tagVersion(tags) {
+			return ErrAuditConflict
+		}
+		if req.Title != "" {
+			tags.Title = req.Title
+		}
+		if req.Artist != "" {
+			tags.Artist = req.Artist
+		}
+		if req.Album != "" {
+			tags.Album = req.Album
+		}
+		if req.Year > 0 {
+			tags.Year = req.Year
+		}
+		if req.TrackNumber > 0 {
+			tags.TrackNumber = req.TrackNumber
+		}
+		if strings.TrimSpace(tags.AlbumArtist) == "" {
+			tags.AlbumArtist = resolver.ExtractPrimaryArtist(tags.Artist)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	if coverInfo != nil && len(coverInfo.Data) > 0 {

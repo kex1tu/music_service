@@ -452,10 +452,16 @@ func (m *Module) FixTagIssue(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && req.ExpectedVersion == "" {
+		httputil.RespondError(w, http.StatusConflict, "refresh audit proposal before applying it")
+		return
+	}
 
 	tags, err := m.service.FixTagIssue(r.Context(), req)
 	if err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, err.Error())
+		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied")
 		} else if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "file not found in sandbox")
@@ -553,9 +559,15 @@ func (m *Module) ApplyCatalogTags(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "missing path")
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && req.ExpectedVersion == "" {
+		httputil.RespondError(w, http.StatusConflict, "refresh audit proposal before applying it")
+		return
+	}
 
 	if err := m.service.ApplyCatalogTags(r.Context(), req); err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
+		if errors.Is(err, ErrAuditConflict) {
+			httputil.RespondError(w, http.StatusConflict, err.Error())
+		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied")
 		} else if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "file not found")

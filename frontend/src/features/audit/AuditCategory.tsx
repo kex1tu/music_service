@@ -169,7 +169,7 @@ function TagRow({
   busy: boolean
   issue: TagIssue
   onFix: (issue: TagIssue) => void
-  onCatalog: (match: CatalogTrackMatch) => void
+  onCatalog: (match: CatalogTrackMatch, version: string) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const catalog = useQuery({
@@ -211,7 +211,7 @@ function TagRow({
         </div>
         <div className="audit-actions">
           {issue.severity === 'safe_autofix' && (
-            <button type="button" disabled={busy} onClick={() => onFix(issue)}>
+            <button type="button" disabled={busy || !issue.tag_version} onClick={() => onFix(issue)}>
               Применить предложение
             </button>
           )}
@@ -239,7 +239,7 @@ function TagRow({
                 <small>
                   {match.source} · совпадение {match.match_score}%
                 </small>
-                <button type="button" disabled={busy} onClick={() => onCatalog(match)}>
+                <button type="button" disabled={busy || catalog.isFetching || !catalog.data.data.tag_version} onClick={() => { if (catalog.data?.ok && catalog.data.data.tag_version) onCatalog(match, catalog.data.data.tag_version) }}>
                   Применить это совпадение
                 </button>
               </div>
@@ -788,13 +788,13 @@ export function AuditCategory({ category }: { category: string }) {
                   void run(
                     'Исправление тегов',
                     () => auditApi.fixTag(issue),
-                    `Применить предложенные теги к ${issue.file_path}?`,
+                    `Применить предложенные теги к ${issue.file_path}?\nНазвание: ${issue.title} → ${issue.proposed?.title}\nИсполнители: ${issue.artist} → ${issue.proposed?.artist}`,
                   )
                 }
-                onCatalog={(match) =>
+                onCatalog={(match, version) =>
                   void run(
                     'Применение каталога',
-                    () => auditApi.applyCatalogTag(item.file_path, match),
+                    () => auditApi.applyCatalogTag(item.file_path, match, version),
                     `Сохранить каталожные теги для ${item.file_path}?\n${item.title} → ${match.title}\n${item.artist} → ${match.artist}`,
                   )
                 }
