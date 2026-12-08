@@ -311,7 +311,6 @@ export function CensorshipPanel() {
     setBusy(true)
     setMessage('')
     const result = await request()
-    setBusy(false)
     setMessage(
       result.ok
         ? `${label}: выполнено`
@@ -319,6 +318,7 @@ export function CensorshipPanel() {
     )
     if (result.ok)
       await qc.invalidateQueries({ queryKey: ['audit', 'censorship'] })
+    setBusy(false)
   }
 
   const data = runs.data?.ok ? runs.data.data : null

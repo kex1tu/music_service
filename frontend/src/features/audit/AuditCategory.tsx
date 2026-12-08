@@ -338,18 +338,28 @@ export function AuditCategory({ category }: { category: string }) {
     setBusy(true)
     setMessage('')
     const result = await operation()
-    setBusy(false)
     if (!result.ok) {
       setMessage(`${label}: ${result.error.message}`)
       await qc.invalidateQueries({ queryKey: ['audit'] })
+      setBusy(false)
       return
     }
-    if (label === 'Сбор текстов') lyricsWasRunning.current = true
-    if (label === 'Сбор обложек') coversWasRunning.current = true
+    if (label === 'Сбор текстов' || label === 'Сбор обложек') {
+      const progress = result.data as { is_running?: boolean }
+      const isRunning = progress.is_running === true
+      if (label === 'Сбор текстов') {
+        lyricsWasRunning.current = isRunning
+        qc.setQueryData(['audit', 'lyrics-progress'], result)
+      } else {
+        coversWasRunning.current = isRunning
+        qc.setQueryData(['audit', 'covers-progress'], result)
+      }
+    }
     if (label === 'Дозагрузка релиза' && Array.isArray(result.data)) {
       if (!result.data.length) {
         setMessage('Дозагрузка релиза: сервер не создал задачу. Обновите сверку.')
         await qc.invalidateQueries({ queryKey: ['audit'] })
+        setBusy(false)
         return
       }
       const firstJob = result.data[0] as { id?: unknown } | undefined
@@ -373,6 +383,7 @@ export function AuditCategory({ category }: { category: string }) {
         ? `${label}: сервер сообщил о неполном результате`
         : `${label}: выполнено. ${reportText}`)
     await qc.invalidateQueries({ queryKey: ['audit'] })
+    setBusy(false)
   }
 
   const errors = [
@@ -390,13 +401,13 @@ export function AuditCategory({ category }: { category: string }) {
     .map((query) => auditError(query.data))
     .filter(Boolean)
   const report = duplicates.data?.ok ? duplicates.data.data : null
-  const pathItems = paths.data?.ok ? paths.data.data : null
-  const lyricItems = lyrics.data?.ok ? lyrics.data.data : null
-  const coverItems = covers.data?.ok ? covers.data.data : null
+  const pathItems = paths.data?.ok ? (paths.data.data ?? []) : null
+  const lyricItems = lyrics.data?.ok ? (lyrics.data.data ?? []) : null
+  const coverItems = covers.data?.ok ? (covers.data.data ?? []) : null
   const albumPage = albums.data?.ok ? albums.data.data : null
-  const genreItems = genres.data?.ok ? genres.data.data : null
+  const genreItems = genres.data?.ok ? (genres.data.data ?? []) : null
   const tagReport = tags.data?.ok ? tags.data.data : null
-  const artistItems = artists.data?.ok ? artists.data.data : null
+  const artistItems = artists.data?.ok ? (artists.data.data ?? []) : null
   const lyricJob = lyricsProgress.data?.ok ? lyricsProgress.data.data : null
   const coverJob = coversProgress.data?.ok ? coversProgress.data.data : null
   useEffect(() => {
@@ -439,7 +450,7 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Кандидаты в дубликаты</h2>
             <p>
-              {report?.total_duplicate_files ?? 0} лишних файлов · выбор
+              {report?.total_duplicate_files ?? '—'} лишних файлов · выбор
               сохраняемого файла обязателен
             </p>
           </div>
@@ -569,7 +580,7 @@ export function AuditCategory({ category }: { category: string }) {
           {lyricJob?.is_running && (
             <Progress label="Поиск текстов" {...lyricJob} />
           )}
-          <p>Показано {lyricItems?.length ?? 0} (до 200 записей); полный счётчик находится в сводке.</p>
+          <p>Показано {lyricItems?.length ?? '—'} (до 200 записей); полный счётчик находится в сводке.</p>
           {lyricItems && !lyricItems.length && <p>Треков без текста нет.</p>}
           {lyricsProgress.data && !lyricsProgress.data.ok && lyricsWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
           <ul className="audit-list">
@@ -616,7 +627,7 @@ export function AuditCategory({ category }: { category: string }) {
             <Progress label="Поиск обложек" {...coverJob} />
           )}
           <p>
-            Показано {coverItems?.length ?? 0} (до 200 альбомов); полный счётчик находится в сводке.
+            Показано {coverItems?.length ?? '—'} (до 200 альбомов); полный счётчик находится в сводке.
           </p>
           {coverItems && !coverItems.length && <p>Альбомов без обложки нет.</p>}
           {coversProgress.data && !coversProgress.data.ok && coversWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
@@ -650,8 +661,8 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Неполные релизы</h2>
             <p>
-              {albumPage?.total_incomplete_albums ?? 0} альбомов · недостающих
-              на странице: {albumPage?.total_missing_tracks ?? 0}
+              {albumPage?.total_incomplete_albums ?? '—'} альбомов · недостающих
+              на странице: {albumPage?.total_missing_tracks ?? '—'}
             </p>
           </div>
           {backfillJob && <p className="audit-message" role="status">Задача {backfillJob} поставлена в очередь. <Link to={`/downloads?job=${encodeURIComponent(backfillJob)}`}>Следить за загрузкой</Link> · После завершения <a href={`/?tagEditorJob=${encodeURIComponent(backfillJob)}`}>открыть полный релиз в редакторе</a>.</p>}
@@ -737,6 +748,7 @@ export function AuditCategory({ category }: { category: string }) {
               </li>
             ))}
           </ul>
+          {genreItems && !genreItems.length && <p>Проблем с жанрами нет.</p>}
         </>
       )}
       {id === 'tags' && (
@@ -762,8 +774,8 @@ export function AuditCategory({ category }: { category: string }) {
             </button>
           </div>
           <p>
-            Показано {tagReport?.issues?.length ?? 0} из{' '}
-            {tagReport?.total_count ?? 0} треков. Неоднозначные предложения
+            Показано {tagReport ? (tagReport.issues?.length ?? 0) : '—'} из{' '}
+            {tagReport?.total_count ?? '—'} треков. Неоднозначные предложения
             требуют ручной проверки.
           </p>
           <ul className="audit-list">
@@ -789,6 +801,7 @@ export function AuditCategory({ category }: { category: string }) {
               />
             ))}
           </ul>
+          {tagReport && !tagReport.issues?.length && <p>Проблем с тегами нет.</p>}
         </>
       )}
       {id === 'artists' && (
@@ -843,6 +856,7 @@ export function AuditCategory({ category }: { category: string }) {
               )
             })}
           </ul>
+          {artistItems && !artistItems.length && <p>Конфликтов исполнителей нет.</p>}
         </>
       )}
       {id === 'maintenance' && (
