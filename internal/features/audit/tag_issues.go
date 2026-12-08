@@ -22,6 +22,7 @@ func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*
 
 	var issues []TagIssue
 	totalCount := 0
+	safeCount := 0
 
 	for _, t := range tracks {
 		item := analyzeTrackIssues(t.ID, t.FilePath, t.Title, t.Artist, t.Album, t.Year, t.TrackNumber, t.Duration, t.AlbumArtist)
@@ -53,6 +54,9 @@ func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*
 		}
 
 		totalCount++
+		if item.Severity == "safe_autofix" {
+			safeCount++
+		}
 		if limit <= 0 || len(issues) < limit {
 			// Bind proposals on the visible page to actual full file tags.
 			if limit > 0 && s.musicSandbox != nil {
@@ -73,6 +77,7 @@ func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*
 	return &TagIssuesResponse{
 		Issues:     issues,
 		TotalCount: totalCount,
+		SafeCount: safeCount,
 	}, nil
 }
 

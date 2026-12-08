@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { auditApi, auditError, type AuditSummary } from '../../shared/api'
 import { AuditCategory } from './AuditCategory'
 import { CensorshipPanel } from './CensorshipPanel'
+import { useAuditWrite } from './useAuditWrite'
 
 const metrics: {
   key: keyof AuditSummary
@@ -71,6 +72,7 @@ export function AuditPage() {
   const queryClient = useQueryClient()
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const write = useAuditWrite()
   const [searchText, setSearchText] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const summaryQuery = useQuery({
@@ -87,7 +89,9 @@ export function AuditPage() {
   const summary = summaryQuery.data?.ok ? summaryQuery.data.data : null
 
   async function refresh() {
+    if (write.isBusy()) return
     setRefreshing(true)
+    await write.execute(async () => {
     setMessage('')
     const result = await auditApi.refresh()
     if (!result.ok) {
@@ -96,8 +100,12 @@ export function AuditPage() {
       return
     }
     setMessage('Индекс аудита обновлён')
-    await queryClient.invalidateQueries({ queryKey: ['audit'] })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['audit'] }),
+      queryClient.invalidateQueries({ queryKey: ['library'] }),
+    ])
     setRefreshing(false)
+    })
   }
 
   if (!categories.some((item) => item.id === category))
@@ -123,7 +131,7 @@ export function AuditPage() {
           type="button"
           aria-busy={refreshing}
           onClick={() => void refresh()}
-          disabled={refreshing}
+          disabled={refreshing || write.busy}
         >
           {refreshing ? 'Сканирование…' : 'Обновить индекс'}
         </button>
@@ -252,11 +260,9 @@ export function AuditPage() {
             </div>
           )}
         </>
-      ) : category === 'censorship' ? (
-        <CensorshipPanel />
-      ) : (
-        <AuditCategory key={category} category={category} />
-      )}
+      ) : null}
+      <AuditCategory category={category} />
+      <CensorshipPanel visible={category === 'censorship'} />
     </section>
   )
 }

@@ -61,7 +61,7 @@ func (m *Module) CensorshipRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var active bool
-	if err := a.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM censorship_runs WHERE state='running')").Scan(&active); err != nil {
+	if err := a.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM censorship_runs WHERE state IN ('running','queued','waiting'))").Scan(&active); err != nil {
 		httputil.RespondError(w, 500, "failed to read audit state")
 		return
 	}

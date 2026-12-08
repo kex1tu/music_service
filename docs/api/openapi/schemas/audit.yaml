@@ -654,6 +654,8 @@ x-schemas:
           $ref: '#/x-schemas/TagIssue'
       total_count:
         type: integer
+      safe_count:
+        type: integer
   TagIssue:
     type: object
     required: [id, file_path, title, artist, album, year, track_number, duration, issues, severity, proposed]

@@ -43,6 +43,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/audit/refresh', (route) =>
     route.fulfill({ json: summary }),
   )
+  for (const kind of ['lyrics', 'covers']) {
+    await page.route('**/api/audit/missing-' + kind + '/progress', (route) =>
+      route.fulfill({ json: { is_running: false, total: 0, current: 0, found: 0, failed: 0 } }))
+  }
+  await page.route(/\/api\/audit\/censorship(?:\?|$)/, (route) =>
+    route.fulfill({ json: { runs: [], providers: ['local'], quota: [], active: false, daily_audio_seconds: 0 } }))
 })
 
 test('eight metrics navigate to lists and duplicate resolution keeps an explicit file', async ({
@@ -542,7 +548,10 @@ for (const kind of ['lyrics', 'covers'] as const) {
     await expect(page.getByText('Временная ошибка', { exact: true })).toBeVisible({ timeout: 10000 })
     await expect(page.getByText(/Повторяем запрос/)).toBeVisible()
     await expect(button).toBeDisabled()
+    await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption('')
+    await expect(page).toHaveURL(/\/app\/audit$/)
     await expect(page.getByRole('link', { name: isLyrics ? /Без текстов/ : /Без обложек/ }).locator('strong')).toHaveText('0', { timeout: 10000 })
+    await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption(kind)
     await expect(page.locator('.audit-progress progress')).toHaveCount(0)
     await expect(page.getByText(isLyrics ? 'Треков без текста нет.' : 'Альбомов без обложки нет.')).toBeVisible()
     expect(progressCalls).toBeGreaterThanOrEqual(3)
@@ -727,4 +736,56 @@ test('genre batch is confirmed and summary follows server results', async ({ pag
   await expect(page.getByRole('link', { name: /Жанры/ }).locator('strong')).toHaveText('0')
   await expect(page.getByText('Проблем с жанрами нет.')).toBeVisible()
   expect(calls).toBe(1)
+})
+
+
+test('pending mutation remains blocked across category navigation', async ({ page }) => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  let calls = 0
+  let fixed = false
+  await page.route('**/api/audit/summary', (route) =>
+    route.fulfill({ json: { ...summary, invalid_paths_count: fixed ? 0 : 1 } }))
+  await page.route('**/api/audit/invalid-paths', (route) =>
+    route.fulfill({ json: fixed ? [] : [{ path: 'Artist/Track.mp3', reason: 'Название', suggested_path: 'Fixed/Track.mp3' }] }))
+  await page.route('**/api/audit/fix-path', async (route) => {
+    calls++
+    await gate
+    fixed = true
+    return route.fulfill({ json: { success: true } })
+  })
+  await page.goto('/app/audit/paths')
+  const button = page.getByRole('button', { name: 'Исправить', exact: true })
+  await expect(button).toBeEnabled()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await button.click()
+  await expect.poll(() => calls).toBe(1)
+  const filter = page.getByRole('combobox', { name: 'Категория', exact: true })
+  await filter.selectOption('maintenance')
+  await expect(page.getByRole('button', { name: 'Реорганизовать' })).toBeDisabled()
+  await filter.selectOption('paths')
+  await expect(button).toBeDisabled()
+  release()
+  await expect(page.getByRole('link', { name: /Некорректные пути/ }).locator('strong')).toHaveText('0')
+  await expect(button).toHaveCount(0)
+  expect(calls).toBe(1)
+})
+
+test('global safe tag count enables correction beyond first page', async ({ page }) => {
+  let called = false
+  await page.route('**/api/audit/tag-issues?*', (route) =>
+    route.fulfill({ json: { total_count: 201, safe_count: 1, issues: [{
+      id: 1, file_path: 'Artist/Track.mp3', title: 'Track', artist: 'Artist', album: 'Album',
+      severity: 'info', issues: ['missing_year'],
+    }] } }))
+  await page.route('**/api/audit/tag-issues/fix-safe', (route) => {
+    called = true
+    return route.fulfill({ json: { success: true, fixed_count: 1, total_found: 1, errors: [] } })
+  })
+  await page.goto('/app/audit/tags')
+  const button = page.getByRole('button', { name: 'Исправить безопасные' })
+  await expect(button).toBeEnabled()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await button.click()
+  await expect.poll(() => called).toBe(true)
 })

@@ -16502,6 +16502,7 @@ export interface components {
         TagIssuesResponse: {
             issues: components["schemas"]["TagIssue"][];
             total_count: number;
+            safe_count?: number;
         };
         ApplyCatalogTagsRequest: {
             expected_version?: string;

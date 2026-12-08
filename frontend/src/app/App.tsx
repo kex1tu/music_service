@@ -93,8 +93,7 @@ export function App() {
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/library" element={<LibraryPage />} />
-        <Route path="/audit" element={<AuditPage />} />
-        <Route path="/audit/:category" element={<AuditPage />} />
+        <Route path="/audit/:category?" element={<AuditPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections

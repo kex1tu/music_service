@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { useAuditWrite } from './useAuditWrite'
 import {
   auditApi,
   auditError,
   type ApiResult,
+  type BatchProgress,
   type CatalogTrackMatch,
   type IncompleteAlbum,
   type TagIssue,
@@ -257,13 +259,16 @@ export function AuditCategory({ category }: { category: string }) {
   const id = category as Category
   const qc = useQueryClient()
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const write = useAuditWrite()
+  const busy = write.busy
   const [albumOffset, setAlbumOffset] = useState(0)
   const [kept, setKept] = useState<Record<string, string>>({})
   const [artistChoices, setArtistChoices] = useState<Record<string, number>>({})
   const [backfillJob, setBackfillJob] = useState('')
   const lyricsWasRunning = useRef(false)
   const coversWasRunning = useRef(false)
+  const lastLyrics = useRef<BatchProgress | null>(null)
+  const lastCovers = useRef<BatchProgress | null>(null)
   const duplicates = useQuery({
     queryKey: ['audit', 'duplicates'],
     queryFn: ({ signal }) => auditApi.duplicates(signal),
@@ -284,10 +289,13 @@ export function AuditCategory({ category }: { category: string }) {
   })
   const lyricsProgress = useQuery({
     queryKey: ['audit', 'lyrics-progress'],
-    queryFn: ({ signal }) => auditApi.lyricsProgress(signal),
-    enabled: id === 'lyrics',
+    queryFn: async ({ signal }) => {
+      const result = await auditApi.lyricsProgress(signal)
+      if (result.ok) lastLyrics.current = result.data
+      return result
+    },
     refetchInterval: (query) =>
-      query.state.data?.ok ? (query.state.data.data.is_running ? 2000 : false) : (lyricsWasRunning.current ? 2000 : false),
+      query.state.data?.ok && !query.state.data.data.is_running ? false : 2000,
     retry: false,
   })
   const covers = useQuery({
@@ -298,10 +306,13 @@ export function AuditCategory({ category }: { category: string }) {
   })
   const coversProgress = useQuery({
     queryKey: ['audit', 'covers-progress'],
-    queryFn: ({ signal }) => auditApi.coversProgress(signal),
-    enabled: id === 'covers',
+    queryFn: async ({ signal }) => {
+      const result = await auditApi.coversProgress(signal)
+      if (result.ok) lastCovers.current = result.data
+      return result
+    },
     refetchInterval: (query) =>
-      query.state.data?.ok ? (query.state.data.data.is_running ? 2000 : false) : (coversWasRunning.current ? 2000 : false),
+      query.state.data?.ok && !query.state.data.data.is_running ? false : 2000,
     retry: false,
   })
   const albums = useQuery({
@@ -334,14 +345,13 @@ export function AuditCategory({ category }: { category: string }) {
     operation: () => Promise<ApiResult<T>>,
     confirmation?: string,
   ) {
-    if (busy || (confirmation && !window.confirm(confirmation))) return
-    setBusy(true)
+    if (write.isBusy() || (confirmation && !window.confirm(confirmation))) return
+    await write.execute(async () => {
     setMessage('')
     const result = await operation()
     if (!result.ok) {
       setMessage(`${label}: ${result.error.message}`)
       await qc.invalidateQueries({ queryKey: ['audit'] })
-      setBusy(false)
       return
     }
     if (label === 'Сбор текстов' || label === 'Сбор обложек') {
@@ -349,9 +359,11 @@ export function AuditCategory({ category }: { category: string }) {
       const isRunning = progress.is_running === true
       if (label === 'Сбор текстов') {
         lyricsWasRunning.current = isRunning
+        lastLyrics.current = result.data as BatchProgress
         qc.setQueryData(['audit', 'lyrics-progress'], result)
       } else {
         coversWasRunning.current = isRunning
+        lastCovers.current = result.data as BatchProgress
         qc.setQueryData(['audit', 'covers-progress'], result)
       }
     }
@@ -359,7 +371,6 @@ export function AuditCategory({ category }: { category: string }) {
       if (!result.data.length) {
         setMessage('Дозагрузка релиза: сервер не создал задачу. Обновите сверку.')
         await qc.invalidateQueries({ queryKey: ['audit'] })
-        setBusy(false)
         return
       }
       const firstJob = result.data[0] as { id?: unknown } | undefined
@@ -382,24 +393,20 @@ export function AuditCategory({ category }: { category: string }) {
       : body?.success === false
         ? `${label}: сервер сообщил о неполном результате`
         : `${label}: выполнено. ${reportText}`)
-    await qc.invalidateQueries({ queryKey: ['audit'] })
-    setBusy(false)
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['audit'] }),
+      qc.invalidateQueries({ queryKey: ['library'] }),
+      qc.invalidateQueries({ queryKey: ['downloads'] }),
+    ])
+    })
   }
 
-  const errors = [
-    duplicates,
-    paths,
-    lyrics,
-    lyricsProgress,
-    covers,
-    coversProgress,
-    albums,
-    genres,
-    tags,
-    artists,
-  ]
-    .map((query) => auditError(query.data))
-    .filter(Boolean)
+  const currentQueries = {
+    duplicates: [duplicates], paths: [paths], lyrics: [lyrics, lyricsProgress],
+    covers: [covers, coversProgress], albums: [albums], genres: [genres],
+    tags: [tags], artists: [artists], maintenance: [],
+  }[id] ?? []
+  const errors = currentQueries.map((query) => auditError(query.data)).filter(Boolean)
   const report = duplicates.data?.ok ? duplicates.data.data : null
   const pathItems = paths.data?.ok ? (paths.data.data ?? []) : null
   const lyricItems = lyrics.data?.ok ? (lyrics.data.data ?? []) : null
@@ -408,30 +415,35 @@ export function AuditCategory({ category }: { category: string }) {
   const genreItems = genres.data?.ok ? (genres.data.data ?? []) : null
   const tagReport = tags.data?.ok ? tags.data.data : null
   const artistItems = artists.data?.ok ? (artists.data.data ?? []) : null
-  const lyricJob = lyricsProgress.data?.ok ? lyricsProgress.data.data : null
-  const coverJob = coversProgress.data?.ok ? coversProgress.data.data : null
+  const lyricJob = lyricsProgress.data?.ok ? lyricsProgress.data.data : lastLyrics.current
+  const coverJob = coversProgress.data?.ok ? coversProgress.data.data : lastCovers.current
   useEffect(() => {
     if (lyricJob?.is_running) lyricsWasRunning.current = true
-    else if (lyricJob && lyricsWasRunning.current) {
+    else if (lyricsProgress.data?.ok && lyricJob && lyricsWasRunning.current) {
       lyricsWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'summary'] })
       void qc.invalidateQueries({ queryKey: ['audit', 'lyrics'] })
     }
-  }, [lyricJob, qc])
+  }, [lyricJob, lyricsProgress.data, qc])
   useEffect(() => {
     if (coverJob?.is_running) coversWasRunning.current = true
-    else if (coverJob && coversWasRunning.current) {
+    else if (coversProgress.data?.ok && coverJob && coversWasRunning.current) {
       coversWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'summary'] })
       void qc.invalidateQueries({ queryKey: ['audit', 'covers'] })
     }
-  }, [coverJob, qc])
+  }, [coverJob, coversProgress.data, qc])
 
+  const lastAlbumOffset = albumPage ? Math.max(0, Math.floor((albumPage.total_incomplete_albums - 1) / 50) * 50) : albumOffset
+  useEffect(() => {
+    if (albumOffset > lastAlbumOffset) setAlbumOffset(lastAlbumOffset)
+  }, [albumOffset, lastAlbumOffset])
   const categoryQuery = {
     duplicates, paths, lyrics, covers, albums, genres, tags, artists,
     maintenance: null,
   }[id]
   const loading = Boolean(categoryQuery?.isPending)
+  if (category === '' || category === 'censorship') return null
   return (
     <div className="audit-category" aria-busy={busy || loading}>
       {loading && <p role="status">Загружаем список проблем…</p>}
@@ -565,7 +577,7 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Треки без текста</h2>
             <button
-              disabled={busy || lyricJob?.is_running || lyricsWasRunning.current || !lyricItems?.length}
+              disabled={busy || !lyricsProgress.data?.ok || lyricJob?.is_running || !lyricItems?.length}
               onClick={() =>
                 void run(
                   'Сбор текстов',
@@ -582,7 +594,7 @@ export function AuditCategory({ category }: { category: string }) {
           )}
           <p>Показано {lyricItems?.length ?? '—'} (до 200 записей); полный счётчик находится в сводке.</p>
           {lyricItems && !lyricItems.length && <p>Треков без текста нет.</p>}
-          {lyricsProgress.data && !lyricsProgress.data.ok && lyricsWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
+          {lyricsProgress.data && !lyricsProgress.data.ok && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
           <ul className="audit-list">
             {(lyricItems ?? []).map((item) => (
               <li className="audit-row" key={item.path}>
@@ -602,7 +614,7 @@ export function AuditCategory({ category }: { category: string }) {
             <h2>Альбомы без обложки</h2>
             <div className="audit-actions">
               <button
-                disabled={busy || coverJob?.is_running || coversWasRunning.current || !coverItems?.length}
+                disabled={busy || !coversProgress.data?.ok || coverJob?.is_running || !coverItems?.length}
                 onClick={() =>
                   void run(
                     'Сбор обложек',
@@ -614,7 +626,7 @@ export function AuditCategory({ category }: { category: string }) {
                 Найти все
               </button>
               <button
-                disabled={busy || !(coverJob?.is_running || coversWasRunning.current)}
+                disabled={busy || !coversProgress.data?.ok || !coverJob?.is_running}
                 onClick={() =>
                   void run('Остановка поиска', auditApi.cancelCovers)
                 }
@@ -630,7 +642,7 @@ export function AuditCategory({ category }: { category: string }) {
             Показано {coverItems?.length ?? '—'} (до 200 альбомов); полный счётчик находится в сводке.
           </p>
           {coverItems && !coverItems.length && <p>Альбомов без обложки нет.</p>}
-          {coversProgress.data && !coversProgress.data.ok && coversWasRunning.current && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
+          {coversProgress.data && !coversProgress.data.ok && <p role="status">Статус поиска временно недоступен. Повторяем запрос…</p>}
           <ul className="audit-list">
             {(coverItems ?? []).map((item) => (
               <li className="audit-row" key={item.path}>
@@ -690,7 +702,7 @@ export function AuditCategory({ category }: { category: string }) {
               Назад
             </button>
             <span className="audit-number">
-              {albumPage?.total_incomplete_albums ? albumOffset + 1 : 0}–
+              {albumPage?.total_incomplete_albums && albumOffset <= lastAlbumOffset ? albumOffset + 1 : 0}–
               {Math.min(
                 albumOffset + 50,
                 albumPage?.total_incomplete_albums ?? 0,
@@ -758,9 +770,9 @@ export function AuditCategory({ category }: { category: string }) {
             <button
               disabled={
                 busy ||
-                !tagReport?.issues?.some(
+                !((tagReport?.safe_count ?? 0) > 0 || tagReport?.issues?.some(
                   (item) => item.severity === 'safe_autofix',
-                )
+                ))
               }
               onClick={() =>
                 void run(

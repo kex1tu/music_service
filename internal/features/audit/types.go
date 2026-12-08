@@ -300,6 +300,7 @@ type TagIssue struct {
 type TagIssuesResponse struct {
 	Issues     []TagIssue `json:"issues"`
 	TotalCount int        `json:"total_count"`
+	SafeCount  int        `json:"safe_count"`
 }
 
 // FixTagIssueRequest — запрос на исправление тегов одного трека.

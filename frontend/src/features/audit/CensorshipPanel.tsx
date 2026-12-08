@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuditWrite } from './useAuditWrite'
 import {
   auditApi,
   auditError,
   type CensorshipItem,
+  type CensorshipRuns,
   type CensorshipRun,
 } from '../../shared/api'
 
@@ -273,7 +275,7 @@ function CensorshipRow({
   )
 }
 
-export function CensorshipPanel() {
+export function CensorshipPanel({ visible }: { visible: boolean }) {
   const qc = useQueryClient()
   const [runID, setRunID] = useState('')
   const [folder, setFolder] = useState('')
@@ -283,26 +285,31 @@ export function CensorshipPanel() {
   const [olderRuns, setOlderRuns] = useState<CensorshipRun[]>([])
   const [olderCursor, setOlderCursor] = useState<string | null>(null)
   const [itemsOffset, setItemsOffset] = useState(0)
-  const [busy, setBusy] = useState(false)
+  const write = useAuditWrite()
+  const busy = write.busy
   const [message, setMessage] = useState('')
   const activeWasRunning = useRef(false)
+  const lastRuns = useRef<CensorshipRuns | null>(null)
   const runs = useQuery({
     queryKey: ['audit', 'censorship', 'runs', runID],
-    queryFn: ({ signal }) =>
-      auditApi.censorshipRuns(runID || undefined, signal),
+    queryFn: async ({ signal }) => {
+      const result = await auditApi.censorshipRuns(runID || undefined, signal)
+      if (result.ok) lastRuns.current = result.data
+      return result
+    },
     retry: false,
     refetchInterval: (query) =>
-      query.state.data?.ok ? (query.state.data.data.active ? 3000 : false) : (activeWasRunning.current ? 3000 : false),
+      query.state.data?.ok && !query.state.data.data.active ? false : 3000,
   })
-  const selected =
-    runID || (runs.data?.ok ? (runs.data.data.runs?.[0]?.id ?? '') : '')
+  const data = runs.data?.ok ? runs.data.data : lastRuns.current
+  const selected = runID || (data?.runs?.[0]?.id ?? '')
   const items = useQuery({
     queryKey: ['audit', 'censorship', 'items', selected, itemsOffset],
     queryFn: ({ signal }) =>
       auditApi.censorshipItems(selected, itemsOffset, signal),
-    enabled: Boolean(selected),
+    enabled: Boolean(selected) && visible,
     retry: false,
-    refetchInterval: (runs.data?.ok ? runs.data.data.active : activeWasRunning.current) ? 3000 : false,
+    refetchInterval: (runs.data?.ok ? runs.data.data.active : true) ? 3000 : false,
   })
 
   async function act(
@@ -314,8 +321,8 @@ export function CensorshipPanel() {
     }>,
     confirm?: string,
   ) {
-    if (confirm && !window.confirm(confirm)) return
-    setBusy(true)
+    if (write.isBusy() || (confirm && !window.confirm(confirm))) return
+    await write.execute(async () => {
     setMessage('')
     const result = await request()
     setMessage(
@@ -323,19 +330,16 @@ export function CensorshipPanel() {
         ? `${label}: выполнено`
         : `${label}: ${result.error?.message ?? 'ошибка'}`,
     )
-    if (result.ok)
-      await qc.invalidateQueries({ queryKey: ['audit', 'censorship'] })
-    setBusy(false)
+    await qc.invalidateQueries({ queryKey: ['audit', 'censorship'] })
+    })
   }
-
-  const data = runs.data?.ok ? runs.data.data : null
   useEffect(() => {
     if (data?.active) activeWasRunning.current = true
-    else if (data && activeWasRunning.current) {
+    else if (runs.data?.ok && data && activeWasRunning.current) {
       activeWasRunning.current = false
       void qc.invalidateQueries({ queryKey: ['audit', 'censorship', 'items'] })
     }
-  }, [data, qc])
+  }, [data, runs.data, qc])
   const allRuns = [...(data?.runs ?? []), ...olderRuns]
   const current =
     data?.selected_run?.id === selected
@@ -356,6 +360,7 @@ export function CensorshipPanel() {
     }
     return references
   }
+  if (!visible) return null
   return (
     <div className="audit-category">
       <div className="audit-section-head">
@@ -413,7 +418,7 @@ export function CensorshipPanel() {
           />
         </label>
         <button
-          disabled={busy || data?.active || activeWasRunning.current}
+          disabled={busy || !runs.data?.ok || data?.active}
           onClick={() => {
             const references = parseReferences()
             if (!references) return
@@ -514,7 +519,7 @@ export function CensorshipPanel() {
       </div>
       {current && (
         <div className="audit-actions">
-          {current.state === 'running' && (
+          {['running', 'queued'].includes(current.state ?? '') && (
             <button
               disabled={busy}
               onClick={() =>
@@ -526,7 +531,7 @@ export function CensorshipPanel() {
               Пауза
             </button>
           )}
-          {current.state === 'paused' && (
+          {['paused', 'waiting'].includes(current.state ?? '') && (
             <button
               disabled={busy}
               onClick={() =>
