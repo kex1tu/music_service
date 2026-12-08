@@ -45,7 +45,7 @@ func (m gatedBatchLyrics) SearchLyrics(ctx context.Context, _, _, _ string, _ in
 	return &lyrics.LyricsSearchResult{Lyrics: "line"}, nil
 }
 
-func (gatedBatchLyrics) SaveLyrics(string, string, string) error { return nil }
+func (gatedBatchLyrics) SaveLyricsLiteral(string, string, string) error { return nil }
 
 func TestBatchLyricsImmediateStartAfterCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

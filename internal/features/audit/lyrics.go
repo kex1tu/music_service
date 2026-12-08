@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"fmt"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/services/lyrics"
 	"time"
 )
@@ -114,9 +115,9 @@ func (s *Service) CancelBatchLyrics() bool {
 }
 
 func (s *Service) saveBatchTrackLyrics(ctx context.Context, path string, result *lyrics.LyricsSearchResult) error {
-	save := func() error { return s.lyrics.SaveLyrics(path, result.Lyrics, "auto") }
+	save := func() error { return s.lyrics.SaveLyricsLiteral(path, result.Lyrics, "auto") }
 	if s.trackIndex != nil {
-		full, err := s.musicSandbox.Resolve(path, false)
+		full, err := s.musicSandbox.Resolve(path, false, sandbox.LiteralPath)
 		if err != nil {
 			return err
 		}

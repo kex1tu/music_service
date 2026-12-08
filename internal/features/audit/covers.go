@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
 )
 
@@ -33,7 +34,7 @@ func (s *Service) BackfillAlbumCover(ctx context.Context, folderPath string, alb
 		return nil, fmt.Errorf("%w: missing folder_path or album_id", ErrInvalidRequest)
 	}
 
-	fullDir, err := s.musicSandbox.Resolve(folderPath, false)
+	fullDir, err := s.musicSandbox.Resolve(folderPath, false, sandbox.LiteralPath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFolderNotFound, err)
 	}
@@ -70,13 +71,17 @@ func (s *Service) BackfillAlbumCover(ctx context.Context, folderPath string, alb
 
 func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 	s.coversMu.Lock()
+	if err := s.ctx.Err(); err != nil {
+		s.coversMu.Unlock()
+		return BatchProgress{}, err
+	}
 	if s.coversState.IsRunning {
 		state := s.coversState
 		s.coversMu.Unlock()
 		return state, ErrBatchAlreadyRunning
 	}
 
-	missing, err := s.repo.GetAlbumsMissingCovers(ctx, 1000)
+	missing, err := s.repo.GetAlbumsMissingCovers(ctx, -1)
 	if err != nil {
 		s.coversMu.Unlock()
 		return BatchProgress{}, err
@@ -96,13 +101,15 @@ func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 		Found:     0,
 		Failed:    0,
 	}
+	s.wg.Add(1)
 	s.coversMu.Unlock()
 
-	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
 		defer func() {
+			cancel()
 			s.coversMu.Lock()
+			s.coversCancel = nil
 			s.coversState.IsRunning = false
 			s.coversState.CurrentAlbum = ""
 			s.coversMu.Unlock()
@@ -120,7 +127,7 @@ func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 			s.coversState.CurrentAlbum = fmt.Sprintf("%s - %s", a.Artist, a.Title)
 			s.coversMu.Unlock()
 
-			fullDir, rErr := s.musicSandbox.Resolve(a.Path, false)
+			fullDir, rErr := s.musicSandbox.Resolve(a.Path, false, sandbox.LiteralPath)
 			if rErr != nil {
 				s.coversMu.Lock()
 				s.coversState.Failed++
@@ -129,15 +136,22 @@ func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 			}
 
 			coverBytes, mime, cErr := s.fetchBestCoverOnline(workerCtx, a.Artist, a.Title)
+			if workerCtx.Err() != nil {
+				return
+			}
 			if cErr != nil || len(coverBytes) == 0 {
 				s.coversMu.Lock()
 				s.coversState.Failed++
 				s.coversMu.Unlock()
-				time.Sleep(300 * time.Millisecond)
+				select {
+				case <-workerCtx.Done():
+					return
+				case <-time.After(300 * time.Millisecond):
+				}
 				continue
 			}
 
-			if _, err := s.applyCoverToAlbumDir(ctx, fullDir, a.Path, coverBytes, mime); err == nil {
+			if _, err := s.applyCoverToAlbumDir(workerCtx, fullDir, a.Path, coverBytes, mime); err == nil {
 				s.coversMu.Lock()
 				s.coversState.Found++
 				s.coversMu.Unlock()
@@ -147,7 +161,11 @@ func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 				s.coversMu.Unlock()
 			}
 
-			time.Sleep(350 * time.Millisecond)
+			select {
+			case <-workerCtx.Done():
+				return
+			case <-time.After(350 * time.Millisecond):
+			}
 		}
 	}()
 
@@ -167,7 +185,8 @@ func (s *Service) CancelBatchCovers() bool {
 	defer s.coversMu.Unlock()
 	if s.coversCancel != nil && s.coversState.IsRunning {
 		s.coversCancel()
-		s.coversState.IsRunning = false
+		// Keep the run reserved until the worker has actually exited.
+		s.coversCancel = nil
 		return true
 	}
 	return false
@@ -225,12 +244,10 @@ func (s *Service) applyCoverToAlbumDir(ctx context.Context, fullDir, folderRelPa
 		mime = "image/jpeg"
 	}
 
-	coverPath := filepath.Join(fullDir, "cover"+ext)
-	if err := safefs.WriteFile(coverPath, coverBytes, 0644); err != nil {
-		return 0, fmt.Errorf("failed to write album cover: %w", err)
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
-	_ = safefs.Chmod(coverPath, 0644)
-
+	coverPath := filepath.Join(fullDir, "cover"+ext)
 	entries, err := safefs.ReadDir(fullDir)
 	if err != nil {
 		return 0, err
@@ -248,17 +265,23 @@ func (s *Service) applyCoverToAlbumDir(ctx context.Context, fullDir, folderRelPa
 			continue
 		}
 
+		if err := ctx.Err(); err != nil {
+			return tracksUpdated, errors.Join(err, errors.Join(failures...))
+		}
 		baseName := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
 		trackCoverPath := filepath.Join(fullDir, baseName+ext)
-		_ = safefs.WriteFile(trackCoverPath, coverBytes, 0644)
-		_ = safefs.Chmod(trackCoverPath, 0644)
-
 		mp3Path := filepath.Join(fullDir, e.Name())
-		relTrack, _ := s.musicSandbox.ToRelative(mp3Path)
-
-		tags, err := id3.ReadTags(mp3Path, relTrack)
+		relTrack, err := s.musicSandbox.ToRelative(mp3Path)
 		if err == nil {
-			err = s.writeLibraryTags(ctx, mp3Path, *tags, coverInfo)
+			_, err = s.mutateLibraryTags(ctx, mp3Path, relTrack, coverInfo, func(_ *id3.TrackTags) error {
+				return ctx.Err()
+			})
+		}
+		if err == nil {
+			err = safefs.WriteFile(trackCoverPath, coverBytes, 0644)
+		}
+		if err == nil {
+			err = safefs.Chmod(trackCoverPath, 0644)
 		}
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", relTrack, err))
@@ -267,7 +290,25 @@ func (s *Service) applyCoverToAlbumDir(ctx context.Context, fullDir, folderRelPa
 		tracksUpdated++
 	}
 
-	relCover, _ := s.musicSandbox.ToRelative(coverPath)
+	if len(failures) != 0 {
+		return tracksUpdated, errors.Join(failures...)
+	}
+	if tracksUpdated == 0 {
+		return 0, ErrFileNotFound
+	}
+	if err := ctx.Err(); err != nil {
+		return tracksUpdated, err
+	}
+	if err := safefs.WriteFile(coverPath, coverBytes, 0644); err != nil {
+		return tracksUpdated, err
+	}
+	if err := safefs.Chmod(coverPath, 0644); err != nil {
+		return tracksUpdated, err
+	}
+	relCover, err := s.musicSandbox.ToRelative(coverPath)
+	if err != nil {
+		return tracksUpdated, err
+	}
 	if err := s.repo.UpdateAlbumCover(ctx, folderRelPath, relCover, mime); err != nil {
 		failures = append(failures, err)
 	}
