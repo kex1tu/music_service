@@ -110,10 +110,12 @@ jobs:
           commit=$(git rev-parse HEAD)
           test "$commit" = "$GITHUB_SHA"
           checksum=$(sha256sum bin/music-manager | cut -d ' ' -f1)
-          printf 'binary_sha256=%s\n' "$checksum" >> "$GITHUB_OUTPUT"
-          printf 'commit_sha=%s\n' "$commit" >> "$GITHUB_OUTPUT"
-          printf 'artifact_name=music-manager-bin-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          printf 'Verified commit: `%s`\n\nBinary SHA256: `%s`\n' "$commit" "$checksum" >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf 'binary_sha256=%s\n' "$checksum"
+            printf 'commit_sha=%s\n' "$commit"
+            printf 'artifact_name=music-manager-bin-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+          printf 'Verified commit: %s\n\nBinary SHA256: %s\n' "$commit" "$checksum" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload verified binary
         uses: actions/upload-artifact@v6
