@@ -65,7 +65,7 @@ function AlbumRow({
 }: {
   busy: boolean
   album: IncompleteAlbum
-  onDownload: (path: string, positions: MissingPosition[]) => void
+  onDownload: (path: string, positions: MissingPosition[], albumID: string) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const qc = useQueryClient()
@@ -84,7 +84,7 @@ function AlbumRow({
   const report = match.data?.ok ? match.data.data : null
   // Never queue a previously cached list when a fresh catalog check fails.
   const positions = report?.is_catalog_matched && report.completeness === 'incomplete'
-    && !match.isFetching
+    && report.deezer_album_id && !match.isFetching
     ? (report.missing_tracks ?? []).filter((track) =>
         !track.is_present && track.track_number > 0 && track.disc_number > 0 && Boolean(track.deezer_id)
       ).map((track) => ({
@@ -139,7 +139,7 @@ function AlbumRow({
                 <button
                   type="button"
                   disabled={busy || !album.path}
-                  onClick={() => onDownload(album.path ?? '', positions)}
+                  onClick={() => { if (report.deezer_album_id) onDownload(album.path ?? '', positions, report.deezer_album_id) }}
                 >
                   Поставить недостающие позиции (
                   {positions
@@ -691,10 +691,10 @@ export function AuditCategory({ category }: { category: string }) {
                 key={album.path}
                 album={album}
                 busy={busy}
-                onDownload={(path, positions) =>
+                onDownload={(path, positions, albumID) =>
                   void run(
                     'Дозагрузка релиза',
-                    () => auditApi.downloadMissing(path, positions),
+                    () => auditApi.downloadMissing(path, positions, albumID),
                     `Поставить в очередь только позиции ${positions.map((position) => `${position.disc_number}.${position.track_number}`).join(', ')} из ${path}?`,
                   )
                 }

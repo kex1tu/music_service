@@ -116,10 +116,11 @@ export const auditApi = {
       disc_number: number
       deezer_id?: string
     }[],
+    deezer_album_id: string,
   ) =>
     postJson<Schemas['BackfillJobInfo'][]>(
       '/api/audit/incomplete-albums/download-missing',
-      { path, positions },
+      { path, positions, deezer_album_id },
     ),
   tagIssues: (signal?: AbortSignal) =>
     getJson<TagIssues>('/api/audit/tag-issues', {

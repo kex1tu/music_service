@@ -87,7 +87,7 @@ func (s *Service) CatalogMatchAlbum(ctx context.Context, albumPath, deezerID str
 		matchedAlbum, _ = s.deezer.GetAlbum(ctx, deezerID)
 	}
 
-	if matchedAlbum == nil && s.deezer != nil && meta.Artist != "" && meta.Title != "" {
+	if matchedAlbum == nil && deezerID == "" && s.deezer != nil && meta.Artist != "" && meta.Title != "" {
 		q := fmt.Sprintf(`artist:"%s" album:"%s"`, meta.Artist, meta.Title)
 		albums, _ := s.deezer.SearchAlbums(ctx, q)
 		for _, album := range albums {
@@ -112,6 +112,9 @@ func (s *Service) CatalogMatchAlbum(ctx context.Context, albumPath, deezerID str
 		}, nil
 	}
 
+	if deezerID != "" && strconv.FormatInt(matchedAlbum.ID, 10) != deezerID {
+		return nil, ErrAuditConflict
+	}
 	if !matchedAlbum.MatchesArtistID(meta.DeezerArtistID) {
 		return nil, fmt.Errorf("релиз Deezer %d не связан с исполнителем Deezer %s", matchedAlbum.ID, meta.DeezerArtistID)
 	}
@@ -427,15 +430,16 @@ func (s *Service) DownloadMissing(ctx context.Context, req DownloadMissingReques
 		if req.DeezerAlbumID != nil && *req.DeezerAlbumID != *meta.DeezerAlbumID {
 			return nil, ErrAuditConflict
 		}
-		verified, err := s.CatalogMatchAlbum(ctx, req.Path, *meta.DeezerAlbumID)
+		expectedAlbumID := *meta.DeezerAlbumID
+		verified, err := s.CatalogMatchAlbum(ctx, req.Path, expectedAlbumID)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrAuditConflict, err)
 		}
-		if verified["is_catalog_matched"] != true || verified["completeness"] != "incomplete" {
+		if verified["is_catalog_matched"] != true || verified["completeness"] != "incomplete" || verified["deezer_album_id"] != expectedAlbumID {
 			return nil, ErrAuditConflict
 		}
 		meta, err = s.repo.GetAlbumMetadataByPath(ctx, req.Path)
-		if err != nil || meta == nil || meta.DeezerAlbumID == nil || meta.Completeness != "incomplete" {
+		if err != nil || meta == nil || meta.DeezerAlbumID == nil || *meta.DeezerAlbumID != expectedAlbumID || meta.Completeness != "incomplete" {
 			return nil, ErrAuditConflict
 		}
 		gaps, err := s.repo.GetMissingTracksForAlbum(ctx, req.Path)

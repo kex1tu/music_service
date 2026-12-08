@@ -421,6 +421,10 @@ func (m *Module) DownloadMissing(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "explicit missing positions required")
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/audit/") && (req.DeezerAlbumID == nil || *req.DeezerAlbumID == "") {
+		httputil.RespondError(w, http.StatusConflict, "Повторите сверку: требуется идентификатор подтверждённого релиза")
+		return
+	}
 	jobs, err := m.service.DownloadMissing(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, ErrAuditConflict) || errors.Is(err, db.ErrCatalogAlbumChanged) {

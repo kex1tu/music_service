@@ -120,6 +120,12 @@ func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, se
 		(len(selection.TrackNumbers) == 0 || len(selection.TrackURLs) > 0 || len(positions) == len(selection.TrackNumbers)) {
 		selection.Positions = positions
 	}
+	// The legacy URL/number form cannot silently select an unverified or
+	// already-present position. Manual release-picker mappings use the
+	// explicit path above and keep their separate unverified workflow.
+	if len(selection.Positions) == 0 {
+		return db.ErrCatalogAlbumChanged
+	}
 	return nil
 }
 

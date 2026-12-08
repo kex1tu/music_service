@@ -154,6 +154,7 @@ test('incomplete album queues only confirmed missing positions', async ({
         expected_count: 10,
         is_catalog_matched: true,
         completeness: 'incomplete',
+        deezer_album_id: '44',
         missing_track_numbers: [3, 7],
         missing_tracks: [
           {
@@ -196,6 +197,7 @@ test('incomplete album queues only confirmed missing positions', async ({
     .poll(() => download)
     .toMatchObject({
       path: 'Artist/Album %25',
+      deezer_album_id: '44',
       positions: [
         { disc_number: 1, track_number: 3, deezer_id: '3' },
         { disc_number: 1, track_number: 7, deezer_id: '7' },
