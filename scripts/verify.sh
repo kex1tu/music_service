@@ -60,7 +60,7 @@ run() {
     # Scanner logs are redacted; never echo their content automatically.
     case "$name" in
       secrets) ;;
-      go-tests|sandbox-tests|doccheck)
+      go-tests|go-race|sandbox-tests|doccheck)
         # Go's verbose output may end with unrelated passing packages.
         # Keep failure markers and nearby diagnostics, with bounded output.
         if ! grep -E -B 12 -A 8 '(^[[:space:]]*--- FAIL:|^FAIL[[:space:]]|^panic:|^fatal error:|^WARNING: DATA RACE)' "$file" |
@@ -140,6 +140,7 @@ case "$mode" in
       run go-tests go test -v ./...
       run go-vet go vet ./...
       run sandbox-tests go test -race -v ./internal/core/sandbox ./internal/core/safefs
+      run go-race go test -race -count=1 ./...
       run doccheck doccheck
     else blocked go 'Go is not installed'; fi
     if need go && need pnpm; then
@@ -152,6 +153,7 @@ case "$mode" in
       # Entire existing suite includes the 11-width tests. No test filter that
       # could silently omit audit/radar once those suites have been added.
       run playwright pnpm --dir frontend test:e2e --forbid-only
+      run legacy-duplicates bash scripts/test-legacy-duplicates.sh
     else blocked frontend 'Go and pnpm are required'; fi
     ;;
 esac

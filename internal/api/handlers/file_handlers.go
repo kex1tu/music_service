@@ -571,8 +571,8 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-		} else if err := safefs.Remove(fullPath); err != nil {
-			http.Error(w, `{"error":"failed to delete file"}`, http.StatusInternalServerError)
+		} else if err := guardedMediaRemoval(fullPath, false, func() error { return safefs.Remove(fullPath) }); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		} else if ext == ".lrc" || ext == ".txt" {
 			// Синхронизация БД при удалении текста песни
@@ -618,16 +618,31 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// The legacy fallback handlers share the same gate as the feature service.
+func guardedMediaRemoval(fullPath string, directory bool, remove func() error) error {
+	unlock := safefs.LockMediaMutation()
+	defer unlock()
+	if directory {
+		if err := safefs.RejectRecoveryTree(fullPath); err != nil {
+			return err
+		}
+	} else if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
+		return err
+	}
+	return remove()
+}
+
 func (h *FileHandler) deleteIndexedPath(ctx context.Context, fullPath string, directory bool, remove func() error) error {
+	guarded := func() error { return guardedMediaRemoval(fullPath, directory, remove) }
 	if h.scanner != nil {
-		_, err := h.scanner.DeletePath(ctx, fullPath, directory, remove)
+		_, err := h.scanner.DeletePath(ctx, fullPath, directory, guarded)
 		return err
 	}
 	relPath, err := h.musicSandbox.ToRelative(fullPath)
 	if err != nil {
 		return err
 	}
-	if err := remove(); err != nil {
+	if err := guarded(); err != nil {
 		return err
 	}
 	_, err = db.DeleteLibraryTracks(ctx, h.database.Conn(), relPath, directory)

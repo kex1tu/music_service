@@ -374,6 +374,18 @@ func (s *Service) SaveLyricsLiteral(relPath string, content string, kind string)
 }
 
 func (s *Service) saveLyrics(relPath string, content string, kind string, syntax ...sandbox.PathSyntax) error {
+	unlock, err := safefs.TryMediaMutation()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	full, err := s.musicSandbox.Resolve(relPath, false, syntax...)
+	if err != nil {
+		return err
+	}
+	if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+		return err
+	}
 	lrcPath, txtPath, err := s.resolveLyricPaths(relPath, syntax...)
 	if err != nil {
 		return err
@@ -409,6 +421,18 @@ func (s *Service) DeleteLyricsLiteral(relPath string) (bool, error) {
 }
 
 func (s *Service) deleteLyrics(relPath string, syntax ...sandbox.PathSyntax) (bool, error) {
+	unlock, err := safefs.TryMediaMutation()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	full, err := s.musicSandbox.Resolve(relPath, false, syntax...)
+	if err != nil {
+		return false, err
+	}
+	if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+		return false, err
+	}
 	lrcPath, txtPath, err := s.resolveLyricPaths(relPath, syntax...)
 	if err != nil {
 		return false, err

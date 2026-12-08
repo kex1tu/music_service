@@ -269,3 +269,33 @@ async function loginHelper(page: Page) {
   });
   await expect(response).toBeOK();
 }
+
+test('Legacy-аудит проверяет копию через resolve и отображает отказ', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 812 });
+  const group = { key: 'Album::intro', artist: 'Fixture Artist', title: 'Intro',
+    tracks: [{ path: 'Album/one.mp3', filename: 'one.mp3' }, { path: 'Album/two.mp3', filename: 'two.mp3' }] };
+  let unsafeDeletes = 0;
+  let resolution: unknown;
+  await page.route(url => url.pathname === '/files/audit/duplicates', route => route.fulfill({ json: { groups: [group] } }));
+  await page.route(url => url.pathname === '/files', async route => {
+    if (route.request().method() === 'DELETE') {
+      unsafeDeletes++;
+      await route.fulfill({ status: 500 });
+    } else await route.continue();
+  });
+  await page.route(url => url.pathname === '/api/audit/duplicates/resolve', async route => {
+    resolution = route.request().postDataJSON();
+    await route.fulfill({ json: { success: false, deleted_count: 0, review_groups: 1, errors: ['Группа устарела'] } });
+  });
+  await loginHelper(page);
+  await page.goto(BASE);
+  await page.getByRole('navigation', { name: 'Мобильная навигация' }).getByRole('button', { name: 'Аудит', exact: true }).click();
+  await page.getByRole('button', { name: /^Дубликаты песен/ }).click();
+  await page.getByRole('button', { name: 'Удалить копию two.mp3' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Подтверждение удаления' });
+  await expect(dialog.getByText('Album/one.mp3', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(page.getByText(/Группа устарела/)).toBeVisible();
+  expect(resolution).toEqual({ group_key: 'Album::intro', keep_path: 'Album/one.mp3', paths_to_delete: ['Album/two.mp3'] });
+  expect(unsafeDeletes).toBe(0);
+});

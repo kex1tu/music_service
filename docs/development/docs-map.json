@@ -119,6 +119,7 @@
       ".github/workflows/verify.yml",
       "scripts/verify.sh",
       "scripts/test_verify.py",
+      "scripts/test-legacy-duplicates.sh",
       "scripts/resolve-ci-base.sh",
       "scripts/test_ci_base.py"
     ],

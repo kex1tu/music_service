@@ -103,6 +103,11 @@ func (s *Scanner) scanAll(ctx context.Context, walk func(string, fs.WalkDirFunc)
 			return nil
 		}
 		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), sandbox.DuplicateRecoveryPrefix) {
+				unread[filepath.Dir(relPath)] = true
+				firstFailure = errors.Join(firstFailure, fmt.Errorf("%w: %s", safefs.ErrDuplicateRecovery, relPath))
+				return filepath.SkipDir
+			}
 			if excludedLibraryDir(d.Name()) {
 				unread[relPath] = true
 				return filepath.SkipDir
