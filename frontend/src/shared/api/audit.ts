@@ -57,6 +57,15 @@ export const auditApi = {
     postJson<Schemas['FixAllPathsResponse']>('/api/audit/fix-all-paths', {}),
   duplicates: (signal?: AbortSignal) =>
     getJson<DuplicateReport>('/api/audit/duplicates', { signal }),
+  resolveDuplicates: (
+    group_key: string,
+    keep_path: string,
+    paths_to_delete: string[],
+  ) =>
+    postJson<Schemas['FixDuplicatesResponse']>(
+      '/api/audit/duplicates/resolve',
+      { group_key, keep_path, paths_to_delete },
+    ),
   missingLyrics: (signal?: AbortSignal) =>
     getJson<MissingLyrics[]>('/api/audit/missing-lyrics', {
       query: { limit: 200 },
