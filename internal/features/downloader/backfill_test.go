@@ -171,7 +171,7 @@ func TestVerifiedBackfillQueueRejectsStaleAndConcurrentSelections(t *testing.T) 
 		{"Other/01.mp3", "Live/01.mp3", 0},
 		{"Live", "Live", 2},
 	} {
-		if _, err := database.Conn().ExecContext(ctx, "INSERT INTO library_index_pending (target_path,source_path,delete_kind) VALUES (?,?,?)", intent.target, intent.source, intent.kind); err != nil {
+		if _, err := database.Conn().ExecContext(ctx, "INSERT INTO library_index_pending (target_path,source_path,source_is_staging,merge_into_target,delete_kind) VALUES (?,?,?,?,?)", intent.target, intent.source, 0, 0, intent.kind); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := create(2, "442"); !errors.Is(err, db.ErrCatalogAlbumChanged) {

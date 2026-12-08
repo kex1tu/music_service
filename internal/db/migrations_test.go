@@ -256,7 +256,7 @@ func TestSQLiteMigrationUnknownLayout(t *testing.T) {
 		{"unexpected table", historicalDDL + "CREATE TABLE surprise (id INTEGER);", "surprise"},
 		{"missing key", strings.Replace(historicalDDL, ",\n    UNIQUE(album_id, track_number, disc_number)", "", 1), "missing_tracks"},
 		{"unknown constraint", strings.Replace(localDDL, "description TEXT NOT NULL", "description TEXT CHECK(length(description) > 1) NOT NULL", 1), "audit_issues"},
-		{"future version", canonicalDDL + "PRAGMA user_version = 14;", "user_version=14"},
+		{"future version", canonicalDDL + "PRAGMA user_version = 15;", "user_version=15"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "library.db")
