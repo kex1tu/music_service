@@ -36,6 +36,7 @@ test('legacy UI preserves different recordings and safely merges identical copie
   const dialog = page.getByRole('dialog', { name: 'Подтверждение удаления' })
   await expect(dialog.getByText('Different/one.mp3', { exact: true })).toBeVisible()
   const rejection = page.waitForResponse(response => new URL(response.url()).pathname === '/api/audit/duplicates/resolve' && response.request().method() === 'POST')
+  await expect(dialog.getByRole('button', { name: 'Удалить', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
   const denied = await rejection
   expect(denied.ok()).toBe(true)
@@ -55,6 +56,7 @@ test('legacy UI preserves different recordings and safely merges identical copie
   await equalButton.click()
   await expect(dialog.getByText('Equal/one.mp3', { exact: true })).toBeVisible()
   const success = page.waitForResponse(response => new URL(response.url()).pathname === '/api/audit/duplicates/resolve' && response.request().method() === 'POST')
+  await expect(dialog.getByRole('button', { name: 'Удалить', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Удалить', exact: true }).click()
   const accepted = await success
   expect(accepted.ok()).toBe(true)

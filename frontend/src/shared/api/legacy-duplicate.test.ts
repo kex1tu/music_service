@@ -6,6 +6,7 @@ type Track = { path: string; filename: string }
 type Group = { key: string; title: string; artist: string; tracks: Track[] }
 type LegacyApp = {
   activeModal: string | null
+  deleteConfirmBusy: boolean
   deleteConfirmData: { duplicateResolution?: unknown } | null
   toast: (message: string, level: string) => void
   executeDeleteConfirm: () => Promise<void>
@@ -76,6 +77,33 @@ describe('legacy audit duplicate confirmation', () => {
     }))
     expect(deleteFile).not.toHaveBeenCalled()
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('stale group'), 'error')
+  })
+
+  it('initializes the confirmation guard and prevents duplicate submission while awaiting the server', async () => {
+    const { app, audit, raw } = setup({ success: true, deleted_count: 1, review_groups: 0, errors: [] })
+    expect(legacy('templates/modals/confirmations.html')).toContain(':disabled="$store.app.deleteConfirmBusy || !$store.app.deleteConfirmData"')
+    audit.promptDeleteDuplicate(group, group.tracks[1])
+    expect(app.deleteConfirmBusy).toBe(false)
+    const pending = app.executeDeleteConfirm()
+    expect(app.deleteConfirmBusy).toBe(true)
+    await app.executeDeleteConfirm()
+    expect(raw).toHaveBeenCalledTimes(1)
+    await pending
+    expect(app.deleteConfirmBusy).toBe(false)
+  })
+
+  it('releases the confirmation guard after a network error and permits retry', async () => {
+    const { app, audit, raw, toast } = setup({ success: true, deleted_count: 1, review_groups: 0, errors: [] })
+    raw.mockRejectedValueOnce(new Error('network failure'))
+    audit.promptDeleteDuplicate(group, group.tracks[1])
+    await app.executeDeleteConfirm()
+    expect(app.deleteConfirmBusy).toBe(false)
+    expect(app.activeModal).toBe('delete_confirm')
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('network failure'), 'error')
+    await app.executeDeleteConfirm()
+    expect(raw).toHaveBeenCalledTimes(2)
+    expect(app.deleteConfirmBusy).toBe(false)
+    expect(app.activeModal).toBe(null)
   })
 
   it('shows conflicts as warnings instead of successful deletion', async () => {

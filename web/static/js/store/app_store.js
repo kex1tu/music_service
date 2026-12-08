@@ -15,6 +15,7 @@ document.addEventListener('alpine:init', () => {
         tagEditorData: null,
         tagEditorHandoffInFlight: false,
         deleteConfirmData: null,
+        deleteConfirmBusy: false,
         redownloadConfirmData: null,
         redownloadReplacement: null,
 
@@ -122,8 +123,8 @@ document.addEventListener('alpine:init', () => {
 
         async executeDeleteConfirm() {
             const item = this.deleteConfirmData;
-            if (!item || item.busy) return;
-            item.busy = true;
+            if (!item || this.deleteConfirmBusy) return;
+            this.deleteConfirmBusy = true;
             try {
                 if (item.duplicateResolution) {
                     const res = await window.api.raw('/api/audit/duplicates/resolve', {
@@ -180,7 +181,7 @@ document.addEventListener('alpine:init', () => {
             } catch (e) {
                 this.toast(`Ошибка: ${e.message}`, 'error');
             } finally {
-                item.busy = false;
+                this.deleteConfirmBusy = false;
             }
         },
 
