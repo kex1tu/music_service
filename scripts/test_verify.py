@@ -20,6 +20,7 @@ class VerifySmoke(unittest.TestCase):
         self.log_dir = pathlib.Path(self.temp.name) / 'logs'
         self.log_dir.mkdir()
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', TMPDIR=str(self.log_dir))
+        self.env.pop('GITHUB_STEP_SUMMARY', None)
         self.put('scripts/verify.sh', SCRIPT.read_text())
         self.put('scripts/build-production.sh', '#!/usr/bin/env bash\nexit "${MOCK_BUILD_RC:-0}"\n')
         self.put('frontend/package.json', '{"devDependencies":{}}\n')
@@ -71,6 +72,16 @@ class VerifySmoke(unittest.TestCase):
         rc, out = self.baseline(MOCK_BUILD_RC='9'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  production-build (exit 9', out)
     def test_e2e_failure(self):
         rc, out = self.baseline(MOCK_E2E_RC='4'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  playwright (exit 4', out)
+    def test_summary_does_not_expose_secret(self):
+        summary = self.log_dir / 'summary.md'
+        self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n'); self.git('add', 'marker.txt')
+        rc, out = self.baseline(GITHUB_STEP_SUMMARY=str(summary))
+        self.assertNotEqual(rc, 0, out)
+        content = summary.read_text()
+        self.assertIn('| secrets | FAIL (1) |', content)
+        self.assertIn('| go-tests | PASS |', content)
+        self.assertIn('failed/blocked', content)
+        self.assertNotIn('SYNTHETIC_TEST_MARKER', content)
     def test_base_required(self):
         rc, out = self.verify('baseline'); self.assertEqual(rc, 2, out)
     def test_invalid_base(self):

@@ -41,18 +41,26 @@ fi
 logs=$(mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
 printf 'Logs: %s\n' "$logs"
 passed=0; failed=0
+summary() {
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; fi
+}
+summary "## Verification: $mode"
+summary '| Check | Result |'
+summary '| --- | --- |'
 run() {
   local name=$1; shift
   local file="$logs/$name.log" rc
   if "$@" >"$file" 2>&1; then
     printf 'PASS  %s\n' "$name"; passed=$((passed + 1))
+    summary "| $name | PASS |"
   else
     rc=$?; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
+    summary "| $name | FAIL ($rc) |"
     # Scanner logs are redacted; never echo their content automatically.
     if [[ "$name" != secrets ]]; then tail -n 25 "$file"; fi
   fi
 }
-blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); }
+blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
 need() { command -v "$1" >/dev/null 2>&1; }
 diff_check() {
   git diff --check && git diff --cached --check || return
@@ -136,6 +144,11 @@ case "$mode" in
     ;;
 esac
 printf 'RESULT %s: %d passed, %d failed/blocked\n' "$mode" "$passed" "$failed"
-if [[ "$mode" == baseline ]]; then echo 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'; fi
+summary ""
+summary "Result: $passed passed, $failed failed/blocked."
+if [[ "$mode" == baseline ]]; then
+  echo 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
+  summary 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
+fi
 if [[ "$mode" == full || "$mode" == baseline ]]; then echo 'go vet is general static analysis, not a proof of PathSandbox coverage; review remains mandatory.'; fi
 (( failed == 0 ))
