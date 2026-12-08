@@ -181,13 +181,14 @@ func TestFileHandler_DownloadMissing(t *testing.T) {
 	artID, _ := aRes.LastInsertId()
 
 	_, err = database.Conn().Exec(`
-		INSERT INTO albums (title, clean_title, artist_id, folder_path, is_complete, present_tracks_count, expected_tracks_count, deezer_id)
-		VALUES ('Greatest Hits', 'greatesthits', ?, 'TestBand/Greatest Hits', 0, 3, 5, '12345')
+		INSERT INTO albums (title, clean_title, artist_id, folder_path, is_complete, present_tracks_count, expected_tracks_count, deezer_id, catalog_checked_at)
+		VALUES ('Greatest Hits', 'greatesthits', ?, 'TestBand/Greatest Hits', 0, 3, 5, '12345', CURRENT_TIMESTAMP)
 	`, artID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	if _, err := database.Conn().Exec(`INSERT INTO release_tracklist (album_id,title,artist_id,artist_credit,track_number,disc_number,deezer_id,is_present) SELECT id,'Missing two',artist_id,'TestBand',2,1,'123452',0 FROM albums WHERE folder_path='TestBand/Greatest Hits' UNION ALL SELECT id,'Missing four',artist_id,'TestBand',4,1,'123454',0 FROM albums WHERE folder_path='TestBand/Greatest Hits'`); err != nil { t.Fatal(err) }
 	body := strings.NewReader(`{
 		"path": "TestBand/Greatest Hits",
 		"deezer_album_id": "12345",

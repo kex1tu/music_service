@@ -385,7 +385,7 @@ func TestAudit_InvalidPaths_Fix(t *testing.T) {
 	}
 }
 
-func TestAudit_IncompleteAlbums_DownloadMissing(t *testing.T) {
+func TestAudit_IncompleteAlbums_LegacyDownloadMissingRequiresFreshCatalog(t *testing.T) {
 	env, _, mockBackfill := setupAuditTest(t)
 
 	env.CreateDummyMP3("Artist/Incomplete Album/01. Track One.mp3", "Track One", "Artist", "Incomplete Album")
@@ -403,21 +403,8 @@ func TestAudit_IncompleteAlbums_DownloadMissing(t *testing.T) {
 	}
 
 	resp := env.PostJSON("/files/audit/incomplete-albums/download-missing", req)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
-	}
-
-	var jobs []*audit.BackfillJobInfo
-	env.DecodeJSON(resp, &jobs)
-
-	if len(jobs) == 0 {
-		t.Fatal("expected at least 1 backfill job returned")
-	}
-	if jobs[0].ID != "backfill-job-12345" {
-		t.Fatalf("expected job ID 'backfill-job-12345', got %q", jobs[0].ID)
-	}
-	if len(mockBackfill.calls) == 0 {
-		t.Fatal("expected mock backfill starter to receive call")
+	if resp.StatusCode != http.StatusConflict || len(mockBackfill.calls) != 0 {
+		t.Fatalf("unverified legacy selection queued: status=%d calls=%v", resp.StatusCode, mockBackfill.calls)
 	}
 }
 
@@ -612,7 +599,8 @@ func TestAuditExplicitBackfillRequiresFreshCatalog(t *testing.T) {
 	if _, err := env.DB.Conn().Exec("UPDATE albums SET deezer_id='44', catalog_checked_at=CURRENT_TIMESTAMP, is_complete=0"); err != nil {
 		t.Fatal(err)
 	}
-	req := audit.DownloadMissingRequest{Path: rel, Positions: []db.BackfillSelection{
+	albumID := "44"
+	req := audit.DownloadMissingRequest{Path: rel, DeezerAlbumID: &albumID, Positions: []db.BackfillSelection{
 		{TrackPosition: db.ReleasePosition(1, 2), DeezerID: "442"},
 	}}
 	// No provider is configured in this fixture: a stale successful

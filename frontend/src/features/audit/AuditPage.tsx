@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import { auditApi, auditError, type AuditSummary } from '../../shared/api'
 import { AuditCategory } from './AuditCategory'
@@ -69,7 +69,6 @@ const categories = [
 export function AuditPage() {
   const { category = '' } = useParams()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const write = useAuditWrite()
@@ -100,12 +99,8 @@ export function AuditPage() {
       return
     }
     setMessage('Индекс аудита обновлён')
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['audit'] }),
-      queryClient.invalidateQueries({ queryKey: ['library'] }),
-    ])
+    }, setMessage)
     setRefreshing(false)
-    })
   }
 
   if (!categories.some((item) => item.id === category))

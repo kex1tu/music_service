@@ -358,7 +358,6 @@ export function AuditCategory({ category }: { category: string }) {
     const result = await operation()
     if (!result.ok) {
       setMessage(`${label}: ${result.error.message}`)
-      await qc.invalidateQueries({ queryKey: ['audit'] })
       return
     }
     if (label === 'Сбор текстов' || label === 'Сбор обложек') {
@@ -400,12 +399,7 @@ export function AuditCategory({ category }: { category: string }) {
       : body?.success === false
         ? `${label}: сервер сообщил о неполном результате`
         : `${label}: выполнено. ${reportText}`)
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['audit'] }),
-      qc.invalidateQueries({ queryKey: ['library'] }),
-      qc.invalidateQueries({ queryKey: ['downloads'] }),
-    ])
-    })
+    }, (error) => setMessage(`${label}: ${error}`))
   }
 
   const currentQueries = {

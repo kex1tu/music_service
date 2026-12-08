@@ -330,8 +330,7 @@ export function CensorshipPanel({ visible }: { visible: boolean }) {
         ? `${label}: выполнено`
         : `${label}: ${result.error?.message ?? 'ошибка'}`,
     )
-    await qc.invalidateQueries({ queryKey: ['audit', 'censorship'] })
-    })
+    }, (error) => setMessage(`${label}: ${error}`))
   }
   useEffect(() => {
     if (data?.active) activeWasRunning.current = true

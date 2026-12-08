@@ -421,13 +421,16 @@ func (s *Service) DownloadMissing(ctx context.Context, req DownloadMissingReques
 	}
 
 	meta, _ := s.repo.GetAlbumMetadataByPath(ctx, req.Path)
-	if len(req.Positions) > 0 {
-		// Explicit selections are accepted only from a freshly verified
+	if req.Path == "" {
+		return nil, ErrAuditConflict
+	}
+	{
+		// All audit selections are accepted only from a freshly verified
 		// official catalog and must still represent missing positions.
 		if meta == nil || meta.DeezerAlbumID == nil || meta.Completeness != "incomplete" {
 			return nil, ErrAuditConflict
 		}
-		if req.DeezerAlbumID != nil && *req.DeezerAlbumID != *meta.DeezerAlbumID {
+		if req.DeezerAlbumID == nil || *req.DeezerAlbumID != *meta.DeezerAlbumID {
 			return nil, ErrAuditConflict
 		}
 		expectedAlbumID := *meta.DeezerAlbumID
@@ -450,6 +453,39 @@ func (s *Service) DownloadMissing(ctx context.Context, req DownloadMissingReques
 		for _, gap := range gaps {
 			missing[gap.TrackPosition] = gap.BackfillSelection
 		}
+		// Translate legacy number/URL selections against the same freshly
+		// verified gaps. Ambiguous numbers and unknown URLs fail closed.
+		if len(req.Positions) == 0 {
+			if len(req.TrackURLs) > 0 && len(req.TrackNumbers) > 0 {
+				return nil, ErrAuditConflict
+			}
+			if len(req.TrackURLs) > 0 {
+				for _, u := range req.TrackURLs {
+					var candidates []db.BackfillSelection
+					for _, gap := range missing {
+						if gap.DeezerURL == u && u != "" {
+							candidates = append(candidates, gap)
+						}
+					}
+					if len(candidates) != 1 { return nil, ErrAuditConflict }
+					req.Positions = append(req.Positions, candidates[0])
+				}
+			} else if len(req.TrackNumbers) > 0 {
+				for _, n := range req.TrackNumbers {
+					var candidates []db.BackfillSelection
+					for _, gap := range missing {
+						if gap.TrackNumber == n { candidates = append(candidates, gap) }
+					}
+					if len(candidates) != 1 { return nil, ErrAuditConflict }
+					req.Positions = append(req.Positions, candidates[0])
+				}
+			} else {
+				for _, gap := range gaps {
+					req.Positions = append(req.Positions, gap.BackfillSelection)
+				}
+			}
+		}
+		if len(req.Positions) == 0 { return nil, ErrAuditConflict }
 		seen := make(map[db.TrackPosition]bool)
 		for i, position := range req.Positions {
 			gap, ok := missing[position.TrackPosition]
