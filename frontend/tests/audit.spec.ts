@@ -648,3 +648,80 @@ test('safe individual and batch tag fixes preserve confirmation and update total
   await expect(page.getByText('Проблем с тегами нет.')).toBeVisible()
   expect(calls).toHaveLength(2)
 })
+
+
+const auditWidths = [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]
+const longAuditPath = 'Artist/' + 'Очень длинное название альбома '.repeat(5) + '/01. ' + 'ДлинноеНазвание'.repeat(10) + '.mp3'
+const categoryFixtures = [
+  { id: 'duplicates', endpoint: '**/api/audit/duplicates', json: {
+      groups: [{ key: 'long', title: 'Track', artist: 'Artist', album_dir: 'Album',
+        tracks: [{ path: longAuditPath, bitrate: 320 }, { path: longAuditPath + '.copy.mp3', bitrate: 128 }] }],
+      total_duplicate_files: 1 }, heading: 'Кандидаты в дубликаты' },
+  { id: 'paths', endpoint: '**/api/audit/invalid-paths',
+    json: [{ path: longAuditPath, suggested_path: longAuditPath + '.fixed', reason: 'Название' }], heading: 'Неканонические пути' },
+  { id: 'lyrics', endpoint: '**/api/audit/missing-lyrics?*',
+    json: [{ path: longAuditPath, title: 'Track', artist: 'Artist', album: 'Album' }], heading: 'Треки без текста' },
+  { id: 'covers', endpoint: '**/api/audit/missing-covers?*',
+    json: [{ path: longAuditPath, artist: 'Artist', album: 'Album', track_count: 2 }], heading: 'Альбомы без обложки' },
+  { id: 'albums', endpoint: '**/api/audit/incomplete-albums?*',
+    json: { albums: [{ path: longAuditPath, artist: 'Artist', album: 'Album', present_count: 1, expected_count: 2 }],
+      total_incomplete_albums: 1, total_missing_tracks: 1 }, heading: 'Неполные релизы' },
+  { id: 'genres', endpoint: '**/api/audit/non-en-genres',
+    json: [{ path: longAuditPath, current_genre: 'Рок', canonical_genre: 'Rock' }], heading: 'Неанглийские жанры' },
+  { id: 'tags', endpoint: '**/api/audit/tag-issues?*',
+    json: { issues: [{ id: 1, file_path: longAuditPath, title: 'Track', artist: 'Artist', album: 'Album',
+      issues: ['Проверка'], severity: 'info', proposed: { title: 'Track', artist: 'Artist', album: 'Album' } }],
+      total_count: 1 }, heading: 'Проблемы тегов' },
+  { id: 'artists', endpoint: '**/files/audit/artist-conflicts',
+    json: [{ path: longAuditPath, name: 'Artist', album_artist: false,
+      choices: [{ id: 1, name: 'Artist' + 'LongName'.repeat(15) }] }], heading: 'Конфликты исполнителей' },
+  { id: 'maintenance', endpoint: '', json: null, heading: 'Обслуживание медиатеки' },
+]
+
+for (const fixture of categoryFixtures) {
+  test('audit category ' + fixture.id + ' fits all target widths', async ({ page }) => {
+    if (fixture.endpoint) await page.route(fixture.endpoint, (route) => route.fulfill({ json: fixture.json }))
+    for (const kind of ['lyrics', 'covers']) {
+      await page.route('**/api/audit/missing-' + kind + '/progress', (route) =>
+        route.fulfill({ json: { is_running: false, total: 0, current: 0, found: 0, failed: 0 } }))
+    }
+    await page.goto('/app/audit/' + fixture.id)
+    await expect(page.getByRole('heading', { name: fixture.heading, exact: true })).toBeVisible()
+    if (fixture.id !== 'maintenance') await expect(page.locator('.audit-row').first()).toBeVisible()
+    for (const width of auditWidths) {
+      await page.setViewportSize({ width, height: 900 })
+      const overflow = await page.evaluate(() => {
+        const category = document.querySelector('.audit-category')
+        return [document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          category ? category.scrollWidth - category.clientWidth : 0]
+      })
+      expect(overflow, fixture.id + ' width ' + width).toEqual([0, 0])
+    }
+  })
+}
+
+test('genre batch is confirmed and summary follows server results', async ({ page }) => {
+  let fixed = false
+  let calls = 0
+  await page.route('**/api/audit/summary', (route) =>
+    route.fulfill({ json: { ...summary, non_en_genres_count: fixed ? 0 : 2 } }))
+  await page.route('**/api/audit/non-en-genres', (route) =>
+    route.fulfill({ json: fixed ? [] : ['Рок', 'Поп'].map((current_genre, index) => ({
+      path: 'Artist/Track.mp3', current_genre, canonical_genre: index ? 'Pop' : 'Rock',
+    })) }))
+  await page.route('**/api/audit/retag-genres', (route) => {
+    calls++
+    fixed = true
+    return route.fulfill({ json: { success: true, updated_count: 2, total_checked: 2, errors: [] } })
+  })
+  await page.goto('/app/audit/genres')
+  await expect(page.locator('.audit-row')).toHaveCount(2)
+  const button = page.getByRole('button', { name: 'Нормализовать все' })
+  await button.click()
+  expect(calls).toBe(0)
+  page.once('dialog', (dialog) => void dialog.accept())
+  await button.click()
+  await expect(page.getByRole('link', { name: /Жанры/ }).locator('strong')).toHaveText('0')
+  await expect(page.getByText('Проблем с жанрами нет.')).toBeVisible()
+  expect(calls).toBe(1)
+})
