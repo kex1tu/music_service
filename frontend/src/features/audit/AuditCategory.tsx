@@ -274,8 +274,8 @@ export function AuditCategory({ category }: { category: string }) {
   const [backfillJob, setBackfillJob] = useState('')
   const lyricsWasRunning = useRef(false)
   const coversWasRunning = useRef(false)
-  const lastLyrics = useRef<BatchProgress | null>(null)
-  const lastCovers = useRef<BatchProgress | null>(null)
+  const lastLyrics = useRef<BatchProgress | null>(qc.getQueryData<BatchProgress>(['audit', 'last-success', 'lyrics']) ?? null)
+  const lastCovers = useRef<BatchProgress | null>(qc.getQueryData<BatchProgress>(['audit', 'last-success', 'covers']) ?? null)
   const duplicates = useQuery({
     queryKey: ['audit', 'duplicates'],
     queryFn: ({ signal }) => auditApi.duplicates(signal),
@@ -298,11 +298,14 @@ export function AuditCategory({ category }: { category: string }) {
     queryKey: ['audit', 'lyrics-progress'],
     queryFn: async ({ signal }) => {
       const result = await auditApi.lyricsProgress(signal)
-      if (result.ok) lastLyrics.current = result.data
+      if (result.ok) {
+        lastLyrics.current = result.data
+        qc.setQueryData(['audit', 'last-success', 'lyrics'], result.data)
+      }
       return result
     },
     refetchInterval: (query) =>
-      query.state.data?.ok && !query.state.data.data.is_running ? false : 2000,
+      query.state.data?.ok && !query.state.data.data.is_running ? 15000 : 2000,
     retry: false,
   })
   const covers = useQuery({
@@ -315,11 +318,14 @@ export function AuditCategory({ category }: { category: string }) {
     queryKey: ['audit', 'covers-progress'],
     queryFn: async ({ signal }) => {
       const result = await auditApi.coversProgress(signal)
-      if (result.ok) lastCovers.current = result.data
+      if (result.ok) {
+        lastCovers.current = result.data
+        qc.setQueryData(['audit', 'last-success', 'covers'], result.data)
+      }
       return result
     },
     refetchInterval: (query) =>
-      query.state.data?.ok && !query.state.data.data.is_running ? false : 2000,
+      query.state.data?.ok && !query.state.data.data.is_running ? 15000 : 2000,
     retry: false,
   })
   const albums = useQuery({
@@ -366,10 +372,12 @@ export function AuditCategory({ category }: { category: string }) {
       if (label === 'Сбор текстов') {
         lyricsWasRunning.current = isRunning
         lastLyrics.current = result.data as BatchProgress
+        qc.setQueryData(['audit', 'last-success', 'lyrics'], result.data)
         qc.setQueryData(['audit', 'lyrics-progress'], result)
       } else {
         coversWasRunning.current = isRunning
         lastCovers.current = result.data as BatchProgress
+        qc.setQueryData(['audit', 'last-success', 'covers'], result.data)
         qc.setQueryData(['audit', 'covers-progress'], result)
       }
     }

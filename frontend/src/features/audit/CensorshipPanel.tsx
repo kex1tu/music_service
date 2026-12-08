@@ -289,17 +289,20 @@ export function CensorshipPanel({ visible }: { visible: boolean }) {
   const busy = write.busy
   const [message, setMessage] = useState('')
   const activeWasRunning = useRef(false)
-  const lastRuns = useRef<CensorshipRuns | null>(null)
+  const lastRuns = useRef<CensorshipRuns | null>(qc.getQueryData<CensorshipRuns>(['audit', 'last-success', 'censorship', '']) ?? null)
   const runs = useQuery({
     queryKey: ['audit', 'censorship', 'runs', runID],
     queryFn: async ({ signal }) => {
       const result = await auditApi.censorshipRuns(runID || undefined, signal)
-      if (result.ok) lastRuns.current = result.data
+      if (result.ok) {
+        lastRuns.current = result.data
+        qc.setQueryData(['audit', 'last-success', 'censorship', runID], result.data)
+      }
       return result
     },
     retry: false,
     refetchInterval: (query) =>
-      query.state.data?.ok && !query.state.data.data.active ? false : 3000,
+      query.state.data?.ok && !query.state.data.data.active ? 15000 : 3000,
   })
   const data = runs.data?.ok ? runs.data.data : lastRuns.current
   const selected = runID || (data?.runs?.[0]?.id ?? '')
