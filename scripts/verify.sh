@@ -2,7 +2,6 @@
 # Music Service verification runner. Run with bash scripts/verify.sh.
 # Full logs are private temporary files. No deployment or production services.
 set -euo pipefail
-umask 077
 usage() {
   cat <<'HELP'
 Usage: bash scripts/verify.sh MODE [--base REF]
@@ -38,7 +37,7 @@ if [[ -n "$base_ref" ]]; then
   base_commit=$(git rev-parse --verify --end-of-options "${base_ref}^{commit}") || exit 2
   base=$(git merge-base "$base_commit" HEAD) || exit 2
 fi
-logs=$(mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
+logs=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
 printf 'Logs: %s\n' "$logs"
 passed=0; failed=0
 summary() {
@@ -50,6 +49,8 @@ summary '| --- | --- |'
 run() {
   local name=$1; shift
   local file="$logs/$name.log" rc
+  # Keep logs private without changing the umask inherited by tests/builds.
+  (umask 077; : >"$file")
   if "$@" >"$file" 2>&1; then
     printf 'PASS  %s\n' "$name"; passed=$((passed + 1))
     summary "| $name | PASS |"
@@ -57,7 +58,18 @@ run() {
     rc=$?; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
     summary "| $name | FAIL ($rc) |"
     # Scanner logs are redacted; never echo their content automatically.
-    if [[ "$name" != secrets ]]; then tail -n 25 "$file"; fi
+    case "$name" in
+      secrets) ;;
+      go-tests|sandbox-tests|doccheck)
+        # Go's verbose output may end with unrelated passing packages.
+        # Keep failure markers and nearby diagnostics, with bounded output.
+        if ! grep -E -B 12 -A 8 '(^[[:space:]]*--- FAIL:|^FAIL[[:space:]]|^panic:|^fatal error:|^WARNING: DATA RACE)' "$file" |
+          awk 'NR <= 200 {print} NR == 201 {print "[additional failure context omitted]"}'; then
+          tail -n 25 "$file"
+        fi
+        ;;
+      *) tail -n 25 "$file" ;;
+    esac
   fi
 }
 blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
