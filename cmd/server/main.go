@@ -120,12 +120,12 @@ func main() {
 	defer downloaderFeatureSvc.Close()
 	downloaderModule := featureDownloader.NewModule(downloaderFeatureSvc, deezerClient)
 
-	if stages, err := safefs.FindDuplicateRecovery(musicSandbox.Root()); err != nil {
-		log.Printf("[Recovery] Cannot fully inspect duplicate recovery directories: %v", err)
-	} else {
-		for _, stage := range stages {
-			log.Printf("[Recovery] ACTION REQUIRED: unfinished duplicate merge at %s; see backup-and-recovery.md", stage)
-		}
+	stages, recoveryErr := safefs.FindDuplicateRecovery(musicSandbox.Root())
+	for _, stage := range stages {
+		log.Printf("[Recovery] ACTION REQUIRED: unfinished duplicate merge at %s; see backup-and-recovery.md", stage)
+	}
+	if recoveryErr != nil {
+		log.Printf("[Recovery] Cannot fully inspect duplicate recovery directories: %v", recoveryErr)
 	}
 	if err := scannerService.RetryPending(appCtx); err != nil {
 		log.Printf("[Main] Pending library index changes will be retried: %v", err)

@@ -3,6 +3,7 @@ package organizer
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -308,6 +309,73 @@ func TestDuplicateCleanupFailureKeepsRecovery(t *testing.T) {
 			requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
 			if target == "A.mp3" {
 				requireDuplicateContent(t, filepath.Join(stages[0], "A.mp3"), "identical audio")
+			}
+		})
+	}
+}
+
+func TestDuplicateMergeProcessCrashPreservesRecovery(t *testing.T) {
+	// Run the actual transaction in a child test process, exiting before
+	// deferred rollback or cleanup can run. No production failpoints.
+	if dir := os.Getenv("MM_DUPLICATE_CRASH_FIXTURE"); dir != "" {
+		src, dst := filepath.Join(dir, "A.mp3"), filepath.Join(dir, "B.mp3")
+		sb, err := sandbox.NewPathSandbox(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sb.Close()
+		source, survivor := duplicateTestSnapshots(t, src, dst)
+		phase := os.Getenv("MM_DUPLICATE_CRASH_PHASE")
+		ops := defaultDuplicateMergeOps()
+		ops.rename = func(from, to string) error {
+			if err := safefs.Rename(from, to); err != nil {
+				return err
+			}
+			if phase == "audio" && from == src || phase == "lyrics" && filepath.Base(from) == "A.txt" {
+				os.Exit(77)
+			}
+			return nil
+		}
+		ops.remove = func(path string) error {
+			if phase == "published" && filepath.Base(path) == "A.mp3" && strings.Contains(path, sandbox.DuplicateRecoveryPrefix) {
+				os.Exit(77)
+			}
+			return safefs.Remove(path)
+		}
+		_, err = mergeDuplicatePair(src, dst, source, &survivor, ops)
+		t.Fatalf("crash point not reached: %v", err)
+	}
+	for _, phase := range []string{"audio", "lyrics", "published"} {
+		t.Run(phase, func(t *testing.T) {
+			dir, src, dst := duplicateFixture(t)
+			cmd := exec.Command(os.Args[0], "-test.run=^TestDuplicateMergeProcessCrashPreservesRecovery$")
+			cmd.Env = append(os.Environ(), "MM_DUPLICATE_CRASH_FIXTURE="+dir, "MM_DUPLICATE_CRASH_PHASE="+phase)
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 77 {
+				t.Fatalf("expected abrupt exit at %s: %v %s", phase, err, output)
+			}
+			sb, err := sandbox.NewPathSandbox(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sb.Close()
+			stages, err := safefs.FindDuplicateRecovery(dir)
+			if err != nil || len(stages) != 1 {
+				t.Fatalf("recovery missing after crash: %v %v", stages, err)
+			}
+			requireDuplicateContent(t, filepath.Join(stages[0], filepath.Base(src)), "identical audio")
+			requireDuplicateContent(t, dst, "identical audio")
+			lyric := filepath.Join(stages[0], "A.lrc")
+			if phase == "audio" {
+				lyric = filepath.Join(dir, "A.lrc")
+			}
+			requireDuplicateContent(t, lyric, "unique lyrics")
+			if phase == "published" {
+				requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+			}
+			if err := safefs.CheckAlbumRecovery(dir); !errors.Is(err, safefs.ErrDuplicateRecovery) {
+				t.Fatalf("recovery not detected: %v", err)
 			}
 		})
 	}
