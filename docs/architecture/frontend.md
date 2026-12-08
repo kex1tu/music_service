@@ -51,3 +51,5 @@ React Router задаёт разделы по URL: `/app/downloads`, `/app/sound
 Одиночная и пакетная постановка SoundCloud URL проходит через общую очередь. В `internal/features/downloader/queue.go` проверка permalink и запись задачи защищены одной блокировкой; повтор возвращает прежний ID при любом статусе до удаления задачи. Для остальных источников постановка не меняется.
 
 Прямой импорт готовой задачи выполняется строго последовательно: `GET /downloads/{id}/tracks` → `POST /tags/batch` (`reorganize: true`) с проверкой полного переноса (`requireCompleteBatch`) → `DELETE /downloads/{id}?imported=true`; при сбое импорта временные файлы и задача сохраняются. Переход в legacy-редактор тегов использует параметр `/?tagEditorJob=<id|all>` (обрабатывается в `web/static/js/store/app_store.js`). Безопасная повторная загрузка (`POST /files/redownload`) и подтверждение замены дорожек (`POST /files/redownload/{jobID}/confirm`) требуют явного подтверждения пользователя и сохраняют исходные файлы до завершения замены.
+
+До завершения миграции baseline CI отдельно проверяет действующий legacy-аудит на реальном изолированном сервере; этот тест не заменяет React Playwright.

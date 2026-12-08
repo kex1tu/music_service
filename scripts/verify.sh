@@ -153,6 +153,7 @@ case "$mode" in
       # Entire existing suite includes the 11-width tests. No test filter that
       # could silently omit audit/radar once those suites have been added.
       run playwright pnpm --dir frontend test:e2e --forbid-only
+      run legacy-duplicates bash scripts/test-legacy-duplicates.sh
     else blocked frontend 'Go and pnpm are required'; fi
     ;;
 esac

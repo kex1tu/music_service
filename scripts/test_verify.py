@@ -24,6 +24,7 @@ class VerifySmoke(unittest.TestCase):
         self.env.pop('GITHUB_STEP_SUMMARY', None)
         self.put('scripts/verify.sh', SCRIPT.read_text())
         self.put('scripts/build-production.sh', '#!/usr/bin/env bash\nexit "${MOCK_BUILD_RC:-0}"\n')
+        self.put('scripts/test-legacy-duplicates.sh', '#!/usr/bin/env bash\nexit "${MOCK_LEGACY_RC:-0}"\n')
         self.put('frontend/package.json', '{"devDependencies":{}}\n')
         self.put('frontend/src/shared/api/generated/openapi.ts', 'generated\n')
         for name in ('navigation', 'library', 'components'):
@@ -95,6 +96,8 @@ class VerifySmoke(unittest.TestCase):
         rc, out = self.baseline()
         self.assertNotEqual(rc, 0)
         self.assertIn('FAIL  go-race (exit 8', out)
+    def test_legacy_browser_failure(self):
+        rc, out = self.baseline(MOCK_LEGACY_RC='6'); self.assertNotEqual(rc, 0, out); self.assertIn('FAIL  legacy-duplicates (exit 6', out)
     def test_build_failure(self):
         rc, out = self.baseline(MOCK_BUILD_RC='9'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  production-build (exit 9', out)
     def test_e2e_failure(self):
