@@ -15,15 +15,24 @@ test('base components support keyboard and focus', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(dialogTrigger).toBeFocused()
 
-  await page.getByRole('button', { name: 'Открыть меню' }).focus()
+  const menuTrigger = page.getByRole('button', { name: 'Открыть меню' })
+  await menuTrigger.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menuitem', { name: 'Первое действие' })).toBeVisible()
   await page.keyboard.press('Escape')
+  // Radix restores focus asynchronously when the menu closes. Wait for
+  // that lifecycle to finish before moving focus to the tabs.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(menuTrigger).toBeFocused()
 
   const firstTab = page.getByRole('tab', { name: 'Первая' })
+  const secondTab = page.getByRole('tab', { name: 'Вторая' })
   await firstTab.focus()
+  await expect(firstTab).toBeFocused()
+  await expect(firstTab).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('tab', { name: 'Вторая' })).toHaveAttribute('aria-selected', 'true')
+  await expect(secondTab).toBeFocused()
+  await expect(secondTab).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel', { name: 'Вторая' })).toBeVisible()
 })
 
