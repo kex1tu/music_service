@@ -517,7 +517,10 @@ func TestAuditLiteralPathsAndPartialFix(t *testing.T) {
 	before, beforeLyrics := read(other), read(otherLyrics)
 	rel := "Downloads/100%25.mp3"
 	for _, endpoint := range []string{"/files/audit/tag-issues/fix", "/files/audit/tag-issues/apply-catalog"} {
-		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "title": "Changed"})
+		var proposal audit.TrackCatalogMatchResult
+		env.DecodeJSON(env.Get("/api/audit/tag-issues/catalog-match?path="+url.QueryEscape(rel)), &proposal)
+		if proposal.TagVersion == "" { t.Fatal("missing tag version") }
+		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "title": "Changed", "expected_version": proposal.TagVersion})
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s status %d", endpoint, resp.StatusCode)
 		}
@@ -585,7 +588,7 @@ func TestAuditRejectsStaleTagProposal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog"} {
+	for _, endpoint := range []string{"/api/audit/tag-issues/fix", "/api/audit/tag-issues/apply-catalog", "/files/audit/tag-issues/fix", "/files/audit/tag-issues/apply-catalog", "/tags/audit/fix", "/tags/audit/apply-catalog"} {
 		resp := env.PostJSON(endpoint, map[string]any{"path": rel, "expected_version": version, "title": "Old proposal", "artist": "Artist"})
 		if resp.StatusCode != http.StatusConflict {
 			t.Fatalf("%s stale proposal status %d", endpoint, resp.StatusCode)

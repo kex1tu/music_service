@@ -359,6 +359,7 @@ type TrackCatalogMatchResult struct {
 
 // AlbumCatalogTrackDiff содержит Diff между локальным треком и каталожным источником.
 type AlbumCatalogTrackDiff struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	TrackNumber        int      `json:"track_number"`
 	LocalTitle         string   `json:"local_title"`
 	LocalArtist        string   `json:"local_artist"`
@@ -411,6 +412,7 @@ type ApplyCatalogAlbumRequest struct {
 
 // ApplyCatalogAlbumTrackItem — элемент списка треков при обновлении альбома из каталога.
 type ApplyCatalogAlbumTrackItem struct {
+	ExpectedVersion string `json:"expected_version"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`

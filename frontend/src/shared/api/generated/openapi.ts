@@ -16505,7 +16505,7 @@ export interface components {
             safe_count?: number;
         };
         ApplyCatalogTagsRequest: {
-            expected_version?: string;
+            expected_version: string;
             path: string;
             title?: string;
             artist?: string;
@@ -16523,6 +16523,7 @@ export interface components {
             cover_url?: string;
             tracks: {
                 path: string;
+                expected_version: string;
                 title?: string;
                 artist?: string;
                 track_number?: number;
@@ -16569,13 +16570,14 @@ export interface components {
                 local_title?: string;
                 local_artist?: string;
                 local_path?: string;
+                tag_version?: string;
                 catalog_title?: string;
                 catalog_artist?: string;
                 is_matched?: boolean;
             }[] | null;
         };
         FixTagIssueRequest: {
-            expected_version?: string;
+            expected_version: string;
             path: string;
             title?: string;
             artist?: string;

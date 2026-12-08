@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -39,6 +40,11 @@ func (s *Service) BackfillAlbumCover(ctx context.Context, folderPath string, alb
 		return nil, fmt.Errorf("%w: %v", ErrFolderNotFound, err)
 	}
 
+	if info, err := safefs.Stat(fullDir); errors.Is(err, os.ErrNotExist) || (err == nil && !info.IsDir()) {
+		return nil, ErrFolderNotFound
+	} else if err != nil {
+		return nil, err
+	}
 	meta, _ := s.repo.GetAlbumMetadataByPath(ctx, folderPath)
 	albumTitle := ""
 	artistName := ""

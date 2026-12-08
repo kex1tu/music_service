@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"music-manager/internal/core/safefs"
@@ -63,8 +64,7 @@ func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*
 				if full, err := s.musicSandbox.Resolve(t.FilePath, false, sandbox.LiteralPath); err == nil {
 					if tags, err := id3.ReadTags(full, t.FilePath); err == nil {
 						actual := analyzeTrackIssues(t.ID, t.FilePath, tags.Title, tags.Artist, tags.Album, tags.Year, tags.TrackNumber, tags.Duration, tags.AlbumArtist)
-						if actual != nil {
-							item = actual
+						if actual != nil && actual.Title == item.Title && actual.Artist == item.Artist && actual.Album == item.Album && actual.Severity == item.Severity && reflect.DeepEqual(actual.Issues, item.Issues) && reflect.DeepEqual(actual.Proposed, item.Proposed) {
 							item.TagVersion = tagVersion(tags)
 						}
 					}
@@ -171,8 +171,10 @@ func (s *Service) FixSelectedTagIssues(ctx context.Context, items []FixTagIssueR
 
 	for _, it := range items {
 		if it.Path == "" {
+			errs = append(errs, "missing path")
 			continue
 		}
+		it.requireVersion = true
 		_, err := s.FixTagIssue(ctx, it)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", it.Path, err))

@@ -708,6 +708,7 @@ x-schemas:
     type: object
     required:
     - path
+    - expected_version
     properties:
       expected_version:
         type: string
@@ -839,6 +840,7 @@ x-schemas:
             local_title: { type: string }
             local_artist: { type: string }
             local_path: { type: string }
+            tag_version: { type: string }
             catalog_title: { type: string }
             catalog_artist: { type: string }
             is_matched: { type: boolean }
@@ -846,6 +848,7 @@ x-schemas:
     type: object
     required:
     - path
+    - expected_version
     properties:
       expected_version:
         type: string
@@ -887,8 +890,11 @@ x-schemas:
           type: object
           required:
           - path
+          - expected_version
           properties:
             path:
+              type: string
+            expected_version:
               type: string
             title:
               type: string

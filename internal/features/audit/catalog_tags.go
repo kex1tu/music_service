@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -258,6 +256,7 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 		title       string
 		artist      string
 		trackNumber int
+		version string
 	}
 
 	var localTracks []localTrack
@@ -275,7 +274,9 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 		tit := e.Name()
 		art := ""
 		num := 1
+		version := ""
 		if tags != nil {
+			version = tagVersion(tags)
 			if tags.Title != "" {
 				tit = tags.Title
 			}
@@ -301,6 +302,7 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 			title:       tit,
 			artist:      art,
 			trackNumber: num,
+			version: version,
 		})
 	}
 
@@ -393,6 +395,7 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 			LocalTitle:  lt.title,
 			LocalArtist: lt.artist,
 			LocalPath:   lt.relPath,
+			TagVersion: lt.version,
 		}
 
 		if matchedCatTrack != nil {
@@ -455,23 +458,14 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 	} else if err != nil {
 		return err
 	}
-	if req.requireVersion && req.ExpectedVersion == "" {
-		return ErrAuditConflict
-	}
-
-	var coverInfo *id3.CoverInfo
-	if req.CoverURL != "" {
-		client := s.httpClient
-		if cResp, cErr := client.Get(req.CoverURL); cErr == nil && cResp.StatusCode == http.StatusOK {
-			b, _ := io.ReadAll(cResp.Body)
-			cResp.Body.Close()
-			if len(b) > 0 {
-				coverInfo = &id3.CoverInfo{
-					MimeType: "image/jpeg",
-					Data:     b,
-				}
-			}
+	if req.requireVersion || req.ExpectedVersion != "" {
+		if err := checkCatalogVersion(fullPath, req.Path, req.ExpectedVersion); err != nil {
+			return err
 		}
+	}
+	coverInfo, err := s.fetchCatalogCover(ctx, req.CoverURL)
+	if err != nil {
+		return err
 	}
 
 	_, err = s.mutateLibraryTags(ctx, fullPath, req.Path, coverInfo, func(tags *id3.TrackTags) error {
@@ -502,14 +496,57 @@ func (s *Service) ApplyCatalogTags(ctx context.Context, req ApplyCatalogTagsRequ
 		return err
 	}
 
-	if coverInfo != nil && len(coverInfo.Data) > 0 {
-		albumDir := filepath.Dir(fullPath)
-		coverFile := filepath.Join(albumDir, "cover.jpg")
-		if _, statErr := safefs.Stat(coverFile); os.IsNotExist(statErr) {
-			_ = safefs.WriteFile(coverFile, coverInfo.Data, 0644)
-		}
-	}
+	return publishMissingCatalogCover(filepath.Dir(fullPath), coverInfo)
+}
 
+func checkCatalogVersion(fullPath, relPath, expected string) error {
+	if expected == "" {
+		return ErrAuditConflict
+	}
+	tags, err := id3.ReadTags(fullPath, relPath)
+	if err != nil {
+		return err
+	}
+	if tagVersion(tags) != expected {
+		return ErrAuditConflict
+	}
+	return nil
+}
+
+func (s *Service) fetchCatalogCover(ctx context.Context, coverURL string) (*id3.CoverInfo, error) {
+	if coverURL == "" {
+		return nil, nil
+	}
+	data, mime, err := downloadImageWithMime(ctx, s.httpClient, coverURL)
+	if err != nil {
+		return nil, fmt.Errorf("download catalog cover: %w", err)
+	}
+	return &id3.CoverInfo{Data: data, MimeType: mime}, nil
+}
+
+// Exclusive creation prevents a concurrent publisher from overwriting an
+// existing cover, including one created between lookup and publication.
+func publishMissingCatalogCover(dir string, cover *id3.CoverInfo) error {
+	if cover == nil || len(cover.Data) == 0 {
+		return nil
+	}
+	name := "cover.jpg"
+	if cover.MimeType == "image/png" {
+		name = "cover.png"
+	}
+	path := filepath.Join(dir, name)
+	f, err := safefs.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write(cover.Data)
+	closeErr := f.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return errors.Join(err, safefs.Remove(path))
+	}
 	return nil
 }
 
@@ -522,72 +559,66 @@ func (s *Service) ApplyCatalogAlbum(ctx context.Context, req ApplyCatalogAlbumRe
 	if info, err := safefs.Stat(fullDir); err != nil || !info.IsDir() {
 		return nil, ErrFolderNotFound
 	}
-	var coverInfo *id3.CoverInfo
-	if req.CoverURL != "" {
-		client := s.httpClient
-		if data, mime, cErr := downloadImageWithMime(ctx, client, req.CoverURL); cErr == nil && len(data) > 0 {
-			coverInfo = &id3.CoverInfo{
-				MimeType: mime,
-				Data:     data,
-			}
-			_ = safefs.WriteFile(filepath.Join(fullDir, "cover.jpg"), data, 0644)
-			_ = safefs.Chmod(filepath.Join(fullDir, "cover.jpg"), 0644)
-		}
-	}
-
-	tracksUpdated := 0
 	var errs []string
-
+	valid := make([]ApplyCatalogAlbumTrackItem, 0, len(req.Tracks))
+	seen := make(map[string]bool)
 	for _, tr := range req.Tracks {
-		fullPath, rErr := s.musicSandbox.Resolve(tr.Path, false, sandbox.LiteralPath)
-		if rErr != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, rErr))
+		fullPath, err := s.musicSandbox.Resolve(tr.Path, false, sandbox.LiteralPath)
+		if err == nil && (filepath.Dir(fullPath) != fullDir || seen[fullPath]) {
+			err = ErrSandboxViolation
+		}
+		if err == nil {
+			seen[fullPath] = true
+			err = checkCatalogVersion(fullPath, tr.Path, tr.ExpectedVersion)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, err))
 			continue
 		}
-
-		tags, readErr := id3.ReadTags(fullPath, tr.Path)
-		if readErr != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, readErr))
-			continue
+		valid = append(valid, tr)
+	}
+	result := &FixBatchResponse{TotalFound: len(req.Tracks), Errors: errs}
+	if len(errs) != 0 || len(valid) == 0 {
+		if len(valid) == 0 && len(errs) == 0 {
+			result.Errors = []string{"no tracks selected"}
 		}
-
-		if tr.Title != "" {
-			tags.Title = tr.Title
+		return result, nil
+	}
+	coverInfo, err := s.fetchCatalogCover(ctx, req.CoverURL)
+	if err != nil {
+		return nil, err
+	}
+	for _, tr := range valid {
+		fullPath, err := s.musicSandbox.Resolve(tr.Path, false, sandbox.LiteralPath)
+		if err == nil && filepath.Dir(fullPath) != fullDir {
+			err = ErrSandboxViolation
 		}
-		if tr.Artist != "" {
-			tags.Artist = tr.Artist
+		if err == nil {
+			_, err = s.mutateLibraryTags(ctx, fullPath, tr.Path, coverInfo, func(tags *id3.TrackTags) error {
+				if tr.ExpectedVersion != tagVersion(tags) {
+					return ErrAuditConflict
+				}
+				if tr.Title != "" { tags.Title = tr.Title }
+				if tr.Artist != "" { tags.Artist = tr.Artist }
+				if req.Album != "" { tags.Album = req.Album }
+				if req.AlbumArtist != "" { tags.AlbumArtist = req.AlbumArtist }
+				if tr.TrackNumber > 0 { tags.TrackNumber = tr.TrackNumber }
+				if req.Year > 0 { tags.Year = req.Year }
+				if req.Genre != "" { tags.Genre = id3.CanonicalizeGenre(req.Genre) }
+				return nil
+			})
 		}
-		if req.Album != "" {
-			tags.Album = req.Album
-		}
-		if req.AlbumArtist != "" {
-			tags.AlbumArtist = req.AlbumArtist
-		} else if tr.Artist != "" {
-			tags.AlbumArtist = resolver.ExtractPrimaryArtist(tr.Artist)
-		}
-		if tr.TrackNumber > 0 {
-			tags.TrackNumber = tr.TrackNumber
-		}
-		if req.Year > 0 {
-			tags.Year = req.Year
-		}
-		if req.Genre != "" {
-			tags.Genre = id3.CanonicalizeGenre(req.Genre)
-		} else if tags.Genre != "" {
-			tags.Genre = id3.CanonicalizeGenre(tags.Genre)
-		}
-
-		if wErr := s.writeLibraryTags(ctx, fullPath, *tags, coverInfo); wErr == nil {
-			tracksUpdated++
+		if err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", tr.Path, err))
 		} else {
-			errs = append(errs, fmt.Sprintf("%s: %v", tr.Path, wErr))
+			result.FixedCount++
 		}
 	}
-
-	return &FixBatchResponse{
-		Success:    len(errs) == 0,
-		FixedCount: tracksUpdated,
-		TotalFound: len(req.Tracks),
-		Errors:     errs,
-	}, nil
+	if len(result.Errors) == 0 {
+		if err := publishMissingCatalogCover(fullDir, coverInfo); err != nil {
+			result.Errors = append(result.Errors, err.Error())
+		}
+	}
+	result.Success = len(result.Errors) == 0
+	return result, nil
 }

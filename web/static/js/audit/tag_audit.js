@@ -248,8 +248,8 @@ window.AuditTagAudit = {
       if (res.ok) {
         const data = await res.json();
         Alpine.store('app').toast(
-            `Успешно исправлены теги у ${data.fixed_count} выбранных треков`,
-            'success');
+            `Исправлено ${data.fixed_count} из ${data.total_found}. ${(data.errors || []).join("; ")}`,
+            data.success ? "success" : "error");
         this.selectedPaths = [];
         await this.loadTagIssues();
         if (this.loadSummary) await this.loadSummary();
@@ -438,6 +438,10 @@ window.AuditTagAudit = {
         return;
       }
 
+      if (matchedTracks.some(t => !t.tag_version)) {
+        Alpine.store("app").toast("Повторите сверку: версия тегов отсутствует", "error");
+        return;
+      }
       const payload = {
         folder_path: this.albumDiffData.folder_path,
         album:
@@ -450,6 +454,7 @@ window.AuditTagAudit = {
         tracks: matchedTracks.map(
             t => ({
               path: t.local_path,
+              expected_version: t.tag_version,
               title: t.catalog_title,
               artist: t.catalog_artist,
               track_number: t.catalog_track_number || t.track_number,
@@ -465,9 +470,8 @@ window.AuditTagAudit = {
       if (res.ok) {
         const data = await res.json();
         Alpine.store('app').toast(
-            `Теги альбома "${payload.album}" успешно обновлены (${
-                data.tracks_updated || matchedTracks.length} треков)`,
-            'success');
+            `Исправлено ${data.fixed_count} из ${data.total_found}. ${(data.errors || []).join("; ")}`,
+            data.success ? "success" : "error");
         this.closeAlbumDiffModal();
         await this.loadTagIssues();
         if (this.loadSummary) await this.loadSummary();
