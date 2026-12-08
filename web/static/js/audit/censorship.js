@@ -140,7 +140,11 @@ document.addEventListener('alpine:init', () => {
             this.busy = true;
             this.error = '';
             const body = { note: this.drafts[item.id] || '' };
-            if (decision !== undefined) body.decision = decision;
+            if (decision !== undefined) {
+                body.decision = decision;
+                body.expected_audio_hash = item.result.audio_hash || '';
+                body.expected_reference_hash = item.result.reference_audio_hash || '';
+            }
             try {
                 await this.request(`censorship-items/${item.id}/decision`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -153,7 +157,8 @@ document.addEventListener('alpine:init', () => {
             } finally { this.busy = false; }
         },
         async listen(item, evidence, reference = false) {
-            const url = `/api/audit/censorship-items/${item.id}/audio?reference=${reference}`;
+            const hash = reference ? item.result.reference_audio_hash : item.result.audio_hash;
+            const url = `/api/audit/censorship-items/${item.id}/audio?reference=${reference}&expected_audio_hash=${encodeURIComponent(hash || '')}`;
             const key = reference ? 'reference' : 'target';
             this.audioIssues[item.id] ??= {};
             const issues = this.audioIssues[item.id];

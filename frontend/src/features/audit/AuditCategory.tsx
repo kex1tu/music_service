@@ -239,7 +239,7 @@ function TagRow({
                 <small>
                   {match.source} · совпадение {match.match_score}%
                 </small>
-                <button type="button" disabled={busy || catalog.isFetching || !catalog.data.data.tag_version} onClick={() => { if (catalog.data?.ok && catalog.data.data.tag_version) onCatalog(match, catalog.data.data.tag_version) }}>
+                <button type="button" disabled={busy || catalog.isFetching || !(catalog.data?.ok && catalog.data.data.tag_version)} onClick={() => { if (catalog.data?.ok && catalog.data.data.tag_version) onCatalog(match, catalog.data.data.tag_version) }}>
                   Применить это совпадение
                 </button>
               </div>

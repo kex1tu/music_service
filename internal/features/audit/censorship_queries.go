@@ -196,7 +196,7 @@ func (a *CensorshipAudit) Decide(ctx context.Context, id int64, decision, note s
 	return a.saveDecision(ctx, id, &decision, &note)
 }
 
-func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, note *string) error {
+func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, note *string, expected ...string) error {
 	if decision != nil {
 		switch *decision {
 		case "confirmed_censored", "cleared", "uncertain", "":
@@ -207,6 +207,10 @@ func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, 
 	if note != nil && utf8.RuneCountInString(*note) > 4000 {
 		return fmt.Errorf("%w: note too long", errCensorshipInput)
 	}
+	var audioHash, referenceHash *string
+	if len(expected) == 2 {
+		audioHash, referenceHash = &expected[0], &expected[1]
+	}
 	res, err := a.db.ExecContext(ctx, `
 		UPDATE censorship_items
 		SET manual_note=coalesce(?2,manual_note),
@@ -214,8 +218,10 @@ func (a *CensorshipAudit) saveDecision(ctx context.Context, id int64, decision, 
 		    manual_audio_hash=CASE WHEN ?1 IS NULL THEN manual_audio_hash WHEN ?1='' THEN '' ELSE audio_hash END,
 		    decided_at=CASE WHEN ?1 IS NULL THEN decided_at WHEN ?1='' THEN NULL
 				ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now') END
-		WHERE id=?3 AND (?1 IS NULL OR ?1='' OR (state='done' AND audio_hash!=''))
-	`, decision, note, id)
+		WHERE id=?3 AND (?1 IS NULL OR ?1='' OR (state='done' AND audio_hash!=''
+		  AND (?4 IS NULL OR audio_hash=?4)
+		  AND (?5 IS NULL OR coalesce(json_extract(result_json,'$.reference_audio_hash'),'')=?5)))
+	`, decision, note, id, audioHash, referenceHash)
 	if err != nil {
 		return err
 	}

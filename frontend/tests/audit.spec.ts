@@ -264,9 +264,11 @@ test('censorship shows evidence and saves decision through separate endpoint', a
               algorithm: 'local',
               limitations: ['Не весь трек'],
               evidence: [
-                { start: 5, end: 8, kind: 'possible_beep', origin: 'audio' },
+                { start: 5, end: 8, kind: 'possible_beep', origin: 'reference_comparison', reference: 'Artist/Reference.mp3' },
+                { start: 1, end: 2, kind: 'possible_word_change', origin: 'transcript' },
               ],
             },
+            previous_decision: { run_id: 'prior', decision: 'uncertain', decided_at: '2026-12-01' },
             manual_decision: storedDecision,
             manual_note: storedNote,
             decision_verified: decisionVerified,
@@ -288,7 +290,9 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByText('Не весь трек')).toBeVisible()
   await expect(page.getByText('Сохранённое решение устарело', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Слушать эталон 1' })).toBeVisible()
-  await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true')
+  await expect(page.getByRole('button', { name: 'Слушать эталон 2' })).toHaveCount(0)
+  await expect(page.getByText('Предыдущее решение:', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true&expected_audio_hash=reference-hash')
   const targetAudio = page.getByLabel('Фрагмент Artist/Track.mp3')
   const referenceAudio = page.getByLabel('Эталон Artist/Track.mp3')
   // Capture the first actual playing event, not an arbitrary polling sample.
@@ -316,8 +320,8 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   const referenceEnd = await referenceAudio.evaluate((audio) => audio.currentTime)
   expect(referenceEnd).toBeGreaterThanOrEqual(8)
   expect(referenceEnd).toBeLessThan(9)
-  expect(audioRequests.has('')).toBe(true)
-  expect(audioRequests.has('?reference=true')).toBe(true)
+  expect(audioRequests.has('?expected_audio_hash=hash')).toBe(true)
+  expect(audioRequests.has('?reference=true&expected_audio_hash=reference-hash')).toBe(true)
   // Replay the already loaded target and verify its end boundary as well.
   await page.getByRole('button', { name: 'Слушать фрагмент 1' }).click()
   await expect.poll(() => targetAudio.evaluate((audio) => audio.paused)).toBe(false)
@@ -339,10 +343,12 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await page.getByRole('button', { name: 'Сохранить решение' }).click()
   await expect
     .poll(() => decision)
-    .toMatchObject({ decision: 'uncertain', note: 'Слушал фрагмент' })
+    .toMatchObject({ decision: 'uncertain', note: 'Слушал фрагмент', expected_audio_hash: 'hash', expected_reference_hash: 'reference-hash' })
   await expect(page.getByText('Ручное решение подтверждено для текущего аудио.')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('combobox', { name: 'Решение' })).toHaveValue('uncertain')
+  await page.getByLabel('Фрагмент Artist/Track.mp3').evaluate((audio) => audio.dispatchEvent(new Event('error')))
+  await expect(page.getByRole('button', { name: 'Сохранить решение' })).toBeDisabled()
   await page.getByRole('combobox', { name: 'Решение' }).selectOption('')
   await page.getByRole('button', { name: 'Сохранить решение' }).click()
   await expect.poll(() => decision).toMatchObject({ decision: '', note: 'Слушал фрагмент' })

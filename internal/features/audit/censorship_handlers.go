@@ -137,14 +137,46 @@ func (m *Module) DecideCensorship(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Decision *string `json:"decision"`
-		Note     *string `json:"note"`
+		Decision              *string `json:"decision"`
+		Note                  *string `json:"note"`
+		ExpectedAudioHash     string  `json:"expected_audio_hash"`
+		ExpectedReferenceHash string  `json:"expected_reference_hash"`
 	}
 	if httputil.DecodeJSON(r, &body) != nil {
 		httputil.RespondError(w, 400, "invalid decision")
 		return
 	}
-	if e = m.service.censorship.saveDecision(r.Context(), id, body.Decision, body.Note); e != nil {
+	a := m.service.censorship
+	if body.Decision != nil && *body.Decision != "" {
+		if body.ExpectedAudioHash == "" {
+			httputil.RespondError(w, 409, "Обновите результат и проверьте актуальную версию аудио")
+			return
+		}
+		for _, reference := range []bool{false, true} {
+			expected := body.ExpectedAudioHash
+			if reference {
+				expected = body.ExpectedReferenceHash
+			}
+			path, hash, err := a.audioBinding(r.Context(), id, reference)
+			if err != nil {
+				respondCensorshipAudioError(w, err)
+				return
+			}
+			if hash != expected {
+				httputil.RespondError(w, 409, "Версия аудио изменилась")
+				return
+			}
+			if hash != "" {
+				file, _, err := a.verifiedAudio(r.Context(), path, hash)
+				if err != nil {
+					respondCensorshipAudioError(w, err)
+					return
+				}
+				file.Close()
+			}
+		}
+	}
+	if e = a.saveDecision(r.Context(), id, body.Decision, body.Note, body.ExpectedAudioHash, body.ExpectedReferenceHash); e != nil {
 		switch {
 		case errors.Is(e, sql.ErrNoRows):
 			httputil.RespondError(w, 404, "audit item not found")
@@ -175,6 +207,10 @@ func (m *Module) CensorshipAudio(w http.ResponseWriter, r *http.Request) {
 	path, hash, e := a.audioBinding(ctx, id, ref)
 	if e != nil {
 		respondCensorshipAudioError(w, e)
+		return
+	}
+	if expected := r.URL.Query().Get("expected_audio_hash"); expected != "" && expected != hash {
+		respondCensorshipAudioError(w, errCensorshipAudio)
 		return
 	}
 	f, info, e := a.verifiedAudio(ctx, path, hash)

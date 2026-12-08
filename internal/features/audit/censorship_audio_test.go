@@ -58,6 +58,20 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 	router := chi.NewRouter()
 	NewModule(&Service{censorship: a}).registerCensorshipRoutes(router)
 	url := fmt.Sprintf("/censorship-items/%d/audio", item.ID)
+	decide := func(hash, referenceHash, decision string) int {
+		rec := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"decision":%q,"expected_audio_hash":%q,"expected_reference_hash":%q}`, decision, hash, referenceHash)
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/censorship-items/%d/decision", item.ID), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := decide("stale", item.Result.ReferenceAudioHash, "cleared"); got != http.StatusConflict {
+		t.Fatalf("stale decision: HTTP %d", got)
+	}
+	if got := decide(item.Result.AudioHash, item.Result.ReferenceAudioHash, "uncertain"); got != http.StatusOK {
+		t.Fatalf("current decision: HTTP %d", got)
+	}
 	listen := func(method, params string) int {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(method, url+params, nil)
@@ -89,6 +103,9 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 		t.Errorf("replaced reference blocked the original track: HTTP %d", got)
 	}
 	writeAudioFixture(t, full, 880)
+	if got := decide(item.Result.AudioHash, item.Result.ReferenceAudioHash, "cleared"); got != http.StatusConflict {
+		t.Fatalf("decision for replaced audio: HTTP %d", got)
+	}
 	if got := listen(http.MethodGet, ""); got != http.StatusConflict {
 		t.Errorf("replaced audio: HTTP %d", got)
 	}
@@ -104,6 +121,14 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 	items, err = a.Items(ctx, run, "", 100, 0)
 	if err != nil || len(items) != 1 || items[0].Verdict != item.Verdict || items[0].Decision != "uncertain" || items[0].Note != "historical note" {
 		t.Fatalf("historical result changed: %+v err=%v", items, err)
+	}
+
+	if got := decide("", "", ""); got != http.StatusOK {
+		t.Fatalf("clear historical decision: HTTP %d", got)
+	}
+	items, err = a.Items(ctx, run, "", 100, 0)
+	if err != nil || len(items) != 1 || items[0].Decision != "" || items[0].DecisionVerified {
+		t.Fatalf("clear failed: %+v %v", items, err)
 	}
 
 	// Historical rows lack digests. The endpoint must reject them without

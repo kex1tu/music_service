@@ -24,9 +24,11 @@ function CensorshipRow({
   onSave,
   onRelink,
   busy,
+  onPrevious,
 }: {
+  onPrevious: (runID: string) => void
   item: CensorshipItem
-  onSave: (id: number, decision: string, note: string) => void
+  onSave: (id: number, decision: string, note: string, audioHash: string, referenceHash: string) => void
   onRelink: (id: number, role: 'target' | 'reference', path: string) => void
   busy: boolean
 }) {
@@ -142,7 +144,7 @@ function CensorshipRow({
                   {evidence.start}–{evidence.end} с
                 </span>
               </button>{' '}
-              {item.result?.reference_audio_hash && <button type="button" onClick={() => listen(evidence.start, evidence.end, true)} aria-label={`Слушать эталон ${index + 1}`}>Эталон</button>}{' '}
+              {evidence.reference && item.result?.reference_audio_hash && <button type="button" onClick={() => listen(evidence.start, evidence.end, true)} aria-label={`Слушать эталон ${index + 1}`}>Эталон</button>}{' '}
               · {evidence.kind}
               {evidence.expected && (
                 <small>Ожидалось: {evidence.expected}</small>
@@ -157,7 +159,7 @@ function CensorshipRow({
           ref={audioRef}
           controls
           preload="none"
-          src={auditApi.audioUrl(item.id)}
+          src={auditApi.audioUrl(item.id, false, item.result?.audio_hash)}
           onError={(event) => playbackFailed(event.currentTarget)}
           onLoadedMetadata={(event) => startFragment(event.currentTarget)}
           onTimeUpdate={(event) => stopFragment(event.currentTarget)}
@@ -169,7 +171,7 @@ function CensorshipRow({
           ref={referenceAudioRef}
           controls
           preload="none"
-          src={auditApi.audioUrl(item.id, true)}
+          src={auditApi.audioUrl(item.id, true, item.result?.reference_audio_hash)}
           onError={(event) => playbackFailed(event.currentTarget)}
           onLoadedMetadata={(event) => startFragment(event.currentTarget)}
           onTimeUpdate={(event) => stopFragment(event.currentTarget)}
@@ -251,12 +253,17 @@ function CensorshipRow({
           />
         </label>
         <button
-          disabled={busy || !item.id || !item.result?.audio_hash}
-          onClick={() => item.id && onSave(item.id, decision, note)}
+          disabled={busy || !item.id || (Boolean(decision) && (item.state !== 'done' || !item.result?.audio_hash || audioError || referenceError))}
+          onClick={() => item.id && onSave(item.id, decision, note, item.result?.audio_hash ?? '', item.result?.reference_audio_hash ?? '')}
         >
           Сохранить решение
         </button>
       </div>
+      {item.previous_decision && <p className="audit-info">
+        Предыдущее решение: {decisions.find((choice) => choice.value === item.previous_decision?.decision)?.label ?? item.previous_decision.decision}
+        {' · '}{item.previous_decision.decided_at}
+        {item.previous_decision.run_id && <button type="button" onClick={() => item.previous_decision?.run_id && onPrevious(item.previous_decision.run_id)}>Открыть запуск</button>}
+      </p>}
       {item.manual_decision && item.decision_verified === false && <p className="audit-review" role="status">Сохранённое решение устарело после изменения аудио. Прослушайте запись и подтвердите решение снова.</p>}
       {item.manual_decision && item.decision_verified && <small>Ручное решение подтверждено для текущего аудио.</small>}
       {!item.result?.audio_hash && (
@@ -566,12 +573,13 @@ export function CensorshipPanel() {
       <ul className="audit-list">
         {(items.data?.ok ? (items.data.data.items ?? []) : []).map((item) => (
           <CensorshipRow
-            key={item.id}
+            key={`${item.id}:${item.result?.audio_hash ?? ''}:${item.result?.reference_audio_hash ?? ''}:${item.current_path ?? ''}:${item.current_reference ?? ''}`}
             item={item}
             busy={busy}
-            onSave={(id, decision, note) =>
+            onPrevious={(id) => { setRunID(id); setItemsOffset(0) }}
+            onSave={(id, decision, note, audioHash, referenceHash) =>
               void act('Ручное решение', () =>
-                auditApi.decideCensorship(id, decision, note),
+                auditApi.decideCensorship(id, decision, note, audioHash, referenceHash),
               )
             }
             onRelink={(id, role, path) =>

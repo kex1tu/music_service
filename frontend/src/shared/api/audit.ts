@@ -207,12 +207,17 @@ export const auditApi = {
       role,
       path,
     }),
-  decideCensorship: (itemID: number, decision: string | null, note: string) =>
+  decideCensorship: (itemID: number, decision: string | null, note: string, expected_audio_hash: string, expected_reference_hash: string) =>
     postJson<{ ok: boolean }>(
       `/api/audit/censorship-items/${itemID}/decision`,
-      { decision, note },
+      { decision, note, expected_audio_hash, expected_reference_hash },
     ),
-  audioUrl: (itemID: number, reference = false) => `/api/audit/censorship-items/${itemID}/audio${reference ? '?reference=true' : ''}`,
+  audioUrl: (itemID: number, reference = false, hash?: string) => {
+    const params = new URLSearchParams()
+    if (reference) params.set('reference', 'true')
+    if (hash) params.set('expected_audio_hash', hash)
+    return `/api/audit/censorship-items/${itemID}/audio${params.size ? '?' + params.toString() : ''}`
+  },
 }
 
 export function auditError(

@@ -188,6 +188,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: {
                     Range?: string;
@@ -292,6 +293,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: never;
                 path: {
@@ -392,6 +394,8 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        expected_audio_hash?: string;
+                        expected_reference_hash?: string;
                     };
                 };
             };
@@ -435,7 +439,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Для решения требуется завершённый элемент с аудиохэшем */
+                /** @description Для решения требуется актуальный завершённый элемент с совпадающими аудиохэшами */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10385,6 +10389,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: {
                     Range?: string;
@@ -10489,6 +10494,7 @@ export interface paths {
             parameters: {
                 query?: {
                     reference?: boolean;
+                    expected_audio_hash?: string;
                 };
                 header?: never;
                 path: {
@@ -10589,6 +10595,8 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        expected_audio_hash?: string;
+                        expected_reference_hash?: string;
                     };
                 };
             };
@@ -10632,7 +10640,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Для решения требуется завершённый элемент с аудиохэшем */
+                /** @description Для решения требуется актуальный завершённый элемент с совпадающими аудиохэшами */
                 409: {
                     headers: {
                         [name: string]: unknown;
