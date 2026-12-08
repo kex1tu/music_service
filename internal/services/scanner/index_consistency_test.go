@@ -325,3 +325,102 @@ func TestDuplicateMergeRecoversIndexAfterSQLiteFailure(t *testing.T) {
 		t.Fatalf("deleted copy remains in index: %d", n)
 	}
 }
+
+func TestInterruptedDuplicateMergeIsNotReconciledUntilRecovery(t *testing.T) {
+	for _, phase := range []string{"audio staged", "lyrics staged", "published"} {
+		t.Run(phase, func(t *testing.T) {
+			s, dbPath := newIndexFixture(t)
+			ctx := context.Background()
+			const keepPath, copyPath = "Album/keep.mp3", "Album/copy.mp3"
+			keep := writeIndexFixtureTrack(t, s, keepPath, "Song", "Rock")
+			copy := writeIndexFixtureTrack(t, s, copyPath, "Song", "Rock")
+			audio, err := os.ReadFile(keep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(copy, audio, 0644); err != nil {
+				t.Fatal(err)
+			}
+			lyrics := strings.TrimSuffix(copy, ".mp3") + ".lrc"
+			if err := os.WriteFile(lyrics, []byte("unique text"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.ScanAll(ctx); err != nil {
+				t.Fatal(err)
+			}
+			copyID := indexFixtureInt(t, s, "SELECT id FROM tracks WHERE file_path = ?", copyPath)
+			indexFixtureExec(t, s, "INSERT INTO library_index_pending (target_path, source_path, source_is_staging, merge_into_target) VALUES (?, ?, 0, 1)", keepPath, copyPath)
+			stage := filepath.Join(filepath.Dir(copy), sandbox.DuplicateRecoveryPrefix+"fixture")
+			if err := os.Mkdir(stage, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(stage, "manifest.json"), []byte(`{"source":"copy.mp3","survivor":"keep.mp3"}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(copy, filepath.Join(stage, "copy.mp3")); err != nil {
+				t.Fatal(err)
+			}
+			if phase != "audio staged" {
+				if err := os.Rename(lyrics, filepath.Join(stage, "copy.lrc")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if phase == "published" {
+				if err := os.WriteFile(strings.TrimSuffix(keep, ".mp3")+".lrc", []byte("unique text"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := s.database.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := db.Open(dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			restarted := NewScanner(s.musicSandbox, reopened, nil)
+			if err := restarted.RetryPending(ctx); !errors.Is(err, safefs.ErrDuplicateRecovery) {
+				t.Fatalf("restart silently reconciled interrupted merge: %v", err)
+			}
+			if _, err := restarted.ScanAll(ctx); !errors.Is(err, safefs.ErrDuplicateRecovery) {
+				t.Fatalf("scan did not report recovery: %v", err)
+			}
+			if n := indexFixtureInt(t, restarted, "SELECT COUNT(*) FROM library_index_pending"); n != 1 {
+				t.Fatalf("pending merge cleared: %d", n)
+			}
+			if id := indexFixtureInt(t, restarted, "SELECT id FROM tracks WHERE file_path = ?", copyPath); id != copyID {
+				t.Fatalf("source index lost: %d != %d", id, copyID)
+			}
+			if err := safefs.RemoveAll(filepath.Dir(copy)); !errors.Is(err, safefs.ErrDuplicateRecovery) {
+				t.Fatalf("recovery can be recursively deleted: %v", err)
+			}
+			if _, err := s.musicSandbox.Resolve("Album/"+sandbox.DuplicateRecoveryPrefix+"fixture/copy.mp3", false, sandbox.LiteralPath); err == nil {
+				t.Fatal("private recovery file exposed through public path resolver")
+			}
+			// Simulate offline operator restoring the original names.
+			if err := os.Rename(filepath.Join(stage, "copy.mp3"), copy); err != nil {
+				t.Fatal(err)
+			}
+			if phase != "audio staged" {
+				if err := os.Rename(filepath.Join(stage, "copy.lrc"), lyrics); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Remove(filepath.Join(stage, "manifest.json")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(stage); err != nil {
+				t.Fatal(err)
+			}
+			if err := restarted.RetryPending(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if n := indexFixtureInt(t, restarted, "SELECT COUNT(*) FROM library_index_pending"); n != 0 {
+				t.Fatalf("recovered merge still pending: %d", n)
+			}
+			if data, err := os.ReadFile(lyrics); err != nil || string(data) != "unique text" {
+				t.Fatalf("restored text lost: %q %v", data, err)
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/services/lyrics"
 )
@@ -163,5 +164,34 @@ func TestLyricsHandler_DeleteLyrics(t *testing.T) {
 	_ = json.NewDecoder(rec2.Body).Decode(&res)
 	if res["deleted"] != true {
 		t.Errorf("expected deleted=true, got %+v", res)
+	}
+}
+
+func TestLyricsHTTPMutationConflictsWithDuplicateCleanup(t *testing.T) {
+	dir := t.TempDir()
+	sb, err := sandbox.NewPathSandbox(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Close()
+	svc := lyrics.NewService(sb)
+	handler := NewLyricsHandler(svc)
+	if err := os.WriteFile(filepath.Join(dir, "keep.mp3"), []byte("audio"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveLyricsLiteral("keep.mp3", "unique lyrics", "lrc"); err != nil {
+		t.Fatal(err)
+	}
+	unlock := safefs.LockMediaMutation()
+	defer unlock()
+	save := httptest.NewRecorder()
+	handler.SaveLyrics(save, httptest.NewRequest(http.MethodPost, "/lyrics", bytes.NewBufferString(`{"track_path":"keep.mp3","content":"replacement","kind":"lrc"}`)))
+	del := httptest.NewRecorder()
+	handler.DeleteLyrics(del, httptest.NewRequest(http.MethodDelete, "/lyrics?path=keep.mp3", nil))
+	if save.Code != http.StatusConflict || del.Code != http.StatusConflict {
+		t.Fatalf("expected conflicts: %d %d", save.Code, del.Code)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "keep.lrc")); err != nil || string(data) != "unique lyrics" {
+		t.Fatalf("lyrics changed: %q %v", data, err)
 	}
 }

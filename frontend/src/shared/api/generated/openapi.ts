@@ -13786,6 +13786,17 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Мутация медиатеки занята или требуется восстановление дубликатов (JSON) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error?: string;
+                        };
+                    };
+                };
                 /** @description Ошибка сохранения текста или пути (JSON) */
                 500: {
                     headers: {
@@ -13839,6 +13850,17 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Мутация медиатеки занята или требуется восстановление дубликатов (JSON) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error?: string;
+                        };
                     };
                 };
                 /** @description Ошибка удаления или выход из песочницы (ответ http.Error в text/plain) */

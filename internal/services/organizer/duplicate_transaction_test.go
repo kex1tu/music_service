@@ -9,6 +9,7 @@ import (
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
+	"music-manager/internal/services/lyrics"
 )
 
 func duplicateFixture(t *testing.T) (string, string, string) {
@@ -244,4 +245,70 @@ func TestDuplicateMergeRollsBackAfterPartialPublication(t *testing.T) {
 	requireDuplicateContent(t, filepath.Join(dir, "A.lrc"), "unique lyrics")
 	requireDuplicateContent(t, filepath.Join(dir, "A.txt"), "plain lyrics")
 	requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+}
+
+func TestDuplicateCleanupRejectsConcurrentLyricsWriters(t *testing.T) {
+	dir, src, dst := duplicateFixture(t)
+	sb, err := sandbox.NewPathSandbox(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Close()
+	svc := lyrics.NewService(sb)
+	source, survivor := duplicateTestSnapshots(t, src, dst)
+	ops := defaultDuplicateMergeOps()
+	checked := false
+	ops.remove = func(path string) error {
+		if !checked && filepath.Base(path) == "A.mp3" && strings.Contains(path, sandbox.DuplicateRecoveryPrefix) {
+			checked = true
+			// This callback runs after the final survivor check, just before
+			// the first staged original would be removed.
+			done := make(chan error, 2)
+			go func() { done <- svc.SaveLyricsLiteral("B.mp3", "replacement", "lrc") }()
+			go func() {
+				_, err := svc.DeleteLyricsLiteral("B.mp3")
+				done <- err
+			}()
+			for i := 0; i < 2; i++ {
+				if err := <-done; !errors.Is(err, safefs.ErrMediaMutationBusy) {
+					t.Errorf("concurrent lyrics mutation was not rejected: %v", err)
+				}
+			}
+			requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+		}
+		return safefs.Remove(path)
+	}
+	committed, err := mergeDuplicatePair(src, dst, source, &survivor, ops)
+	if !checked || !committed || err != nil {
+		t.Fatalf("cleanup barrier not exercised: %t %t %v", checked, committed, err)
+	}
+	requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+}
+
+func TestDuplicateCleanupFailureKeepsRecovery(t *testing.T) {
+	for _, target := range []string{"A.mp3", "manifest.json"} {
+		t.Run(target, func(t *testing.T) {
+			dir, src, dst := duplicateFixture(t)
+			source, survivor := duplicateTestSnapshots(t, src, dst)
+			ops := defaultDuplicateMergeOps()
+			ops.remove = func(path string) error {
+				if filepath.Base(path) == target && strings.Contains(path, sandbox.DuplicateRecoveryPrefix) {
+					return errors.New("injected cleanup failure")
+				}
+				return safefs.Remove(path)
+			}
+			committed, err := mergeDuplicatePair(src, dst, source, &survivor, ops)
+			if !committed || err == nil || !strings.Contains(err.Error(), "manual duplicate recovery required") {
+				t.Fatalf("cleanup failure hidden: %t %v", committed, err)
+			}
+			stages, err := safefs.FindDuplicateRecovery(dir)
+			if err != nil || len(stages) != 1 {
+				t.Fatalf("recovery missing: %v %v", stages, err)
+			}
+			requireDuplicateContent(t, filepath.Join(dir, "B.lrc"), "unique lyrics")
+			if target == "A.mp3" {
+				requireDuplicateContent(t, filepath.Join(stages[0], "A.mp3"), "identical audio")
+			}
+		})
+	}
 }
