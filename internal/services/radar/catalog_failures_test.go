@@ -270,7 +270,7 @@ func TestRadarBackgroundScanContinuesAfterCatalogFailure(t *testing.T) {
 	}
 }
 
-func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
+func TestRadarCancelledBackgroundScanMustFinishBeforeReplacement(t *testing.T) {
 	database, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
 	addRadarLibraryAlbum(t, database, radarFixtureArtist)
@@ -314,6 +314,34 @@ func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
 	awaitRadarSignal(t, firstEntered, "first scan did not start its provider request")
 	s.CancelScan()
 
+	// The provider deliberately ignores cancellation until releaseFirst.
+	// Cancellation is only a signal: the original worker still owns the
+	// progress and a replacement must not start while it can write to SQLite.
+	if got := s.GetProgress(); !got.IsRunning {
+		t.Fatalf("cancel published terminal progress before worker exit: %+v", got)
+	}
+	if err := s.ScanAll(t.Context(), "premature-restart"); err == nil {
+		t.Fatal("replacement started before cancelled worker exited")
+	}
+	if radarCurrentRunDone(s) != firstDone || calls.Load() != 1 {
+		t.Fatal("premature restart changed the active worker")
+	}
+	select {
+	case <-firstDone:
+		t.Fatal("worker exited before the blocked provider returned")
+	default:
+	}
+
+	releaseFirst()
+	awaitRadarSignal(t, firstDone, "cancelled scan did not finish after its provider returned")
+	if got := s.GetProgress(); got.IsRunning {
+		t.Fatalf("worker exited without publishing terminal progress: %+v", got)
+	}
+	var firstCount int
+	if err := database.Conn().QueryRow("SELECT COUNT(*) FROM radar_releases").Scan(&firstCount); err != nil || firstCount != 0 {
+		t.Fatalf("cancelled worker published %d cards: %v", firstCount, err)
+	}
+
 	requestCtx, finishRequest := context.WithCancel(t.Context())
 	if err := s.ScanAll(requestCtx, "restart"); err != nil {
 		finishRequest()
@@ -321,16 +349,12 @@ func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
 	}
 	finishRequest() // The HTTP request ends while the second scan is still active.
 	secondDone := radarCurrentRunDone(s)
-	awaitRadarSignal(t, secondEntered, "replacement scan did not start its provider request")
-	want := s.GetProgress()
-	if !want.IsRunning || want.CurrentIndex != 1 {
-		t.Fatalf("replacement scan never became active: %+v", want)
+	if secondDone == firstDone {
+		t.Fatal("replacement did not acquire its own worker identity")
 	}
-
-	releaseFirst()
-	awaitRadarSignal(t, firstDone, "cancelled scan did not finish after its provider returned")
-	if got := s.GetProgress(); got != want {
-		t.Fatalf("old run changed the replacement's progress: got %+v, want %+v", got, want)
+	awaitRadarSignal(t, secondEntered, "replacement scan did not start its provider request")
+	if got := s.GetProgress(); !got.IsRunning || got.CurrentIndex != 1 {
+		t.Fatalf("replacement scan never became active: %+v", got)
 	}
 
 	s.CancelScan()
