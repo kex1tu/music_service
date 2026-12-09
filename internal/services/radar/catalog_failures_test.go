@@ -270,7 +270,7 @@ func TestRadarBackgroundScanContinuesAfterCatalogFailure(t *testing.T) {
 	}
 }
 
-func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
+func TestRadarCancelledBackgroundScanMustFinishBeforeReplacement(t *testing.T) {
 	database, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
 	addRadarLibraryAlbum(t, database, radarFixtureArtist)
@@ -314,6 +314,40 @@ func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
 	awaitRadarSignal(t, firstEntered, "first scan did not start its provider request")
 	s.CancelScan()
 
+	// The provider deliberately ignores cancellation until releaseFirst.
+	// Cancellation is only a signal: the original worker still owns the
+	// progress and a replacement must not start while it can write to SQLite.
+	if got := s.GetProgress(); !got.IsRunning {
+		t.Fatalf("cancel published terminal progress before worker exit: %+v", got)
+	}
+	if err := s.ScanAll(t.Context(), "premature-restart"); err == nil {
+		t.Fatal("replacement started before cancelled worker exited")
+	}
+	if _, err := s.ScanArtist(t.Context(), radarFixtureArtist); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("single scan bypassed cancelled worker: %v", err)
+	}
+	if _, err := s.ScanArtistByID(t.Context(), 1); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("single scan by ID bypassed cancelled worker: %v", err)
+	}
+	if radarCurrentRunDone(s) != firstDone || calls.Load() != 1 {
+		t.Fatal("premature restart changed the active worker")
+	}
+	select {
+	case <-firstDone:
+		t.Fatal("worker exited before the blocked provider returned")
+	default:
+	}
+
+	releaseFirst()
+	awaitRadarSignal(t, firstDone, "cancelled scan did not finish after its provider returned")
+	if got := s.GetProgress(); got.IsRunning {
+		t.Fatalf("worker exited without publishing terminal progress: %+v", got)
+	}
+	var firstCount int
+	if err := database.Conn().QueryRow("SELECT COUNT(*) FROM radar_releases").Scan(&firstCount); err != nil || firstCount != 0 {
+		t.Fatalf("cancelled worker published %d cards: %v", firstCount, err)
+	}
+
 	requestCtx, finishRequest := context.WithCancel(t.Context())
 	if err := s.ScanAll(requestCtx, "restart"); err != nil {
 		finishRequest()
@@ -321,16 +355,12 @@ func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
 	}
 	finishRequest() // The HTTP request ends while the second scan is still active.
 	secondDone := radarCurrentRunDone(s)
-	awaitRadarSignal(t, secondEntered, "replacement scan did not start its provider request")
-	want := s.GetProgress()
-	if !want.IsRunning || want.CurrentIndex != 1 {
-		t.Fatalf("replacement scan never became active: %+v", want)
+	if secondDone == firstDone {
+		t.Fatal("replacement did not acquire its own worker identity")
 	}
-
-	releaseFirst()
-	awaitRadarSignal(t, firstDone, "cancelled scan did not finish after its provider returned")
-	if got := s.GetProgress(); got != want {
-		t.Fatalf("old run changed the replacement's progress: got %+v, want %+v", got, want)
+	awaitRadarSignal(t, secondEntered, "replacement scan did not start its provider request")
+	if got := s.GetProgress(); !got.IsRunning || got.CurrentIndex != 1 {
+		t.Fatalf("replacement scan never became active: %+v", got)
 	}
 
 	s.CancelScan()
@@ -339,5 +369,52 @@ func TestRadarCancelledBackgroundScanCannotFinishItsReplacement(t *testing.T) {
 	var count int
 	if err := database.Conn().QueryRow("SELECT COUNT(*) FROM radar_releases").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("cancelled runs published %d cards: %v", count, err)
+	}
+}
+
+func TestRadarSingleScanSharesAdmissionAndCancellation(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	t.Cleanup(cleanup)
+	addRadarLibraryAlbum(t, database, radarFixtureArtist)
+	if err := database.UpdateArtistCustomLinks(t.Context(), radarFixtureArtist, "", "51", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	markEntered := sync.OnceFunc(func() { close(entered) })
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	transport := testkit.NewMockTransport()
+	transport.RegisterHandler("https://radar-fixture.invalid/artist/51/albums", func(req *http.Request) (*http.Response, error) {
+		markEntered()
+		<-release
+		return nil, req.Context().Err()
+	})
+	deezer := resolver.NewDeezerClient(transport)
+	deezer.SetBaseURL("https://radar-fixture.invalid")
+	s := NewService(database, resolver.NewDiscographyAggregator(deezer, nil, nil, database), nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := s.ScanArtist(ctx, radarFixtureArtist)
+		result <- err
+	}()
+	awaitRadarSignal(t, entered, "single scan never entered provider")
+	done := radarCurrentRunDone(s)
+	if !s.GetProgress().IsRunning {
+		t.Fatal("single scan did not publish active progress")
+	}
+	if err := s.ScanAll(t.Context(), "periodic_cron"); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("periodic scan overlapped single scan: %v", err)
+	}
+	cancel()
+	s.CancelScan()
+	if !s.GetProgress().IsRunning {
+		t.Fatal("single scan published terminal state before provider stopped")
+	}
+	unblock()
+	awaitRadarSignal(t, done, "single scan did not stop")
+	if err := <-result; err == nil || s.GetProgress().IsRunning {
+		t.Fatalf("unexpected cancelled single scan: %v", err)
 	}
 }

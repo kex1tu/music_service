@@ -36,6 +36,8 @@ x-schemas:
     - type: object
       required: [tracks, tracklist_status]
       properties:
+        download_receipt_job_id:
+          type: string
         tracks:
           type: array
           description: Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой
@@ -121,6 +123,8 @@ x-schemas:
     - id
     - name
     - clean_name
+    - custom_deezer_id
+    - inherited_deezer_id
     - album_count
     - track_count
     - gap_count
@@ -140,6 +144,10 @@ x-schemas:
       custom_search_alias:
         type: string
       deezer_id:
+        type: string
+      custom_deezer_id:
+        type: string
+      inherited_deezer_id:
         type: string
       musicbrainz_id:
         type: string
@@ -259,6 +267,7 @@ x-schemas:
     - page
     - limit
     - unread
+    - version
     properties:
       items:
         type: array
@@ -273,6 +282,8 @@ x-schemas:
         type: integer
       unread:
         type: integer
+      version:
+        type: string
   RadarUnreadCountResponse:
     type: object
     required:

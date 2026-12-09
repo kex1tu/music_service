@@ -15,15 +15,17 @@ type RadarReleaseDetail struct {
 	RadarRelease
 	Tracks          []db.CatalogTrack `json:"tracks"`
 	TracklistStatus string            `json:"tracklist_status"`
+	DownloadReceiptJobID string        `json:"download_receipt_job_id,omitempty"`
 }
 
 // FeedResponse представляет пагинированную ленту новинок.
 type FeedResponse struct {
-	Items  []RadarRelease `json:"items"`
-	Total  int            `json:"total"`
-	Page   int            `json:"page"`
-	Limit  int            `json:"limit"`
-	Unread int            `json:"unread"`
+	Items   []RadarRelease `json:"items"`
+	Total   int            `json:"total"`
+	Page    int            `json:"page"`
+	Limit   int            `json:"limit"`
+	Unread  int            `json:"unread"`
+	Version string         `json:"version"`
 }
 
 // TrackedArtistsResponse представляет список артистов медиатеки.

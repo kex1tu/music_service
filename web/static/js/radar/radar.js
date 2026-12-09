@@ -7,6 +7,9 @@ document.addEventListener('alpine:init', () => {
         feedItems: [],
         feedTotal: 0,
         feedPage: 1,
+        feedVersion: null,
+        feedGeneration: 0,
+        feedFilterKey: '',
         feedLimit: 24,
         feedType: 'all',
         feedSearch: '',
@@ -59,56 +62,70 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        feedParams(page) {
+            return new URLSearchParams({ page, limit: this.feedLimit, type: this.feedType, search: this.feedSearch.trim() });
+        },
+
         async fetchFeed(page = 1) {
+            const generation = ++this.feedGeneration;
+            const params = this.feedParams(page);
+            const filterKey = this.feedParams(1).toString();
             this.isLoading = true;
-            this.feedPage = page;
+            this.isLoadingMore = false;
             try {
-                const params = new URLSearchParams({
-                    page: this.feedPage,
-                    limit: this.feedLimit,
-                    type: this.feedType,
-                    search: this.feedSearch.trim()
-                });
                 const res = await window.api.raw(`/api/radar/feed?${params.toString()}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    this.feedItems = data.items || [];
-                    this.feedTotal = data.total || 0;
-                    this.unreadCount = data.unread || 0;
-                }
+                if (!res.ok) throw new Error('Ошибка загрузки ленты');
+                const data = await res.json();
+                if (generation !== this.feedGeneration || filterKey !== this.feedParams(1).toString()) return;
+                this.feedItems = data.items || [];
+                this.feedPage = data.page || page;
+                this.feedVersion = data.version;
+                this.feedFilterKey = filterKey;
+                this.feedTotal = data.total || 0;
+                this.unreadCount = data.unread || 0;
             } catch (err) {
-                console.error('[Radar] Error fetching feed:', err);
+                if (generation === this.feedGeneration) {
+                    console.error('[Radar] Error fetching feed:', err);
+                    Alpine.store('app').showToast('Не удалось обновить ленту', 'error');
+                }
             } finally {
-                this.isLoading = false;
+                if (generation === this.feedGeneration) this.isLoading = false;
             }
         },
 
         async loadMoreFeed() {
-            if (this.isLoadingMore || this.isLoading || this.feedItems.length >= this.feedTotal) {
+            if (this.isLoadingMore || this.isLoading) return;
+            if (this.feedFilterKey !== this.feedParams(1).toString()) {
+                await this.fetchFeed(1);
                 return;
             }
-            this.isLoadingMore = true;
+            if (this.feedItems.length >= this.feedTotal) return;
+            const generation = ++this.feedGeneration;
             const nextPage = this.feedPage + 1;
+            const params = this.feedParams(nextPage);
+            const filterKey = this.feedParams(1).toString();
+            this.isLoadingMore = true;
             try {
-                const params = new URLSearchParams({
-                    page: nextPage,
-                    limit: this.feedLimit,
-                    type: this.feedType,
-                    search: this.feedSearch.trim()
-                });
                 const res = await window.api.raw(`/api/radar/feed?${params.toString()}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    const newItems = data.items || [];
-                    this.feedItems.push(...newItems);
-                    this.feedPage = nextPage;
-                    this.feedTotal = data.total || 0;
-                    this.unreadCount = data.unread || 0;
+                if (!res.ok) throw new Error('Ошибка загрузки страницы');
+                const data = await res.json();
+                if (generation !== this.feedGeneration || filterKey !== this.feedParams(1).toString()) return;
+                if (this.feedVersion !== data.version) {
+                    await this.fetchFeed(1);
+                    return;
                 }
+                const existing = new Set(this.feedItems.map(item => item.id));
+                this.feedItems = [...this.feedItems, ...(data.items || []).filter(item => !existing.has(item.id))];
+                this.feedPage = data.page || nextPage;
+                this.feedTotal = data.total || 0;
+                this.unreadCount = data.unread || 0;
             } catch (err) {
-                console.error('[Radar] Error loading more feed items:', err);
+                if (generation === this.feedGeneration) {
+                    console.error('[Radar] Error loading more feed items:', err);
+                    Alpine.store('app').showToast('Не удалось загрузить страницу', 'error');
+                }
             } finally {
-                this.isLoadingMore = false;
+                if (generation === this.feedGeneration) this.isLoadingMore = false;
             }
         },
 
@@ -208,10 +225,10 @@ document.addEventListener('alpine:init', () => {
 
         async cancelScan() {
             try {
-                await window.api.raw('/api/radar/cancel', { method: 'POST' });
-                this.progress.is_running = false;
-                if (this.pollTimer) clearInterval(this.pollTimer);
-                Alpine.store('app').showToast('Сканирование остановлено', 'warning');
+                const response = await window.api.raw('/api/radar/cancel', { method: 'POST' });
+                if (!response.ok) throw new Error('Ошибка отмены сканирования');
+                Alpine.store('app').showToast('Запрошена отмена сканирования', 'warning');
+                if (!this.pollTimer) await this.pollProgress();
             } catch (err) {
                 console.error('[Radar] Error cancelling scan:', err);
             }
@@ -230,8 +247,7 @@ document.addEventListener('alpine:init', () => {
                         Alpine.store('app').showToast(`Релиз скрыт: ${release.title}`, 'info');
                     }
                     if (status === 'ignored' || status === 'downloaded') {
-                        this.feedItems = this.feedItems.filter(item => item.id !== release.id);
-                        this.feedTotal = Math.max(0, this.feedTotal - 1);
+                        this.fetchFeed(1);
                     }
                     this.fetchUnreadCount();
                 }
@@ -240,19 +256,39 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        async downloadRelease(release) {
+        async downloadRelease(release, retry = false) {
             if (!release.source_url) {
                 Alpine.store('app').showToast('URL источника отсутствует', 'warning');
                 return;
             }
             try {
-                const res = await window.api.raw('/downloads', {
+                const send = (previousJobID) => window.api.raw('/downloads', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: release.source_url, source: 'auto' })
+                    body: JSON.stringify({ url: release.source_url, source: 'auto', radar_release_id: release.id, radar_retry_job_id: previousJobID })
                 });
+                let res;
+                if (!retry) res = await send();
+                if (retry || res.status === 409) {
+                    const detail = await window.api.raw(`/api/radar/releases/${release.id}`);
+                    if (detail.ok) {
+                        const current = await detail.json();
+                        if (current.source_url === release.source_url && current.download_receipt_job_id &&
+                            window.confirm('Подтвердить повторную загрузку «' + release.title + '»?')) {
+                            res = await send(current.download_receipt_job_id);
+                        } else if (retry) {
+                            return;
+                        }
+                    } else if (retry) {
+                        Alpine.store('app').showToast('Не удалось получить квитанцию', 'error');
+                        return;
+                    }
+                }
                 if (res.ok) {
-                    await this.setReleaseStatus(release, 'downloaded');
+                    release.status = 'downloaded';
+                    this.fetchFeed(1);
+                    this.fetchUnreadCount();
+                    this.fetchArtists();
                     Alpine.store('app').showToast(`Загрузка "${release.title}" добавлена в очередь`, 'success');
                     if (Alpine.store('queueManager')) {
                         Alpine.store('queueManager').fetchQueue();
@@ -281,10 +317,10 @@ document.addEventListener('alpine:init', () => {
                 if (res.ok) {
                     const data = await res.json();
                     this.discographyReleases = data.releases || [];
-                    this.artistTrackedInfo = chosen || data.tracked || null;
+                    this.artistTrackedInfo = data.tracked || chosen || null;
                     if (this.artistTrackedInfo) {
                         this.customAlias = this.artistTrackedInfo.custom_search_alias || '';
-                        this.customDeezerId = this.artistTrackedInfo.deezer_id || '';
+                        this.customDeezerId = this.artistTrackedInfo.custom_deezer_id || '';
                         this.customMbId = this.artistTrackedInfo.musicbrainz_id || '';
                         this.customYandexId = this.artistTrackedInfo.yandex_id || '';
                     }

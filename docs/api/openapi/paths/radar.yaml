@@ -356,7 +356,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '409':
-          description: Полное сканирование уже выполняется
+          description: Другое сканирование уже выполняется или сервис останавливается
           content:
             application/json:
               schema:

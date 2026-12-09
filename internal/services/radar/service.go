@@ -39,9 +39,13 @@ type Service struct {
 	aggregator *resolver.DiscographyAggregator
 	cfg        *config.Config
 
-	mu   sync.RWMutex
-	scan *scanRun
+	mu       sync.RWMutex
+	scan     *scanRun
+	stopping bool
 }
+
+// ErrScanBusy indicates that another scan owns the shared scan slot.
+var ErrScanBusy = errors.New("сканирование уже выполняется или сервис останавливается")
 
 type scanRun struct {
 	cancel   context.CancelFunc
@@ -82,7 +86,15 @@ func (s *Service) Start(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
-				if done := s.cancelCurrentScan(); done != nil {
+				s.mu.Lock()
+				s.stopping = true
+				var done <-chan struct{}
+				if s.scan != nil {
+					s.scan.cancel()
+					done = s.scan.done
+				}
+				s.mu.Unlock()
+				if done != nil {
 					<-done
 				}
 				return
@@ -118,45 +130,63 @@ func (s *Service) cancelCurrentScan() <-chan struct{} {
 		return nil
 	}
 	s.scan.cancel()
-	s.scan.progress.IsRunning = false
+	// The worker owns the terminal transition, including cancellation.
 	return s.scan.done
 }
 
-// ScanAll запускает процесс обхода всех артистов медиатеки с задержкой 1.5 сек между запросами.
-func (s *Service) ScanAll(_ context.Context, trigger string) error {
+// beginScan is the sole admission gate for background and synchronous scans.
+func (s *Service) beginScan(parent context.Context, artist string, total int) (context.Context, *scanRun, error) {
 	s.mu.Lock()
-	if s.scan != nil && s.scan.progress.IsRunning {
-		s.mu.Unlock()
-		return errors.New("сканирование уже выполняется")
+	defer s.mu.Unlock()
+	if s.stopping || (s.scan != nil && s.scan.progress.IsRunning) {
+		return nil, nil, ErrScanBusy
 	}
-
-	// Background scans outlive the HTTP request that started them.
-	scanCtx, cancel := context.WithCancel(context.Background())
+	if err := parent.Err(); err != nil {
+		return nil, nil, err
+	}
+	scanCtx, cancel := context.WithCancel(parent)
 	run := &scanRun{
 		cancel: cancel,
 		done:   make(chan struct{}),
 		progress: ScanProgress{
 			IsRunning:     true,
 			StartedAt:     time.Now(),
-			CurrentArtist: "Сбор списка исполнителей...",
+			CurrentArtist: artist,
+			TotalArtists:  total,
+			CurrentIndex:  total,
 		},
 	}
 	s.scan = run
-	s.mu.Unlock()
+	return scanCtx, run, nil
+}
+
+func (s *Service) finishScan(run *scanRun) {
+	run.cancel()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	run.progress.IsRunning = false
+	close(run.done)
+}
+
+// ScanAll запускает процесс обхода всех артистов медиатеки с задержкой 1.5 сек между запросами.
+func (s *Service) ScanAll(_ context.Context, trigger string) error {
+	// Background scans outlive the HTTP request that started them.
+	scanCtx, run, err := s.beginScan(context.Background(), "Сбор списка исполнителей...", 0)
+	if err != nil {
+		return err
+	}
 
 	go func() {
 		defer func() {
-			defer close(run.done)
-			defer cancel()
+			defer s.finishScan(run)
 			if scanCtx.Err() == nil {
 				if count, err := s.db.ReconcileAllRadarReleases(scanCtx); err == nil && count > 0 {
 					log.Printf("[Radar] Пост-сканирование: скрыто %d ранее скачанных релизов из ленты", count)
 				}
 			}
-			s.mu.Lock()
-			run.progress.IsRunning = false
+			s.mu.RLock()
 			newCount := run.progress.NewReleasesFound
-			s.mu.Unlock()
+			s.mu.RUnlock()
 			log.Printf("[Radar] Сканирование завершено (триггер: %s, найдено новинок: %d)", trigger, newCount)
 		}()
 
@@ -223,16 +253,46 @@ func (s *Service) ScanArtist(ctx context.Context, artistName string) (*ScanArtis
 		return nil, fmt.Errorf("artist name cannot be empty")
 	}
 
-	tracked, _ := s.db.GetTrackedArtistByName(ctx, artistName)
-	return s.scanArtist(ctx, artistName, tracked)
+	return s.scanSingle(ctx, artistName, 0)
 }
 
 func (s *Service) ScanArtistByID(ctx context.Context, artistID int64) (*ScanArtistResult, error) {
-	tracked, err := s.db.GetTrackedArtistByID(ctx, artistID)
+	return s.scanSingle(ctx, "Получение настроек артиста...", artistID)
+}
+
+func (s *Service) scanSingle(ctx context.Context, name string, artistID int64) (result *ScanArtistResult, err error) {
+	scanCtx, run, err := s.beginScan(ctx, name, 1)
 	if err != nil {
 		return nil, err
 	}
-	return s.scanArtist(ctx, tracked.Name, &tracked)
+	defer func() {
+		s.mu.Lock()
+		if result != nil {
+			run.progress.NewReleasesFound = result.NewReleases
+		}
+		if err != nil && scanCtx.Err() == nil {
+			run.progress.LastError = err.Error()
+		}
+		s.mu.Unlock()
+		s.finishScan(run)
+	}()
+	var tracked *db.TrackedArtistEntity
+	if artistID > 0 {
+		value, lookupErr := s.db.GetTrackedArtistByID(scanCtx, artistID)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		tracked, name = &value, value.Name
+	} else {
+		tracked, _ = s.db.GetTrackedArtistByName(scanCtx, name)
+	}
+	s.mu.Lock()
+	run.progress.CurrentArtist = name
+	s.mu.Unlock()
+	if err := scanCtx.Err(); err != nil {
+		return nil, err
+	}
+	return s.scanArtist(scanCtx, name, tracked)
 }
 
 func (s *Service) scanArtist(ctx context.Context, artistName string, tracked *db.TrackedArtistEntity) (*ScanArtistResult, error) {

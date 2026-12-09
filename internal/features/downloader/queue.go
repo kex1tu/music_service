@@ -244,9 +244,36 @@ func (s *Service) enqueueUniqueSoundCloudJobs(ctx context.Context, jobs []*Job) 
 		return result, 0, nil
 	}
 	if s.repo != nil {
-		if err := s.repo.createJobs(ctx, newJobs); err != nil {
+		resolved, created, err := s.repo.createOrdinaryJobs(ctx, newJobs, func(job, candidate *Job) bool {
+			if live := s.jobs[job.ID]; live != nil {
+				snap := live.Snapshot()
+				return activeFullRadarJob(snap) && matchingRadarSource(snap, candidate)
+			}
+			return true
+		})
+		if err != nil {
+			if errors.Is(err, errRadarDownloadConflict) {
+				return nil, 0, err
+			}
 			return nil, 0, fmt.Errorf("%w: %w", errQueueStorage, err)
 		}
+		replacements := make(map[string]*Job, len(newJobs))
+		for i, candidate := range newJobs {
+			job := resolved[i]
+			if live := s.jobs[job.ID]; live != nil {
+				job = live
+			} else {
+				s.registerJobLocked(job)
+			}
+			replacements[candidate.ID] = job
+		}
+		for i, job := range result {
+			if replacement := replacements[job.ID]; replacement != nil {
+				result[i] = replacement
+			}
+		}
+		s.wakeWorker()
+		return result, len(created), nil
 	}
 	for _, job := range newJobs {
 		s.registerJobLocked(job)
