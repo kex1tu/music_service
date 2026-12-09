@@ -323,6 +323,12 @@ func TestRadarCancelledBackgroundScanMustFinishBeforeReplacement(t *testing.T) {
 	if err := s.ScanAll(t.Context(), "premature-restart"); err == nil {
 		t.Fatal("replacement started before cancelled worker exited")
 	}
+	if _, err := s.ScanArtist(t.Context(), radarFixtureArtist); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("single scan bypassed cancelled worker: %v", err)
+	}
+	if _, err := s.ScanArtistByID(t.Context(), 1); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("single scan by ID bypassed cancelled worker: %v", err)
+	}
 	if radarCurrentRunDone(s) != firstDone || calls.Load() != 1 {
 		t.Fatal("premature restart changed the active worker")
 	}
@@ -363,5 +369,52 @@ func TestRadarCancelledBackgroundScanMustFinishBeforeReplacement(t *testing.T) {
 	var count int
 	if err := database.Conn().QueryRow("SELECT COUNT(*) FROM radar_releases").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("cancelled runs published %d cards: %v", count, err)
+	}
+}
+
+func TestRadarSingleScanSharesAdmissionAndCancellation(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	t.Cleanup(cleanup)
+	addRadarLibraryAlbum(t, database, radarFixtureArtist)
+	if err := database.UpdateArtistCustomLinks(t.Context(), radarFixtureArtist, "", "51", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	markEntered := sync.OnceFunc(func() { close(entered) })
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	transport := testkit.NewMockTransport()
+	transport.RegisterHandler("https://radar-fixture.invalid/artist/51/albums", func(req *http.Request) (*http.Response, error) {
+		markEntered()
+		<-release
+		return nil, req.Context().Err()
+	})
+	deezer := resolver.NewDeezerClient(transport)
+	deezer.SetBaseURL("https://radar-fixture.invalid")
+	s := NewService(database, resolver.NewDiscographyAggregator(deezer, nil, nil, database), nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := s.ScanArtist(ctx, radarFixtureArtist)
+		result <- err
+	}()
+	awaitRadarSignal(t, entered, "single scan never entered provider")
+	done := radarCurrentRunDone(s)
+	if !s.GetProgress().IsRunning {
+		t.Fatal("single scan did not publish active progress")
+	}
+	if err := s.ScanAll(t.Context(), "periodic_cron"); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("periodic scan overlapped single scan: %v", err)
+	}
+	cancel()
+	s.CancelScan()
+	if !s.GetProgress().IsRunning {
+		t.Fatal("single scan published terminal state before provider stopped")
+	}
+	unblock()
+	awaitRadarSignal(t, done, "single scan did not stop")
+	if err := <-result; err == nil || s.GetProgress().IsRunning {
+		t.Fatalf("unexpected cancelled single scan: %v", err)
 	}
 }

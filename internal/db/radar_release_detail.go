@@ -15,7 +15,8 @@ func QueryRadarReleaseDetail(ctx context.Context, conn interface {
 		rr.release_type, COALESCE(rr.release_date, ''), rr.year, COALESCE(rr.cover_url, ''),
 		rr.track_count, COALESCE(rr.deezer_id, ''), COALESCE(rr.musicbrainz_id, ''),
 		COALESCE(rr.shazam_id, ''), rr.source_url, rr.status, rr.is_radar,
-		rr.created_at, rr.updated_at, rr.tracklist
+		rr.created_at, rr.updated_at, rr.tracklist,
+		COALESCE((SELECT job_id FROM radar_download_receipts WHERE release_id=rr.id), '')
 	FROM radar_releases rr WHERE rr.id = ? LIMIT 1`
 	var release RadarReleaseEntity
 	var isRadar int
@@ -26,7 +27,7 @@ func QueryRadarReleaseDetail(ctx context.Context, conn interface {
 		&release.ReleaseDate, &release.Year, &release.CoverURL, &release.TrackCount,
 		&release.DeezerID, &release.MusicBrainzID, &release.ShazamID,
 		&release.SourceURL, &release.Status, &isRadar,
-		&release.CreatedAt, &release.UpdatedAt, &tracklist,
+		&release.CreatedAt, &release.UpdatedAt, &tracklist, &release.DownloadReceiptJobID,
 	)
 	if err != nil {
 		return nil, sql.NullString{}, err

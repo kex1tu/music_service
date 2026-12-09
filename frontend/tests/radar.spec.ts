@@ -28,7 +28,7 @@ async function mockRadar(page: Page) {
     const receipt = state.receipts.get(row.id)
     let job = receipt ? state.queued.find((item) => item.id === receipt && item.status !== 'CANCELLED' && item.status !== 'ERROR') :
       state.queued.find((item) => item.url === row.source_url && !item.is_backfill && item.status !== 'CANCELLED' && item.status !== 'ERROR')
-    if (receipt && !job) return route.fulfill({ status: 409, json: { error: 'Предыдущая задача отсутствует' } })
+    if (receipt && !job && request.radar_retry_job_id !== receipt) return route.fulfill({ status: 409, json: { error: 'Предыдущая задача отсутствует' } })
     if (!job) {
       state.downloads++
       job = { id: 'job-' + state.downloads, url: row.source_url, status: 'QUEUED', is_backfill: false }
@@ -105,7 +105,7 @@ async function mockRadar(page: Page) {
         return route.fulfill({ json: { status: 'ok' } })
       }
       state.detailCalls.push(id)
-      return route.fulfill({ json: { ...row, tracklist_status: id === 1 ? 'available' : 'unavailable',
+      return route.fulfill({ json: { ...row, download_receipt_job_id: state.receipts.get(id), tracklist_status: id === 1 ? 'available' : 'unavailable',
         tracks: id === 1 ? [{ disc_number: 1, track_number: 1, title: 'Actual track', artist: 'Actual artist', duration: 183 }] : [] } })
     }
     return route.fulfill({ status: 404, json: { error: 'Unmocked radar path' } })
@@ -288,6 +288,16 @@ test('lost response and removed job do not authorize a new download after reload
   await expect(page.getByRole('alert')).toContainText('Предыдущая задача отсутствует')
   expect(state.downloads).toBe(1)
   expect(state.releases[0]?.status).toBe('new')
+  await page.getByRole('button', { name: 'Скачать повторно' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Подтвердить повторную загрузку' })
+  await expect(dialog).toBeVisible()
+  expect(state.downloads).toBe(1)
+  await dialog.getByRole('button', { name: 'Отмена' }).click()
+  expect(state.downloads).toBe(1)
+  await page.getByRole('button', { name: 'Скачать повторно' }).click()
+  await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Восстановить' })).toBeVisible()
+  expect(state.downloads).toBe(2)
 })
 
 test('idle monitor discovers externally started scan on re-entry', async ({ page }) => {

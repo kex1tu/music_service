@@ -47,8 +47,16 @@ func (m *Module) CreateJob(w http.ResponseWriter, r *http.Request) {
 			httputil.RespondError(w, http.StatusBadRequest, "Некорректные параметры загрузки релиза Радара")
 			return
 		}
-		job, err = m.service.CreateRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL)
+		if req.RadarRetryJobID != "" {
+			job, err = m.service.RetryRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL, req.RadarRetryJobID)
+		} else {
+			job, err = m.service.CreateRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL)
+		}
 	} else {
+		if req.RadarRetryJobID != "" {
+			httputil.RespondError(w, http.StatusBadRequest, "radar_retry_job_id требует radar_release_id")
+			return
+		}
 		job, err = m.service.CreateJobWithOptions(r.Context(), req.URL, req.Source, JobOptions{
 			PreflightID:          req.PreflightID,
 			SelectedTrackIndices: req.SelectedTrackIndices,

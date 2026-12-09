@@ -13,6 +13,7 @@ import (
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/textkey"
 	"music-manager/internal/db"
+	serviceRadar "music-manager/internal/services/radar"
 )
 
 // GetFeed обрабатывает GET /api/radar/feed.
@@ -140,6 +141,10 @@ func (m *Module) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	if req.ArtistID > 0 || strings.TrimSpace(req.Artist) != "" {
 		res, err := m.service.ScanArtist(r.Context(), req.Artist, req.ArtistID)
 		if err != nil {
+			if errors.Is(err, serviceRadar.ErrScanBusy) {
+				httputil.RespondError(w, http.StatusConflict, err.Error())
+				return
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				httputil.RespondError(w, http.StatusNotFound, "Артист не найден")
 				return

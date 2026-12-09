@@ -15,6 +15,7 @@ type RadarReleaseDetail struct {
 	RadarRelease
 	Tracks          []db.CatalogTrack `json:"tracks"`
 	TracklistStatus string            `json:"tracklist_status"`
+	DownloadReceiptJobID string        `json:"download_receipt_job_id,omitempty"`
 }
 
 // FeedResponse представляет пагинированную ленту новинок.

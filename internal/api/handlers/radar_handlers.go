@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -129,6 +130,12 @@ func (h *RadarHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Artist) != "" {
 		res, err := h.radar.ScanArtist(r.Context(), req.Artist)
 		if err != nil {
+			if errors.Is(err, radar.ErrScanBusy) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

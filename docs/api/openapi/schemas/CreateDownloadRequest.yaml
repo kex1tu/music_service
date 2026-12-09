@@ -8,6 +8,8 @@ properties:
     type: integer
     format: int64
     minimum: 1
+  radar_retry_job_id:
+    type: string
   url:
     type: string
     example: https://music.youtube.com/watch?v=dQw4w9WgXcQ

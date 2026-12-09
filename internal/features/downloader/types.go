@@ -450,6 +450,7 @@ func (j *Job) GetSelectedTrackIndices() []int {
 // CreateJobRequest — тело запроса для постановки одиночной ссылки в очередь.
 type CreateJobRequest struct {
 	RadarReleaseID       *int64 `json:"radar_release_id,omitempty"`
+	RadarRetryJobID      string `json:"radar_retry_job_id,omitempty"`
 	PreflightID          string `json:"preflight_id,omitempty"`
 	URL                  string `json:"url"`
 	Source               string `json:"source"`

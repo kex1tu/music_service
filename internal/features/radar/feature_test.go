@@ -115,6 +115,9 @@ func newMockScanner() *mockScannerEngine {
 }
 
 func (m *mockScannerEngine) ScanArtist(ctx context.Context, artistName string) (*serviceRadar.ScanArtistResult, error) {
+	if m.isRunning {
+		return nil, serviceRadar.ErrScanBusy
+	}
 	return &serviceRadar.ScanArtistResult{
 		ArtistName:      artistName,
 		TotalDiscovered: 5,
@@ -332,10 +335,10 @@ func TestRadar_Scan_Progress_And_Cancel(t *testing.T) {
 		t.Errorf("expected scanner.isRunning to be true")
 	}
 
-	// 3. Сканирование одного артиста
+	// 3. Сканирование одного артиста не обходит активный общий запуск.
 	respScanArtist := env.PostJSON("/api/radar/scan", featureRadar.ScanRequest{Artist: "Gorillaz"})
-	if respScanArtist.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", respScanArtist.StatusCode)
+	if respScanArtist.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409, got %d", respScanArtist.StatusCode)
 	}
 
 	// 4. Отмена сканирования
@@ -345,6 +348,10 @@ func TestRadar_Scan_Progress_And_Cancel(t *testing.T) {
 	}
 	if scanner.isRunning {
 		t.Errorf("expected scanner.isRunning to be false after cancel")
+	}
+	respScanArtist = env.PostJSON("/api/radar/scan", featureRadar.ScanRequest{Artist: "Gorillaz"})
+	if respScanArtist.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after cancellation, got %d", respScanArtist.StatusCode)
 	}
 }
 

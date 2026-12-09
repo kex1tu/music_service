@@ -25,6 +25,7 @@ func (s *Service) GetReleaseDetail(ctx context.Context, id int64) (*RadarRelease
 		RadarRelease:    *release,
 		Tracks:          []db.CatalogTrack{},
 		TracklistStatus: "unavailable",
+		DownloadReceiptJobID: release.DownloadReceiptJobID,
 	}
 	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
 		return result, nil

@@ -61,4 +61,18 @@ func TestContractRadarDownloadReceipt(t *testing.T) {
 	if err != nil || got.Status != "new" {
 		t.Fatalf("conflict hid release: %+v %v", got, err)
 	}
+	detailResp := env.doReq(t, http.MethodGet, fmt.Sprintf("/api/radar/releases/%d", release.ID), nil, env.adminCookie)
+	var detail struct {
+		JobID string `json:"download_receipt_job_id"`
+	}
+	if detailResp.StatusCode != http.StatusOK || json.NewDecoder(detailResp.Body).Decode(&detail) != nil || detail.JobID != first {
+		detailResp.Body.Close()
+		t.Fatalf("missing receipt in detail: %+v", detail)
+	}
+	detailResp.Body.Close()
+	body = []byte(fmt.Sprintf(`{"url":%q,"source":"auto","radar_release_id":%d,"radar_retry_job_id":%q}`, url, release.ID, detail.JobID))
+	retry := post(http.StatusOK)
+	if retry == first || post(http.StatusOK) != retry {
+		t.Fatal("confirmed request did not create exactly one new job")
+	}
 }

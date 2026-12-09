@@ -9,6 +9,8 @@ const failuresKey = ['radar', 'progress-failures'] as const
 const writeKey = ['radar', 'write'] as const
 const dataKey = ['radar', 'data'] as const
 
+export class RadarDownloadConflict extends Error {}
+
 export function refreshRadar(client: QueryClient) {
   return client.invalidateQueries({ queryKey: dataKey })
 }
@@ -70,7 +72,8 @@ export function useRadarWrites() {
   const scan = (artist?: RadarArtist) => execute(async () => {
     if (client.getQueryData<RadarProgress>(progressKey)?.is_running) throw new Error('Сканирование уже выполняется')
     if (artist) {
-      await unwrap(radarApi.scan(artist))
+      try { await unwrap(radarApi.scan(artist)) }
+      finally { await observeScan() }
       return
     }
     try {
@@ -90,14 +93,21 @@ export function useRadarWrites() {
   const setStatus = (release: RadarRelease, status: RadarStatus) => execute(async () => {
     await unwrap(radarApi.status(release.id, status))
   })
-  const download = (release: RadarRelease) => execute(async () => {
+  const download = (release: RadarRelease, previousJobID?: string) => execute(async () => {
     if (!release.source_url) throw new Error('У релиза нет ссылки на источник')
     try {
       // The server creates or reuses the durable job and updates the radar
       // status in one transaction. Repeating this request is safe on reload.
-      await unwrap(downloadsApi.createJob({
+      const response = await downloadsApi.createJob({
         url: release.source_url, source: 'auto', radar_release_id: release.id,
-      }))
+        radar_retry_job_id: previousJobID,
+      })
+      if (!response.ok) {
+        if (response.error.kind === 'http' && response.error.status === 409) {
+          throw new RadarDownloadConflict(response.error.message)
+        }
+        throw new Error(response.error.message)
+      }
     } finally {
       void client.invalidateQueries({ queryKey: ['queue'] })
       void client.invalidateQueries({ queryKey: ['downloads'] })

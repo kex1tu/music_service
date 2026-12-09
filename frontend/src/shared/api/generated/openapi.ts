@@ -6298,7 +6298,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Полное сканирование уже выполняется */
+                /** @description Другое сканирование уже выполняется или сервис останавливается */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -16021,6 +16021,7 @@ export interface components {
             preflight_id?: string;
             /** Format: int64 */
             radar_release_id?: number;
+            radar_retry_job_id?: string;
             /** @example https://music.youtube.com/watch?v=dQw4w9WgXcQ */
             url: string;
             /** @example youtube */
@@ -16109,6 +16110,7 @@ export interface components {
         };
         /** @description Контракт KEX-19; маршрут реализован KEX-29 */
         RadarReleaseDetail: components["schemas"]["RadarRelease"] & {
+            download_receipt_job_id?: string;
             /** @description Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой */
             tracks: components["schemas"]["RadarTrack"][];
             /**

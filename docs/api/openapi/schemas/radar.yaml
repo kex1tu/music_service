@@ -36,6 +36,8 @@ x-schemas:
     - type: object
       required: [tracks, tracklist_status]
       properties:
+        download_receipt_job_id:
+          type: string
         tracks:
           type: array
           description: Отсортированные по диску и номеру дорожки; всегда массив, в том числе пустой

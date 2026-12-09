@@ -162,9 +162,9 @@
                             <!-- Кнопка загрузки -->
                             <template x-if="rel.status !== 'in_library'">
                                 <button
-                                    @click="$store.radar.downloadRelease(rel)"
+                                    @click="$store.radar.downloadRelease(rel, rel.status === 'downloaded')"
                                     class="px-3 py-1 bg-brand hover:bg-brand-hover text-zinc-950 font-semibold rounded-lg transition text-xs">
-                                    Скачать
+                                    <span x-text="rel.status === 'downloaded' ? 'Скачать повторно' : 'Скачать'"></span>
                                 </button>
                             </template>
                         </div>

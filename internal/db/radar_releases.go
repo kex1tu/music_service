@@ -18,6 +18,7 @@ import (
 // RadarReleaseEntity представляет релиз из каталогов Радара или дискографии.
 type RadarReleaseEntity struct {
 	Tracklist           []CatalogTrack       `json:"-"`
+	DownloadReceiptJobID string              `json:"-"`
 	CatalogCredits      []string             `json:"-"`
 	ProviderCredits     []RadarCredit        `json:"-"`
 	MusicBrainzMetadata *RadarSourceMetadata `json:"-"`

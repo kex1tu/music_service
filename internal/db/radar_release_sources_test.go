@@ -136,3 +136,53 @@ func TestRadarReplacesSourceCreditsAndPreservesEdition(t *testing.T) {
 		t.Fatalf("edition metadata changed: %+v, err=%v", card, err)
 	}
 }
+
+func TestRadarMergePreservesBothDownloadReceipts(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		name := "only-placeholder"
+		if both {
+			name = "both"
+		}
+		t.Run(name, func(t *testing.T) {
+			database, err := Open(filepath.Join(t.TempDir(), "radar.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer database.Close()
+			ctx := t.Context()
+			edition := RadarReleaseEntity{ArtistName: "Artist", Title: "Edition", DeezerID: "55", SourceURL: "https://www.deezer.com/album/55", Status: "new"}
+			group := RadarReleaseEntity{ArtistName: "Artist", Title: "Group", MusicBrainzID: "group", SourceURL: "https://musicbrainz.org/release-group/group", Status: "downloaded"}
+			for _, row := range []*RadarReleaseEntity{&edition, &group} {
+				if err := database.UpsertRadarRelease(ctx, row); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := database.Conn().ExecContext(ctx, "INSERT INTO radar_download_receipts(release_id, job_id, previous_job_id) VALUES(?, 'old-job', 'older-job')", group.ID); err != nil {
+				t.Fatal(err)
+			}
+			if both {
+				if _, err := database.Conn().ExecContext(ctx, "INSERT INTO radar_download_receipts(release_id, job_id) VALUES(?, 'concrete-job')", edition.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			edition.MusicBrainzID = "group"
+			if err := database.UpsertRadarRelease(ctx, &edition); err != nil {
+				t.Fatal(err)
+			}
+			var current, previous string
+			if err := database.Conn().QueryRowContext(ctx, "SELECT job_id, previous_job_id FROM radar_download_receipts WHERE release_id=?", edition.ID).Scan(&current, &previous); err != nil {
+				t.Fatal(err)
+			}
+			if (!both && (current != "old-job" || previous != "older-job")) || (both && current != "concrete-job") {
+				t.Fatalf("incorrect surviving receipt: %q %q", current, previous)
+			}
+			var count int
+			if err := database.Conn().QueryRowContext(ctx, "SELECT count(*) FROM radar_download_receipt_history WHERE release_id=? AND job_id='old-job'", edition.ID).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("placeholder receipt lost: %d %v", count, err)
+			}
+			if err := database.Conn().QueryRowContext(ctx, "SELECT count(*) FROM radar_releases WHERE id=?", group.ID).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("fixture did not merge: %d %v", count, err)
+			}
+		})
+	}
+}

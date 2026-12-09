@@ -7,7 +7,7 @@ import { Input } from '../../shared/ui/Input'
 import { Modal } from '../../shared/ui/Dialog'
 import { useSessionQuery } from '../auth'
 import { feedVersionChanged, mergePages, nextPage, unwrap, validReleaseId } from './model'
-import { useRadarProgress, useRadarWrites } from './hooks'
+import { RadarDownloadConflict, useRadarProgress, useRadarWrites } from './hooks'
 import './radar.css'
 
 type Writes = ReturnType<typeof useRadarWrites>
@@ -68,18 +68,53 @@ function Cover({ release }: { release: RadarRelease }) {
 }
 function ReleaseActions({ release, writes, allowRestore = false }: { release: RadarRelease; writes: Writes; allowRestore?: boolean }) {
   const feedback = useActionFeedback()
+  const [retry, setRetry] = useState<{ jobID: string; url: string } | null>(null)
+  const [conflict, setConflict] = useState(false)
   const available = ['new', 'missing', 'version_exists'].includes(release.status)
+  const prepareRetry = () => feedback.run(async () => {
+    const current = await unwrap(radarApi.detail(release.id))
+    if (current.source_url !== release.source_url || !current.download_receipt_job_id) {
+      throw new Error('Источник или квитанция изменились. Обновите релиз.')
+    }
+    setRetry({ jobID: current.download_receipt_job_id, url: current.source_url })
+  }, 'Проверьте подтверждение повторной загрузки')
+  const download = () => feedback.run(async () => {
+    setConflict(false)
+    try { await writes.download(release) }
+    catch (error) {
+      if (error instanceof RadarDownloadConflict) setConflict(true)
+      throw error
+    }
+  }, 'Загрузка подтверждена сервером')
   return <div className="radar-actions">
     {available && <>
-      <Button variant="primary" disabled={writes.busy || !release.source_url}
-        onClick={() => void feedback.run(() => writes.download(release), 'Загрузка подтверждена сервером')}>
-        Скачать
+      <Button variant="primary" disabled={writes.busy || feedback.pending || !release.source_url}
+        onClick={() => void (conflict ? prepareRetry() : download())}>
+        {conflict ? 'Скачать повторно' : 'Скачать'}
       </Button>
       {release.status === 'new' && <Button disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
     </>}
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
-    {feedback.message}
+    {allowRestore && release.status === 'downloaded' && <Button disabled={writes.busy || feedback.pending || !release.source_url}
+      onClick={() => void prepareRetry()}>Скачать повторно</Button>}
+    <Modal open={retry !== null} onOpenChange={(open) => { if (!open) setRetry(null) }}
+      title="Подтвердить повторную загрузку" description={release.title}
+      preventClose={writes.busy || feedback.pending}>
+      <p>Повторить загрузку этого релиза? Если предыдущая задача ещё активна, сначала завершите или отмените её.</p>
+      <Button disabled={writes.busy || feedback.pending || retry?.url !== release.source_url} onClick={() => {
+        if (!retry || retry.url !== release.source_url) return
+        const jobID = retry.jobID
+        void feedback.run(async () => {
+          await writes.download(release, jobID)
+          setRetry(null)
+          setConflict(false)
+        }, 'Повторная загрузка подтверждена сервером')
+      }}>Подтвердить</Button>
+      <Button disabled={writes.busy || feedback.pending} onClick={() => setRetry(null)}>Отмена</Button>
+      {retry && feedback.message}
+    </Modal>
+    {!retry && feedback.message}
   </div>
 }
 function ReleaseCard({ release, writes, list = false }: { release: RadarRelease; writes: Writes; list?: boolean }) {
