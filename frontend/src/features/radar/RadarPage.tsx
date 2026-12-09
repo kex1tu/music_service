@@ -70,7 +70,7 @@ function ReleaseActions({ release, writes, allowRestore = false }: { release: Ra
         onClick={() => void feedback.run(() => writes.download(release), 'Релиз добавлен в очередь')}>
         {receipt === 'queued' ? 'Повторить обновление статуса' : receipt === 'uncertain' ? 'Проверить очередь' : 'Скачать'}
       </Button>
-      <Button disabled={writes.busy || Boolean(receipt)} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>
+      {release.status === 'new' && <Button disabled={writes.busy || Boolean(receipt)} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
     </>}
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
@@ -148,12 +148,13 @@ function Discography({ artist, writes, onClose }: { artist: RadarArtist; writes:
     retry: false,
   })
   const feedback = useActionFeedback()
+  const progress = useRadarProgress(true)
   const [statusFilter, setStatusFilter] = useState('all')
   const releases = (query.data?.releases ?? []).filter((release) => statusFilter === 'all' || release.status === statusFilter)
   return <Modal open onOpenChange={(open) => { if (!open) onClose() }} title={'Дискография: ' + artist.name} size="large">
     <div className="radar-modal">
       <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      <Button loading={feedback.pending} disabled={writes.busy} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать артиста</Button>
+      <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать артиста</Button>
       {feedback.message}
       {query.data && <>
         <ArtistLinksForm artist={query.data.tracked ?? artist} writes={writes} />
@@ -179,6 +180,7 @@ function Artists({ writes }: { writes: Writes }) {
     retry: false,
   })
   const feedback = useActionFeedback()
+  const progress = useRadarProgress(true)
   return <>
     <Input id="radar-artist-search" label="Поиск артистов" value={search} onChange={(e) => setSearch(e.target.value)} />
     <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />

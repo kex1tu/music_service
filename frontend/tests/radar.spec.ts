@@ -13,7 +13,7 @@ const progress = (running: boolean) => ({ is_running: running, current_index: ru
 
 async function mockRadar(page: Page) {
   const state = { releases: [release(1), release(2), release(3), release(4, 'ignored')], alias: '', downloads: 0,
-    failStatusOnce: false, scanRunning: false, progressCalls: 0, progressFailure: false, cancelCalls: 0, artistScans: 0,
+    failStatusOnce: false, failScanResponse: false, scanRunning: false, progressCalls: 0, progressFailure: false, cancelCalls: 0, artistScans: 0,
     savedArtistId: 0, detailCalls: [] as number[], queued: [] as { id: string; url: string; status: string; is_backfill: boolean }[] }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
   await page.route('**/downloads', (route) => {
@@ -51,6 +51,10 @@ async function mockRadar(page: Page) {
         return route.fulfill({ json: { artist_name: artist.name, total_discovered: 4, new_releases: 2, releases: [] } })
       }
       state.scanRunning = true
+      if (state.failScanResponse) {
+        state.failScanResponse = false
+        return route.abort('failed')
+      }
       return route.fulfill({ json: { status: 'started' } })
     }
     if (path.endsWith('/progress')) {
@@ -182,6 +186,17 @@ test('polling survives navigation and failure, cancel waits for server completio
   const terminal = state.progressCalls
   await page.waitForTimeout(2600)
   expect(state.progressCalls).toBe(terminal)
+})
+
+test('a lost scan-start response still discovers server-side running state', async ({ page }) => {
+  const state = await mockRadar(page)
+  state.failScanResponse = true
+  await page.goto('/app/radar')
+  await page.getByRole('button', { name: 'Сканировать всех' }).click()
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Сканировать всех' })).toBeDisabled()
+  state.scanRunning = false
+  await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 10000 })
 })
 
 for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {

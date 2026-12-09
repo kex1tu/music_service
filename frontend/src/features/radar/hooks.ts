@@ -53,19 +53,31 @@ export function useRadarWrites() {
     if (client.isMutating({ mutationKey: writeKey })) throw new Error('Дождитесь завершения текущего действия')
     await mutation.mutateAsync(operation)
   }
+  const observeScan = async () => {
+    // A failed HTTP response does not prove that the server did not start or cancel the scan.
+    await client.cancelQueries({ queryKey: progressKey, exact: true })
+    client.setQueryData(startedKey, true)
+    await client.invalidateQueries({ queryKey: progressKey })
+  }
   const scan = (artist?: RadarArtist) => execute(async () => {
-    const result = await unwrap(radarApi.scan(artist))
-    if (!artist) {
+    if (client.getQueryData<RadarProgress>(progressKey)?.is_running) throw new Error('Сканирование уже выполняется')
+    if (artist) {
+      await unwrap(radarApi.scan(artist))
+      return
+    }
+    try {
+      const result = await unwrap(radarApi.scan())
       if (!('status' in result) || result.status !== 'started') throw new Error('Сервер не подтвердил запуск сканирования')
-      client.setQueryData(startedKey, true)
-      // Cancel an older in-flight progress snapshot before observing the new run.
-      await client.cancelQueries({ queryKey: progressKey, exact: true })
-      await client.invalidateQueries({ queryKey: progressKey })
+    } finally {
+      await observeScan()
     }
   })
   const cancel = () => execute(async () => {
-    await unwrap(radarApi.cancel())
-    await client.invalidateQueries({ queryKey: progressKey })
+    try {
+      await unwrap(radarApi.cancel())
+    } finally {
+      await observeScan()
+    }
   })
   const setStatus = (release: RadarRelease, status: RadarStatus) => execute(async () => {
     await unwrap(radarApi.status(release.id, status))
