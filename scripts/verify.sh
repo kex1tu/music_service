@@ -8,13 +8,13 @@ Usage: bash scripts/verify.sh MODE [--base REF]
   quick     Frontend typecheck, lint, Vitest, API types (dependencies installed)
   docs      Documentation / OpenAPI and diff whitespace checks
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
-  full      baseline + required audit, radar and axe accessibility test files
+  full      baseline + required audit, radar and axe accessibility tests
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
 Use a fresh isolated checkout with no real media, database or credentials.
 Install the pinned frontend toolchain, Go, FFmpeg, Playwright browser and
 Gitleaks >= 8.19 separately. The production build installs frontend packages.
 New untracked files must be staged before baseline/full secret scanning.
-Full mode checks test prerequisites, not the completeness of test coverage.
+Full mode checks test discovery; acceptance still requires review of coverage.
 HELP
 }
 mode=${1:-}; if [[ "$mode" == -h || "$mode" == --help ]]; then usage; exit 0; fi
@@ -112,13 +112,23 @@ secret_scan() {
 }
 require_spec() { [[ -f "$1" ]] || { printf 'Missing required test: %s\n' "$1"; return 1; }; }
 require_full_specs() {
-  local result=0
+  local result=0 listed spec
   require_spec frontend/tests/audit.spec.ts || result=1
   require_spec frontend/tests/radar.spec.ts || result=1
   require_spec frontend/tests/accessibility.spec.ts || result=1
-  if ! node -e 'const p=require("./frontend/package.json"); if(!p.devDependencies?.["@axe-core/playwright"] && !p.dependencies?.["@axe-core/playwright"]) process.exit(1)'; then
+  if ! node -e 'const p=require("./frontend/package.json"); if(!p.devDependencies?.["@axe-core/playwright"]) process.exit(1)'; then
     echo "Missing required dependency: @axe-core/playwright"; result=1
   fi
+  if (( result != 0 )); then return "$result"; fi
+  if ! listed=$(pnpm --dir frontend exec playwright test --list); then
+    echo 'Could not list Playwright tests'; return 1
+  fi
+  for spec in audit radar accessibility; do
+    if ! grep -Eq "(^|[[:space:]])${spec}\\.spec\\.ts:[0-9]+" <<<"$listed"; then
+      printf 'Required test is not discovered by Playwright: %s.spec.ts\n' "$spec"
+      result=1
+    fi
+  done
   return "$result"
 }
 run diff-check diff_check

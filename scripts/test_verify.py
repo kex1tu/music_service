@@ -30,7 +30,7 @@ class VerifySmoke(unittest.TestCase):
         for name in ('navigation', 'library', 'components'):
             self.put(f'frontend/tests/{name}.spec.ts', '// fixture\n')
         self.mock('go', '#!/usr/bin/env bash\nif [[ ${1:-} == test && ${2:-} == -v && ${3:-} == ./... ]]; then exit "${MOCK_GO_RC:-0}"; fi\nexit 0\n')
-        self.mock('pnpm', '#!/usr/bin/env bash\nif [[ ${3:-} == exec ]]; then printf "%s\\n" "${MOCK_API:-generated}" > "${@: -1}"; fi\nif [[ ${3:-} == test:e2e ]]; then exit "${MOCK_E2E_RC:-0}"; fi\nexit 0\n')
+        self.mock('pnpm', '#!/usr/bin/env bash\nif [[ ${3:-} == exec && ${4:-} == playwright ]]; then\n  if [[ ${6:-} == --list ]]; then printf "%s\\n" "${MOCK_PLAYWRIGHT_LIST:-  audit.spec.ts:1:1 test\\n  radar.spec.ts:1:1 test\\n  accessibility.spec.ts:1:1 test}"; fi\n  exit 0\nfi\nif [[ ${3:-} == exec ]]; then printf "%s\\n" "${MOCK_API:-generated}" > "${@: -1}"; fi\nif [[ ${3:-} == test:e2e ]]; then exit "${MOCK_E2E_RC:-0}"; fi\nexit 0\n')
         self.mock('gitleaks', '#!/usr/bin/env bash\n[[ $* == *--redact=100* ]] || exit 3\nif grep -q "SYNTHETIC_TEST_MARKER"; then exit 1; fi\nexit 0\n')
         self.git('init', '-q'); self.git('config', 'user.email', 'fixture@example.invalid'); self.git('config', 'user.name', 'Fixture')
         self.git('add', '.'); self.git('commit', '-qm', 'fixture')
@@ -58,6 +58,22 @@ class VerifySmoke(unittest.TestCase):
         for name in ('audit','radar','accessibility'): self.put(f'frontend/tests/{name}.spec.ts', '// fixture only\n')
         self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}\n')
         self.git('add', '.'); rc, out = self.verify('full', '--base', self.base); self.assertEqual(rc, 0, out)
+    @unittest.skipUnless(shutil.which('node'), 'node required for prerequisite test')
+    def test_full_rejects_undiscovered_accessibility_suite(self):
+        for name in ('audit','radar','accessibility'): self.put(f'frontend/tests/{name}.spec.ts', '// fixture only\n')
+        self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}\n')
+        self.git('add', '.')
+        rc, out = self.verify('full', '--base', self.base, MOCK_PLAYWRIGHT_LIST='  audit.spec.ts:1:1 test\\n  radar.spec.ts:1:1 test')
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('Required test is not discovered by Playwright: accessibility.spec.ts', out)
+    @unittest.skipUnless(shutil.which('node'), 'node required for prerequisite test')
+    def test_full_propagates_accessibility_suite_failure(self):
+        for name in ('audit','radar','accessibility'): self.put(f'frontend/tests/{name}.spec.ts', '// fixture only\n')
+        self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}\n')
+        self.git('add', '.')
+        rc, out = self.verify('full', '--base', self.base, MOCK_E2E_RC='9')
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('FAIL  playwright (exit 9', out)
     def test_api_drift_does_not_overwrite(self):
         rc, out = self.verify('quick', MOCK_API='different'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  api-types', out); self.assertEqual((self.root/'frontend/src/shared/api/generated/openapi.ts').read_text(), 'generated\n')
     def test_secret_staged(self):
