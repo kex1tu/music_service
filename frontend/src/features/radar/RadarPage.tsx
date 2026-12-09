@@ -34,7 +34,7 @@ function RequireSession({ children, title }: { children: ReactNode; title: strin
   const { signedIn, pending } = useSignedIn()
   if (signedIn) return <>{children}</>
   return <section className="section-page radar-page"><h1>{title}</h1>
-    {pending ? <p role="status">Проверка сессии…</p> : <p>Для работы с радаром требуется вход. <Link to="/account">Войти</Link></p>}
+    {pending ? <p role="status">Проверка сессии…</p> : <p>Для работы с радаром требуется вход. <Link to="/account">Перейти ко входу</Link></p>}
   </section>
 }
 function QueryNotice({ pending, error, retry }: { pending: boolean; error: unknown; retry: () => void }) {
