@@ -2,10 +2,13 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -163,6 +166,23 @@ func QueryRadarFeed(ctx context.Context, conn interface {
 	catalogQuerier
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, releaseType, search string, limit, offset int) ([]RadarReleaseEntity, int, error) {
+	items, total, _, err := queryRadarFeed(ctx, conn, releaseType, search, limit, offset, false)
+	return items, total, err
+}
+
+// QueryRadarFeedSnapshot streams the ordered membership from a single SELECT.
+// Only the requested page is retained in memory.
+func QueryRadarFeedSnapshot(ctx context.Context, conn interface {
+	catalogQuerier
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, releaseType, search string, limit, page int) ([]RadarReleaseEntity, int, string, error) {
+	return queryRadarFeed(ctx, conn, releaseType, search, limit, max(0, page-1), true)
+}
+
+func queryRadarFeed(ctx context.Context, conn interface {
+	catalogQuerier
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, releaseType, search string, limit, offset int, versioned bool) ([]RadarReleaseEntity, int, string, error) {
 	if limit <= 0 {
 		limit = 30
 	}
@@ -190,10 +210,12 @@ func QueryRadarFeed(ctx context.Context, conn interface {
 
 	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM radar_releases rr %s", whereClause)
 	var total int
-	if err := conn.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
-		return nil, 0, err
+	if !versioned {
+		countQuery := fmt.Sprintf("SELECT COUNT(*) FROM radar_releases rr %s", whereClause)
+		if err := conn.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+			return nil, 0, "", err
+		}
 	}
 
 	dataQuery := fmt.Sprintf(`
@@ -206,17 +228,24 @@ func QueryRadarFeed(ctx context.Context, conn interface {
 	FROM radar_releases rr
 	%s
 	ORDER BY rr.release_date DESC, rr.created_at DESC, rr.id
-	LIMIT ? OFFSET ?;
 	`, whereClause)
 
-	queryArgs := append(args, limit, offset)
+	queryArgs := args
+	if !versioned {
+		dataQuery += " LIMIT ? OFFSET ?"
+		queryArgs = append(args, limit, offset)
+	}
 	rows, err := conn.QueryContext(ctx, dataQuery, queryArgs...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	defer rows.Close()
 
 	var result []RadarReleaseEntity
+	digest := sha256.New()
+	if versioned {
+		result = []RadarReleaseEntity{}
+	}
 	for rows.Next() {
 		var r RadarReleaseEntity
 		var isRadarInt int
@@ -228,13 +257,25 @@ func QueryRadarFeed(ctx context.Context, conn interface {
 			&r.CreatedAt, &r.UpdatedAt,
 		)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, "", err
 		}
 		r.IsRadar = isRadarInt == 1
+		if versioned {
+			_, _ = digest.Write([]byte(strconv.FormatInt(r.ID, 10) + "\n"))
+			index := total
+			total++
+			if index/limit != offset {
+				continue
+			}
+		}
 		result = append(result, r)
 	}
 
-	return result, total, rows.Err()
+	version := ""
+	if versioned {
+		version = hex.EncodeToString(digest.Sum(nil))
+	}
+	return result, total, version, rows.Err()
 }
 
 // GetArtistDiscography возвращает все релизы дискографии артиста (включая пробелы и присутствующие на диске).

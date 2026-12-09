@@ -7,6 +7,7 @@ document.addEventListener('alpine:init', () => {
         feedItems: [],
         feedTotal: 0,
         feedPage: 1,
+        feedVersion: null,
         feedLimit: 24,
         feedType: 'all',
         feedSearch: '',
@@ -73,6 +74,7 @@ document.addEventListener('alpine:init', () => {
                 if (res.ok) {
                     const data = await res.json();
                     this.feedItems = data.items || [];
+                    this.feedVersion = data.version;
                     this.feedTotal = data.total || 0;
                     this.unreadCount = data.unread || 0;
                 }
@@ -99,7 +101,12 @@ document.addEventListener('alpine:init', () => {
                 const res = await window.api.raw(`/api/radar/feed?${params.toString()}`);
                 if (res.ok) {
                     const data = await res.json();
-                    const newItems = data.items || [];
+                    if (this.feedVersion !== data.version) {
+                        await this.fetchFeed(1);
+                        return;
+                    }
+                    const existing = new Set(this.feedItems.map(item => item.id));
+                    const newItems = (data.items || []).filter(item => !existing.has(item.id));
                     this.feedItems.push(...newItems);
                     this.feedPage = nextPage;
                     this.feedTotal = data.total || 0;
@@ -208,10 +215,10 @@ document.addEventListener('alpine:init', () => {
 
         async cancelScan() {
             try {
-                await window.api.raw('/api/radar/cancel', { method: 'POST' });
-                this.progress.is_running = false;
-                if (this.pollTimer) clearInterval(this.pollTimer);
-                Alpine.store('app').showToast('Сканирование остановлено', 'warning');
+                const response = await window.api.raw('/api/radar/cancel', { method: 'POST' });
+                if (!response.ok) throw new Error('Ошибка отмены сканирования');
+                Alpine.store('app').showToast('Запрошена отмена сканирования', 'warning');
+                if (!this.pollTimer) await this.pollProgress();
             } catch (err) {
                 console.error('[Radar] Error cancelling scan:', err);
             }
@@ -249,10 +256,13 @@ document.addEventListener('alpine:init', () => {
                 const res = await window.api.raw('/downloads', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: release.source_url, source: 'auto' })
+                    body: JSON.stringify({ url: release.source_url, source: 'auto', radar_release_id: release.id })
                 });
                 if (res.ok) {
-                    await this.setReleaseStatus(release, 'downloaded');
+                    release.status = 'downloaded';
+                    this.fetchFeed(1);
+                    this.fetchUnreadCount();
+                    this.fetchArtists();
                     Alpine.store('app').showToast(`Загрузка "${release.title}" добавлена в очередь`, 'success');
                     if (Alpine.store('queueManager')) {
                         Alpine.store('queueManager').fetchQueue();
@@ -281,10 +291,10 @@ document.addEventListener('alpine:init', () => {
                 if (res.ok) {
                     const data = await res.json();
                     this.discographyReleases = data.releases || [];
-                    this.artistTrackedInfo = chosen || data.tracked || null;
+                    this.artistTrackedInfo = data.tracked || chosen || null;
                     if (this.artistTrackedInfo) {
                         this.customAlias = this.artistTrackedInfo.custom_search_alias || '';
-                        this.customDeezerId = this.artistTrackedInfo.deezer_id || '';
+                        this.customDeezerId = this.artistTrackedInfo.custom_deezer_id || '';
                         this.customMbId = this.artistTrackedInfo.musicbrainz_id || '';
                         this.customYandexId = this.artistTrackedInfo.yandex_id || '';
                     }

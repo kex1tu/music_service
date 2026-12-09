@@ -118,7 +118,7 @@ func (s *Service) cancelCurrentScan() <-chan struct{} {
 		return nil
 	}
 	s.scan.cancel()
-	s.scan.progress.IsRunning = false
+	// The worker owns the terminal transition, including cancellation.
 	return s.scan.done
 }
 
@@ -146,7 +146,6 @@ func (s *Service) ScanAll(_ context.Context, trigger string) error {
 
 	go func() {
 		defer func() {
-			defer close(run.done)
 			defer cancel()
 			if scanCtx.Err() == nil {
 				if count, err := s.db.ReconcileAllRadarReleases(scanCtx); err == nil && count > 0 {
@@ -154,10 +153,11 @@ func (s *Service) ScanAll(_ context.Context, trigger string) error {
 				}
 			}
 			s.mu.Lock()
-			run.progress.IsRunning = false
 			newCount := run.progress.NewReleasesFound
-			s.mu.Unlock()
 			log.Printf("[Radar] Сканирование завершено (триггер: %s, найдено новинок: %d)", trigger, newCount)
+			run.progress.IsRunning = false
+			close(run.done)
+			s.mu.Unlock()
 		}()
 
 		artists, err := s.db.GetRadarLibraryArtists(scanCtx)

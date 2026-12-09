@@ -45,6 +45,14 @@ func (s *Service) GetFeed(ctx context.Context, relType, search string, limit, of
 	return s.repo.GetRadarFeed(ctx, relType, search, limit, offset)
 }
 
+// GetFeedSnapshot returns one page and the version of its ordered membership.
+func (s *Service) GetFeedSnapshot(ctx context.Context, relType, search string, limit, page int) ([]RadarRelease, int, string, error) {
+	if s.repo == nil {
+		return []RadarRelease{}, 0, "empty", nil
+	}
+	return s.repo.GetRadarFeedSnapshot(ctx, relType, search, limit, page)
+}
+
 // GetUnreadCount возвращает количество непросмотренных новинок Радара.
 func (s *Service) GetUnreadCount(ctx context.Context) (int, error) {
 	if s.repo == nil {

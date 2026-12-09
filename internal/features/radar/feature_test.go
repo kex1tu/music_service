@@ -407,3 +407,66 @@ func TestRadarCustomLinksUsesLocalArtistIDWithOverlappingSettingsIDs(t *testing.
 	}
 
 }
+
+func TestRadarFeedVersionDetectsOffsetShift(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	for i := 1; i <= 5; i++ {
+		r := &db.RadarReleaseEntity{
+			ArtistName: "Artist", Title: fmt.Sprintf("Release %d", i), ReleaseType: "album",
+			ReleaseDate: fmt.Sprintf("2026-12-%02d", i), SourceURL: fmt.Sprintf("https://deezer.com/album/%d", i),
+			Status: "new", IsRadar: true,
+		}
+		if err := env.DB.UpsertRadarRelease(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(page int) featureRadar.FeedResponse {
+		t.Helper()
+		resp := env.Get(fmt.Sprintf("/api/radar/feed?limit=2&page=%d", page))
+		var feed featureRadar.FeedResponse
+		if resp.StatusCode != http.StatusOK || json.Unmarshal(env.ReadBody(resp), &feed) != nil {
+			t.Fatalf("feed status: %d", resp.StatusCode)
+		}
+		return feed
+	}
+	first, second := read(1), read(2)
+	if first.Version == "" || first.Version != second.Version || first.Total != 5 || len(second.Items) != 2 {
+		t.Fatalf("inconsistent initial version: %+v %+v", first, second)
+	}
+	if err := env.DB.SetRadarReleaseStatus(t.Context(), first.Items[0].ID, "ignored"); err != nil {
+		t.Fatal(err)
+	}
+	if shifted := read(2); shifted.Version == first.Version || shifted.Total != 4 {
+		t.Fatalf("offset shift not detected: %+v", shifted)
+	}
+	// A new item changes the ordered snapshot even if the total returns to five.
+	r := &db.RadarReleaseEntity{ArtistName: "Artist", Title: "Replacement", ReleaseType: "album",
+		ReleaseDate: "2026-12-09", SourceURL: "https://deezer.com/album/99", Status: "new", IsRadar: true}
+	if err := env.DB.UpsertRadarRelease(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if next := read(1); next.Version == first.Version || next.Total != 5 {
+		t.Fatalf("same-count change not detected: %+v", next)
+	}
+}
+
+func TestRadarCustomDeezerIDDoesNotOverwriteInheritedID(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	if _, err := env.DB.Conn().Exec(`
+		INSERT INTO artists (id, name, clean_name, deezer_id) VALUES (501, 'Inherited', 'inherited', '42');
+		INSERT INTO albums (artist_id, title, clean_title, folder_path) VALUES (501, 'Album', 'album', 'Inherited/Album');
+		INSERT INTO tracked_artists (id, artist_id, name, clean_name, deezer_id) VALUES (601,501,'Inherited','inherited','99');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	resp := env.PostJSON("/api/radar/artists/Inherited/custom-links", featureRadar.CustomLinksRequest{ArtistID: 501})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp = env.Get("/api/radar/artists/Inherited/discography?artist_id=501")
+	var disco featureRadar.ArtistDiscographyResponse
+	if err := json.Unmarshal(env.ReadBody(resp), &disco); err != nil || disco.Tracked == nil ||
+		disco.Tracked.CustomDeezerID != "" || disco.Tracked.InheritedDeezerID != "42" || disco.Tracked.DeezerID != "42" {
+		t.Fatalf("unexpected settings after clear: %+v, %v", disco.Tracked, err)
+	}
+}

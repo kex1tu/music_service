@@ -40,11 +40,21 @@ func (m *Module) CreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, err := m.service.CreateJobWithOptions(r.Context(), req.URL, req.Source, JobOptions{
-		PreflightID:          req.PreflightID,
-		SelectedTrackIndices: req.SelectedTrackIndices,
-		SkipExisting:         req.SkipExisting,
-	})
+	var job *Job
+	var err error
+	if req.RadarReleaseID != nil {
+		if *req.RadarReleaseID < 1 || req.PreflightID != "" || len(req.SelectedTrackIndices) != 0 || req.SkipExisting {
+			httputil.RespondError(w, http.StatusBadRequest, "Некорректные параметры загрузки релиза Радара")
+			return
+		}
+		job, err = m.service.CreateRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL)
+	} else {
+		job, err = m.service.CreateJobWithOptions(r.Context(), req.URL, req.Source, JobOptions{
+			PreflightID:          req.PreflightID,
+			SelectedTrackIndices: req.SelectedTrackIndices,
+			SkipExisting:         req.SkipExisting,
+		})
+	}
 	if err != nil {
 		respondQueueChangeError(w, err)
 		return
@@ -311,9 +321,9 @@ func respondQueueChangeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errQueueStorage):
 		log.Printf("[Downloader] %v", err)
 		httputil.RespondError(w, http.StatusInternalServerError, errQueueStorage.Error())
-	case errors.Is(err, ErrJobNotFound):
+	case errors.Is(err, ErrJobNotFound), errors.Is(err, errRadarReleaseMissing):
 		httputil.RespondError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, errSelectionConflict), errors.Is(err, errPreflightExpired):
+	case errors.Is(err, errSelectionConflict), errors.Is(err, errPreflightExpired), errors.Is(err, errRadarDownloadConflict):
 		httputil.RespondError(w, http.StatusConflict, err.Error())
 	default:
 		httputil.RespondError(w, http.StatusBadRequest, err.Error())

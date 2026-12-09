@@ -27,9 +27,7 @@ func (m *Module) GetFeed(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 30
 	}
-	offset := (page - 1) * limit
-
-	items, total, err := m.service.GetFeed(r.Context(), relType, search, limit, offset)
+	items, total, version, err := m.service.GetFeedSnapshot(r.Context(), relType, search, limit, page)
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -38,11 +36,12 @@ func (m *Module) GetFeed(w http.ResponseWriter, r *http.Request) {
 	unread, _ := m.service.GetUnreadCount(r.Context())
 
 	httputil.RespondJSON(w, http.StatusOK, FeedResponse{
-		Items:  items,
-		Total:  total,
-		Page:   page,
-		Limit:  limit,
-		Unread: unread,
+		Items:   items,
+		Version: version,
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		Unread:  unread,
 	})
 }
 

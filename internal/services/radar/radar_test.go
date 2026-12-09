@@ -157,7 +157,13 @@ func TestRadarService(t *testing.T) {
 		t.Log("progress may already have finished or running")
 	}
 
-	service.CancelScan()
+	if done := service.cancelCurrentScan(); done != nil {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("cancelled worker did not finish")
+		}
+	}
 	progAfter := service.GetProgress()
 	if progAfter.IsRunning {
 		t.Error("expected progress to not be running after CancelScan")
@@ -437,7 +443,13 @@ func TestRadar_ScanAll_AlreadyRunning(t *testing.T) {
 		t.Errorf("expected error for already running scan, got nil")
 	}
 
-	service.CancelScan()
+	if done := service.cancelCurrentScan(); done != nil {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("cancelled worker did not finish")
+		}
+	}
 }
 
 func TestRadar_ScanAll_NoArtists(t *testing.T) {
@@ -534,7 +546,13 @@ func TestRadar_ScanAll_ProgressUpdate(t *testing.T) {
 		t.Errorf("expected CurrentIndex = 1, got %d", prog.CurrentIndex)
 	}
 
-	service.CancelScan()
+	if done := service.cancelCurrentScan(); done != nil {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("cancelled worker did not finish")
+		}
+	}
 }
 
 func addRadarLibraryAlbum(t *testing.T, database *db.DB, name string) {
@@ -596,5 +614,20 @@ func TestRadarScanSavesBothCatalogsWithExplicitLink(t *testing.T) {
 		     (s.provider = 'musicbrainz' AND s.external_id = 'linked' AND s.title = 'Release group title'))),
 		(SELECT count(*) FROM radar_releases)`).Scan(&linked, &cards); err != nil || linked != 2 || cards != 2 {
 		t.Fatalf("linked catalog sources = %d, cards = %d, err %v", linked, cards, err)
+	}
+}
+
+func TestRadarCancelKeepsWorkerActiveUntilTerminal(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	run := &scanRun{cancel: cancel, done: make(chan struct{}), progress: ScanProgress{IsRunning: true}}
+	service := &Service{scan: run}
+	if done := service.cancelCurrentScan(); done != run.done {
+		t.Fatal("cancellation lost worker identity")
+	}
+	if ctx.Err() != context.Canceled || !service.GetProgress().IsRunning {
+		t.Fatal("cancellation must signal the worker without publishing terminal progress")
+	}
+	if err := service.ScanAll(t.Context(), "concurrent"); err == nil {
+		t.Fatal("second worker started before cancelled worker finished")
 	}
 }

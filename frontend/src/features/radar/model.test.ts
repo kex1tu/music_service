@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { DownloadJob, RadarFeed, RadarRelease } from '../../shared/api'
-import { matchingQueueJob, mergePages, nextPage, progressInterval, validReleaseId } from './model'
+import type { RadarFeed, RadarRelease } from '../../shared/api'
+import { feedVersionChanged, mergePages, nextPage, progressInterval, validReleaseId } from './model'
 
 const release = (id: number) => ({ id, title: 'Release ' + id } as RadarRelease)
 const page = (index: number, ids: number[], total = 6): RadarFeed => ({
-  items: ids.map(release), total, page: index, limit: 2, unread: total,
+  items: ids.map(release), total, page: index, limit: 2, unread: total, version: 'v1',
 })
 describe('radar pagination', () => {
   it('deduplicates across pages without losing the next server page', () => {
@@ -23,6 +23,8 @@ describe('radar progress', () => {
     expect(progressInterval(undefined, true, true)).toBe(1200)
     expect(progressInterval(false, true, false)).toBe(1200)
     expect(progressInterval(false, false, false)).toBe(false)
+    expect(progressInterval(false, true, false, 4)).toBe(9600)
+    expect(progressInterval(false, true, false, 20)).toBe(30000)
   })
 })
 describe('release route', () => {
@@ -32,12 +34,9 @@ describe('release route', () => {
   })
 })
 
-describe('download deduplication', () => {
-  const job = (overrides: Partial<DownloadJob> = {}) => ({ id: 'existing', url: 'https://www.deezer.com/album/42', status: 'QUEUED', is_backfill: false, ...overrides } as DownloadJob)
-  it('finds a queued release with the same source but not partial backfill or redownload', () => {
-    const url = job().url
-    expect(matchingQueueJob([job()], url)?.id).toBe('existing')
-    expect(matchingQueueJob([job({is_backfill: true}), job({is_redownload: true}), job({status:'ERROR'})], url)).toBeUndefined()
-    expect(matchingQueueJob([job()], 'https://www.deezer.com/album/43')).toBeUndefined()
-  })
+it('detects changed ordered membership even when the total is unchanged', () => {
+  const first = page(1, [1,2])
+  const second = page(2, [3,4])
+  expect(feedVersionChanged([first, second])).toBe(false)
+  expect(feedVersionChanged([first, {...second, version: 'v2'}])).toBe(true)
 })

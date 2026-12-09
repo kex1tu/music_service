@@ -16,6 +16,7 @@ type DBTX interface {
 // Repository определяет контракт доступа к данным Радара.
 type Repository interface {
 	GetRadarFeed(ctx context.Context, releaseType, search string, limit, offset int) ([]RadarRelease, int, error)
+	GetRadarFeedSnapshot(ctx context.Context, releaseType, search string, limit, page int) ([]RadarRelease, int, string, error)
 	GetRadarUnreadCount(ctx context.Context) (int, error)
 	GetLibraryArtists(ctx context.Context) ([]TrackedArtist, error)
 	GetTrackedArtistByName(ctx context.Context, name string) (*TrackedArtist, error)
@@ -58,6 +59,10 @@ func (r *SQLiteRepository) GetRadarFeed(ctx context.Context, releaseType, search
 		items = []RadarRelease{}
 	}
 	return items, count, err
+}
+
+func (r *SQLiteRepository) GetRadarFeedSnapshot(ctx context.Context, releaseType, search string, limit, page int) ([]RadarRelease, int, string, error) {
+	return db.QueryRadarFeedSnapshot(ctx, r.db, releaseType, search, limit, page)
 }
 
 func (r *SQLiteRepository) GetArtistDiscography(ctx context.Context, artistName string, artistID ...int64) ([]RadarRelease, error) {

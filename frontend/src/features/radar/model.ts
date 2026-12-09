@@ -1,4 +1,4 @@
-import type { ApiResult, DownloadJob, RadarFeed, RadarRelease } from '../../shared/api'
+import type { ApiResult, RadarFeed, RadarRelease } from '../../shared/api'
 
 export async function unwrap<T>(result: Promise<ApiResult<T>>): Promise<T> {
   const value = await result
@@ -20,17 +20,17 @@ export function nextPage(page: RadarFeed): number | undefined {
     ? page.page + 1 : undefined
 }
 
-export function progressInterval(running: boolean | undefined, failed: boolean, pending: boolean): number | false {
-  return running || failed || pending ? 1200 : false
+export function progressInterval(running: boolean | undefined, failed: boolean, pending: boolean, failures = 1): number | false {
+  if (failed) return Math.min(30000, 1200 * 2 ** Math.max(0, Math.min(5, failures - 1)))
+  return running || pending ? 1200 : false
+}
+
+export function feedVersionChanged(pages: RadarFeed[]): boolean {
+  return pages.some((page) => page.version !== pages[0]?.version)
 }
 
 export function validReleaseId(id: string | undefined): number | null {
   if (!id || !/^[1-9]\d*$/.test(id)) return null
   const value = Number(id)
   return Number.isSafeInteger(value) ? value : null
-}
-
-export function matchingQueueJob(jobs: DownloadJob[], sourceUrl: string): DownloadJob | undefined {
-  return jobs.find((job) => job.url === sourceUrl && !job.is_backfill && !job.is_redownload &&
-    job.status !== 'CANCELLED' && job.status !== 'ERROR')
 }

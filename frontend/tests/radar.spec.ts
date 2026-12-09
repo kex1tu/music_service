@@ -7,20 +7,40 @@ const release = (id: number, status = 'new') => ({
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
 })
 const artist = { id: 8, artist_id: 17, name: 'Artist / % 1', clean_name: 'artist', album_count: 3, track_count: 20, gap_count: 1,
-  custom_search_alias: '', deezer_id: '', musicbrainz_id: '', yandex_id: '', created_at: '', updated_at: '' }
+  custom_search_alias: '', deezer_id: '', custom_deezer_id: '', inherited_deezer_id: '', musicbrainz_id: '', yandex_id: '', created_at: '', updated_at: '' }
 const progress = (running: boolean) => ({ is_running: running, current_index: running ? 1 : 2,
   total_artists: 2, current_artist: 'Artist', started_at: '2026-12-01T00:00:00Z', new_releases_found: 2, last_error: '' })
 
 async function mockRadar(page: Page) {
-  const state = { releases: [release(1), release(2), release(3), release(4, 'ignored')], alias: '', downloads: 0,
-    failStatusOnce: false, failScanResponse: false, scanRunning: false, progressCalls: 0, progressFailure: false, cancelCalls: 0, artistScans: 0,
+  const state = { releases: [release(1), release(2), release(3), release(4, 'ignored')], alias: '', customDeezer: '', customMB: '', customYandex: '', downloads: 0,
+    failDownloadTransaction: false, failDownloadResponse: false, receipts: new Map<number, string>(), failScanResponse: false, scanRunning: false, progressCalls: 0, progressFailure: false, cancelCalls: 0, artistScans: 0,
     savedArtistId: 0, detailCalls: [] as number[], queued: [] as { id: string; url: string; status: string; is_backfill: boolean }[] }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
   await page.route('**/downloads', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: state.queued })
-    state.downloads++
-    const job = { id: 'job-' + state.downloads, url: route.request().postDataJSON().url, status: 'QUEUED', is_backfill: false }
-    state.queued.push(job)
+    const request = route.request().postDataJSON()
+    const row = state.releases.find((item) => item.id === request.radar_release_id)
+    if (!row || row.source_url !== request.url) return route.fulfill({ status: 409, json: { error: 'Источник изменился' } })
+    if (state.failDownloadTransaction) {
+      state.failDownloadTransaction = false
+      return route.fulfill({ status: 503, json: { error: 'Транзакция отменена' } })
+    }
+    const receipt = state.receipts.get(row.id)
+    let job = receipt ? state.queued.find((item) => item.id === receipt && item.status !== 'CANCELLED' && item.status !== 'ERROR') :
+      state.queued.find((item) => item.url === row.source_url && !item.is_backfill && item.status !== 'CANCELLED' && item.status !== 'ERROR')
+    if (receipt && !job) return route.fulfill({ status: 409, json: { error: 'Предыдущая задача отсутствует' } })
+    if (!job) {
+      state.downloads++
+      job = { id: 'job-' + state.downloads, url: row.source_url, status: 'QUEUED', is_backfill: false }
+      state.queued.push(job)
+    }
+    state.receipts.set(row.id, job.id)
+    row.status = 'downloaded'
+    row.is_radar = false
+    if (state.failDownloadResponse) {
+      state.failDownloadResponse = false
+      return route.abort('failed')
+    }
     return route.fulfill({ json: job })
   })
   await page.route('**/api/radar/**', (route) => {
@@ -29,19 +49,23 @@ async function mockRadar(page: Page) {
     if (path.endsWith('/feed')) {
       const current = state.releases.filter((r) => r.status === 'new' && r.title.toLowerCase().includes((url.searchParams.get('search') ?? '').toLowerCase()))
       const pageIndex = Number(url.searchParams.get('page') ?? 1)
-      // Simulate overlapping pages from a changing feed.
-      const items = pageIndex === 1 ? current.slice(0, 2) : current.slice(1)
-      return route.fulfill({ json: { items, total: current.length, page: pageIndex, limit: 2, unread: current.length } })
+      const items = current.slice((pageIndex - 1) * 2, pageIndex * 2)
+      const version = current.map((item) => item.id).join(',')
+      return route.fulfill({ json: { items, total: current.length, page: pageIndex, limit: 2, unread: current.length, version } })
     }
     if (path.endsWith('/unread-count')) return route.fulfill({ json: { unread: state.releases.filter((r) => r.status === 'new').length } })
-    if (path.endsWith('/artists')) return route.fulfill({ json: { items: [{ ...artist, custom_search_alias: state.alias }], total: 1 } })
+    const tracked = { ...artist, custom_search_alias: state.alias, custom_deezer_id: state.customDeezer, inherited_deezer_id: '42', deezer_id: state.customDeezer || '42', musicbrainz_id: state.customMB, yandex_id: state.customYandex }
+    if (path.endsWith('/artists')) return route.fulfill({ json: { items: [tracked], total: 1 } })
     if (path.endsWith('/discography')) {
       expect(url.searchParams.get('artist_id')).toBe('17')
-      return route.fulfill({ json: { artist: artist.name, tracked: { ...artist, custom_search_alias: state.alias }, releases: state.releases } })
+      return route.fulfill({ json: { artist: artist.name, tracked, releases: state.releases } })
     }
     if (path.endsWith('/custom-links')) {
       const data = route.request().postDataJSON()
       state.alias = data.alias
+      state.customDeezer = data.deezer_id
+      state.customMB = data.musicbrainz_id
+      state.customYandex = data.yandex_id
       state.savedArtistId = data.artist_id
       return route.fulfill({ json: { status: 'ok' } })
     }
@@ -76,10 +100,6 @@ async function mockRadar(page: Page) {
       const row = state.releases.find((r) => r.id === id)
       if (!row) return route.fulfill({ status: 404, json: { error: 'Релиз не найден' } })
       if (match[2]) {
-        if (state.failStatusOnce) {
-          state.failStatusOnce = false
-          return route.fulfill({ status: 503, json: { error: 'Статус недоступен' } })
-        }
         row.status = route.request().postDataJSON().status
         row.is_radar = row.status === 'new'
         return route.fulfill({ json: { status: 'ok' } })
@@ -116,14 +136,14 @@ test('pagination, detail API, absent tracklist and errors', async ({ page }) => 
   await expect(page.getByRole('alert')).toContainText('Релиз не найден')
 })
 
-test('download partial success only retries status, hide and restore', async ({ page }) => {
+test('atomic download transaction failure leaves release available, then hide and restore', async ({ page }) => {
   const state = await mockRadar(page)
-  state.failStatusOnce = true
+  state.failDownloadTransaction = true
   await page.goto('/app/radar')
   await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
-  await expect(card(page, 1).getByRole('alert')).toContainText('статус не обновлён')
-  expect(state.downloads).toBe(1)
-  await card(page, 1).getByRole('button', { name: 'Повторить обновление статуса' }).click()
+  await expect(card(page, 1).getByRole('alert')).toContainText('Транзакция отменена')
+  expect(state.downloads).toBe(0)
+  await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
   await expect(card(page, 1)).toHaveCount(0)
   expect(state.downloads).toBe(1)
   await card(page, 2).getByRole('button', { name: 'Скрыть' }).click()
@@ -235,3 +255,68 @@ for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {
     await assertWidth()
   })
 }
+
+test('changing feed membership restarts pagination and returning to a filter starts on page one', async ({ page }) => {
+  const state = await mockRadar(page)
+  state.releases.push(release(5), release(6))
+  await page.goto('/app/radar')
+  await expect(cards(page)).toHaveCount(2)
+  state.releases[0]!.status = 'ignored'
+  await page.getByRole('button', { name: 'Показать ещё' }).click()
+  await expect(card(page, 1)).toHaveCount(0)
+  await expect(card(page, 2)).toBeVisible()
+  await expect(card(page, 3)).toBeVisible()
+  await page.getByRole('button', { name: 'Показать ещё' }).click()
+  await expect(cards(page)).toHaveCount(4)
+  await page.getByLabel('Поиск релизов').fill('Release 2')
+  await expect(cards(page)).toHaveCount(1)
+  await page.getByLabel('Поиск релизов').fill('')
+  await expect(cards(page)).toHaveCount(2)
+})
+
+test('lost response and removed job do not authorize a new download after reload', async ({ page }) => {
+  const state = await mockRadar(page)
+  state.failDownloadResponse = true
+  await page.goto('/app/radar/releases/1')
+  await page.getByRole('button', { name: 'Скачать' }).click()
+  await expect(page.getByRole('button', { name: 'Восстановить' })).toBeVisible()
+  expect(state.downloads).toBe(1)
+  state.queued.length = 0
+  await page.reload()
+  await page.getByRole('button', { name: 'Восстановить' }).click()
+  await page.getByRole('button', { name: 'Скачать' }).click()
+  await expect(page.getByRole('alert')).toContainText('Предыдущая задача отсутствует')
+  expect(state.downloads).toBe(1)
+  expect(state.releases[0]?.status).toBe('new')
+})
+
+test('idle monitor discovers externally started scan on re-entry', async ({ page }) => {
+  const state = await mockRadar(page)
+  await page.goto('/app/radar')
+  await expect(page.getByRole('button', { name: 'Сканировать всех' })).toBeEnabled()
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+  await nav.getByRole('link', { name: 'Загрузки' }).click()
+  state.scanRunning = true
+  await nav.getByRole('link', { name: 'Радар' }).click()
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  state.scanRunning = false
+  await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 10000 })
+})
+
+test('custom Deezer override can be cleared without copying inherited ID', async ({ page }) => {
+  const state = await mockRadar(page)
+  state.customDeezer = '99'
+  await page.goto('/app/radar')
+  await page.getByRole('button', { name: 'Артисты', exact: true }).click()
+  await page.getByRole('button', { name: 'Дискография' }).click()
+  const modal = page.getByRole('dialog')
+  await expect(modal.getByLabel('Deezer ID')).toHaveValue('99')
+  await modal.getByLabel('Deezer ID').fill('')
+  await modal.getByRole('button', { name: 'Сохранить ссылки' }).click()
+  await expect(modal.getByRole('status')).toContainText('Ссылки сохранены')
+  await modal.getByRole('button', { name: 'Закрыть' }).click()
+  await page.getByRole('button', { name: 'Дискография' }).click()
+  await expect(modal.getByLabel('Deezer ID')).toHaveValue('')
+  await expect(modal.getByText(/Deezer ID медиатеки: 42/)).toBeVisible()
+  expect(state.customDeezer).toBe('')
+})

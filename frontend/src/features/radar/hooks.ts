@@ -1,14 +1,13 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { downloadsApi, radarApi, type RadarArtist, type RadarProgress, type RadarRelease, type RadarStatus } from '../../shared/api'
-import { matchingQueueJob, progressInterval, unwrap } from './model'
+import { progressInterval, unwrap } from './model'
 
 export const progressKey = ['radar', 'progress'] as const
 const lastProgressKey = ['radar', 'last-progress'] as const
 const startedKey = ['radar', 'scan-started'] as const
+const failuresKey = ['radar', 'progress-failures'] as const
 const writeKey = ['radar', 'write'] as const
 const dataKey = ['radar', 'data'] as const
-const receiptKey = (id: number) => ['radar', 'queue-receipt', id] as const
-type Receipt = 'queued' | 'uncertain'
 
 export function refreshRadar(client: QueryClient) {
   return client.invalidateQueries({ queryKey: dataKey })
@@ -22,7 +21,13 @@ export function useRadarProgress(enabled: boolean, monitor = false) {
     // observers subscribe to the same cache without refetching on mount.
     enabled: enabled && monitor,
     queryFn: async ({ signal }) => {
-      const result = await unwrap(radarApi.progress(signal))
+      const response = await radarApi.progress(signal)
+      if (!response.ok) {
+        if (!signal.aborted) client.setQueryData(failuresKey, (old: number | undefined) => (old ?? 0) + 1)
+        throw new Error(response.error.message)
+      }
+      client.setQueryData(failuresKey, 0)
+      const result = response.data
       const previous = client.getQueryData<RadarProgress>(lastProgressKey)
       const started = client.getQueryData<boolean>(startedKey)
       client.setQueryData(lastProgressKey, result)
@@ -37,6 +42,7 @@ export function useRadarProgress(enabled: boolean, monitor = false) {
       query.state.data?.is_running,
       query.state.status === 'error',
       client.getQueryData<boolean>(startedKey) === true,
+      client.getQueryData<number>(failuresKey) ?? 0,
     ) : false,
     refetchIntervalInBackground: true,
   })
@@ -85,51 +91,20 @@ export function useRadarWrites() {
     await unwrap(radarApi.status(release.id, status))
   })
   const download = (release: RadarRelease) => execute(async () => {
-    const key = receiptKey(release.id)
-    let receipt = client.getQueryData<Receipt>(key)
-    if (receipt !== 'queued') {
-      if (!release.source_url) throw new Error('У релиза нет ссылки на источник')
-      const jobs = await unwrap(downloadsApi.listJobs())
-      if (matchingQueueJob(jobs, release.source_url)) {
-        receipt = 'queued'
-        client.setQueryData<Receipt>(key, receipt)
-      } else if (receipt === 'uncertain') {
-        throw new Error('Результат постановки в очередь неизвестен. Задача пока не найдена; проверьте раздел загрузок.')
-      }
-    }
-    if (!receipt) {
-      if (!release.source_url) throw new Error('У релиза нет ссылки на источник')
-      const result = await downloadsApi.createJob({ url: release.source_url, source: 'auto' })
-      if (!result.ok) {
-        if (['network', 'decode', 'server', 'aborted'].includes(result.error.kind)) {
-          client.setQueryData<Receipt>(key, 'uncertain')
-        }
-        throw new Error(result.error.message)
-      }
-      client.setQueryData<Receipt>(key, 'queued')
+    if (!release.source_url) throw new Error('У релиза нет ссылки на источник')
+    try {
+      // The server creates or reuses the durable job and updates the radar
+      // status in one transaction. Repeating this request is safe on reload.
+      await unwrap(downloadsApi.createJob({
+        url: release.source_url, source: 'auto', radar_release_id: release.id,
+      }))
+    } finally {
       void client.invalidateQueries({ queryKey: ['queue'] })
       void client.invalidateQueries({ queryKey: ['downloads'] })
-    }
-    try {
-      await unwrap(radarApi.status(release.id, 'downloaded'))
-      client.removeQueries({ queryKey: key, exact: true })
-    } catch (error) {
-      throw new Error('Релиз добавлен в очередь, но статус не обновлён. Повторите только обновление статуса: ' +
-        (error instanceof Error ? error.message : 'Ошибка сервера'))
     }
   })
   const saveLinks = (artist: RadarArtist, links: Parameters<typeof radarApi.links>[1]) => execute(async () => {
     await unwrap(radarApi.links(artist, links))
   })
   return { busy, scan, cancel, download, setStatus, saveLinks }
-}
-
-export function useQueueReceipt(id: number) {
-  const client = useQueryClient()
-  return useQuery({
-    queryKey: receiptKey(id),
-    queryFn: () => client.getQueryData<Receipt>(receiptKey(id)) ?? null,
-    enabled: false,
-    gcTime: Infinity,
-  }).data
 }

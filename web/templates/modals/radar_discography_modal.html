@@ -77,8 +77,9 @@
                             id="radar-deezer-id"
                             type="text"
                             x-model="$store.radar.customDeezerId"
-                            placeholder="ID (напр. 42)"
+                            placeholder="Пользовательский ID (напр. 42)"
                             class="w-full bg-surface-elevated border border-surface-border rounded-lg px-2.5 py-1.5 text-white">
+                        <p x-show="$store.radar.artistTrackedInfo?.inherited_deezer_id" class="text-xs text-content-muted" x-text="'ID медиатеки: ' + $store.radar.artistTrackedInfo?.inherited_deezer_id"></p>
                     </div>
                     <div>
                         <label for="radar-mb-id" class="block text-xs text-content-muted uppercase mb-1">MusicBrainz Artist MBID</label>

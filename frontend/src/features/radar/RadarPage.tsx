@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import { radarApi, type RadarArtist, type RadarFilters, type RadarLinks, type RadarRelease } from '../../shared/api'
 import { Button } from '../../shared/ui/Button'
 import { Input } from '../../shared/ui/Input'
 import { Modal } from '../../shared/ui/Dialog'
 import { useSessionQuery } from '../auth'
-import { mergePages, nextPage, unwrap, validReleaseId } from './model'
-import { useQueueReceipt, useRadarProgress, useRadarWrites } from './hooks'
+import { feedVersionChanged, mergePages, nextPage, unwrap, validReleaseId } from './model'
+import { useRadarProgress, useRadarWrites } from './hooks'
 import './radar.css'
 
 type Writes = ReturnType<typeof useRadarWrites>
@@ -27,7 +27,13 @@ export function RadarMonitor() {
   // The observer survives route changes; no polling when logged out.
   useEffect(() => { if (isRadar) setVisited(true) }, [isRadar])
   const { signedIn } = useSignedIn()
+  const client = useQueryClient()
   useRadarProgress(signedIn && (visited || isRadar), true)
+  // Discover scans started elsewhere on re-entry. Detail navigation does not
+  // create a second polling observer.
+  useEffect(() => {
+    if (signedIn && isRadar && visited) void client.invalidateQueries({ queryKey: ['radar', 'progress'] })
+  }, [client, isRadar, signedIn, visited])
   return null
 }
 function RequireSession({ children, title }: { children: ReactNode; title: string }) {
@@ -62,19 +68,17 @@ function Cover({ release }: { release: RadarRelease }) {
 }
 function ReleaseActions({ release, writes, allowRestore = false }: { release: RadarRelease; writes: Writes; allowRestore?: boolean }) {
   const feedback = useActionFeedback()
-  const receipt = useQueueReceipt(release.id)
   const available = ['new', 'missing', 'version_exists'].includes(release.status)
   return <div className="radar-actions">
-    {(available || receipt === 'queued') && <>
-      <Button variant="primary" disabled={writes.busy || (!release.source_url && receipt !== 'queued')}
-        onClick={() => void feedback.run(() => writes.download(release), 'Релиз добавлен в очередь')}>
-        {receipt === 'queued' ? 'Повторить обновление статуса' : receipt === 'uncertain' ? 'Проверить очередь' : 'Скачать'}
+    {available && <>
+      <Button variant="primary" disabled={writes.busy || !release.source_url}
+        onClick={() => void feedback.run(() => writes.download(release), 'Загрузка подтверждена сервером')}>
+        Скачать
       </Button>
-      {release.status === 'new' && <Button disabled={writes.busy || Boolean(receipt)} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
+      {release.status === 'new' && <Button disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
     </>}
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
-    {receipt === 'uncertain' && <p role="alert">Результат скачивания неизвестен. Проверьте очередь загрузок.</p>}
     {feedback.message}
   </div>
 }
@@ -92,37 +96,49 @@ function ReleaseCard({ release, writes, list = false }: { release: RadarRelease;
 function Feed({ writes }: { writes: Writes }) {
   const [filters, setFilters] = useState<RadarFilters>({ search: '', type: 'all', limit: 24 })
   const [list, setList] = useState(false)
+  const client = useQueryClient()
+  const key = ['radar', 'data', 'feed', filters] as const
+  const changeFilters = (next: RadarFilters) => {
+    if (next.search === filters.search && next.type === filters.type && next.limit === filters.limit) return
+    client.removeQueries({ queryKey: ['radar', 'data', 'feed', next], exact: true })
+    setFilters(next)
+  }
   const query = useInfiniteQuery({
-    queryKey: ['radar', 'data', 'feed', filters],
+    queryKey: key,
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => unwrap(radarApi.feed(filters, pageParam, signal)),
     getNextPageParam: nextPage,
     retry: false,
   })
-  const releases = mergePages(query.data?.pages ?? [])
+  const changed = feedVersionChanged(query.data?.pages ?? [])
+  useEffect(() => {
+    if (changed) void client.resetQueries({ queryKey: ['radar', 'data', 'feed', filters], exact: true })
+  }, [changed, client, filters])
+  const releases = changed ? [] : mergePages(query.data?.pages ?? [])
   return <>
     <div className="radar-tools">
-      <Input id="radar-search" label="Поиск релизов" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
-      <label className="radar-field">Тип релиза<select className="ui-select" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}>
+      <Input id="radar-search" label="Поиск релизов" value={filters.search} onChange={(e) => changeFilters({ ...filters, search: e.target.value })} />
+      <label className="radar-field">Тип релиза<select className="ui-select" value={filters.type} onChange={(e) => changeFilters({ ...filters, type: e.target.value })}>
         <option value="all">Все</option><option value="album">Альбомы</option><option value="single">Синглы</option><option value="ep">EP</option><option value="compilation">Сборники</option>
       </select></label>
-      <label className="radar-field">На странице<select className="ui-select" value={filters.limit} onChange={(e) => setFilters({ ...filters, limit: Number(e.target.value) })}>
+      <label className="radar-field">На странице<select className="ui-select" value={filters.limit} onChange={(e) => changeFilters({ ...filters, limit: Number(e.target.value) })}>
         {[12,24,48].map((limit) => <option key={limit}>{limit}</option>)}
       </select></label>
       <div className="radar-actions"><Button aria-pressed={!list} onClick={() => setList(false)}>Сетка</Button><Button aria-pressed={list} onClick={() => setList(true)}>Список</Button></div>
     </div>
     <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && releases.length === 0 && <p>Релизы не найдены.</p>}
+    {changed && <p role="status">Лента изменилась, загружаем первую страницу…</p>}
+    {!changed && query.isSuccess && releases.length === 0 && <p>Релизы не найдены.</p>}
     {query.data && <p>Показано {releases.length} из {query.data.pages.at(-1)?.total ?? 0}</p>}
     <div className={list ? 'radar-list' : 'radar-grid'}>
       {releases.map((release) => <ReleaseCard key={release.id} release={release} writes={writes} list={list} />)}
     </div>
-    {query.hasNextPage && <Button loading={query.isFetchingNextPage} disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>Показать ещё</Button>}
+    {!changed && query.hasNextPage && <Button loading={query.isFetchingNextPage} disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>Показать ещё</Button>}
   </>
 }
 function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writes }) {
   const [links, setLinks] = useState<RadarLinks>({
-    alias: artist.custom_search_alias ?? '', deezer_id: artist.deezer_id ?? '',
+    alias: artist.custom_search_alias ?? '', deezer_id: artist.custom_deezer_id ?? '',
     musicbrainz_id: artist.musicbrainz_id ?? '', yandex_id: artist.yandex_id ?? '',
   })
   const feedback = useActionFeedback()
@@ -135,6 +151,7 @@ function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writ
   }
   return <form className="radar-links-form" onSubmit={submit}>
     <h3>Пользовательские ссылки</h3>
+    {artist.inherited_deezer_id && <p>Deezer ID медиатеки: {artist.inherited_deezer_id}. Пустое пользовательское поле использует этот ID.</p>}
     {(['alias', 'deezer_id', 'musicbrainz_id', 'yandex_id'] as const).map((field) =>
       <Input key={field} id={'radar-' + field} label={{alias: 'Псевдоним', deezer_id: 'Deezer ID', musicbrainz_id: 'MusicBrainz ID', yandex_id: 'Yandex ID'}[field]}
         value={links[field] ?? ''} disabled={writes.busy} onChange={(e) => setLinks({ ...links, [field]: e.target.value })} />)}

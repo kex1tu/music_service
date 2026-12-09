@@ -7971,7 +7971,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Задача создана или, для SoundCloud permalink, возвращена существующая задача с тем же URL при любом статусе до удаления */
+                /** @description Задача создана или, для SoundCloud permalink, возвращена существующая задача с тем же URL при любом статусе до удаления; с radar_release_id задача и статус Радара зафиксированы атомарно */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8007,7 +8007,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Конфликт выбора треков или истёкший preflight_id */
+                /** @description Конфликт выбора треков, истёкший preflight_id или недоступная предыдущая задача Радара */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -16019,6 +16019,8 @@ export interface components {
         };
         CreateDownloadRequest: {
             preflight_id?: string;
+            /** Format: int64 */
+            radar_release_id?: number;
             /** @example https://music.youtube.com/watch?v=dQw4w9WgXcQ */
             url: string;
             /** @example youtube */
@@ -17089,6 +17091,8 @@ export interface components {
             clean_name: string;
             custom_search_alias?: string;
             deezer_id?: string;
+            custom_deezer_id: string;
+            inherited_deezer_id: string;
             musicbrainz_id?: string;
             yandex_id?: string;
             /** Format: date-time */
@@ -17153,6 +17157,7 @@ export interface components {
             page: number;
             limit: number;
             unread: number;
+            version: string;
         };
         ScanProgress: {
             is_running: boolean;

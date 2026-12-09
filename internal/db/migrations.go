@@ -27,6 +27,7 @@ var migrations = [...]func(context.Context, *sql.Conn) error{
 	migrateCensorshipHistory,
 	migrateAuditConsistency,
 	migrateCensorshipReferenceDecision,
+	migrateRadarDownloadReceipts,
 }
 
 func (db *DB) migrate() error {
