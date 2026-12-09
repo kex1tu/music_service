@@ -1,0 +1,26 @@
+.radar-page, .radar-modal { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.radar-page h1, .radar-page h2, .radar-page h3, .radar-modal h3, .radar-page p, .radar-modal p { margin: 0; }
+.radar-toolbar, .radar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.radar-actions > * { min-width: 0; max-width: 100%; }
+.radar-actions button { white-space: normal; overflow-wrap: anywhere; }
+.radar-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; align-items: end; min-width: 0; }
+.radar-field { display: grid; gap: 6px; min-width: 0; }
+.radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; min-width: 0; }
+.radar-list { display: grid; gap: 10px; min-width: 0; }
+.radar-card, .radar-artist, .radar-progress, .radar-notice { display: grid; min-width: 0; gap: 10px; border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 12px; }
+.radar-card-link { display: grid; gap: 8px; min-width: 0; text-decoration: none; color: inherit; }
+.radar-card-link:hover h3 { text-decoration: underline; }
+.radar-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--surface-2); min-width: 0; }
+.radar-cover-empty { color: var(--muted); font-size: 32px; }
+.radar-card-copy { display: grid; gap: 5px; min-width: 0; }
+.radar-card-copy p, .radar-artist p, .radar-status { color: var(--muted); font-size: 13px; }
+.radar-card-list .radar-card-link { grid-template-columns: 64px minmax(0, 1fr); align-items: start; }
+.radar-card-list .radar-cover { width: 64px; }
+.radar-artist { grid-template-columns: minmax(0, 1fr); }
+.radar-links-form { display: grid; gap: 10px; min-width: 0; }
+.radar-discography-row { display: grid; gap: 6px; min-width: 0; }
+.radar-progress progress { width: 100%; max-width: 100%; }
+.radar-detail { display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 14px; align-items: center; }
+.radar-tracklist { padding: 0; margin: 0; display: grid; gap: 6px; list-style: none; min-width: 0; }
+.radar-tracklist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px; border-bottom: 1px solid var(--border); }
+@media (min-width: 630px) { .radar-artist { grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; } }

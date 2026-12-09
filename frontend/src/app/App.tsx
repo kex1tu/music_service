@@ -7,6 +7,7 @@ import {
   sanitizeReturnTo,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
+import { RadarPage, RadarReleasePage, RadarMonitor } from '../features/radar/RadarPage'
 import { AuditPage } from '../features/audit/AuditPage'
 import { AuditBackgroundMonitor } from '../features/audit/AuditBackgroundMonitor'
 import { LibraryPage } from '../features/library/LibraryPage'
@@ -75,6 +76,7 @@ function Shell() {
 
   return (
     <div className="app-layout">
+      <RadarMonitor />
       <AuditBackgroundMonitor enabled={visitedAudit && !isAudit && normalizedPath !== "/account"} />
       <a className="skip-link" href="#main-content">К содержимому</a>
       <Navigation variant="sidebar" items={sections} />
@@ -101,11 +103,13 @@ export function App() {
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/radar" element={<RadarPage />} />
+        <Route path="/radar/releases/:id" element={<RadarReleasePage />} />
         <Route path="/audit/:category?" element={<AuditPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
         {sections
-          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library' && section.path !== '/audit')
+          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library' && section.path !== '/audit' && section.path !== '/radar')
           .map((section) => (
             <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
           ))}
