@@ -18,7 +18,9 @@ export function useRadarProgress(enabled: boolean, monitor = false) {
   const client = useQueryClient()
   return useQuery({
     queryKey: progressKey,
-    enabled,
+    // Only the shell monitor owns automatic progress requests. Page and dialog
+    // observers subscribe to the same cache without refetching on mount.
+    enabled: enabled && monitor,
     queryFn: async ({ signal }) => {
       const result = await unwrap(radarApi.progress(signal))
       const previous = client.getQueryData<RadarProgress>(lastProgressKey)

@@ -191,7 +191,7 @@ function Artists({ writes }: { writes: Writes }) {
       {artist.custom_search_alias && <p>Псевдоним: {artist.custom_search_alias}</p>}
       <p>{[artist.deezer_id && 'Deezer: ' + artist.deezer_id, artist.musicbrainz_id && 'MusicBrainz: ' + artist.musicbrainz_id, artist.yandex_id && 'Yandex: ' + artist.yandex_id].filter(Boolean).join(' · ')}</p></div>
       <div className="radar-actions"><Button onClick={() => setSelected(artist)}>Дискография</Button>
-      <Button disabled={writes.busy} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать</Button></div>
+      <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать</Button></div>
     </article>)}</div>
     {selected && <Discography key={selected.id} artist={selected} writes={writes} onClose={() => setSelected(null)} />}
   </>

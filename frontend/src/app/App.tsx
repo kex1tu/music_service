@@ -18,24 +18,7 @@ import { Navigation } from '../shared/ui/Navigation'
 import { AccountStatus } from './AccountStatus'
 import { ComponentPreview } from './ComponentPreview'
 import { GridExperiment } from './GridExperiment'
-import { sections, type Section } from './sections'
-
-function SectionPage({ section }: { section: Section }) {
-  return (
-    <section className="section-page" aria-labelledby="page-title">
-      <div className="section-heading">
-        <h1 id="page-title">{section.label}</h1>
-        <p>{section.description}</p>
-      </div>
-      <div className="future-panel">
-        <div className="future-mark" aria-hidden="true"><span /><span /><span /><span /><span /></div>
-        <h2>Раздел готовится</h2>
-        <p>Пока эта функция доступна в текущем интерфейсе. Новый раздел появится здесь после переноса.</p>
-        <a href="/" className="legacy-link">Открыть текущий интерфейс</a>
-      </div>
-    </section>
-  )
-}
+import { sections } from './sections'
 
 function Shell() {
   const { pathname, search, hash } = useLocation()
@@ -108,11 +91,6 @@ export function App() {
         <Route path="/audit/:category?" element={<AuditPage />} />
         <Route path="/soundcloud" element={<SoundCloudPage />} />
         <Route path="/soundcloud/details" element={<SoundCloudDetailsPage />} />
-        {sections
-          .filter((section) => section.path !== '/downloads' && section.path !== '/soundcloud' && section.path !== '/library' && section.path !== '/audit' && section.path !== '/radar')
-          .map((section) => (
-            <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
-          ))}
         <Route path="/account" element={<AccountPage />} />
         {import.meta.env.DEV && <Route path="/components" element={<ComponentPreview />} />}
         {import.meta.env.DEV && <Route path="/grid-lab" element={<GridExperiment />} />}

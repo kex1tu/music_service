@@ -180,10 +180,18 @@ test('polling survives navigation and failure, cancel waits for server completio
   await card(page, 1).getByRole('link').click()
   const previous = state.progressCalls
   await expect.poll(() => state.progressCalls, { timeout: 10000 }).toBeGreaterThan(previous + 1)
+  // Confirm completion while the radar page is unmounted. Returning to it
+  // must not restart progress requests through a second query observer.
+  const terminalResponse = page.waitForResponse(async (response) =>
+    new URL(response.url()).pathname === '/api/radar/progress' &&
+    response.ok() && (await response.json()).is_running === false,
+  )
   state.scanRunning = false
-  await page.getByRole('link', { name: 'Назад к радару' }).click()
-  await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await terminalResponse
   const terminal = state.progressCalls
+  await page.getByRole('link', { name: 'Назад к радару' }).click()
+  await expect(page.getByText(/Сканирование не выполняется/)).toBeVisible()
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
   await page.waitForTimeout(2600)
   expect(state.progressCalls).toBe(terminal)
 })
