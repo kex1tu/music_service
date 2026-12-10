@@ -40,6 +40,40 @@ fi
 logs=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
 printf 'Logs: %s\n' "$logs"
 passed=0; failed=0
+metrics_file=${VERIFY_METRICS_FILE:-}
+if [[ -n "$metrics_file" ]]; then
+  command -v python3 >/dev/null || { echo 'Metrics require python3' >&2; exit 2; }
+  [[ ! -e "$metrics_file" ]] || { echo 'Metrics output already exists; choose a fresh path' >&2; exit 2; }
+  (umask 077; : >"$logs/stages.tsv")
+fi
+# GNU date is available on GitHub's Ubuntu runners; avoid spawning Python for every stage.
+metric_now() { date +%s%N; }
+metric_record() {
+  [[ -n "$metrics_file" ]] || return 0
+  local name=$1 status=$2 start=$3 end
+  end=$(metric_now) || return
+  printf '%s\t%s\t%s\n' "$name" "$status" "$((end - start))" >>"$logs/stages.tsv"
+}
+# JSON mode is opt-in. Preserve flags, exit status, and old text diagnostics.
+measured_go() {
+  local name=$1; shift
+  if [[ -z "$metrics_file" ]]; then go test "$@"; return; fi
+  local event_file="$logs/$name.jsonl" rc=0 decode_rc=0
+  local -a list_flags=()
+  if [[ "$name" == go-race ]]; then list_flags=(-race); fi
+  (umask 077; : >"$event_file") || return
+  go test -json "$@" >"$event_file" || rc=$?
+  python3 scripts/ci_metrics.py decode "$event_file" || decode_rc=$?
+  # List the same package scope after the run, without executing tests again.
+  (umask 077; go list "${list_flags[@]}" ./... >"$logs/$name.packages") || decode_rc=1
+  if (( rc != 0 )); then return "$rc"; fi
+  return "$decode_rc"
+}
+measured_playwright() {
+  if [[ -z "$metrics_file" ]]; then pnpm --dir frontend test:e2e --forbid-only; return; fi
+  (umask 077; : >"$logs/playwright.json") || return
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$logs/playwright.json" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json
+}
 summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; fi
 }
@@ -48,14 +82,16 @@ summary '| Check | Result |'
 summary '| --- | --- |'
 run() {
   local name=$1; shift
-  local file="$logs/$name.log" rc
+  local file="$logs/$name.log" rc start=0 status
+  if [[ -n "$metrics_file" ]]; then start=$(metric_now); fi
   # Keep logs private without changing the umask inherited by tests/builds.
   (umask 077; : >"$file")
   if "$@" >"$file" 2>&1; then
+    status=PASS
     printf 'PASS  %s\n' "$name"; passed=$((passed + 1))
     summary "| $name | PASS |"
   else
-    rc=$?; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
+    rc=$?; status=FAIL; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
     summary "| $name | FAIL ($rc) |"
     # Scanner logs are redacted; never echo their content automatically.
     case "$name" in
@@ -71,8 +107,9 @@ run() {
       *) tail -n 25 "$file" ;;
     esac
   fi
+  metric_record "$name" "$status" "$start"
 }
-blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
+blocked() { if [[ -n "$metrics_file" ]]; then printf '%s\tBLOCK\t0\n' "$1" >>"$logs/stages.tsv"; fi; printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
 need() { command -v "$1" >/dev/null 2>&1; }
 diff_check() {
   git diff --check && git diff --cached --check || return
@@ -137,10 +174,10 @@ case "$mode" in
   baseline|full)
     if need gitleaks; then run secrets secret_scan; else blocked secrets 'Gitleaks >= 8.19 is not installed'; fi
     if need go; then
-      run go-tests go test -v ./...
+      run go-tests measured_go go-tests -v ./...
       run go-vet go vet ./...
       run sandbox-tests go test -race -v ./internal/core/sandbox ./internal/core/safefs
-      run go-race go test -race -count=1 ./...
+      run go-race measured_go go-race -race -count=1 ./...
       run doccheck doccheck
     else blocked go 'Go is not installed'; fi
     if need go && need pnpm; then
@@ -152,7 +189,7 @@ case "$mode" in
       run existing-browser-prerequisites bash -c 'test -f frontend/tests/navigation.spec.ts && test -f frontend/tests/library.spec.ts && test -f frontend/tests/components.spec.ts'
       # Entire existing suite includes the 11-width tests. No test filter that
       # could silently omit audit/radar once those suites have been added.
-      run playwright pnpm --dir frontend test:e2e --forbid-only
+      run playwright measured_playwright
       run legacy-duplicates bash scripts/test-legacy-duplicates.sh
     else blocked frontend 'Go and pnpm are required'; fi
     ;;
@@ -165,4 +202,16 @@ if [[ "$mode" == baseline ]]; then
   summary 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
 fi
 if [[ "$mode" == full || "$mode" == baseline ]]; then echo 'go vet is general static analysis, not a proof of PathSandbox coverage; review remains mandatory.'; fi
+if [[ -n "$metrics_file" ]]; then
+  metrics_rc=0
+  python3 scripts/ci_metrics.py report --stages "$logs/stages.tsv" --logs "$logs" \
+    --out "$metrics_file" --commit "$(git rev-parse HEAD)" --mode "$mode" \
+    --go-cache "${VERIFY_GO_CACHE_HIT:-unknown}" --pnpm-cache "${VERIFY_PNPM_CACHE_HIT:-unknown}" \
+    >"$logs/metrics-summary.md" || metrics_rc=$?
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$logs/metrics-summary.md" >>"$GITHUB_STEP_SUMMARY"; fi
+  if (( metrics_rc != 0 )); then
+    echo 'FAIL  metrics (diagnostics incomplete)' >&2
+    exit 1
+  fi
+fi
 (( failed == 0 ))
