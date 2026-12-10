@@ -14,8 +14,10 @@ import (
 
 // WriteTags записывает канонические теги стандарта ID3v2.4 в MP3-файл.
 func WriteTags(filePath string, tags TrackTags, cover *CoverInfo) error {
-	// Считываем существующие фреймы для сохранения нетипизированных тегов (COMM, TCOP, ISRC и др.)
-	existingFrames, _ := ReadRawFrames(filePath)
+	// Считываем существующие фреймы для сохранения нетипизированных тегов (COMM, TCOP, ISRC и др.).
+	// При неизвестной структуре отказываемся от записи, чтобы не потерять фреймы.
+	existingFrames, err := ReadRawFrames(filePath)
+	if err != nil { return fmt.Errorf("cannot safely preserve existing ID3 frames: %w", err) }
 	return writeTags(filePath, tags, cover, existingFrames, tags.SourceURL != "")
 }
 
