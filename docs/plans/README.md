@@ -2,6 +2,7 @@
 
 | Задача | Статус | Примечание |
 | --- | --- | --- |
+| [KEX-35: распараллеливание CI](kex-35-ci-parallelization.md) | active | Сбор метрик, Go/Playwright sharding и fail-closed gate |
 | [KEX-33: изоляция CI и deploy](kex-33-ci-workflow-isolation.md) | active | Согласованный этап KEX-21: verify.sh и независимые очереди |
 | [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [KEX-34: безопасное разрешение дубликатов](kex-34-safe-duplicate-resolution.md) | active | Проверка группы и содержимого до удаления; блокер KEX-13 |
