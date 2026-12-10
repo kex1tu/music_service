@@ -1,8 +1,8 @@
 import { downloadsApi, type DownloadJob, type DownloadTracksResponse, type ResolvedTrack, type TrackTags } from '../../shared/api'
 import { isTrackReadyForImport } from '../downloader/utils/formatters'
 
-export type StagedRow = { jobId: string; path: string; identity: string; group: string; label: string; tags: TrackTags & { path: string } }
-export type StagedJob = { job: DownloadJob; rows: StagedRow[]; error?: string }
+export type StagedRow = { jobId: string; path: string; identity: string; group: string; label: string; single: boolean; tags: TrackTags & { path: string } }
+export type StagedJob = { job: DownloadJob; rows: StagedRow[] }
 
 export function canEditStaging(job: DownloadJob): boolean {
   return !job.is_redownload && !job.cleanup_pending && (job.status === 'READY' || job.status === 'PARTIAL_READY')
@@ -26,7 +26,7 @@ export function stagedPath(jobId: string, value: string | null | undefined): str
 function rowFor(jobId: string, track: ResolvedTrack, data: DownloadTracksResponse): StagedRow | null {
   const path = stagedPath(jobId, track.converted_path)
   if (!path || !isTrackReadyForImport(track) || !track.track_id) return null
-  const artist = (track.album_artist || track.artist || data.album_artist || 'Unknown Artist').trim()
+  const artist = [track.album_artist, track.artist, data.album_artist].map((value) => value?.trim()).find(Boolean) || 'Unknown Artist'
   const album = (track.album || '').trim()
   const single = !album || /^(single|singles)$/i.test(album)
   const title = single ? (track.title.trim() || 'Single') : album
@@ -38,7 +38,7 @@ function rowFor(jobId: string, track: ResolvedTrack, data: DownloadTracksRespons
     disc_number: track.disc_number || 1, disc_total: track.disc_total ?? data.disc_total,
     duration: track.duration, lyrics_status: 'none' as const,
   }
-  return { jobId, path, group, label: single ? 'Синглы — ' + artist : artist + ' — ' + album,
+  return { jobId, path, group, single, label: single ? 'Синглы — ' + artist : artist + ' — ' + album,
     identity: JSON.stringify([track.track_id, track.audio_source_url, tags]), tags }
 }
 
