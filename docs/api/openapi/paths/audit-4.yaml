@@ -273,6 +273,83 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+  api-audit-incomplete-albums-download-missing:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Дозагрузка недостающих треков (бэкфилл)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              - positions
+              - deezer_album_id
+              properties:
+                positions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      track_number:
+                        type: integer
+                      disc_number:
+                        type: integer
+                      deezer_id:
+                        type: string
+                path:
+                  type: string
+                  minLength: 1
+                deezer_album_id:
+                  type: string
+                  minLength: 1
+                track_urls:
+                  type: array
+                  items:
+                    type: string
+                track_numbers:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: Созданные задачи дозагрузки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/BackfillJobInfo
+        '400':
+          description: Некорректный JSON или отсутствуют path/positions
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Нет подтверждённого deezer_album_id или изменились каталог, позиции либо активная задача
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка постановки задач бэкфилла
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-audit-incomplete-albums-editor-data:
     get:
       tags:

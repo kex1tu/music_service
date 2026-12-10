@@ -394,7 +394,9 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        /** @description Обязателен и должен совпадать с текущим аудиохэшем для непустого decision. */
                         expected_audio_hash?: string;
+                        /** @description Для непустого decision должен совпадать с хэшем эталона; если эталона нет, пустая строка. */
                         expected_reference_hash?: string;
                     };
                 };
@@ -1290,7 +1292,17 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["DownloadMissingRequest"];
+                    "application/json": {
+                        positions: {
+                            track_number?: number;
+                            disc_number?: number;
+                            deezer_id?: string;
+                        }[];
+                        path: string;
+                        deezer_album_id: string;
+                        track_urls?: string[];
+                        track_numbers?: number[];
+                    };
                 };
             };
             responses: {
@@ -1303,7 +1315,7 @@ export interface paths {
                         "application/json": components["schemas"]["BackfillJobInfo"][];
                     };
                 };
-                /** @description Некорректный JSON или не указаны path/deezer_album_id */
+                /** @description Некорректный JSON или отсутствуют path/positions */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1321,7 +1333,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                /** @description Нет подтверждённого deezer_album_id или изменились каталог, позиции либо активная задача */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10613,7 +10625,9 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        /** @description Обязателен и должен совпадать с текущим аудиохэшем для непустого decision. */
                         expected_audio_hash?: string;
+                        /** @description Для непустого decision должен совпадать с хэшем эталона; если эталона нет, пустая строка. */
                         expected_reference_hash?: string;
                     };
                 };
