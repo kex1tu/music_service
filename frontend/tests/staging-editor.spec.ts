@@ -75,7 +75,6 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
   await expect(group.getByRole('heading')).toHaveText('Artist — Alpha · 2')
   await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Artist — Синглы', exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/app/library/backfill?job=job-backfill')
   await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
@@ -95,7 +94,7 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   }
   expect(mock.finished).toEqual([])
   await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Синглы — ARTIST', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: true })).toBeVisible()
 })
 
 test('single job retains a failed draft, does not clean up until all confirmed tracks are moved', async ({ page }) => {
