@@ -842,3 +842,83 @@ test('redownload confirmation remains recoverable after replacement API failure'
   await expect.poll(() => attempts).toBe(2)
   await expect(dialog).toBeHidden()
 })
+
+
+test('track source picker ignores stale search results and recovers preview and version-switch errors', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  const jobId = 'job-preview'
+  const stagedPath = 'tmp_downloads/' + jobId + '/converted/01.mp3'
+  const staleCandidate = { id: 'stale', url: 'https://example.test/stale', source: 'youtube', title: 'Stale candidate', duration: 180, delta_seconds: 0, score: 90, uploader: 'Artist' }
+  const freshCandidate = { id: 'fresh', url: 'https://example.test/fresh', source: 'youtube', title: 'Fresh candidate', duration: 180, delta_seconds: 0, score: 95, uploader: 'Artist' }
+  let currentTrack: Record<string, unknown> = {
+    track_id: 'track-1', title: 'Song', artist: 'Artist', track_number: 1, disc_number: 1,
+    duration: 180, status: 'ready', converted_path: stagedPath, candidates: [], quick_listen_spots: [],
+  }
+  let switchCalls = 0
+  const searchPolicies: string[] = []
+  const job = {
+    id: jobId, status: 'READY', progress: 100, album_title: 'Release', artist_name: 'Artist',
+    total_tracks: 1, is_backfill: false, is_redownload: false,
+  }
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({
+    json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 1, error_jobs: 0, total_jobs: 1, total_tracks: 1, completed_tracks: 1, overall_progress: 100, is_paused: false },
+  }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.fulfill({ json: [job] }))
+  await page.route(/\/downloads\/job-preview\/tracks$/, (route) => route.fulfill({
+    json: { job_id: jobId, is_backfill: false, target_album_path: 'Artist/Release', tracks: [currentTrack] },
+  }))
+  await page.route(/\/api\/stream\?path=/, (route) => route.fulfill({
+    status: 500, contentType: 'audio/mpeg', body: 'stream unavailable',
+  }))
+  await page.route(/\/api\/downloads\/candidates/, async (route) => {
+    const policy = new URL(route.request().url()).searchParams.get('version_policy') ?? ''
+    searchPolicies.push(policy)
+    if (policy === 'release') {
+      await new Promise((resolve) => setTimeout(resolve, 180))
+      try { await route.fulfill({ json: { candidates: [staleCandidate] } }) } catch { /* request was aborted by a newer search */ }
+      return
+    }
+    return route.fulfill({ json: { candidates: [freshCandidate] } })
+  })
+  await page.route(/\/api\/downloads\/preview/, (route) => route.fulfill({
+    status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'preview stream unavailable' }),
+  }))
+  await page.route(/\/api\/downloads\/tracks\/track-1\/switch-version$/, async (route) => {
+    switchCalls++
+    const body = route.request().postDataJSON() as { job_id: string; target_url: string; version_policy: string }
+    expect(body).toMatchObject({ job_id: jobId, target_url: freshCandidate.url, version_policy: 'uncensored' })
+    if (switchCalls === 1) {
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'switch failed' }) })
+    }
+    currentTrack = { ...currentTrack, source_url: freshCandidate.url, version_status: 'uncensored' }
+    return route.fulfill({ json: { success: true, track_id: 'track-1' } })
+  })
+
+  await page.goto('/downloads?job=' + jobId)
+  await expect(page.getByRole('button', { name: 'Слушать трек: Song' })).toBeVisible()
+  await page.getByRole('button', { name: 'Слушать трек: Song' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: /Ошибка потокового воспроизведения файла|Не удалось воспроизвести скачанный файл/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Выбрать источник: Song' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Политика версии').selectOption('uncensored')
+  await expect(dialog.getByText('Fresh candidate')).toBeVisible()
+  await expect(dialog.getByText('Stale candidate')).toHaveCount(0)
+  expect(searchPolicies).toContain('release')
+  expect(searchPolicies).toContain('uncensored')
+
+  await dialog.getByRole('button', { name: 'Предпрослушать Fresh candidate' }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: 'preview stream unavailable' })).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Выбрать', exact: true }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: 'switch failed' })).toBeVisible()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Выбрать', exact: true }).click()
+  await expect.poll(() => switchCalls).toBe(2)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Сменить источник: Song' })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Сменить источник: Song' })).toBeVisible()
+})
