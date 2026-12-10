@@ -859,3 +859,55 @@ test('global safe tag count enables correction beyond first page', async ({ page
   await button.click()
   await expect.poll(() => called).toBe(true)
 })
+
+test('censorship run controls recover across category navigation and reload', async ({ page }) => {
+  let state = 'queued'
+  const controls: string[] = []
+  const active = () => ['queued', 'running', 'paused', 'waiting'].includes(state)
+  await page.route(/\/api\/audit\/censorship(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      runs: [{ id: 'lifecycle-run', state, total: 3, done: 1, errors: 1, created_at: '2026-12-10' }],
+      providers: ['local'], daily_audio_seconds: 0, quota: [], active: active(), next_cursor: '',
+    },
+  }))
+  await page.route('**/api/audit/censorship/lifecycle-run/items?*', (route) =>
+    route.fulfill({ json: { items: [] } }))
+  await page.route(/\/api\/audit\/censorship\/lifecycle-run\/(pause|resume|cancel|retry)$/, (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop()!
+    controls.push(action)
+    const transitions: Record<string, string> = { pause: 'paused', resume: 'running', cancel: 'cancelled', retry: 'queued' }
+    state = transitions[action]!
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/app/audit/censorship')
+  const pause = page.getByRole('button', { name: 'Пауза', exact: true })
+  const resume = page.getByRole('button', { name: 'Продолжить', exact: true })
+  const cancel = page.getByRole('button', { name: 'Отменить', exact: true })
+  const retry = page.getByRole('button', { name: 'Повторить ошибки', exact: true })
+  const run = page.getByRole('combobox', { name: 'Запуск' })
+  await expect(run).toHaveValue('lifecycle-run')
+  await expect(pause).toBeEnabled()
+  await pause.click()
+  await expect(resume).toBeEnabled()
+  await expect(page.getByRole('status').filter({ hasText: 'Пауза: выполнено' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption('lyrics')
+  await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption('censorship')
+  await expect(resume).toBeEnabled()
+  await page.reload()
+  await expect(run).toHaveValue('lifecycle-run')
+  await expect(resume).toBeEnabled()
+  await resume.click()
+  await expect(pause).toBeEnabled()
+  page.once('dialog', (dialog) => void dialog.dismiss())
+  await cancel.click()
+  expect(controls).toEqual(['pause', 'resume'])
+  page.once('dialog', (dialog) => void dialog.accept())
+  await cancel.click()
+  await expect(retry).toBeEnabled()
+  await expect(cancel).toHaveCount(0)
+  await retry.click()
+  await expect(pause).toBeEnabled()
+  await expect(cancel).toBeEnabled()
+  await expect(retry).toHaveCount(0)
+  expect(controls).toEqual(['pause', 'resume', 'cancel', 'retry'])
+})
