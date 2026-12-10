@@ -370,3 +370,23 @@ func TestMoveTrackWithCompanions_LongCyrillicCollisionRecalculatesBudget(t *test
 		t.Errorf("dest3 len = %d > %d", len(filepath.Base(dest3)), MaxComponentBytes)
 	}
 }
+
+
+func TestDedupCompanionMoveRollsBackEarlierSidecarsOnLaterConflict(t *testing.T) {
+	dir := t.TempDir()
+	srcBase, dstBase := filepath.Join(dir, "source"), filepath.Join(dir, "destination")
+	srcMP3, dstMP3 := srcBase+".mp3", dstBase+".mp3"
+	if err := os.WriteFile(srcMP3, []byte("identical-audio"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(dstMP3, []byte("identical-audio"), 0600); err != nil { t.Fatal(err) }
+	extensions := []string{".lrc",".txt",".jpg",".jpeg",".png",".webp"}
+	for _, ext := range extensions {
+		if err := os.WriteFile(srcBase+ext, []byte("source"+ext), 0600); err != nil { t.Fatal(err) }
+	}
+	if err := os.Mkdir(dstBase+".webp", 0700); err != nil { t.Fatal(err) }
+	if _, err := MoveTrackWithCompanions(srcMP3, dstMP3, false); err == nil { t.Fatal("expected destination sidecar conflict") }
+	if !fileExists(srcMP3) || !fileExists(dstMP3) { t.Fatal("deduplication removed an audio file after a sidecar conflict") }
+	for _, ext := range extensions {
+		if !fileExists(srcBase+ext) { t.Fatalf("source sidecar %s was lost after rollback", ext) }
+		if ext != ".webp" && fileExists(dstBase+ext) { t.Fatalf("partially moved destination sidecar %s was not rolled back", ext) }
+	}
+}
