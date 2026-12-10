@@ -114,44 +114,42 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 					break
 				}
 			}
-			if err := safefs.Remove(fullPath); err != nil {
-				return err
-			}
-			if shared {
-				return nil
-			}
+			if shared { return safefs.Remove(fullPath) }
+			sidecars, err := s.collectTrackSidecars(relPath, stem)
+			if err != nil { return err }
+			if err := safefs.Remove(fullPath); err != nil { return err }
 			var failures []error
-			base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
-			for _, suffix := range []string{".lrc", ".txt", ".jpg"} {
-				// Album artwork must not be deleted as a track companion.
-				if suffix == ".jpg" && strings.EqualFold(stem, "cover") {
-					continue
-				}
-				companion, err := s.musicSandbox.Resolve(base+suffix, false, sandbox.LiteralPath)
-				if err == nil {
-					err = safefs.Remove(companion)
-				}
-				if err != nil && !errors.Is(err, os.ErrNotExist) {
-					failures = append(failures, err)
-				}
+			for _, companion := range sidecars {
+				if err := safefs.Remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) { failures = append(failures, err) }
 			}
 			return errors.Join(failures...)
 		}
-		if st.IsDir() {
-			return safefs.RemoveAll(fullPath)
-		}
-		if err := safefs.Remove(fullPath); err != nil {
-			return err
-		}
+		if st.IsDir() { return safefs.RemoveAll(fullPath) }
+		var sidecars []string
 		if ext == ".mp3" && !isTmp {
-			base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
-			for _, suffix := range []string{".lrc", ".txt", ".jpg"} {
-				if companion, err := s.musicSandbox.Resolve(base+suffix, false, sandbox.LiteralPath); err == nil {
-					_ = safefs.Remove(companion)
+			entries, err := safefs.ReadDir(filepath.Dir(fullPath))
+			if err != nil { return err }
+			name := filepath.Base(fullPath)
+			stem := strings.TrimSuffix(name, filepath.Ext(name))
+			shared := false
+			for _, entry := range entries {
+				other := entry.Name()
+				if other != name && strings.EqualFold(filepath.Ext(other), ".mp3") && strings.EqualFold(strings.TrimSuffix(other, filepath.Ext(other)), stem) {
+					shared = true
+					break
 				}
 			}
+			if !shared {
+				sidecars, err = s.collectTrackSidecars(relPath, stem)
+				if err != nil { return err }
+			}
 		}
-		return nil
+		if err := safefs.Remove(fullPath); err != nil { return err }
+		var failures []error
+		for _, companion := range sidecars {
+			if err := safefs.Remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) { failures = append(failures, err) }
+		}
+		return errors.Join(failures...)
 	}
 
 	if !isTmp {
@@ -343,4 +341,40 @@ func (s *Service) ReorganizeLibrary(ctx context.Context, dryRun bool) (*Reorgani
 func fileExists(p string) bool {
 	st, err := safefs.Stat(p)
 	return err == nil && !st.IsDir()
+}
+
+
+func (s *Service) collectTrackSidecars(relPath, stem string) ([]string, error) {
+	if s.musicSandbox == nil { return nil, ErrSandboxViolation }
+	base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
+	var sidecars []string
+	for _, suffix := range []string{".lrc", ".txt", ".jpg", ".jpeg", ".png", ".webp"} {
+		if isAlbumArtworkStem(stem) && isImageSidecar(suffix) { continue }
+		companion, err := s.musicSandbox.Resolve(base+suffix, false, sandbox.LiteralPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) { continue }
+			return nil, err
+		}
+		info, err := safefs.Lstat(companion)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) { continue }
+			return nil, err
+		}
+		if !info.Mode().IsRegular() { return nil, fmt.Errorf("track companion is not a regular file: %s", base+suffix) }
+		sidecars = append(sidecars, companion)
+	}
+	return sidecars, nil
+}
+
+func isAlbumArtworkStem(stem string) bool {
+	return strings.EqualFold(stem, "cover") || strings.EqualFold(stem, "folder") || strings.EqualFold(stem, "front")
+}
+
+func isImageSidecar(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return true
+	default:
+		return false
+	}
 }
