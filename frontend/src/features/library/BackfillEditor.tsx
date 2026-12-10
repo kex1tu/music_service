@@ -3,9 +3,8 @@ import { Link, useBlocker, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { auditApi, downloadsApi, libraryApi, type TrackTags } from '../../shared/api'
 import { useDirectImportMutation } from '../downloader/hooks/useDownloaderQueries'
-import { isTrackReadyForImport, trackChanged } from '../downloader/utils/stagingModel'
-import { normalizeStagedTrackPath } from '../downloader/utils/formatters'
-import { EDIT_FIELDS, FIELD_LABELS, editableStaged, fieldDisplay, parseField, type EditField } from './model'
+import { isTrackReadyForImport, normalizeStagedTrackPath } from '../downloader/utils/formatters'
+import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, trackChanged, type EditField } from './model'
 
 type Track = TrackTags & { path: string }
 type Draft = Partial<Pick<TrackTags, EditField>>
@@ -14,6 +13,9 @@ type RecoveryState = { version: 1; identities: string[]; drafts: Record<string, 
 
 const RECOVERY_PREFIX = 'music-service:backfill-recovery:v1:'
 const AUDIO_IDENTITY = /^audio-sha256-v1:[0-9a-f]{64}$/
+const EDITABLE_STAGED = EDIT_FIELDS.filter((field) =>
+  !['track_number', 'track_total', 'disc_number', 'disc_total'].includes(field),
+)
 
 function isAudioIdentity(value: unknown): value is string {
   return typeof value === 'string' && AUDIO_IDENTITY.test(value)
@@ -66,14 +68,19 @@ function writeRecoveryState(jobId: string, state: RecoveryState): boolean {
 }
 
 function safeRelative(value: string): boolean {
-  return Boolean(value) && !value.startsWith('/') && !value.includes('\\') &&
+  return Boolean(value) && !value.startsWith('/') && !value.includes('\\') && !value.includes('\0') &&
     value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
 }
 
-function readTags(value: unknown): { track: Track; identity: string } | null {
+function readTags(value: unknown, jobId: string, target: string): { track: Track; identity: string } | null {
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
-  if (typeof record.path !== 'string') return null
+  if (typeof record.path !== 'string' || !safeRelative(record.path) || !record.path.toLowerCase().endsWith('.mp3')) return null
+  const stagedPrefix = `tmp_downloads/${jobId}/converted/`
+  const staged = record.path.startsWith(stagedPrefix) && record.path.split('/').length === 4
+  const local = record.path.startsWith(`${target}/`) &&
+    !record.path.startsWith('tmp_downloads/') && !record.path.startsWith('tmp/')
+  if (!staged && !local) return null
   const track = { path: record.path } as Track
   for (const field of EDIT_FIELDS) {
     const fieldValue = record[field]
@@ -91,6 +98,11 @@ function withDraft(row: Row, drafts: Record<string, Draft>): Track {
 export function BackfillEditor() {
   const [searchParams] = useSearchParams()
   const jobId = searchParams.get('job') ?? ''
+  const targetParam = searchParams.get('path')
+  return <BackfillEditorForJob key={jobId} jobId={jobId} targetParam={targetParam}/>
+}
+
+function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetParam: string | null }) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [recovery, setRecovery] = useState<RecoveryState>(() => readRecoveryState(jobId))
@@ -100,36 +112,48 @@ export function BackfillEditor() {
 
   const validJob = Boolean(jobId) && safeRelative(jobId) && !jobId.includes('/')
   const jobQuery = useQuery({
-    queryKey: ['download-job', jobId],
+    queryKey: ['downloads', jobId],
     queryFn: () => downloadsApi.getJob(jobId),
     enabled: validJob,
     retry: false,
+    refetchOnMount: 'always',
   })
   const job = jobQuery.data?.ok ? jobQuery.data.data : null
   const ready = Boolean(job && ['READY', 'PARTIAL_READY'].includes(job.status))
-  const target = searchParams.get('path') ?? job?.target_album_path ?? ''
+  const target = targetParam ?? job?.target_album_path ?? ''
   const validTarget = safeRelative(target)
   const stagedQuery = useQuery({
-    queryKey: ['download-job-tracks', jobId],
+    queryKey: ['downloads', jobId, 'tracks'],
     queryFn: () => downloadsApi.getJobTracks(jobId),
-    enabled: validJob,
+    enabled: validJob && ready,
     retry: false,
+    refetchOnMount: 'always',
   })
   const editorQuery = useQuery({
     queryKey: ['backfill-editor', jobId, target],
     queryFn: () => auditApi.backfillEditor(target, jobId),
     enabled: validJob && ready && validTarget,
     retry: false,
+    refetchOnMount: 'always',
   })
   const importer = useDirectImportMutation()
-  const available = Boolean(ready && validTarget && editorQuery.data?.ok && stagedQuery.data?.ok)
   const fetching = jobQuery.isLoading || stagedQuery.isLoading || editorQuery.isLoading
+  const hasEditorData = Boolean(
+    ready &&
+    stagedQuery.data?.ok &&
+    stagedQuery.data.data.is_backfill &&
+    stagedQuery.data.data.target_album_path === target &&
+    editorQuery.data?.ok &&
+    editorQuery.data.data.source_dir === target &&
+    editorQuery.data.data.job_ids?.includes(jobId),
+  )
+  const available = hasEditorData && !fetching
   const stagedTracks = stagedQuery.data?.ok ? stagedQuery.data.data.tracks ?? [] : []
 
   const rows = useMemo(() => {
-    if (!editorQuery.data?.ok) return []
-    const stagedPaths = new Map(
-      stagedTracks.filter(isTrackReadyForImport).map((track) => [
+    if (!available || !editorQuery.data?.ok) return []
+    const stagedByPath = new Map(
+      stagedTracks.filter(isTrackReadyForImport).filter((track) => Boolean(track.converted_path)).map((track) => [
         normalizeStagedTrackPath(track.converted_path, jobId, track.track_number),
         track,
       ]),
@@ -137,15 +161,18 @@ export function BackfillEditor() {
     const seen = new Set<string>()
     const result: Row[] = []
     for (const raw of editorQuery.data.data.tracks ?? []) {
-      const parsed = readTags(raw)
+      const parsed = readTags(raw, jobId, target)
       if (!parsed || seen.has(parsed.track.path)) continue
-      const staged = parsed.track.path.startsWith(`tmp_downloads/${jobId}/`)
-      if (staged && !stagedPaths.has(parsed.track.path)) continue
+      const staged = parsed.track.path.startsWith(`tmp_downloads/${jobId}/converted/`)
+      if (staged) {
+        const source = stagedByPath.get(parsed.track.path)
+        if (!source || source.track_number !== parsed.track.track_number || source.disc_number !== parsed.track.disc_number) continue
+      }
       seen.add(parsed.track.path)
       result.push({ ...parsed, staged })
     }
     return result
-  }, [editorQuery.data, stagedTracks, jobId])
+  }, [available, editorQuery.data, stagedTracks, jobId, target])
 
   const identityCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -188,11 +215,15 @@ export function BackfillEditor() {
     untrackedCount === 0 && stagedReadyCount === 0 && !rows.some((row) => row.staged) &&
     identityBlockedStagedCount === 0 && pendingLocalChanges.length === 0
   const dirty = Object.keys(recovery.drafts).length > 0
-  const blocker = useBlocker(dirty)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    (dirty || busy !== null) &&
+    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  )
 
   useEffect(() => {
     if (!available) return
-    const additions = rows.filter((row) => row.staged && hasSafeIdentity(row)).map((row) => row.identity)
+    const additions = rows.filter((row) => row.staged && row.identity && identityCounts.get(row.identity) === 1)
+      .map((row) => row.identity)
     if (!additions.length) return
     setRecovery((current) => {
       const identities = [...new Set([...current.identities, ...additions])]
@@ -228,20 +259,23 @@ export function BackfillEditor() {
   }, [jobId, recovery])
 
   useEffect(() => {
-    if (!dirty) return
+    if (!dirty && busy === null) return
     const handler = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
-  }, [dirty])
+  }, [dirty, busy])
 
   const refresh = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['download-job', jobId] }),
-      queryClient.invalidateQueries({ queryKey: ['download-job-tracks', jobId] }),
+      queryClient.invalidateQueries({ queryKey: ['downloads', jobId] }),
+      queryClient.invalidateQueries({ queryKey: ['downloads', jobId, 'tracks'] }),
       queryClient.invalidateQueries({ queryKey: ['backfill-editor', jobId, target] }),
+      queryClient.invalidateQueries({ queryKey: ['queue'] }),
+      queryClient.invalidateQueries({ queryKey: ['library'] }),
+      queryClient.invalidateQueries({ queryKey: ['audit'] }),
     ])
   }
 
@@ -257,7 +291,7 @@ export function BackfillEditor() {
         [row.identity]: {
           ...(current.drafts[row.identity] ?? {}),
           [field]: parseField(field, value),
-        },
+        } as Draft,
       },
     }))
   }
@@ -268,6 +302,7 @@ export function BackfillEditor() {
     setBusy('local')
     try {
       const savedIdentities = new Set<string>()
+      const failures: string[] = []
       for (let offset = 0; offset < localChanges.length; offset += 100) {
         const batch = localChanges.slice(offset, offset + 100)
         const result = await libraryApi.save({ tracks: batch.map((row) => withDraft(row, recovery.drafts)) })
@@ -275,12 +310,15 @@ export function BackfillEditor() {
           setMessage(`Не удалось сохранить локальные дорожки: ${result.error.message}`)
           return
         }
-        const savedPaths = new Set((result.data.track_results ?? [])
-          .filter((item) => item.status === 'saved')
-          .map((item) => item.path))
+        const trackResults = result.data.track_results ?? []
+        const savedPaths = new Set(trackResults.filter((item) => item.status === 'saved').map((item) => item.path))
         for (const row of batch) {
           if (savedPaths.has(row.track.path)) savedIdentities.add(row.identity)
         }
+        for (const item of trackResults) {
+          if (item.status !== 'saved' && item.error) failures.push(item.error)
+        }
+        if (!result.data.success && trackResults.length === 0) failures.push('Сохранение не подтверждено сервером')
       }
       if (savedIdentities.size) {
         setRecovery((current) => ({
@@ -288,7 +326,9 @@ export function BackfillEditor() {
           drafts: Object.fromEntries(Object.entries(current.drafts).filter(([identity]) => !savedIdentities.has(identity))),
         }))
       }
-      setMessage(`Сохранено локальных дорожек: ${savedIdentities.size}`)
+      setMessage(failures.length
+        ? `Сохранено локальных дорожек: ${savedIdentities.size}. Ошибки: ${failures.join('; ')}`
+        : `Сохранено локальных дорожек: ${savedIdentities.size}`)
       await refresh()
     } catch (error) {
       setMessage(`Не удалось сохранить локальные дорожки: ${String(error)}`)
@@ -320,7 +360,16 @@ export function BackfillEditor() {
     setBusy('import')
     try {
       const result = await importer.mutateAsync({ jobId, targetAlbumPath: target, selected: stagedSelection })
-      setMessage(result.message)
+      if (!result.ok) {
+        setMessage(`Импорт не завершён: ${result.message}`)
+      } else if (result.status === 'deleted') {
+        const empty = emptyRecoveryState()
+        writeRecoveryState(jobId, empty)
+        setRecovery(empty)
+        setMessage(`Импортировано: ${result.movedCount}. Дозагрузка завершена.`)
+      } else {
+        setMessage(`Импортировано: ${result.movedCount}. Задача сохранена для продолжения.`)
+      }
       if (result.ok) setSelected({})
       await refresh()
     } catch (error) {
@@ -356,74 +405,79 @@ export function BackfillEditor() {
     }
   }
 
-  return <section className="library-page" aria-labelledby="backfill-editor-title">
-    <header className="library-heading">
-      <div><p className="library-kicker">Дозагрузка</p><h1 id="backfill-editor-title">Редактор полного релиза</h1></div>
-      <Link to={`/downloads?job=${encodeURIComponent(jobId)}`}>К задаче</Link>
+  return <section className="dl-page dl-backfill-editor">
+    <header className="dl-page-header">
+      <div>
+        <p className="dl-kicker">Дозагрузка</p>
+        <h1>Редактор полного релиза</h1>
+        <p>Локальные дорожки сохраняются отдельно; скачанные переносятся только после явного выбора.</p>
+      </div>
+      <Link className="dl-button dl-button-secondary" to={`/downloads?job=${encodeURIComponent(jobId)}`}>К задаче</Link>
     </header>
-    {target && <p>{target}</p>}
+    {target && <p className="dl-muted">{target}</p>}
     {!validJob && <p role="alert">Некорректная задача дозагрузки.</p>}
     {jobQuery.data && !jobQuery.data.ok && <p role="alert">Задача недоступна: {jobQuery.data.error.message}</p>}
     {job && !ready && <p role="status">Редактирование доступно после завершения дозагрузки (READY или PARTIAL_READY).</p>}
     {fetching && <p role="status">Загружаем актуальные дорожки…</p>}
-    {editorQuery.data && !editorQuery.data.ok && <p role="alert">{editorQuery.data.error.message}</p>}
-    {stagedQuery.data && !stagedQuery.data.ok && <p role="alert">{stagedQuery.data.error.message}</p>}
     {available && <>
-      <p>Локальные файлы сохраняются отдельно. Импорт переносит только явно выбранные скачанные дорожки. Восстановление после перезагрузки использует серверную аудиоидентичность, а не сохранённые пути назначения.</p>
-      {untrackedCount > 0 && <p role="alert">Не удалось сопоставить {untrackedCount} дорожек из истории этой задачи. Автоматическое продолжение заблокировано; требуется ручная проверка.</p>}
-      {recoveryIssues.length > 0 && <p role="alert">Не удалось однозначно сопоставить {recoveryIssues.length} аудиофайлов после предыдущей операции. Повторное перемещение заблокировано.</p>}
+      <p className="dl-muted">Восстановление после перезагрузки сопоставляет файлы по серверной аудиоидентичности, а не по сохранённому пути назначения.</p>
+      {untrackedCount > 0 && <p role="alert">Не удалось сопоставить {untrackedCount} дорожек из истории задачи. Автоматическое продолжение заблокировано; требуется ручная проверка.</p>}
+      {recoveryIssues.length > 0 && <p role="alert">Не удалось однозначно сопоставить {recoveryIssues.length} аудиофайлов. Повторное перемещение заблокировано.</p>}
       {identityBlockedStagedCount > 0 && <p role="alert">{identityBlockedStagedCount} скачанных дорожек не имеют уникальной подтверждённой аудиоидентичности; импорт заблокирован.</p>}
-      <fieldset disabled={busy !== null || !available}>
-        <legend>Дорожки релиза</legend>
+      <div className="dl-editor-list">
         {rows.map((row) => {
           const track = withDraft(row, recovery.drafts)
           const identitySafe = hasSafeIdentity(row)
           const relocated = !row.staged && recovery.identities.includes(row.identity)
           const status = relocated ? 'Перемещён из дозагрузки' : row.staged ? 'Скачан' : 'В медиатеке'
           const label = `${status} · ${row.track.disc_number ?? 1}.${row.track.track_number ?? 0} · ${row.track.path}`
-          return <details key={row.track.path} className="tag-side-panel">
-            <summary>{label}</summary>
-            <label className="tag-checkbox">
-              <input type="checkbox" checked={Boolean(selected[row.track.path])} disabled={!identitySafe}
+          return <details key={row.track.path} className="dl-editor-track">
+            <summary>
+              <input type="checkbox" aria-label={`Выбрать ${row.track.path}`} checked={Boolean(selected[row.track.path])}
+                disabled={!identitySafe || busy !== null}
                 onChange={(event) => setSelected((current) => ({ ...current, [row.track.path]: event.target.checked }))}/>
-              Выбрать {row.track.path}
-            </label>
+              <span>{label}</span>
+            </summary>
             {!identitySafe && <p role="alert">Операции заблокированы: аудиоидентичность отсутствует или неоднозначна.</p>}
-            <div className="tag-inspector-fields">
-              {(row.staged ? editableStaged : EDIT_FIELDS).map((field) => <label key={field}>
+            <div className="dl-editor-fields">
+              {(row.staged ? EDITABLE_STAGED : EDIT_FIELDS).map((field) => <label key={field}>
                 {FIELD_LABELS[field]}
-                <input value={fieldDisplay(track[field])} disabled={!identitySafe}
+                <input aria-label={FIELD_LABELS[field]} value={fieldDisplay(track[field])}
+                  disabled={!identitySafe || busy !== null}
                   onChange={(event) => edit(row, field, event.target.value)}/>
               </label>)}
             </div>
-            <button type="button" disabled={!recovery.drafts[row.identity]}
+            {recovery.drafts[row.identity] && <button type="button" className="dl-button dl-button-secondary"
+              disabled={busy !== null}
               onClick={() => setRecovery((current) => ({
                 ...current,
                 drafts: Object.fromEntries(Object.entries(current.drafts).filter(([identity]) => identity !== row.identity)),
-              }))}>Отменить правки дорожки</button>
+              }))}>Отменить правки дорожки</button>}
           </details>
         })}
-      </fieldset>
+      </div>
       {!rows.length && <p>Нет подтверждённых дорожек для редактирования.</p>}
-      <div className="tag-save-bar">
-        <button type="button" disabled={busy !== null || !localChanges.length} onClick={() => void saveLocal()}>
+      <div className="dl-editor-actions">
+        <button type="button" className="dl-button" disabled={busy !== null || !localChanges.length} onClick={() => void saveLocal()}>
           Сохранить выбранные локальные ({localChanges.length})
         </button>
-        <button type="button" disabled={busy !== null || !stagedSelection.length || identityBlockedStagedCount > 0}
+        <button type="button" className="dl-button" disabled={busy !== null || !stagedSelection.length || identityBlockedStagedCount > 0}
           onClick={() => void importSelected()}>
           Импортировать выбранные скачанные ({stagedSelection.length})
         </button>
-        {canFinish && <button type="button" disabled={busy !== null} onClick={() => void finishJob()}>
+        {canFinish && <button type="button" className="dl-button" disabled={busy !== null} onClick={() => void finishJob()}>
           Завершить дозагрузку
         </button>}
-        {dirty && <button type="button" disabled={busy !== null}
+        {dirty && <button type="button" className="dl-button dl-button-secondary" disabled={busy !== null}
           onClick={() => setRecovery((current) => ({ ...current, drafts: {} }))}>Отменить все черновики</button>}
-        <button type="button" disabled={busy !== null || fetching} onClick={() => void refresh()}>Обновить</button>
+        <button type="button" className="dl-button dl-button-secondary" disabled={busy !== null || fetching} onClick={() => void refresh()}>Обновить</button>
       </div>
     </>}
+    {editorQuery.data && !editorQuery.data.ok && <p role="alert">{editorQuery.data.error.message}</p>}
+    {stagedQuery.data && !stagedQuery.data.ok && <p role="alert">{stagedQuery.data.error.message}</p>}
     {storageError && <p role="alert">{storageError}</p>}
-    {message && <p role="status" className="library-message">{message}</p>}
-    {blocker.state === 'blocked' && <p role="alert">Есть несохранённые изменения тегов.
+    {message && <p role="status" className="dl-message">{message}</p>}
+    {blocker.state === 'blocked' && <p role="alert">Есть несохранённые изменения или активная операция.
       <button type="button" onClick={() => blocker.proceed()}>Уйти без сохранения</button>
       <button type="button" onClick={() => blocker.reset()}>Остаться</button>
     </p>}

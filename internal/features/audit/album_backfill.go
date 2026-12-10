@@ -285,7 +285,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 				}
 				if track, err := id3.ReadTags(item, rel); err == nil {
 					track.DiscNumber = db.LocalDiscNumber(filepath.ToSlash(dir), track.DiscNumber)
-					localTracks = append(localTracks, backfillEditorTrack{TrackTags: *track, AudioIdentity: backfillAudioIdentity(item)})
+					localTracks = append(localTracks, backfillEditorTrack{TrackTags: *track, AudioIdentity: backfillAudioIdentity(itemFull)})
 				}
 			}
 		}
