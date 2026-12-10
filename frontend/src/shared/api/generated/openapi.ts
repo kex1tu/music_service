@@ -16359,6 +16359,8 @@ export interface components {
                 [key: string]: unknown;
             };
             tracks: {
+                /** @description SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation. */
+                audio_identity?: string;
                 [key: string]: unknown;
             }[] | null;
             source_dir: string;

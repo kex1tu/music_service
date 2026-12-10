@@ -718,3 +718,44 @@ func TestAuditReorganizeMovesRealTracksAndCompanionsAndReconcilesIndex(t *testin
 		}
 	}
 }
+
+
+func TestBackfillEditorAudioIdentitySurvivesRelocationAndRetag(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	albumRel := "Artist/Release"
+	jobID := "backfill-job-12345"
+	env.CreateDummyMP3WithTags(albumRel+"/01.mp3", id3.TrackTags{Title:"Existing",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:1})
+	stageRel := jobID + "/converted/02.mp3"
+	stageFull := env.CreateDummyFile(env.TmpSandbox, stageRel, []byte("audio-payload-for-backfill-track"))
+	if err := id3.WriteTags(stageFull, id3.TrackTags{Title:"Downloaded",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:2}, nil); err != nil { t.Fatal(err) }
+	expectedIdentity, err := id3.AudioIdentity(stageFull)
+	if err != nil { t.Fatal(err) }
+	readEditorData := func() []struct {
+		Path string `json:"path"`
+		AudioIdentity string `json:"audio_identity"`
+	} {
+		t.Helper()
+		resp := env.Get("/api/audit/incomplete-albums/editor-data?path=" + url.QueryEscape(albumRel) + "&job_id=" + url.QueryEscape(jobID))
+		if resp.StatusCode != http.StatusOK { t.Fatalf("editor data status=%d body=%s",resp.StatusCode,env.ReadBody(resp)) }
+		var payload struct { Tracks []struct {
+			Path string `json:"path"`
+			AudioIdentity string `json:"audio_identity"`
+		} `json:"tracks"` }
+		env.DecodeJSON(resp,&payload)
+		return payload.Tracks
+	}
+	stagedPath := "tmp_downloads/" + jobID + "/converted/02.mp3"
+	firstTracks := readEditorData()
+	var stagedIdentity string
+	for _, track := range firstTracks { if track.Path==stagedPath { stagedIdentity=track.AudioIdentity } }
+	if stagedIdentity=="" || stagedIdentity!=expectedIdentity { t.Fatalf("staged track identity mismatch: got=%q want=%q",stagedIdentity,expectedIdentity) }
+	destinationRel := albumRel + "/02.mp3"
+	destinationFull, err := env.MusicSandbox.Resolve(destinationRel,false)
+	if err != nil { t.Fatal(err) }
+	if err := os.Rename(stageFull,destinationFull); err != nil { t.Fatal(err) }
+	if err := id3.WriteTags(destinationFull,id3.TrackTags{Title:"Retagged after move",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:2},nil); err != nil { t.Fatal(err) }
+	secondTracks := readEditorData()
+	var relocatedIdentity string
+	for _, track := range secondTracks { if track.Path==destinationRel { relocatedIdentity=track.AudioIdentity } }
+	if relocatedIdentity!=expectedIdentity { t.Fatalf("relocated track identity mismatch: got=%q want=%q",relocatedIdentity,expectedIdentity) }
+}
