@@ -205,7 +205,7 @@ exit 94
     def test_groups_partition_canonical_inventory(self):
         groups = {
             'static': ['diff-check', 'secrets', 'go-vet', 'doccheck'],
-            'backend': ['go-tests'], 'race': ['sandbox-tests', 'go-race'],
+            'backend': ['go-tests'], 'race': ['sandbox-tests'], 'race_shards': ['go-race'],
             'build': ['production-build'], 'api': ['api-types'],
             'browser': ['existing-browser-prerequisites', 'playwright'],
             'legacy': ['legacy-duplicates'],
@@ -238,10 +238,10 @@ exit 94
                 self.assertEqual(len(actual), len(set(actual)))
 
     def test_group_failure_and_invalid_arguments(self):
-        failed = self.verify('baseline', 'race', MOCK_RACE_FAIL='1')
+        failed = self.verify('baseline', 'race_shards', MOCK_RACE_FAIL='1')
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('FAIL  go-race (exit 8', failed.stdout)
-        self.assertIn('RESULT baseline group=race (partial): 1 passed, 1 failed/blocked', failed.stdout)
+        self.assertIn('RESULT baseline group=race_shards (partial): 0 passed, 1 failed/blocked', failed.stdout)
         for mode, group in [('baseline', 'all'), ('full', 'unknown'), ('docs', 'static'), ('quick', 'api')]:
             with self.subTest(mode=mode, group=group):
                 result = self.verify(mode, group, VERIFY_METRICS_FILE='')

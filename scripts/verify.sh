@@ -10,7 +10,7 @@ Usage: bash scripts/verify.sh MODE [--base REF] [--group GROUP]
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
   full      baseline + required audit, radar and axe accessibility test files
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
-Optional --group after --base: static, backend, race, build, api, browser, legacy.
+Optional --group after --base: static, backend, race (Sandbox/SafeFS), race_shards (Go Race), build, api, browser, legacy.
 A group is partial verification, never baseline/full acceptance.
 Browser/API groups require installed frontend dependencies; legacy also requires
 a production binary built from the same checkout.
@@ -33,7 +33,7 @@ if (( $# )); then
 fi
 if (( $# )); then
   if [[ $# != 2 || $1 != --group || ( "$mode" != baseline && "$mode" != full ) ]]; then usage >&2; exit 2; fi
-  case "$2" in static|backend|race|build|api|browser|legacy) group=$2;; *) usage >&2; exit 2;; esac
+  case "$2" in static|backend|race|race_shards|build|api|browser|legacy) group=$2;; *) usage >&2; exit 2;; esac
 fi
 if [[ "$mode" == baseline || "$mode" == full ]] && [[ -z "$base_ref" ]]; then
   echo 'ERROR: baseline/full requires --base REF' >&2; exit 2
@@ -176,7 +176,8 @@ stage_group() {
   case "$1" in
     diff-check|secrets|go-vet|doccheck) echo static;;
     go-tests) echo backend;;
-    sandbox-tests|go-race) echo race;;
+    sandbox-tests) echo race;;
+    go-race) echo race_shards;;
     production-build) echo build;;
     api-types) echo api;;
     full-test-prerequisites|existing-browser-prerequisites|playwright) echo browser;;

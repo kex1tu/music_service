@@ -33,6 +33,7 @@ jobs:
     outputs:
       base_sha: ${{ steps.base.outputs.base_sha }}
       commit_sha: ${{ steps.base.outputs.commit_sha }}
+      race_plan_name: ${{ steps.race_plan.outputs.name }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -52,6 +53,24 @@ jobs:
         run: |
           base=$(bash scripts/resolve-ci-base.sh "$EVENT_NAME" "$REF_NAME" "$BASE_SHA")
           printf 'base_sha=%s\ncommit_sha=%s\n' "$base" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/ci-setup
+        id: setup
+        with:
+          go: 'true'
+
+      - name: Create deterministic Go Race package plan
+        id: race_plan
+        run: |
+          python3 -B scripts/ci_race_benchmark.py plan scripts/race-benchmark-weights.json "$RUNNER_TEMP/plan.json"
+          printf 'name=race-package-plan-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.race_plan.outputs.name }}
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 7
 
   static:
     name: Static checks
@@ -94,6 +113,7 @@ jobs:
           python3 scripts/test_ci_base.py
           python3 -B scripts/test_ci_metrics.py
           python3 -B scripts/test_ci_gate.py
+          python3 -B scripts/test_ci_race_benchmark.py
 
       - name: Verify static group
         id: report
@@ -160,7 +180,7 @@ jobs:
           retention-days: 7
 
   race:
-    name: Go Race and Sandbox / SafeFS
+    name: Sandbox / SafeFS
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -180,10 +200,8 @@ jobs:
         id: setup
         with:
           go: 'true'
-          ffmpeg: 'true'
-          chrome: 'true'
 
-      - name: Verify race group
+      - name: Verify sandbox group
         id: report
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
@@ -194,12 +212,60 @@ jobs:
           printf 'name=verification-metrics-race-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           bash scripts/verify.sh "$VERIFY_MODE" --base "$BASE_SHA" --group race
 
-      - name: Upload normalized race metrics
+      - name: Upload normalized sandbox metrics
         if: ${{ !cancelled() && (steps.report.outcome == 'success' || steps.report.outcome == 'failure') }}
         uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.report.outputs.name }}
           path: ${{ runner.temp }}/verification-metrics.json
+          if-no-files-found: error
+          retention-days: 7
+
+  race_shards:
+    name: Go Race shard ${{ matrix.shard }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: ./.github/actions/ci-setup
+        id: setup
+        with:
+          go: 'true'
+          ffmpeg: 'true'
+          chrome: 'true'
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.race_plan_name }}
+          path: ${{ runner.temp }}/race-plan
+
+      - name: Run exact Go Race package shard
+        id: run_race
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          VERIFY_GO_CACHE_HIT: ${{ steps.setup.outputs.go-cache-hit }}
+        run: |
+          python3 -B scripts/ci_race_benchmark.py run "$RUNNER_TEMP/race-plan/plan.json" 3 "$SHARD_INDEX" "$RUNNER_TEMP/report.json"
+
+      - name: Upload normalized Go Race shard report
+        if: ${{ !cancelled() && (steps.run_race.outcome == 'success' || steps.run_race.outcome == 'failure') }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: verification-race-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/report.json
           if-no-files-found: error
           retention-days: 7
 
@@ -444,7 +510,7 @@ jobs:
   verify:
     # Preserve the existing required-check name and reusable outputs.
     name: Verify & build
-    needs: [prepare, static, backend, race, build, api, browser, legacy]
+    needs: [prepare, static, backend, race, race_shards, build, api, browser, legacy]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -485,6 +551,19 @@ jobs:
           name: ${{ needs.race.outputs.report_name }}
           path: ${{ runner.temp }}/gate-reports/race
 
+      - name: Download Go Race package plan
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.race_plan_name }}
+          path: ${{ runner.temp }}/gate-race-plan
+
+      - name: Download Go Race shard reports from this workflow run
+        uses: actions/download-artifact@v7
+        with:
+          pattern: verification-race-shard-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/gate-race-shards
+          merge-multiple: false
+
       - name: Download build report
         uses: actions/download-artifact@v7
         with:
@@ -508,6 +587,13 @@ jobs:
         with:
           name: ${{ needs.legacy.outputs.report_name }}
           path: ${{ runner.temp }}/gate-reports/legacy
+
+      - name: Aggregate and validate every Go Race shard
+        run: |
+          mkdir -p "$RUNNER_TEMP/gate-reports/race_shards"
+          python3 -B scripts/ci_race_benchmark.py aggregate-shards \
+            "$RUNNER_TEMP/gate-race-plan/plan.json" "$RUNNER_TEMP/gate-race-shards" \
+            3 "$VERIFY_MODE" "$RUNNER_TEMP/gate-reports/race_shards/verification-metrics.json"
 
       - name: Download candidate binary
         uses: actions/download-artifact@v7

@@ -204,7 +204,7 @@ def main():
     for flag in ('stages', 'logs', 'out', 'commit'):
         r.add_argument('--' + flag, required=True)
     r.add_argument('--mode', choices=['quick', 'docs', 'baseline', 'full'], required=True)
-    r.add_argument('--group', choices=['all', 'static', 'backend', 'race', 'build', 'api', 'browser', 'legacy'], default='all')
+    r.add_argument('--group', choices=['all', 'static', 'backend', 'race', 'race_shards', 'build', 'api', 'browser', 'legacy'], default='all')
     r.add_argument('--go-cache', default='unknown')
     r.add_argument('--pnpm-cache', default='unknown')
     args = parser.parse_args()

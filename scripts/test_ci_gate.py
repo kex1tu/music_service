@@ -16,9 +16,11 @@ RUN = '12345'
 
 
 def jobs():
-    needs = {'prepare': {'result': 'success', 'outputs': {'commit_sha': SHA, 'base_sha': BASE}}}
+    needs = {'prepare': {'result': 'success', 'outputs': {
+        'commit_sha': SHA, 'base_sha': BASE, 'race_plan_name': f'race-package-plan-{RUN}-1'}}}
     for group in GROUPS:
-        needs[group] = {'result': 'success', 'outputs': {'report_name': f'verification-metrics-{group}-{RUN}-1'}}
+        outputs = {} if group == 'race_shards' else {'report_name': f'verification-metrics-{group}-{RUN}-1'}
+        needs[group] = {'result': 'success', 'outputs': outputs}
     needs['build']['outputs'].update(commit_sha=SHA, binary_sha256=DIGEST, candidate_name=f'music-manager-candidate-{RUN}-1')
     needs['legacy']['outputs'].update(tested_candidate=f'music-manager-candidate-{RUN}-1', tested_sha256=DIGEST)
     return needs
@@ -30,11 +32,15 @@ def report(group, mode='baseline'):
         names.insert(0, 'full-test-prerequisites')
     data = dict(schema=1, group=group, mode=mode, commit=SHA, errors=[], go={}, playwright=None,
                 stages=[dict(name=name, status='PASS', seconds=1.0) for name in names])
-    if group in ('backend', 'race'):
+    if group in ('backend', 'race_shards'):
         key = 'go-tests' if group == 'backend' else 'go-race'
-        data['go'][key] = dict(all_packages_passed=True, build_failures=0, packages=[
-            dict(package='fixture/a', status='pass', no_test_files=False, cached=False),
-            dict(package='fixture/b', status='skip', no_test_files=True, cached=False)])
+        data['go'][key] = dict(all_packages_passed=True, build_failures=0,
+            fresh_package_count=1, cached_package_count=0,
+            packages=[
+                dict(package='fixture/a', status='pass', no_test_files=False, cached=False),
+                dict(package='fixture/b', status='skip', no_test_files=True, cached=False)],
+            tests=[dict(package='fixture/a', test='TestExample',
+                        attempts=[dict(status='pass', seconds=0.1)])])
     if group == 'browser':
         data['playwright'] = dict(expected=3, unexpected=0, skipped=0, flaky=0)
     return data
@@ -44,6 +50,9 @@ class GateTests(unittest.TestCase):
     def test_all_jobs_and_previous_successful_attempt(self):
         self.assertEqual(check_jobs(jobs(), SHA, RUN, 1)['binary_sha256'], DIGEST)
         self.assertEqual(check_jobs(jobs(), SHA, RUN, 2)['binary_sha256'], DIGEST)
+        current = jobs()
+        current['prepare']['outputs']['race_plan_name'] = f'race-package-plan-{RUN}-2'
+        self.assertEqual(check_jobs(current, SHA, RUN, 2)['binary_sha256'], DIGEST)
 
     def test_all_non_success_statuses(self):
         for group in ('prepare', *GROUPS):
@@ -67,6 +76,10 @@ class GateTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 data = jobs(); data['api']['outputs']['report_name'] = name
                 check_jobs(data, SHA, RUN, 1)
+
+        data = jobs(); data['prepare']['outputs']['race_plan_name'] = f'race-package-plan-{RUN}-2'
+        with self.assertRaises(ValueError):
+            check_jobs(data, SHA, RUN, 1)
 
     def test_candidate_metadata_and_legacy_proof(self):
         for group, key, value in [('prepare', 'commit_sha', BASE), ('prepare', 'base_sha', SHA),
@@ -104,16 +117,28 @@ class GateTests(unittest.TestCase):
                 check_report(data, 'backend', 'baseline', SHA)
 
     def test_go_missing_duplicate_failure_and_cached_race(self):
-        original = report('race')
+        original = report('race_shards')
         for key, value in [('packages', []), ('packages', original['go']['go-race']['packages'] * 2),
-                           ('all_packages_passed', False), ('build_failures', 1)]:
+                           ('all_packages_passed', False), ('build_failures', 1),
+                           ('cached_package_count', 1), ('fresh_package_count', 99)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 data = copy.deepcopy(original); data['go']['go-race'][key] = value
-                check_report(data, 'race', 'baseline', SHA)
+                check_report(data, 'race_shards', 'baseline', SHA)
         for key, value in [('status', 'fail'), ('status', 'skip'), ('cached', True)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 data = copy.deepcopy(original); data['go']['go-race']['packages'][0][key] = value
-                check_report(data, 'race', 'baseline', SHA)
+                check_report(data, 'race_shards', 'baseline', SHA)
+        data = copy.deepcopy(original); data['go']['go-race']['tests'][0]['attempts'][0]['status'] = 'fail'
+        with self.assertRaises(ValueError):
+            check_report(data, 'race_shards', 'baseline', SHA)
+
+    def test_race_shard_test_cannot_belong_to_no_test_package(self):
+        data = report('race_shards')
+        data['go']['go-race']['tests'].append(dict(
+            package='fixture/b', test='TestUnexpected',
+            attempts=[dict(status='pass', seconds=0.1)]))
+        with self.assertRaises(ValueError):
+            check_report(data, 'race_shards', 'baseline', SHA)
 
     def test_browser_nonzero_bad_counters_and_missing_full_requirement(self):
         for key, value in [('unexpected', 1), ('skipped', 1), ('flaky', 1), ('expected', 0), ('expected', True)]:

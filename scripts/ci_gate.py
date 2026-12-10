@@ -12,7 +12,8 @@ from pathlib import Path
 GROUPS = {
     'static': ('diff-check', 'secrets', 'go-vet', 'doccheck'),
     'backend': ('go-tests',),
-    'race': ('sandbox-tests', 'go-race'),
+    'race': ('sandbox-tests',),
+    'race_shards': ('go-race',),
     'build': ('production-build',),
     'api': ('api-types',),
     'browser': ('existing-browser-prerequisites', 'playwright'),
@@ -46,7 +47,11 @@ def check_jobs(needs, sha, run, attempt):
     prep = needs['prepare']['outputs']
     require(prep['commit_sha'] == sha and hex_value(prep['base_sha'], 40) and prep['base_sha'] != sha,
             'invalid prepared commit or base')
+    require(artifact_name(prep['race_plan_name'], 'race-package-plan', run, attempt),
+            'invalid Go Race package plan identity')
     for name in GROUPS:
+        if name == 'race_shards':
+            continue  # Matrix reports are validated together against the frozen package plan.
         outputs = needs[name]['outputs']
         require(artifact_name(outputs['report_name'], f'verification-metrics-{name}', run, attempt),
                 f'{name}: invalid report identity')
@@ -73,7 +78,7 @@ def check_report(data, group, mode, sha):
         seconds = row['seconds']
         require(row['status'] == 'PASS' and type(seconds) in (float, int) and
                 math.isfinite(seconds) and seconds >= 0, f'{group}: invalid stage result')
-    go_key = {'backend': 'go-tests', 'race': 'go-race'}.get(group)
+    go_key = {'backend': 'go-tests', 'race_shards': 'go-race'}.get(group)
     require(set(data['go']) == ({go_key} if go_key else set()), f'{group}: invalid Go inventory')
     if go_key:
         result = data['go'][go_key]
@@ -83,10 +88,29 @@ def check_report(data, group, mode, sha):
         names = [row['package'] for row in rows]
         require(bool(names) and len(names) == len(set(names)), f'{group}: empty or duplicate Go packages')
         for row in rows:
-            require(row['status'] == 'pass' or (row['status'] == 'skip' and row['no_test_files'] is True),
+            require(type(row['no_test_files']) is bool and
+                    (row['status'] == 'pass' or (row['status'] == 'skip' and row['no_test_files'] is True)),
                     f'{group}: unsuccessful Go package')
-            if group == 'race':
-                require(row['cached'] is False, 'race: cached result is not fresh evidence')
+            if group == 'race_shards':
+                require(row['cached'] is False, 'race shards: cached result is not fresh evidence')
+        if group == 'race_shards':
+            require(result['cached_package_count'] == 0 and
+                    result['fresh_package_count'] == sum(not row['no_test_files'] for row in rows),
+                    'race shards: incomplete fresh package accounting')
+            tests = result['tests']
+            require(isinstance(tests, list), 'race shards: invalid test inventory')
+            test_keys = [(row['package'], row['test']) for row in tests]
+            require(len(test_keys) == len(set(test_keys)), 'race shards: duplicate top-level test')
+            testable_packages = {row['package'] for row in rows if not row['no_test_files']}
+            for test in tests:
+                require(test['package'] in testable_packages and isinstance(test['test'], str) and
+                        isinstance(test['attempts'], list) and bool(test['attempts']),
+                        'race shards: invalid top-level test result')
+                for attempt in test['attempts']:
+                    seconds = attempt['seconds']
+                    require(attempt['status'] in ('pass', 'skip') and
+                            type(seconds) in (float, int) and math.isfinite(seconds) and seconds >= 0,
+                            'race shards: failed or malformed test attempt')
     if group == 'browser':
         counts = data['playwright']
         require(set(counts) == {'expected', 'unexpected', 'skipped', 'flaky'} and

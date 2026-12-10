@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Experimental race matrix only; does not satisfy the required CI gate."""
+"""Deterministic Go Race package sharding and fail-closed report aggregation."""
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -13,6 +14,7 @@ from pathlib import Path
 
 COUNTS = (2, 3, 4)
 PACKAGE = re.compile(r'[A-Za-z0-9._~+/-]+\Z')
+TEST_NAME = re.compile(r'(?:Test|Example|Fuzz)[A-Za-z0-9_]*\Z')
 
 
 def require(condition, message):
@@ -52,8 +54,11 @@ def partition(names, weights, count):
 
 def identity():
     sha = os.environ['GITHUB_SHA']
+    run = os.environ['GITHUB_RUN_ID']
+    attempt = int(os.environ['GITHUB_RUN_ATTEMPT'])
     require(re.fullmatch(r'[0-9a-f]{40}', sha) and subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() == sha, 'checkout identity mismatch')
-    return {'commit': sha, 'run': os.environ['GITHUB_RUN_ID'], 'attempt': int(os.environ['GITHUB_RUN_ATTEMPT'])}
+    require(run.isdecimal() and attempt > 0, 'invalid workflow run identity')
+    return {'commit': sha, 'run': run, 'attempt': attempt}
 
 
 def make_plan(names, weights, execution):
@@ -62,8 +67,12 @@ def make_plan(names, weights, execution):
             'matrix': {str(n): partition(names, weights, n) for n in COUNTS}}
 
 
-def validate_plan(plan, execution):
-    require(plan['schema'] == 1 and all(plan[k] == v for k, v in execution.items()), 'wrong plan identity')
+def validate_plan(plan, execution, allow_prior_attempt=False):
+    require(plan['schema'] == 1 and plan['commit'] == execution['commit'] and plan['run'] == execution['run'], 'wrong plan identity')
+    plan_attempt = plan['attempt']
+    require(type(plan_attempt) is int and plan_attempt > 0 and
+            (plan_attempt <= execution['attempt'] if allow_prior_attempt else plan_attempt == execution['attempt']),
+            'wrong plan attempt')
     names = inventory(plan['inventory'])
     require(set(plan['matrix']) == {str(n) for n in COUNTS}, 'wrong matrix')
     for n in COUNTS:
@@ -73,9 +82,17 @@ def validate_plan(plan, execution):
     return names
 
 
+def plan_digest(plan):
+    # The attempt is deliberately excluded: a partial GitHub rerun may reuse
+    # the same immutable plan and successful shard reports from earlier attempts.
+    payload = {key: value for key, value in plan.items() if key != 'attempt'}
+    encoded = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def run_shard(plan, count, index, execution, output):
     from ci_metrics import collect_go, decode
-    names = validate_plan(plan, execution)
+    names = validate_plan(plan, execution, allow_prior_attempt=True)
     require(current_inventory() == names, 'runner inventory mismatch')
     require(count in COUNTS and 0 <= index < count, 'invalid shard index')
     selected = plan['matrix'][str(count)][index]
@@ -91,8 +108,8 @@ def run_shard(plan, count, index, execution, output):
             decode(raw, sys.stderr)
         result = collect_go(raw, expected)
         report = {'schema': 1, **execution, 'count': count, 'index': index,
-                  'seconds': elapsed, 'exit_code': rc, 'cache': os.environ.get('VERIFY_GO_CACHE_HIT', 'unknown'),
-                  'result': result}
+                  'plan_sha256': plan_digest(plan), 'seconds': elapsed, 'exit_code': rc,
+                  'cache': os.environ.get('VERIFY_GO_CACHE_HIT', 'unknown'), 'result': result}
         write(output, report)
         require(rc == 0 and result['all_packages_passed'] is True and result['cached_package_count'] == 0,
                 'race shard failed or returned cached test results')
@@ -129,6 +146,109 @@ def aggregate(plan, reports, execution):
     return summary
 
 
+def aggregate_selected(plan, reports, execution, count, mode):
+    """Build the normal CI metrics report from the newest report per shard.
+
+    Earlier successful shards may be reused after a partial GitHub rerun, but
+    only within the same workflow run, commit and immutable package plan. For
+    a shard rerun, the highest attempt wins; a latest failed attempt blocks.
+    """
+    names = validate_plan(plan, execution, allow_prior_attempt=True)
+    require(type(count) is int and count in COUNTS and mode in ('baseline', 'full'),
+            'invalid integrated race configuration')
+    require(len(reports) >= count, 'missing race shard reports')
+    digest = plan_digest(plan)
+    latest = {}
+    for report in reports:
+        require(report['schema'] == 1 and report['commit'] == execution['commit'] and
+                report['run'] == execution['run'], 'foreign race shard report')
+        attempt = report['attempt']
+        require(type(attempt) is int and 0 < attempt <= execution['attempt'],
+                'future or invalid race shard attempt')
+        require(report['plan_sha256'] == digest, 'race shard package plan mismatch')
+        n, index = report['count'], report['index']
+        require(type(n) is int and n == count and type(index) is int and 0 <= index < count,
+                'unexpected race shard identity')
+        previous = latest.get(index)
+        if previous is not None:
+            require(previous['attempt'] != attempt, 'duplicate race shard report for one attempt')
+            if attempt < previous['attempt']:
+                continue
+        latest[index] = report
+    require(set(latest) == set(range(count)), 'missing race shard report')
+
+    package_rows, test_rows, cache_states = [], [], []
+    for index in range(count):
+        report = latest[index]
+        require(type(report['exit_code']) is int and report['exit_code'] == 0,
+                f'race shard {index}: command failed')
+        seconds = report['seconds']
+        require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds >= 0,
+                f'race shard {index}: invalid duration')
+        require(report['cache'] in ('true', 'false', 'unknown'),
+                f'race shard {index}: invalid cache state')
+        cache_states.append(report['cache'])
+        result = report['result']
+        require(result['all_packages_passed'] is True and result['build_failures'] == 0 and
+                result['cached_package_count'] == 0, f'race shard {index}: failed, incomplete or cached suite')
+        assigned = plan['matrix'][str(count)][index]
+        rows = result['packages']
+        package_names = [row['package'] for row in rows]
+        require(len(package_names) == len(set(package_names)) and
+                sorted(package_names) == sorted(assigned),
+                f'race shard {index}: missing, duplicate or unexpected package')
+        for row in rows:
+            require(row['cached'] is False and type(row['no_test_files']) is bool and
+                    (row['status'] == 'pass' or
+                     (row['status'] == 'skip' and row['no_test_files'] is True)),
+                    f'race shard {index}: unsuccessful package')
+            elapsed = row['seconds']
+            require(type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed >= 0,
+                    f'race shard {index}: invalid package duration')
+        require(type(result['fresh_package_count']) is int and
+                result['fresh_package_count'] == sum(not row['no_test_files'] for row in rows),
+                f'race shard {index}: incorrect fresh package count')
+        tests = result['tests']
+        require(isinstance(tests, list), f'race shard {index}: invalid test inventory')
+        local_tests = set()
+        testable_packages = {row['package'] for row in rows if not row['no_test_files']}
+        for test in tests:
+            key = (test['package'], test['test'])
+            require(key[0] in testable_packages and isinstance(key[1], str) and TEST_NAME.fullmatch(key[1]) and
+                    key not in local_tests, f'race shard {index}: invalid or duplicate top-level test')
+            local_tests.add(key)
+            attempts = test['attempts']
+            require(isinstance(attempts, list) and bool(attempts),
+                    f'race shard {index}: missing test attempts')
+            for item in attempts:
+                elapsed = item['seconds']
+                require(item['status'] in ('pass', 'skip') and
+                        type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed >= 0,
+                        f'race shard {index}: failed or malformed test attempt')
+        package_rows.extend(rows)
+        test_rows.extend(tests)
+
+    package_names = [row['package'] for row in package_rows]
+    require(len(package_names) == len(set(package_names)) and sorted(package_names) == names,
+            'aggregate race inventory is incomplete or duplicated')
+    test_keys = [(row['package'], row['test']) for row in test_rows]
+    require(len(test_keys) == len(set(test_keys)), 'aggregate race test inventory is duplicated')
+    cache = cache_states[0] if len(set(cache_states)) == 1 else 'unknown'
+    package_rows.sort(key=lambda row: row['package'])
+    test_rows.sort(key=lambda row: (row['package'], row['test']))
+    fresh = sum(not row['no_test_files'] for row in package_rows)
+    return {
+        'schema': 1, 'group': 'race_shards', 'mode': mode, 'commit': execution['commit'],
+        'cache': {'go': cache, 'pnpm': 'unknown'},
+        'stages': [{'name': 'go-race', 'status': 'PASS',
+                    'seconds': max(latest[i]['seconds'] for i in range(count))}],
+        'go': {'go-race': {'packages': package_rows, 'tests': test_rows,
+                           'build_failures': 0, 'fresh_package_count': fresh,
+                           'cached_package_count': 0, 'all_packages_passed': True}},
+        'playwright': None, 'errors': [],
+    }
+
+
 def job_metrics(jobs, execution, summary):
     from datetime import datetime
     def ts(s):
@@ -160,7 +280,9 @@ def read(path):
 
 
 def write(path, data):
-    Path(path).write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False)+'\n', encoding='utf-8')
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False)+'\n', encoding='utf-8')
 
 
 def main():
@@ -169,12 +291,18 @@ def main():
     p = sub.add_parser('plan'); p.add_argument('weights'); p.add_argument('output')
     p = sub.add_parser('run'); p.add_argument('plan'); p.add_argument('count', type=int); p.add_argument('index', type=int); p.add_argument('output')
     p = sub.add_parser('aggregate'); p.add_argument('plan'); p.add_argument('reports'); p.add_argument('jobs'); p.add_argument('output')
+    p = sub.add_parser('aggregate-shards')
+    p.add_argument('plan'); p.add_argument('reports'); p.add_argument('count', type=int)
+    p.add_argument('mode', choices=['baseline', 'full']); p.add_argument('output')
     args = parser.parse_args()
     execution = identity()
     if args.command == 'plan':
         write(args.output, make_plan(current_inventory(), read(args.weights)['weights'], execution))
     elif args.command == 'run':
         run_shard(read(args.plan), args.count, args.index, execution, args.output)
+    elif args.command == 'aggregate-shards':
+        reports = [read(path) for path in sorted(Path(args.reports).rglob('report.json'))]
+        write(args.output, aggregate_selected(read(args.plan), reports, execution, args.count, args.mode))
     else:
         summary = aggregate(read(args.plan), [read(p) for p in Path(args.reports).rglob('report.json')], execution)
         cache_states = {state for row in summary.values() for state in row['cache']}
