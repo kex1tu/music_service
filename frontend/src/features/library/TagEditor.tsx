@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -10,6 +10,7 @@ import { CatalogPanel } from './CatalogPanel'
 
 type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; label: string }
 type EditingCell = { path: string; field: EditField }
+const editorTabs = ['tags', 'cover', 'lyrics', 'catalog'] as const
 
 function safeTracks(tracks: TrackTags[] | null | undefined): TrackTags[] {
   return (tracks ?? []).filter((track) => Boolean(track.path))
@@ -27,6 +28,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   onMessage: (message: string) => void
 }) {
   const queryClient = useQueryClient()
+  const tabId = useId()
   const [selection, setSelection] = useState<RowSelectionState>({})
   const [sorting, setSorting] = useState<SortingState>([])
   const [drafts, setDrafts] = useState<Record<string, TrackTags>>({})
@@ -263,7 +265,20 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
           </div>
         })}</div>
       </div>
-      <div className="tag-editor-tabs" role="tablist" aria-label="Разделы редактора">{(['tags', 'cover', 'lyrics', 'catalog'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст', catalog: 'Каталог' })[tab]}</button>)}</div>
+      <div className="tag-editor-tabs" role="tablist" aria-label="Разделы редактора">{editorTabs.map((tab, index) => <button key={tab} id={`${tabId}-tab-${tab}`} type="button" role="tab" aria-selected={activeTab === tab} aria-controls={`${tabId}-panel-${tab}`} tabIndex={activeTab === tab ? 0 : -1} onClick={() => setActiveTab(tab)} onKeyDown={(event) => {
+        let next: number
+        switch (event.key) {
+          case 'ArrowRight': next = (index + 1) % editorTabs.length; break
+          case 'ArrowLeft': next = (index + editorTabs.length - 1) % editorTabs.length; break
+          case 'Home': next = 0; break
+          case 'End': next = editorTabs.length - 1; break
+          default: return
+        }
+        event.preventDefault()
+        setActiveTab(editorTabs[next]!)
+        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+      }}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст', catalog: 'Каталог' })[tab]}</button>)}</div>
+      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-tags`} aria-labelledby={`${tabId}-tab-tags`} hidden={activeTab !== 'tags'}>
       {activeTab === 'tags' && <div className="tag-editor-panel">
         <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : activeTrack ? nameFromPath(activeTrack.path ?? '') : 'Выберите дорожку'}</p><div className="tag-inspector-fields">{EDIT_FIELDS.map((key) => <label key={key}>{FIELD_LABELS[key]}<input value={selectedTracks.length ? selectedValue(selectedTracks, key) : fieldDisplay(activeTrack?.[key])} placeholder={hasMixedValues(selectedTracks, key) ? 'Смешанные значения' : undefined} onChange={(event) => {
           if (selectedTracks.length) applySelected((tracks) => tracks.map((track) => ({ ...track, [key]: parseField(key, event.target.value) })))
@@ -272,9 +287,10 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
         <div className="tag-bulk"><h3>Массовые действия</h3><p>Действуют только на выбранные строки.</p><label>Поле <select value={field} onChange={(event) => setField(event.target.value as EditField)}>{EDIT_FIELDS.map((key) => <option key={key} value={key}>{FIELD_LABELS[key]}</option>)}</select></label><label>Новое значение <input value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}/></label><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map((track) => ({ ...track, [field]: parseField(field, bulkValue) })))}>Применить значение</button><div className="tag-bulk-buttons"><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'upper'))}>ВЕРХНИЙ</button><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'lower'))}>нижний</button><button type="button" disabled={!selectedTracks.length || !TEXT_FIELDS.includes(field)} onClick={() => applySelected((tracks) => changeCase(tracks, field, 'title'))}>Каждое Слово</button><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map(cleanTrackMetadata))}>Очистить названия и feat.</button><label>Нумеровать <select value={numberField} onChange={(event) => setNumberField(event.target.value as 'track_number' | 'disc_number')}><option value="track_number">Дорожки</option><option value="disc_number">Диски</option></select></label><button type="button" disabled={!selectedTracks.length} onClick={() => applySelected((tracks) => tracks.map((track, index) => ({ ...track, [numberField]: index + 1 })))}>Нумеровать</button></div><label>Найти <input value={find} onChange={(event) => setFind(event.target.value)}/></label><label>Заменить <input value={replace} onChange={(event) => setReplace(event.target.value)}/></label><label className="tag-checkbox"><input type="checkbox" checked={regex} onChange={(event) => setRegex(event.target.checked)}/> Regex</label><button type="button" disabled={!selectedTracks.length || !find || !TEXT_FIELDS.includes(field)} onClick={() => { try { applySelected((tracks) => replaceInSelection(tracks, field, find, replace, regex)); setTransformError('') } catch { setTransformError('Некорректное регулярное выражение') } }}>Предпросмотр замены</button>{transformError && <p role="alert">{transformError}</p>}</div>
       </div>}
       {activeTab === 'tags' && <div className="tag-side-panel"><h3>Теги → имя файла</h3><p>Переименование выполняется отдельно после сохранения тегов. Папка не меняется.</p><label>Шаблон имени <input value={renamePattern} onChange={(event) => { setRenamePattern(event.target.value); setRenamePreview(null) }} placeholder="{track}. {title}"/></label><p>Поля: {'{track}'}, {'{disc}'}, {'{title}'}, {'{artist}'}, {'{album}'}</p><button type="button" disabled={!selectedTracks.length || pending || !renamePattern.trim() || renaming} onClick={() => void previewRename()}>Проверить переименование</button>{renamePreview && <><ul className="tag-rename-preview">{renamePreview.map((item) => <li key={item.current_path}>{nameFromPath(item.current_path)} → {nameFromPath(item.new_path)} · {item.status}{item.error ? `: ${item.error}` : ''}</li>)}</ul><button type="button" disabled={renamePreview.some((item) => item.status !== 'ok') || renaming} onClick={() => void confirmRename()}>{renaming ? 'Переименовываем…' : 'Подтвердить переименование'}</button></>}</div>}
-      {activeTab === 'cover' && <CoverPanel track={activeTrack} selectedCount={selectedPaths.length} cover={cover} onChoose={setCover} />}
-      <div hidden={activeTab !== 'lyrics'}><LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} /></div>
-      {activeTab === 'catalog' && <CatalogPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onApply={(updates) => { if (activeTrack?.path) setDrafts((current) => ({ ...current, [activeTrack.path!]: { ...(current[activeTrack.path!] ?? activeTrack), ...updates } })); setShowDiff(true) }} />}
+      </div>
+      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-cover`} aria-labelledby={`${tabId}-tab-cover`} hidden={activeTab !== 'cover'}>{activeTab === 'cover' && <CoverPanel track={activeTrack} selectedCount={selectedPaths.length} cover={cover} onChoose={setCover} />}</div>
+      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-lyrics`} aria-labelledby={`${tabId}-tab-lyrics`} hidden={activeTab !== 'lyrics'}><LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} /></div>
+      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-catalog`} aria-labelledby={`${tabId}-tab-catalog`} hidden={activeTab !== 'catalog'}>{activeTab === 'catalog' && <CatalogPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onApply={(updates) => { if (activeTrack?.path) setDrafts((current) => ({ ...current, [activeTrack.path!]: { ...(current[activeTrack.path!] ?? activeTrack), ...updates } })); setShowDiff(true) }} />}</div>
       <div className="tag-save-bar"><button type="button" onClick={() => setShowDiff((value) => !value)} disabled={!pendingTags}>Предпросмотр изменений</button><button type="button" onClick={() => { setDrafts({}); setCover(null); setShowDiff(false) }} disabled={!pendingTags}>Отменить черновик</button><button type="button" className="tag-save-primary" onClick={() => void saveSelected()} disabled={!pendingTags || !selectedPaths.length || saving}>{saving ? 'Сохраняем…' : 'Сохранить выбранные'}</button></div>
       {showDiff && <div className="tag-diff" aria-label="Предпросмотр изменений"><h3>Изменения до сохранения</h3>{changedPaths.length ? <ul>{changedPaths.map((changedPath) => <li key={changedPath}><strong>{nameFromPath(changedPath)}</strong>{EDIT_FIELDS.filter((key) => (byPath.get(changedPath)?.[key] ?? '') !== (drafts[changedPath]?.[key] ?? '')).map((key) => <span key={key}>{FIELD_LABELS[key]}: {fieldDisplay(byPath.get(changedPath)?.[key]) || '—'} → {fieldDisplay(drafts[changedPath]?.[key]) || '—'}</span>)}</li>)}</ul> : <p>Теги не менялись.</p>}{cover && <p>Новая обложка: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : 'выбранные дорожки'}</p>}</div>}
     </>}

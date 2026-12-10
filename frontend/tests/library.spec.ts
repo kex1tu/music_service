@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { expectControlsFit, expectActionReachable } from './fixtures/layout'
+import { expectNoAutomatedViolations } from './fixtures/accessibility'
 
 const folder = 'Artist %25/Album %2f'
 const track1 = `${folder}/01.mp3`
@@ -323,3 +324,57 @@ for (const failure of [404, 409, 500, 'network'] as const) {
     await expect(save).toBeDisabled()
   })
 }
+
+test('populated editor tabs support keyboard reflow, error recovery and preserve lyrics draft', async ({ page }) => {
+  test.setTimeout(90_000)
+  let attempts = 0
+  await page.route(/\/lyrics(?:\?|$)/, (route) => {
+    if (route.request().method() === 'POST') {
+      attempts++
+      return route.fulfill({ status: 500, json: { error: 'lyrics fixture failure' } })
+    }
+    return route.fulfill({ json: { track_path: track1, content: '', lyrics: '', kind: 'none', synced: false } })
+  })
+  await page.route('**/tags/cover?*', (route) => route.fulfill({ status: 404, json: { error: 'cover missing' } }))
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  const tags = page.getByRole('tab', { name: 'Правка' })
+  const cover = page.getByRole('tab', { name: 'Обложка' })
+  const lyrics = page.getByRole('tab', { name: 'Текст' })
+  const catalog = page.getByRole('tab', { name: 'Каталог' })
+  await tags.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(cover).toBeFocused()
+  await expect(cover).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: 'Обложка' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(lyrics).toBeFocused()
+  await expect(lyrics).toHaveAttribute('tabindex', '0')
+  await expect(tags).toHaveAttribute('tabindex', '-1')
+  const panel = page.getByRole('tabpanel', { name: 'Текст' })
+  const content = panel.getByRole('textbox', { name: 'Текст' })
+  const save = panel.getByRole('button', { name: 'Сохранить текст' })
+  await content.fill('Длинный черновик текста песни для проверки переполнения и сохранения')
+  await save.click()
+  await expect(page.getByRole('status')).toContainText('lyrics fixture failure')
+  await expect(save).toBeEnabled()
+  for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width === 630 ? 320 : 420 })
+    await expectControlsFit(panel, 'populated lyrics panel ' + width)
+    await expectActionReachable(save)
+    await expect(content).toHaveValue('Длинный черновик текста песни для проверки переполнения и сохранения')
+  }
+  await page.setViewportSize({ width: 390, height: 420 })
+  await expectNoAutomatedViolations(page)
+  await lyrics.click()
+  await page.keyboard.press('End')
+  await expect(catalog).toBeFocused()
+  await expect(catalog).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Home')
+  await expect(tags).toBeFocused()
+  await expect(tags).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(lyrics).toBeFocused()
+  await expect(content).toHaveValue('Длинный черновик текста песни для проверки переполнения и сохранения')
+  expect(attempts).toBe(1)
+})

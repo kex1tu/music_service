@@ -67,6 +67,7 @@
 .tag-grid-row input:not([type="checkbox"]) { min-height: 36px !important; }
 .tag-editor-tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid var(--border); padding-bottom: 7px; }
 .tag-editor-tabs button[aria-selected="true"] { background: #303942; border-color: #59697a; }
+.tag-tab-panel:not([hidden]) { display: grid; min-width: 0; gap: 14px; }
 .tag-editor-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; min-width: 0; }
 .tag-inspector, .tag-bulk, .tag-side-panel, .tag-diff { display: grid; align-content: start; gap: 11px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #0c0c0c; }
 .tag-inspector-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
