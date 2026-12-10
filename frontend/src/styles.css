@@ -283,8 +283,10 @@ a { color: inherit; }
 .ui-button:hover, .ui-icon-button:hover { background: #222; }
 .ui-button:active:not(:disabled) { transform: scale(.97); }
 .ui-button:disabled { border-color: #303030; background: #242424; color: #858585; cursor: default; }
-.ui-button--primary { border-color: var(--primary); background: var(--primary); color: #101010; font-weight: 650; }
-.ui-button--primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+/* Primary flips foreground polarity when disabled; change the background
+   in the same frame so enabling never exposes dark text on a dark fill. */
+.ui-button--primary { border-color: var(--primary); background: var(--primary); color: #101010; font-weight: 650; transition: transform var(--button-time) var(--button-ease), border-color var(--motion-fast); }
+.ui-button--primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .ui-button--ghost { border-color: transparent; background: transparent; }
 .ui-button--danger { color: var(--error); }
 .ui-button--compact { min-height: 32px; padding: 5px 9px; }

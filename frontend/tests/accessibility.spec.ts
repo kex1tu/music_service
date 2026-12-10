@@ -12,6 +12,53 @@ for (const section of ['account', 'downloads', 'soundcloud', 'library', 'audit',
   })
 }
 
+test('radar primary action keeps contrast when progress enables it with normal motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  let releaseProgress!: () => void
+  const gate = new Promise<void>((resolve) => { releaseProgress = resolve })
+  await page.route('**/api/radar/progress', async (route) => {
+    await gate
+    await route.fulfill({ json: {
+      is_running: false, current_index: 0, total_artists: 0, current_artist: '',
+      started_at: '', new_releases_found: 0, last_error: '',
+    } })
+  })
+
+  try {
+    await page.goto('/app/radar')
+    const scan = page.getByRole('button', { name: 'Сканировать всех' })
+    await expect(scan).toBeDisabled()
+    // A disabled primary must keep its disabled palette even under the pointer.
+    await scan.hover()
+    await expect(scan).toHaveCSS('background-color', 'rgb(36, 36, 36)')
+    await expect(scan).toHaveCSS('color', 'rgb(133, 133, 133)')
+    await page.mouse.move(0, 0)
+    await expectNoAutomatedViolations(page)
+
+    releaseProgress()
+    await expect(scan).toBeEnabled()
+    // Do not wait for a background animation to settle. This invariant also
+    // catches the old bug if axe happens to sample only the final frame.
+    const transitionProperties = await scan.evaluate((element) =>
+      getComputedStyle(element).transitionProperty.split(',').map((property) => property.trim()),
+    )
+    expect(transitionProperties).not.toContain('all')
+    expect(transitionProperties).not.toContain('background')
+    expect(transitionProperties).not.toContain('background-color')
+    expect(transitionProperties).toContain('transform')
+    expect(await scan.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [style.color, style.backgroundColor]
+    })).toEqual(['rgb(16, 16, 16)', 'rgb(224, 224, 224)'])
+    await expectNoAutomatedViolations(page)
+    await scan.hover()
+    await expect(scan).toHaveCSS('background-color', 'rgb(242, 242, 242)')
+    await expectNoAutomatedViolations(page)
+  } finally {
+    releaseProgress()
+  }
+})
+
 test('open dialog keeps focus inside and restores it on close', async ({ page }) => {
   await page.goto('/app/components')
   const trigger = page.getByRole('button', { name: 'Открыть диалог' })
