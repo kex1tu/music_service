@@ -273,3 +273,34 @@ PASS = указанное доказательство успешно выпол
 31: 28 PASS, 2 TEST GAP (новые тесты), 1 DEFECT. 12: 4 PASS, 4 TEST GAP, 4 MANUAL VERIFICATION. 41: 20 PASS, 17 TEST GAP, 4 MIGRATION GAP. Это предварительная классификация по текущим доказательствам, не утверждение о воспроизведении каждого оставшегося пробела. Шесть исключённых MVP ID: FR-DL-TOR-01 (stub), FR-PLAY-STREAM-01, FR-PLAY-01, FR-PLAY-02, FR-PLAY-LYR-01, FR-SEARCH-01 (отложены; legacy сохраняется). Не объявлять их PASS или применять исключение к обязательным FR.
 
 Решение владельца требуется по многорелизному редактору, приёму полного временного/backfill релиза через React, удалению обложек и файлов. Они не входят в перечень исключений; migration-plan §10 требует реализации либо явного пересмотра требований до переключения. KEX-15 может выделить техническую приёмку перенесённого scope, но не объявлять функциональную эквивалентность без разрешения. Остаток автоматизируемых TEST GAP и DEFECT выше не закрыт; приоритет contract mismatch, потеря/ошибка выбора источника, очередь/cleanup и файловые операции. Новые тесты требуют полного актуального CI. Без Codex, merge, production, KEX-16; Linear In Review. Финальное независимое read-only ревью только после закрытия существенных технических пробелов и зелёного HEAD.
+
+
+## Расширение L-плана — утверждено владельцем 2026-12-10
+
+Предыдущие таблицы сохраняются как исторический срез. Владелец разрешил реализацию четырёх обязательных MIGRATION GAP до переключения frontend, без изменения критериев, Codex, merge и production. KEX-16 не начинается.
+
+### Опубликованная реализация (ещё не приёмка)
+
+| ID | Коммит | Изменение / доказательство |
+|---|---|---|
+| N-P2-4 | 8e3651a | Разделены canonical и legacy backfill request; условия хешей решения цензуры уточнены; generated TS приведён в соответствие вручную, требуется генерация/diff в CI. |
+| FR-LIB-09 | bb5eae9 | Явное удаление выбранных MP3, literal MUSIC_DIR-only, журнал индекса, защита staging/соседних файлов; Go + Playwright (cancel, потеря ответа, reload). |
+| FR-LIB-06 | 9246321, 55177cf | Удаление APIC/sidecar, scope selected tracks или целая папка, подтверждение; raw ID3 frames/audio сохраняются, Go + Playwright. |
+| FR-LIB-03 | f21d31b | Многорелизный редактор физических папок, независимые drafts/selection/save, защита навигации, Playwright. |
+| FR-AUD-03 | be7b94a | React combined backfill editor, локальные и staged дорожки, проверка job/position/target, раздельные save/import, частичная приёмка, retry и reload остатка; Playwright. |
+| FR-DL-PREVIEW-01 | 62cc805 | Игнорирование stale audio callbacks, start/stop/error без автоматического выбора источника. |
+| FR-LIB-04 | 769c62f | Regex selected rows → diff → save → reload. |
+| FR-LIB-05 | e2f3b3c | Ручное соответствие Deezer 1:1, сохранение выбранной строки, reload. |
+| FR-AUD-SEARCH-01 | ed47f3e | Реальный SQLite audit index, positive/negative query обоих aliases. |
+| FR-AUD-ORG-01 | a45bb9f | Реальная пакетная реорганизация MP3/LRC/track JPG и очистка старых путей/индекса. |
+| FR-DL-01 | 9e3ac29 | Некорректный batch не создаёт задач, UI сохраняет ввод и показывает ошибку. |
+
+### Подтверждённая база и оставшаяся приёмка
+
+CI [48582985203](https://github.com/kex1tu/music_service/actions/runs/48582985203) на bcaad54: full 13/13, Playwright 134 passed, 0 failed/skipped/flaky. P1-1 (literal batch lyrics), N-P1-1 (ancestor deletion admission) и FR-LIB-FOLDER-01 подтверждены. FR-AUD-04: существующий TestCensorshipPauseResumeAndQuota подтверждает запрет вызова провайдера при исчерпанной квоте. FR-DL-04: существующие TestFullReleaseMatcher_IntroOrBonusMissing_Threshold85, TestFullReleaseMatcher_RejectWrongAlbum, TestFullReleaseMatcher_DurationMismatchReject и TestAutoSelectReleaseCoverageAndAmbiguity покрывают порог/отказ при превышении duration delta; точная граница 12/13 отдельно не доказана.
+
+31 замечание: 30 PASS на подтверждённой базе, N-P2-4 исправление опубликовано, но не принято. 12 критериев: 4 PASS, 4 TEST GAP, 4 MANUAL VERIFICATION до актуального CI. 41 FR: 22 PASS на подтверждённой базе, 15 TEST GAP (включая новые тесты, ожидающие CI), 4 MIGRATION GAP с опубликованными реализациями, ещё не принято. Не переносить PASS старого HEAD на новый автоматически.
+
+Остаток: FR-DL-03/05 browser manual binding/stale/reload; FR-DL-06 stream failure/version; FR-DL-07/08 cancel/retry/clear; FR-DL-10 UI replacement failure; FR-LIB-08 shared cover при canonical move (новый batch reorg проверяет track sidecar); FR-AUD-02/N-P2-4 актуальная генерация OpenAPI и CI. FR-LIB-03 реализован по физическим папкам: группировка по метаданным и обычные READY/all staging переходы в legacy остаются не подтверждёнными. FR-LIB-06 fail closed для неподдерживаемых ID3 flags/версий; не согласованное исключение. FR-AUD-03 recovery relocated draft после reload и потерянного ответа не полностью доказан. Требуется проверить состав sidecar и общие cover/folder изображения при FR-LIB-09. Не объявлять эти остатки закрытыми.
+
+Локальный checkout/toolchain недоступен: GitHub DNS, Go 1.26/pnpm; изменения выполнены через GitHub connector, проверка исполнения — Actions. Финальное независимое read-only ревью только после закрытия существенных остатков и зелёного CI на актуальном HEAD. KEX-15 In Review; merge, deploy, KEX-16 запрещены.
