@@ -304,3 +304,28 @@ CI [48582985203](https://github.com/kex1tu/music_service/actions/runs/4858298520
 Остаток: FR-DL-03/05 browser manual binding/stale/reload; FR-DL-06 stream failure/version; FR-DL-07/08 cancel/retry/clear; FR-DL-10 UI replacement failure; FR-LIB-08 shared cover при canonical move (новый batch reorg проверяет track sidecar); FR-AUD-02/N-P2-4 актуальная генерация OpenAPI и CI. FR-LIB-03 реализован по физическим папкам: группировка по метаданным и обычные READY/all staging переходы в legacy остаются не подтверждёнными. FR-LIB-06 fail closed для неподдерживаемых ID3 flags/версий; не согласованное исключение. FR-AUD-03 recovery relocated draft после reload и потерянного ответа не полностью доказан. Требуется проверить состав sidecar и общие cover/folder изображения при FR-LIB-09. Не объявлять эти остатки закрытыми.
 
 Локальный checkout/toolchain недоступен: GitHub DNS, Go 1.26/pnpm; изменения выполнены через GitHub connector, проверка исполнения — Actions. Финальное независимое read-only ревью только после закрытия существенных остатков и зелёного CI на актуальном HEAD. KEX-15 In Review; merge, deploy, KEX-16 запрещены.
+
+## Текущая проверка после расширения L-плана — 2026-12-10
+
+Предыдущие три матрицы — исторические доказательства, не текущая приёмка. [CI 48591394564](https://github.com/kex1tu/music_service/actions/runs/48591394564) на c540a99: 11/13 PASS; api-types FAIL; Playwright 139 PASS / 2 FAIL / 0 SKIP / 0 FLAKY. Go tests/race, doccheck и production build прошли на этом HEAD. Исправления 9c052f2 (regex accessible name), 160e464 (backfill editor сохраняет DOM при refetch) и 55096c7 (ограниченный вывод точного diff генерации, gate неизменён) опубликованы, результат исполнения ещё не подтверждён. d3b7865 добавляет отдельный release-assignment тест на ±12/13 секунд, включая неизменную соседнюю позицию. [CI 48595017935](https://github.com/kex1tu/music_service/actions/runs/48595017935) проверяет 55096c7, не последующие коммиты.
+
+| Матрица | Подтверждённая прежняя база | Текущие блокеры (не PASS) |
+|---|---|---|
+| 31 замечание | 30 PASS | N-P2-4 DEFECT: api-types FAIL; диагностический diff ещё не получен |
+| 12 критериев | 4 PASS, 4 TEST GAP, 4 MANUAL VERIFICATION | Поведенческие регрессии regex и backfill: fixes pending; полная эквивалентность/восстановление/безопасность не подтверждены |
+| 41 FR | 22 PASS, 15 TEST GAP, 4 MIGRATION GAP | Четыре migration-пункта частично реализованы, ни один не принят полностью; новые доказательства требуют текущего CI |
+
+| Остаток | Классификация и точная проверка |
+|---|---|
+| FR-DL-03/05 | TEST GAP: ручной binding, stale, reload, выбор позиции backfill |
+| FR-DL-04 | TEST GAP: d3b7865 ждёт исполнения. EvaluateTrackDurationBoundary уже проверяет отдельную оценку; текущий порог max(12 s, 8%) для длинных треков шире исторического текста DL-04, алгоритм не менялся |
+| FR-DL-06/07/08/10 | TEST GAP: stream failure, replacement failure, cancel/retry/clear, сохранение исходника и UI recovery |
+| FR-LIB-03 | MIGRATION GAP: многопапочный редактор есть, metadata grouping отсутствует; SelectedJobPanel обычный READY и «В теги всё» ведут в legacy |
+| FR-LIB-06/09 | MIGRATION GAP, implementation pending acceptance: проверить unsupported ID3 fail closed, сохранение всех не-APIC фреймов, полный sidecar набор, невыбранные MP3 и общую обложку |
+| FR-LIB-08 | TEST GAP: общий cover.jpg при canonical reorg, не только track JPG |
+| FR-AUD-03 | DEFECT/MIGRATION GAP: partial progress в WeakMap теряется после reload; relocated retry использует исходный ResolvedTrack вместо отправленного draft. Нельзя автоматически повторять неизвестный результат по предположительному destination path. Требуется безопасное восстановление по подтверждённой сервером идентичности и регрессия lost response/reload |
+| FR-AUD-02 / N-P2-4 | DEFECT: получить реальный generation diff, исправить generated types и проверить Go/TS контракт |
+| FR-LIB-04, FR-LIB-05, FR-AUD-SEARCH-01, FR-AUD-ORG-01, FR-DL-01 | Реализация/тесты опубликованы; regex fix pending CI; положительные старые проверки не переносить автоматически |
+| Ручная приёмка | NOT VERIFIED, прежний чек-лист без изменений; исключения только шесть ранее согласованных MVP ID |
+
+Локальная среда не позволяет исполнить полный checkout/toolchain; проверка через Actions. Не начинать независимое ревью до полного зелёного CI на актуальном HEAD и устранения существенных пробелов. Linear In Review, PR открыт; merge, deploy, переключение frontend и KEX-16 запрещены.
