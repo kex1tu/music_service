@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { expectNoAutomatedViolations } from './fixtures/accessibility'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 
 const summary = {
   total_tracks: 20,
@@ -210,6 +211,7 @@ test('incomplete album queues only confirmed missing positions', async ({
 test('censorship shows evidence and saves decision through separate endpoint', async ({
   page,
 }) => {
+  test.setTimeout(90_000)
   let decision: unknown = null
   let storedDecision = 'cleared'
   let storedNote = ''
@@ -344,6 +346,8 @@ test('censorship shows evidence and saves decision through separate endpoint', a
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'censorship width ' + width).toBe(0)
     await expect(referenceAudio).toBeVisible()
+    await expectControlsFit(page.locator('main'), 'censorship ' + width)
+    await expectActionReachable(page.getByRole('button', { name: 'Слушать фрагмент 1' }))
   }
   await page
     .getByRole('combobox', { name: 'Решение' })
@@ -721,8 +725,8 @@ const categoryFixtures = [
     json: [{ path: longAuditPath, current_genre: 'Рок', canonical_genre: 'Rock' }], heading: 'Неанглийские жанры' },
   { id: 'tags', endpoint: '**/api/audit/tag-issues?*',
     json: { issues: [{ id: 1, file_path: longAuditPath, title: 'Track', artist: 'Artist', album: 'Album',
-      issues: ['Проверка'], severity: 'info', proposed: { title: 'Track', artist: 'Artist', album: 'Album' } }],
-      total_count: 1 }, heading: 'Проблемы тегов' },
+      issues: ['Проверка'], severity: 'safe_autofix', tag_version: 'fixture-version', proposed: { title: 'Track', artist: 'Artist', album: 'Album' } }],
+      total_count: 1, safe_count: 1 }, heading: 'Проблемы тегов' },
   { id: 'artists', endpoint: '**/files/audit/artist-conflicts',
     json: [{ path: longAuditPath, name: 'Artist', album_artist: false,
       choices: [{ id: 1, name: 'Artist' + 'LongName'.repeat(15) }] }], heading: 'Конфликты исполнителей' },
@@ -731,6 +735,7 @@ const categoryFixtures = [
 
 for (const fixture of categoryFixtures) {
   test('audit category ' + fixture.id + ' fits all target widths', async ({ page }) => {
+    test.setTimeout(90_000)
     if (fixture.endpoint) await page.route(fixture.endpoint, (route) => route.fulfill({ json: fixture.json }))
     for (const kind of ['lyrics', 'covers']) {
       await page.route('**/api/audit/missing-' + kind + '/progress', (route) =>
@@ -747,6 +752,9 @@ for (const fixture of categoryFixtures) {
           category ? category.scrollWidth - category.clientWidth : 0]
       })
       expect(overflow, fixture.id + ' width ' + width).toEqual([0, 0])
+      const category = page.locator('.audit-category')
+      await expectControlsFit(category, fixture.id + ' ' + width)
+      await expectActionReachable(category.locator('button:visible:enabled').first())
     }
   })
 }

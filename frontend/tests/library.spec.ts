@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 
 const folder = 'Artist %25/Album %2f'
 const track1 = `${folder}/01.mp3`
@@ -83,6 +84,7 @@ test('external lyrics stay a separate draft and use a literal path', async ({ pa
 })
 
 test('library and tag grid have no horizontal overflow on target widths', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
   await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '2')
   for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
@@ -93,6 +95,8 @@ test('library and tag grid have no horizontal overflow on target widths', async 
       grid: document.querySelector<HTMLElement>('.tag-grid-scroll')!.scrollWidth - document.querySelector<HTMLElement>('.tag-grid-scroll')!.clientWidth,
     }))
     expect(overflow, `width ${width}`).toEqual({ page: 0, library: 0, grid: 0 })
+    await expectControlsFit(page.locator('.library-page'), 'library ' + width)
+    await expectActionReachable(page.getByRole('button', { name: 'Редактировать Название 01.mp3' }))
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`library-${width}.png`), fullPage: true })
   }
 })

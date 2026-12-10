@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectDialogFocusTrap, expectNoAutomatedViolations } from './fixtures/accessibility'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 
 const release = (id: number, status = 'new') => ({
   id, title: 'Release ' + id, artist_name: 'Artist / % 1', clean_artist_name: 'artist', clean_title: 'release ' + id,
@@ -250,6 +251,10 @@ for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {
       }))
       expect(overflow.document).toBeLessThanOrEqual(1)
       expect(overflow.containers.every((x) => x <= 1)).toBe(true)
+      const dialog = page.getByRole('dialog')
+      const scope = await dialog.isVisible() ? dialog : page.locator('.radar-page')
+      await expectControlsFit(scope, 'radar ' + width)
+      await expectActionReachable(scope.locator('button:visible:enabled').first())
     }
     await assertWidth()
     await page.getByRole('button', { name: 'Список', exact: true }).click()
