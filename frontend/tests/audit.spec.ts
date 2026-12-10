@@ -500,9 +500,13 @@ test('paths show loading and partial errors, update global count, and require co
   await expect(page.getByText('Artist/one.mp3', { exact: true })).toHaveCount(0)
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить все' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /частично выполнено.*Конфликт пути/ })).toBeVisible()
+  const category = page.locator('.audit-category')
+  await expect(category).toHaveAttribute('aria-busy', 'false')
+  const result = category.locator('.audit-message')
+  await expect(result).toHaveAttribute('role', 'status')
+  await expect(result).toContainText(/частично выполнено.*Конфликт пути/)
   await expectNoAutomatedViolations(page)
-  expect(actions).toHaveLength(2)
+  expect(actions).toEqual([{ path: 'Artist/one.mp3', overwrite: false }, 'batch'])
 })
 
 test('audit list exposes HTTP 500 as an alert and recovers after reload', async ({ page }) => {
@@ -744,6 +748,9 @@ for (const fixture of categoryFixtures) {
     await page.goto('/app/audit/' + fixture.id)
     await expect(page.getByRole('heading', { name: fixture.heading, exact: true })).toBeVisible()
     if (fixture.id !== 'maintenance') await expect(page.locator('.audit-row').first()).toBeVisible()
+    const category = page.locator('.audit-category')
+    // These destructive actions must stay disabled until a choice is made.
+    // Exercise that prerequisite at each viewport, not a permanently disabled button.
     for (const width of auditWidths) {
       await page.setViewportSize({ width, height: 900 })
       const overflow = await page.evaluate(() => {
@@ -752,9 +759,25 @@ for (const fixture of categoryFixtures) {
           category ? category.scrollWidth - category.clientWidth : 0]
       })
       expect(overflow, fixture.id + ' width ' + width).toEqual([0, 0])
-      const category = page.locator('.audit-category')
       await expectControlsFit(category, fixture.id + ' ' + width)
-      await expectActionReachable(category.locator('button:visible:enabled').first())
+      if (fixture.id === 'duplicates') {
+        const action = category.getByRole('button', { name: 'Удалить выбранные дубликаты' })
+        const choices = category.getByRole('radio')
+        if (width === auditWidths[0]) await expect(action).toBeDisabled()
+        await choices.nth(auditWidths.indexOf(width) % 2).check()
+        await expectControlsFit(category, fixture.id + ' selected ' + width)
+        await expectActionReachable(action)
+      } else if (fixture.id === 'artists') {
+        const action = category.getByRole('button', { name: 'Применить', exact: true })
+        const choice = category.getByRole('combobox')
+        await choice.selectOption('')
+        await expect(action).toBeDisabled()
+        await choice.selectOption('1')
+        await expectControlsFit(category, fixture.id + ' selected ' + width)
+        await expectActionReachable(action)
+      } else {
+        await expectActionReachable(category.locator('button:visible:enabled').first())
+      }
     }
   })
 }
