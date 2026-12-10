@@ -52,6 +52,8 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const [renamePreview, setRenamePreview] = useState<{ current_path: string; new_path: string; status: 'ok' | 'conflict' | 'error'; error?: string }[] | null>(null)
   const [renameItems, setRenameItems] = useState<{ current_path: string; new_name: string }[]>([])
   const [renaming, setRenaming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const deletingRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const cancelBlurRef = useRef(false)
 
@@ -88,7 +90,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const pendingCell = Boolean(editing && editValue !== fieldDisplay(draftByPath.get(editing.path)?.[editing.field]))
   const pending = pendingTags || pendingCell || lyricsDirty
 
-  useEffect(() => onDirtyChange(pending), [onDirtyChange, pending])
+  useEffect(() => onDirtyChange(pending || deleting || saving || renaming), [onDirtyChange, pending, deleting, saving, renaming])
   useEffect(() => {
     if (!activeTrackPath && originals[0]?.path) setActiveTrackPath(originals[0].path)
   }, [activeTrackPath, originals])
@@ -155,7 +157,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const saveMutation = useMutation({ mutationFn: (body: { tracks: TrackTags[]; cover?: { scope: 'tracks' | 'release'; base64?: string; url?: string } }) => libraryApi.save(body) })
 
   async function saveSelected() {
-    if (saving || !selectedTracks.length) return
+    if (saving || deletingRef.current || renaming || !selectedTracks.length) return
     const changed = selectedTracks.filter((track) => track.path && (changedPaths.includes(track.path) || cover !== null))
     if (!changed.length) { onMessage('У выбранных дорожек нет изменений.'); return }
     if (cover?.scope === 'release' && (selectedPaths.length !== trackItems.length || changed.length !== trackItems.length || changed.length > 100)) {
@@ -211,7 +213,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   }
 
   async function previewRename() {
-    if (!selectedTracks.length || pending) return
+    if (!selectedTracks.length || pending || deletingRef.current || saving || renaming) return
     const items = selectedTracks.map((track) => ({ current_path: track.path!, new_name: fileNameFromTags(track, renamePattern) }))
     if (items.some((item) => !item.new_name)) { onMessage('Шаблон дал пустое имя для одной из дорожек.'); return }
     const result = await libraryApi.renamePreview(items)
@@ -222,7 +224,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
 
   async function confirmRename() {
     const currentItems = selectedTracks.map((track) => ({ current_path: track.path!, new_name: fileNameFromTags(track, renamePattern) }))
-    if (pending || !renamePreview?.length || renamePreview.some((item) => item.status !== 'ok') || JSON.stringify(currentItems) !== JSON.stringify(renameItems) || !window.confirm('Переименовать выбранные MP3 и связанные файлы?')) return
+    if (pending || deletingRef.current || saving || renaming || !renamePreview?.length || renamePreview.some((item) => item.status !== 'ok') || JSON.stringify(currentItems) !== JSON.stringify(renameItems) || !window.confirm('Переименовать выбранные MP3 и связанные файлы?')) return
     setRenaming(true)
     const result = await libraryApi.rename(renameItems)
     setRenaming(false)
@@ -235,11 +237,47 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['library', 'listing', path] }), queryClient.invalidateQueries({ queryKey: ['library', 'tags', path] })])
   }
 
+  async function deleteSelected() {
+    if (pending || saving || renaming || deletingRef.current || !selectedPaths.length) return
+    const paths = [...selectedPaths]
+    if (!window.confirm(`Удалить выбранные MP3 и принадлежащие им сопутствующие файлы?\n${paths.join('\n')}`)) return
+    deletingRef.current = true
+    setDeleting(true)
+    setSelection({})
+    setRenamePreview(null)
+    setRenameItems([])
+    onMessage('Удаляем выбранные файлы…')
+    try {
+      const result = await libraryApi.deleteFiles(paths)
+      if (!result.ok) {
+        onMessage(`Удаление не подтверждено: ${result.error.message}. Проверьте обновлённый список перед повтором.`)
+      } else {
+        const deleted = new Set(result.data.deleted_paths ?? [])
+        const failed = paths.filter((p) => !deleted.has(p))
+        if (!result.data.success || failed.length || deleted.size !== paths.length) {
+          onMessage(`Удалено подтверждённых файлов: ${paths.length - failed.length}. Не подтверждено: ${failed.join(', ') || 'неожиданный ответ сервера'}. Проверьте обновлённый список.`)
+        } else {
+          onMessage(`Удалено файлов: ${paths.length}`)
+        }
+      }
+    } finally {
+      // A lost response may have changed the filesystem. Never retry
+      // automatically or keep the destructive selection after the request.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['library'] }),
+        queryClient.invalidateQueries({ queryKey: ['audit'] }),
+      ])
+      setActiveTrackPath(null)
+      deletingRef.current = false
+      setDeleting(false)
+    }
+  }
+
   const activeTrack = draftByPath.get(activeTrackPath ?? undefined) ?? null
   const activeHidden = Boolean(activeTrackPath && !visiblePaths.has(activeTrackPath))
 
-  return <section className="tag-editor" aria-labelledby="tag-editor-title">
-    <div className="library-subhead"><div><h2 id="tag-editor-title">Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className="tag-editor-actions"><button type="button" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button><button type="button" onClick={() => setSelection({})}>Снять выбор</button></div></div>
+  return <section className="tag-editor" aria-labelledby="tag-editor-title" aria-busy={deleting} inert={deleting}>
+    <div className="library-subhead"><div><h2 id="tag-editor-title">Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className="tag-editor-actions"><button type="button" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button><button type="button" onClick={() => setSelection({})}>Снять выбор</button><button type="button" disabled={!selectedPaths.length || pending || saving || renaming || deleting} onClick={() => void deleteSelected()}>Удалить выбранные файлы</button></div></div>
     {tagsQuery.isPending && <p className="library-state">Читаем ID3…</p>}
     {activeHidden && <p className="library-state" role="status">Активная дорожка скрыта фильтром. Инспектор и вкладки всё ещё относятся к {nameFromPath(activeTrackPath ?? '')}.</p>}
     {tagsQuery.data && !tagsQuery.data.ok && <p role="alert" className="library-state">Не удалось прочитать теги: {tagsQuery.data.error.message}</p>}

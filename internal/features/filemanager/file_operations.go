@@ -14,12 +14,33 @@ import (
 
 // DeleteFile удаляет файл или каталог, очищая сопутствующие файлы и записи SQLite.
 func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteResponse, error) {
+	return s.deleteFile(ctx, relPath, false)
+}
+
+// libraryFiles is the explicit React mode: exact MUSIC_DIR MP3 paths, never
+// a decoded fallback, staging path, directory or alias of another path.
+func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles bool) (*DeleteResponse, error) {
 	trimmed := strings.TrimSpace(relPath)
 	if trimmed == "" || trimmed == "." || trimmed == "/" {
 		return nil, ErrInvalidPath
 	}
 
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	var fullPath string
+	var isTmp bool
+	var err error
+	if libraryFiles {
+		if s.musicSandbox == nil {
+			return nil, ErrSandboxViolation
+		}
+		fullPath, err = s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
+		if err == nil {
+			if actual, relErr := s.musicSandbox.ToRelative(fullPath); relErr != nil || actual != relPath || !strings.EqualFold(filepath.Ext(actual), ".mp3") {
+				return nil, ErrInvalidPath
+			}
+		}
+	} else {
+		fullPath, isTmp, err = s.ResolvePath(relPath)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +51,7 @@ func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteRespon
 
 	// The encoded form was already checked by ResolvePath. Prefer the exact
 	// filesystem spelling if it exists, for example a directory named A%20B.
-	if !isTmp && strings.Contains(trimmed, "%") {
+	if !libraryFiles && !isTmp && strings.Contains(trimmed, "%") {
 		literal, literalErr := s.musicSandbox.Resolve(trimmed, false, sandbox.LiteralPath)
 		if literalErr != nil {
 			return nil, literalErr
@@ -43,11 +64,18 @@ func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteRespon
 	}
 
 	st, err := safefs.Stat(fullPath)
+	if libraryFiles {
+		st, err = safefs.Lstat(fullPath)
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, ErrFileNotFound
 		}
 		return nil, err
+	}
+
+	if libraryFiles && !st.Mode().IsRegular() {
+		return nil, ErrInvalidPath
 	}
 
 	var deletedTracks int64
@@ -63,6 +91,51 @@ func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteRespon
 			} else if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
 				return err
 			}
+		}
+		if libraryFiles {
+			current, err := safefs.Lstat(fullPath)
+			if err != nil {
+				return err
+			}
+			if !current.Mode().IsRegular() || !os.SameFile(st, current) {
+				return errors.New("selected file changed; refresh the library")
+			}
+			entries, err := safefs.ReadDir(filepath.Dir(fullPath))
+			if err != nil {
+				return err
+			}
+			name := filepath.Base(fullPath)
+			stem := strings.TrimSuffix(name, filepath.Ext(name))
+			shared := false
+			for _, entry := range entries {
+				other := entry.Name()
+				if other != name && strings.EqualFold(filepath.Ext(other), ".mp3") && strings.EqualFold(strings.TrimSuffix(other, filepath.Ext(other)), stem) {
+					shared = true
+					break
+				}
+			}
+			if err := safefs.Remove(fullPath); err != nil {
+				return err
+			}
+			if shared {
+				return nil
+			}
+			var failures []error
+			base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
+			for _, suffix := range []string{".lrc", ".txt", ".jpg"} {
+				// Album artwork must not be deleted as a track companion.
+				if suffix == ".jpg" && strings.EqualFold(stem, "cover") {
+					continue
+				}
+				companion, err := s.musicSandbox.Resolve(base+suffix, false, sandbox.LiteralPath)
+				if err == nil {
+					err = safefs.Remove(companion)
+				}
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					failures = append(failures, err)
+				}
+			}
+			return errors.Join(failures...)
 		}
 		if st.IsDir() {
 			return safefs.RemoveAll(fullPath)
@@ -117,6 +190,10 @@ func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteRespon
 
 // DeleteBatch выполняет пакетное удаление файлов или каталогов.
 func (s *Service) DeleteBatch(ctx context.Context, relPaths []string) (*DeleteResponse, error) {
+	return s.deleteBatch(ctx, relPaths, false)
+}
+
+func (s *Service) deleteBatch(ctx context.Context, relPaths []string, libraryFiles bool) (*DeleteResponse, error) {
 	if len(relPaths) == 0 {
 		return nil, ErrInvalidPath
 	}
@@ -126,7 +203,7 @@ func (s *Service) DeleteBatch(ctx context.Context, relPaths []string) (*DeleteRe
 	var failedPaths []string
 
 	for _, p := range relPaths {
-		res, err := s.DeleteFile(ctx, p)
+		res, err := s.deleteFile(ctx, p, libraryFiles)
 		if err != nil {
 			failedPaths = append(failedPaths, p)
 			continue

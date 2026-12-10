@@ -4696,6 +4696,8 @@ export interface paths {
                     path?: string;
                     /** @description Резервный параметр пути для одиночного удаления */
                     file?: string;
+                    /** @description Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging. */
+                    library_files?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -9944,6 +9946,8 @@ export interface paths {
                     path?: string;
                     /** @description Резервный параметр пути для одиночного удаления */
                     file?: string;
+                    /** @description Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging. */
+                    library_files?: boolean;
                 };
                 header?: never;
                 path?: never;

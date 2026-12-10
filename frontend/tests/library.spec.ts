@@ -440,3 +440,46 @@ test('directory search pages preserve literal empty folder navigation and browse
   await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
 })
+
+test('delete requires exact selected paths and never retries a lost response', async ({ page }) => {
+  const calls: unknown[] = []
+  let current = [...tracks]
+  await page.route(/\/files(?:\?|$)/, async (route) => {
+    const url = new URL(route.request().url())
+    if (route.request().method() === 'DELETE') {
+      expect(url.searchParams.get('library_files')).toBe('true')
+      const body = route.request().postDataJSON()
+      calls.push(body)
+      expect(body).toEqual({ paths: [track1] })
+      current = current.filter((track) => track.path !== track1)
+      return route.abort('failed')
+    }
+    const path = url.searchParams.get('path') ?? ''
+    return route.fulfill({ json: {
+      current_path: path, parent_path: '', breadcrumbs: [{ name: path, path }],
+      items: current.map((track) => ({ name: track.path.split('/').pop(), path: track.path, type: 'file', is_dir: false, size: 3200000, title: track.title, artist: track.artist })),
+      total_directories: 0, total_files: current.length,
+    } })
+  })
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  const remove = page.getByRole('button', { name: 'Удалить выбранные файлы' })
+  await expect(remove).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain(track1)
+    expect(dialog.message()).not.toContain(track2)
+    await dialog.dismiss()
+  })
+  await remove.click()
+  expect(calls).toHaveLength(0)
+  page.once('dialog', (dialog) => dialog.accept())
+  await remove.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Удаление не подтверждено' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
+  await expect(remove).toBeDisabled()
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
+  expect(calls).toEqual([{ paths: [track1] }])
+})
