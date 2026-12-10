@@ -161,8 +161,11 @@ exit 94
     def git(self, *args):
         subprocess.run(['git', *args], cwd=self.repo, env=self.env, check=True, stdout=subprocess.DEVNULL)
 
-    def verify(self, mode='baseline', **env):
-        return subprocess.run(['bash','scripts/verify.sh', mode,'--base','HEAD'], cwd=self.repo,
+    def verify(self, mode='baseline', group=None, **env):
+        args = ['bash','scripts/verify.sh', mode,'--base','HEAD']
+        if group is not None:
+            args += ['--group', group]
+        return subprocess.run(args, cwd=self.repo,
                               env=dict(self.env, **env), text=True, capture_output=True, timeout=30)
 
     def test_baseline_metrics_all_12_checks_and_no_raw_output(self):
@@ -198,6 +201,52 @@ exit 94
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('RESULT full: 13 passed, 0 failed/blocked', result.stdout)
         self.assertEqual(len(json.loads((self.root/'report.json').read_text())['stages']), 13)
+
+    def test_groups_partition_canonical_inventory(self):
+        groups = {
+            'static': ['diff-check', 'secrets', 'go-vet', 'doccheck'],
+            'backend': ['go-tests'], 'race': ['sandbox-tests', 'go-race'],
+            'build': ['production-build'], 'api': ['api-types'],
+            'browser': ['existing-browser-prerequisites', 'playwright'],
+            'legacy': ['legacy-duplicates'],
+        }
+        for mode in ('baseline', 'full'):
+            with self.subTest(mode=mode):
+                whole_path = self.root / (mode + '-whole.json')
+                whole = self.verify(mode, VERIFY_METRICS_FILE=str(whole_path))
+                self.assertEqual(whole.returncode, 0, whole.stdout+whole.stderr)
+                report = json.loads(whole_path.read_text())
+                self.assertEqual(report['group'], 'all')
+                expected = [row['name'] for row in report['stages']]
+                actual = []
+                for group, names in groups.items():
+                    with self.subTest(group=group):
+                        path = self.root / (mode + '-' + group + '.json')
+                        result = self.verify(mode, group, VERIFY_METRICS_FILE=str(path))
+                        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+                        self.assertIn(f'RESULT {mode} group={group} (partial):', result.stdout)
+                        self.assertNotIn(f'RESULT {mode}:', result.stdout)
+                        data = json.loads(path.read_text())
+                        self.assertEqual(data['group'], group)
+                        stages = [row['name'] for row in data['stages']]
+                        group_expected = (['full-test-prerequisites'] + names
+                                          if mode == 'full' and group == 'browser' else names)
+                        self.assertEqual(stages, group_expected)
+                        self.assertTrue(all(row['status'] == 'PASS' for row in data['stages']))
+                        actual.extend(stages)
+                self.assertEqual(sorted(actual), sorted(expected))
+                self.assertEqual(len(actual), len(set(actual)))
+
+    def test_group_failure_and_invalid_arguments(self):
+        failed = self.verify('baseline', 'race', MOCK_RACE_FAIL='1')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('FAIL  go-race (exit 8', failed.stdout)
+        self.assertIn('RESULT baseline group=race (partial): 1 passed, 1 failed/blocked', failed.stdout)
+        for mode, group in [('baseline', 'all'), ('full', 'unknown'), ('docs', 'static'), ('quick', 'api')]:
+            with self.subTest(mode=mode, group=group):
+                result = self.verify(mode, group, VERIFY_METRICS_FILE='')
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn('RESULT', result.stdout)
 
     def test_stale_report_rejected(self):
         (self.root/'report.json').write_text('{}')

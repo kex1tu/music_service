@@ -139,7 +139,7 @@ def cache_state(value):
 def report(args):
     if not re.fullmatch(r'[0-9a-f]{40}', args.commit):
         raise ValueError('invalid commit SHA')
-    data = {'schema': 1, 'commit': args.commit, 'mode': args.mode,
+    data = {'schema': 1, 'commit': args.commit, 'mode': args.mode, 'group': args.group,
             'cache': {'go': cache_state(args.go_cache), 'pnpm': cache_state(args.pnpm_cache)},
             'stages': collect_stages(args.stages), 'go': {}, 'playwright': None, 'errors': []}
     for name in ('go-tests', 'go-race'):
@@ -204,6 +204,7 @@ def main():
     for flag in ('stages', 'logs', 'out', 'commit'):
         r.add_argument('--' + flag, required=True)
     r.add_argument('--mode', choices=['quick', 'docs', 'baseline', 'full'], required=True)
+    r.add_argument('--group', choices=['all', 'static', 'backend', 'race', 'build', 'api', 'browser', 'legacy'], default='all')
     r.add_argument('--go-cache', default='unknown')
     r.add_argument('--pnpm-cache', default='unknown')
     args = parser.parse_args()
