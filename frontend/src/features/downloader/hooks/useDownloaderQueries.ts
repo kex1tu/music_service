@@ -346,7 +346,7 @@ export type BackfillEditorImport = {
   jobId: string
   targetAlbumPath: string
   selected: TrackTags[]
-  retryRelocated?: boolean
+
 }
 
 export function getRelocatedImportPaths(queryClient: QueryClient, jobId: string): string[] {
@@ -394,7 +394,7 @@ export function useDirectImportMutation() {
           }
           editorDrafts.set(draft.path, draft)
         }
-        if (!editorDrafts.size && !editor.retryRelocated) return { ok: false, message: 'Выберите скачанные дорожки' }
+        if (!editorDrafts.size) return { ok: false, message: 'Выберите скачанные дорожки' }
       }
       const readyTracks = editor
         ? allReady.filter((track) => track.converted_path && editorDrafts.has(normalizeStagedTrackPath(track.converted_path, jobId, track.track_number)))
@@ -443,7 +443,7 @@ export function useDirectImportMutation() {
         }
       }
       for (const [key, info] of currentProgress.relocated) {
-        if (!tracksByKey.has(key) && (!editor || editor.retryRelocated)) {
+        if (!tracksByKey.has(key) && !editor) {
           relocatedEntries.push({
             track: info.track,
             stagedKey: key,
@@ -485,7 +485,7 @@ export function useDirectImportMutation() {
             const track = tracksByKey.get(origKey) ?? currentProgress.relocated.get(origKey)?.track
             if (track) {
               currentProgress.pending.delete(origKey)
-              currentProgress.relocated.set(origKey, {
+              if (!isBackfill) currentProgress.relocated.set(origKey, {
                 destinationPath: tr.destination_path,
                 destinationDir: destinationDir ?? '',
                 track,
@@ -599,7 +599,7 @@ export function useDirectImportMutation() {
         return { ok: false, message: batchErrors[0]! }
       }
 
-      if (currentProgress.pending.size > 0 || currentProgress.relocated.size > 0) {
+      if (currentProgress.pending.size > 0 || (!isBackfill && currentProgress.relocated.size > 0)) {
         await invalidate(jobId)
         return { ok: false, message: 'Не все дорожки перенесены. Повторите импорт или проверьте файлы в медиатеке.' }
       }

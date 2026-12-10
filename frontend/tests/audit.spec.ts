@@ -921,58 +921,89 @@ test('censorship run controls recover across category navigation and reload', as
   expect(controls).toEqual(['pause', 'resume', 'cancel', 'retry'])
 })
 
-test('combined backfill editor imports only confirmed staged position, preserves local and reloads remaining', async ({ page }) => {
-  const jobId = 'backfill-test'
-  const album = 'Artist %25/Album %2f'
-  const local = { path: album + '/01.mp3', title: 'Local', artist: 'Artist', album: 'Album', disc_number: 1, track_number: 1 }
-  const first = { path: 'tmp_downloads/' + jobId + '/converted/02.mp3', title: 'New 2', artist: 'Artist', album: 'Album', disc_number: 1, track_number: 2 }
-  const second = { ...first, path: 'tmp_downloads/' + jobId + '/converted/03.mp3', title: 'New 3', track_number: 3 }
-  let remaining = [first, second]
-  const requests: string[][] = []
-  let cleanupCalls = 0
-  let fail = true
-  const job = { id: jobId, status: 'PARTIAL_READY', is_backfill: true, target_album_path: album, tracks: [] }
+test('backfill restores a moved track by server audio identity after a lost response and reload', async ({ page }) => {
+  const jobId = 'backfill-recovery'
+  const album = 'Artist/Release'
+  const identity = 'audio-sha256-v1:' + '2'.repeat(64)
+  const local = { path: album + '/01.mp3', title: 'Local', artist: 'Artist', album: 'Release', disc_number: 1, track_number: 1, audio_identity: 'audio-sha256-v1:' + '1'.repeat(64) }
+  const stagedPath = 'tmp_downloads/' + jobId + '/converted/02.mp3'
+  const movedPath = album + '/02.mp3'
+  const staged = { path: stagedPath, title: 'Downloaded 2', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 2, audio_identity: identity }
+  let moved = { ...staged, path: movedPath, title: 'Original 2' }
+  let stagedTracks = [staged]
+  let importCalls = 0
+  let saveCalls = 0
+  let finishCalls = 0
+  const job = {
+    id: jobId,
+    status: 'PARTIAL_READY',
+    is_backfill: true,
+    target_album_path: album,
+    tracks: [{ track_id: 'track-2', title: 'Downloaded 2', track_number: 2, disc_number: 1, converted_path: stagedPath, status: 'ready' }],
+  }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
   await page.route('**/downloads/' + jobId, (route) => route.fulfill({ json: job }))
-  await page.route('**/downloads/' + jobId + '/tracks', (route) => route.fulfill({ json: { job_id: jobId, is_backfill: true, target_album_path: album, album: 'Album', album_artist: 'Artist', tracks: remaining.map((track) => ({ ...track, track_id: track.path, converted_path: track.path, status: 'ready' })) } }))
-  await page.route('**/api/audit/incomplete-albums/editor-data?*', (route) => {
-    const q = new URL(route.request().url()).searchParams
-    expect(q.get('path')).toBe(album)
-    expect(q.get('job_id')).toBe(jobId)
-    return route.fulfill({ json: { album: {}, tracks: [local, ...remaining], source_dir: album, job_ids: [jobId], cover_path: '', has_cover: false, missing_count: 2, backfilled_count: remaining.length } })
-  })
-  await page.route('**/tags/batch', (route) => {
-    const body = route.request().postDataJSON() as { target_album_path: string; tracks: { path: string; title: string; track_number: number }[] }
+  await page.route('**/downloads/' + jobId + '/tracks', (route) => route.fulfill({
+    json: { job_id: jobId, is_backfill: true, target_album_path: album, album: 'Release', album_artist: 'Artist',
+      tracks: stagedTracks.map((track) => ({ ...track, track_id: 'track-2', converted_path: track.path, status: 'ready' })) },
+  }))
+  await page.route('**/api/audit/incomplete-albums/editor-data?*', (route) => route.fulfill({
+    json: { album: {}, tracks: [local, ...(stagedTracks.length ? stagedTracks : [moved])], source_dir: album, job_ids: [jobId],
+      cover_path: '', has_cover: false, missing_count: 1, backfilled_count: 0 },
+  }))
+  await page.route('**/tags/batch', async (route) => {
+    importCalls++
+    const body = route.request().postDataJSON() as { target_album_path: string; tracks: { path: string; title: string }[] }
     expect(body.target_album_path).toBe(album)
-    expect(body.tracks).toMatchObject([{ path: first.path, title: 'Edited 2', track_number: 2 }])
-    requests.push(body.tracks.map((track) => track.path))
-    if (fail) {
-      fail = false
-      return route.fulfill({ json: { success: false, track_results: [{ source_path: first.path, status: 'missing' }] } })
-    }
-    remaining = [second]
-    return route.fulfill({ json: { success: true, track_results: [{ source_path: first.path, status: 'moved', destination_path: album + '/02.mp3' }] } })
+    expect(body.tracks).toMatchObject([{ path: stagedPath, title: 'Edited 2' }])
+    moved = { ...staged, path: movedPath, title: 'Original 2' }
+    stagedTracks = []
+    await route.abort('failed')
   })
-  await page.route('**/downloads/' + jobId + '?imported=true', (route) => { cleanupCalls++; return route.fulfill({ json: { status: 'deleted', job_id: jobId } }) })
+  await page.route('**/tags/batch-edit', async (route) => {
+    saveCalls++
+    const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
+    expect(body.tracks).toMatchObject([{ path: movedPath, title: 'Edited 2' }])
+    moved = { ...moved, title: 'Edited 2' }
+    return route.fulfill({ json: { success: true, track_results: [{ path: movedPath, status: 'saved' }] } })
+  })
+  await page.route('**/downloads/' + jobId + '?imported=true', (route) => {
+    finishCalls++
+    return route.fulfill({ json: { status: 'deleted', job_id: jobId } })
+  })
+
   await page.goto('/app/library/backfill?job=' + jobId)
   await expect(page.getByRole('heading', { name: 'Редактор полного релиза' })).toBeVisible()
-  await expect(page.getByText('В медиатеке · 1.1 · ' + local.path, { exact: true })).toBeVisible()
-  const row = page.locator('details').filter({ hasText: first.path })
-  await row.locator('summary').click()
-  await row.getByRole('checkbox').check()
-  await row.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited 2')
-  const importButton = page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' })
+  const stagedRow = page.locator('details').filter({ hasText: stagedPath })
+  await stagedRow.locator('summary').click()
+  await stagedRow.getByRole('checkbox').check()
+  await stagedRow.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited 2')
+  await page.waitForFunction(({ jobId, identity }) => {
+    const raw = localStorage.getItem('music-service:backfill-recovery:v1:' + jobId)
+    if (!raw) return false
+    const state = JSON.parse(raw)
+    return state.identities?.includes(identity) && state.drafts?.[identity]?.title === 'Edited 2'
+  }, { jobId, identity })
   page.once('dialog', (dialog) => dialog.accept())
-  await importButton.click()
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Импорт не завершён' })).toBeVisible()
-  await expect(row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+  expect(importCalls).toBe(1)
+  expect(finishCalls).toBe(0)
+
   page.once('dialog', (dialog) => dialog.accept())
-  await importButton.click()
-  await expect(page.getByRole('status').filter({ hasText: 'Импортировано: 1' })).toBeVisible()
-  expect(requests).toEqual([[first.path], [first.path]])
-  expect(cleanupCalls).toBe(0)
   await page.reload()
-  await expect(page.getByText('Скачан · 1.3 · ' + second.path, { exact: true })).toBeVisible()
-  await expect(page.getByText('Скачан · 1.2 · ' + first.path, { exact: true })).toHaveCount(0)
-  await expect(page.getByText('В медиатеке · 1.1 · ' + local.path, { exact: true })).toBeVisible()
+  const movedRow = page.locator('details').filter({ hasText: movedPath })
+  await expect(movedRow).toBeVisible()
+  await movedRow.locator('summary').click()
+  await expect(movedRow.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toHaveCount(0)
+  await movedRow.getByRole('checkbox').check()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Сохранить выбранные локальные (1)' }).click()
+  await expect.poll(() => saveCalls).toBe(1)
+  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Завершить дозагрузку' }).click()
+  await expect.poll(() => finishCalls).toBe(1)
+  expect(importCalls).toBe(1)
 })
