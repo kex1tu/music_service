@@ -987,3 +987,24 @@ func TestDownloader_FinishImportRetainsUnselectedTracks(t *testing.T) {
 		t.Fatalf("finished job still in SQLite: %+v, %v", job, err)
 	}
 }
+
+func TestDownloader_InvalidBatchDoesNotCreatePartialJobs(t *testing.T) {
+	env, mod := setupTestModule(t)
+	mod.Service().PauseQueue()
+	req := downloader.CreateBatchJobRequest{
+		URLs: []string{"https://www.youtube.com/watch?v=video111111", "https://example.invalid/not-allowed"},
+		Source: "auto",
+	}
+	resp := env.PostJSON("/downloads/batch", req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid batch: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	if len(mod.Service().GetAllJobs()) != 0 {
+		t.Fatal("invalid batch partially enqueued")
+	}
+	var count int
+	if err := env.DB.Conn().QueryRow("SELECT count(*) FROM download_jobs").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("invalid batch persisted jobs: %d %v", count, err)
+	}
+}

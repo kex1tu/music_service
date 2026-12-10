@@ -712,3 +712,25 @@ test('populated preflight remains operable in zoom-equivalent viewports and enla
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
+
+test('invalid batch shows rejection without clearing input or adding a job', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  let calls = 0
+  await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0, total_tracks: 0, completed_tracks: 0, overall_progress: 0, is_paused: false } }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: [] }))
+  await page.route('**/downloads/batch', (route) => {
+    calls++
+    expect(route.request().postDataJSON()).toMatchObject({ urls: ['https://www.youtube.com/watch?v=video111111', 'https://example.invalid/not-allowed'] })
+    return route.fulfill({ status: 400, json: { error: 'Домен не разрешён' } })
+  })
+  await page.goto('/app/downloads')
+  await page.getByRole('button', { name: 'Список', exact: true }).click()
+  const input = page.getByLabel('Список ссылок для пакетного скачивания')
+  const batch = 'https://www.youtube.com/watch?v=video111111\nhttps://example.invalid/not-allowed'
+  await input.fill(batch)
+  await page.getByRole('button', { name: /Добавить в очередь/ }).click()
+  await expect(page.getByRole('alert')).toContainText('Домен не разрешён')
+  await expect(input).toHaveValue(batch)
+  expect(calls).toBe(1)
+  await expect(page.getByText('Поставлено в очередь задач:', { exact: false })).toHaveCount(0)
+})
