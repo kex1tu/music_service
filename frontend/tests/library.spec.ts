@@ -176,3 +176,150 @@ test('filtering keeps the active track identity explicit', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Активная дорожка скрыта фильтром')
   await expect(page.getByRole('status')).toContainText('01.mp3')
 })
+
+test('late tag save acknowledges only the submitted draft and reload reads saved tags', async ({ page }) => {
+  let persisted = tracks.map((track) => ({ ...track }))
+  const titles: string[] = []
+  let releaseFirst!: () => void
+  const gate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: {
+    album: {}, tracks: persisted, source_dir: folder, cover_path: null, has_cover: false,
+  } }))
+  await page.route('**/tags/batch-edit', async (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    titles.push(body.tracks[0].title)
+    if (titles.length === 1) await gate
+    persisted = persisted.map((track) => body.tracks.find((item) => item.path === track.path) ?? track)
+    await route.fulfill({ json: { success: true, track_results: body.tracks.map((track) => ({ path: track.path, status: 'saved' })) } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  const cell = page.getByRole('button', { name: 'Редактировать Название 01.mp3' })
+  const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+  async function edit(title: string) {
+    await cell.click()
+    await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  await edit('Submitted')
+  await save.click()
+  try {
+    await expect.poll(() => titles).toEqual(['Submitted'])
+    await edit('Newer draft')
+    await expect(cell).toContainText('Newer draft')
+    await expect(save).toBeDisabled()
+  } finally { releaseFirst() }
+  await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
+  await expect(cell).toContainText('Newer draft')
+  await expect(save).toBeEnabled()
+  expect(titles).toEqual(['Submitted'])
+  await save.click()
+  await expect.poll(() => titles).toEqual(['Submitted', 'Newer draft'])
+  await expect(save).toBeDisabled()
+  await expect(cell).toContainText('Newer draft')
+  await page.reload()
+  await expect(cell).toContainText('Newer draft')
+  expect(new URL(page.url()).searchParams.get('path')).toBe(folder)
+  expect(titles).toEqual(['Submitted', 'Newer draft'])
+})
+
+test('late lyrics save and search cannot overwrite a newer draft', async ({ page }) => {
+  let persisted = ''
+  const writes: string[] = []
+  let releaseFirst!: () => void
+  const saveGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  let releaseSearch!: () => void
+  const searchGate = new Promise<void>((resolve) => { releaseSearch = resolve })
+  let searchStarted = false
+  await page.route(/\/lyrics(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { content: string; track_path: string; kind: string }
+      expect(body.track_path).toBe(track1)
+      writes.push(body.content)
+      if (writes.length === 1) await saveGate
+      persisted = body.content
+      return route.fulfill({ json: { success: true } })
+    }
+    return route.fulfill({ json: { track_path: track1, content: persisted, lyrics: persisted, kind: persisted ? 'lrc' : 'none', synced: Boolean(persisted) } })
+  })
+  await page.route('**/lyrics/search?*', async (route) => {
+    searchStarted = true
+    await searchGate
+    return route.fulfill({ json: { content: 'Old search result', synced: true } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('tab', { name: 'Текст' }).click()
+  const text = page.getByRole('textbox', { name: 'Текст' })
+  const save = page.getByRole('button', { name: 'Сохранить текст' })
+  const search = page.getByRole('button', { name: 'Найти текст' })
+  await page.getByRole('combobox', { name: 'Формат' }).selectOption('lrc')
+  await text.fill('Submitted lyrics')
+  await save.click()
+  try {
+    await expect.poll(() => writes).toEqual(['Submitted lyrics'])
+    await text.fill('New lyrics draft')
+    await expect(save).toBeDisabled()
+  } finally { releaseFirst() }
+  await expect(page.getByRole('status')).toContainText('Текст сохранён')
+  await expect(text).toHaveValue('New lyrics draft')
+  await expect(save).toBeEnabled()
+  await search.click()
+  try {
+    await expect.poll(() => searchStarted).toBe(true)
+    await text.fill('Latest typed lyrics')
+  } finally { releaseSearch() }
+  await expect(search).toBeEnabled()
+  await expect(text).toHaveValue('Latest typed lyrics')
+  await page.getByRole('tab', { name: 'Правка' }).click()
+  await page.getByRole('tab', { name: 'Текст' }).click()
+  await expect(text).toHaveValue('Latest typed lyrics')
+  await save.click()
+  await expect.poll(() => writes).toEqual(['Submitted lyrics', 'Latest typed lyrics'])
+  await expect(save).toBeDisabled()
+  await expect(text).toHaveValue('Latest typed lyrics')
+})
+
+for (const failure of [404, 409, 500, 'network'] as const) {
+  test(`library tag draft survives ${failure} and explicit retry writes once`, async ({ page }) => {
+    let calls = 0
+    const requests: unknown[] = []
+    const message = failure === 'network' ? 'Сервер недоступен' : `fixture ${failure}`
+    let persisted = tracks.map((track) => ({ ...track }))
+    await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: {
+      album: {}, tracks: persisted, source_dir: folder, cover_path: null, has_cover: false,
+    } }))
+    await page.route('**/tags/batch-edit', async (route) => {
+      const body = route.request().postDataJSON() as { tracks: typeof tracks }
+      requests.push(body)
+      calls++
+      if (calls === 1) {
+        if (failure === 'network') return route.abort('failed')
+        return route.fulfill({ status: failure, json: { error: message } })
+      }
+      persisted = persisted.map((track) => body.tracks.find((item) => item.path === track.path) ?? track)
+      return route.fulfill({ json: { success: true, track_results: body.tracks.map((track) => ({ path: track.path, status: 'saved' })) } })
+    })
+    await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+    const selected = page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })
+    const cell = page.getByRole('button', { name: 'Редактировать Название 01.mp3' })
+    const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+    await selected.check()
+    await cell.click()
+    await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill('Retained draft')
+    await page.keyboard.press('Enter')
+    await save.click()
+    await expect(page.getByRole('status')).toContainText('Сохранено: 0. Ошибки: ' + message)
+    await expect(save).toBeEnabled()
+    await expect(cell).toContainText('Retained draft')
+    await page.getByRole('tab', { name: 'Текст' }).click()
+    await page.getByRole('tab', { name: 'Правка' }).click()
+    await expect(cell).toContainText('Retained draft')
+    await expect(selected).toBeChecked()
+    expect(calls).toBe(1)
+    await save.click()
+    await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
+    expect(calls).toBe(2)
+    expect(requests[0]).toEqual(requests[1])
+    await expect(save).toBeDisabled()
+  })
+}

@@ -161,6 +161,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
     }
     setSaving(true)
     const savedPaths = new Set<string>()
+    const submittedByPath = new Map(changed.map((track) => [track.path, track]))
     const failures: string[] = []
     const coverPayload = cover ? { scope: cover.scope, base64: cover.base64, url: cover.url } : undefined
     for (let index = 0; index < changed.length; index += 100) {
@@ -174,14 +175,15 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
       if (result.data.cover_error) failures.push(result.data.cover_error)
     }
     if (savedPaths.size) {
-      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedPaths.has(key))))
+      // A late save acknowledgement must not discard edits made after submission.
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([key, draft]) => !savedPaths.has(key) || draft !== submittedByPath.get(key))))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['library', 'tags', path] }),
         queryClient.invalidateQueries({ queryKey: ['library', 'listing', path] }),
         ...(cover ? [queryClient.invalidateQueries({ queryKey: ['library', 'cover'] })] : []),
       ])
     }
-    if (!failures.length) setCover(null)
+    if (!failures.length) setCover((current) => current === cover ? null : current)
     setSaving(false)
     setShowDiff(Boolean(failures.length))
     onMessage(failures.length ? `Сохранено: ${savedPaths.size}. Ошибки: ${failures.join('; ')}` : `Сохранено дорожек: ${savedPaths.size}`)
