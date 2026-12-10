@@ -7,6 +7,7 @@ import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, type EditField } f
 import { canEditStaging, readStagedJob, stagedPath, validJobId, type StagedJob, type StagedRow } from './stagingModel'
 
 type Draft = { row: StagedRow; tags: TrackTags }
+type GroupDefaults = { label: string; album: string | undefined; album_artist: string | undefined }
 const groupFields = ['album', 'album_artist', 'year', 'genre', 'disc_total'] as const
 const urlForJob = (id: string) => '/library/backfill?job=' + encodeURIComponent(id)
 
@@ -14,12 +15,13 @@ export function StagingEditor() {
   const [params] = useSearchParams()
   const all = params.get('all') === '1'
   const job = params.get('job') ?? ''
-  return <Editor key={all ? 'all' : job} all={all} jobId={job}/>
+  return <Editor key={all ? 'all' : 'job:' + job} all={all} jobId={job}/>
 }
 
 function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const qc = useQueryClient()
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [defaults, setDefaults] = useState<Record<string, GroupDefaults>>({})
   const [chosen, setChosen] = useState<Record<string, string>>({})
   const [covers, setCovers] = useState<Record<string, CoverChoice | null>>({})
   const [blocked, setBlocked] = useState<Record<string, string>>({})
@@ -28,7 +30,7 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const busyRef = useRef(false)
   const valid = all || validJobId(jobId)
   const query = useQuery({
-    queryKey: ['staging-editor', all ? 'all' : jobId], enabled: valid, retry: false, refetchOnMount: 'always',
+    queryKey: ['staging-editor', all ? 'all' : 'job', jobId], enabled: valid, retry: false, refetchOnMount: 'always',
     queryFn: async ({ signal }) => {
       let ids = [jobId]
       if (all) {
@@ -54,6 +56,19 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const rows = jobs.flatMap((job) => job.rows)
   const groups = new Map<string, StagedRow[]>()
   for (const row of rows) groups.set(row.group, [...(groups.get(row.group) ?? []), row])
+  // Match legacy release grouping: one spelling of album/album artist per
+  // group, while single tracks retain individual album titles. Remember the
+  // initial spelling when the first row is removed by a partial import.
+  useEffect(() => {
+    if (!query.data) return
+    setDefaults((current) => {
+      const next = { ...current }
+      for (const { rows } of query.data.results) for (const row of rows) {
+        next[row.group] ??= { label: row.label, album: row.tags.album, album_artist: row.tags.album_artist }
+      }
+      return next
+    })
+  }, [query.data])
   const isStale = (row: StagedRow) => Boolean(drafts[row.path] && drafts[row.path].row.identity !== row.identity)
   const selected = rows.filter((row) => chosen[row.path] === row.identity && !blocked[row.jobId] && !isStale(row))
   const dirty = Object.keys(drafts).length > 0 || Object.values(covers).some(Boolean)
@@ -74,14 +89,18 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     return () => window.removeEventListener('beforeunload', guard)
   }, [dirty])
   const available = valid && Boolean(query.data) && !query.isFetching && !query.isError && !busy
-  const tagsFor = (row: StagedRow) => drafts[row.path]?.tags ?? row.tags
+  function defaultTags(row: StagedRow): TrackTags {
+    const first = defaults[row.group] ?? groups.get(row.group)?.[0]?.tags ?? row.tags
+    return { ...row.tags, album: row.single ? row.tags.album : first.album, album_artist: first.album_artist }
+  }
+  const tagsFor = (row: StagedRow) => drafts[row.path]?.tags ?? defaultTags(row)
   function edit(items: StagedRow[], field: EditField, input: string) {
     if (!available || busyRef.current) return
     setDrafts((current) => {
       const next = { ...current }
       for (const row of items) {
         if (blocked[row.jobId] || (current[row.path] && current[row.path].row.identity !== row.identity)) continue
-        next[row.path] = { row, tags: { ...(current[row.path]?.tags ?? row.tags), [field]: parseField(field, input) } }
+        next[row.path] = { row, tags: { ...(current[row.path]?.tags ?? defaultTags(row)), [field]: parseField(field, input) } }
       }
       return next
     })
@@ -150,7 +169,10 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
               complete = false
               if (outcomes.length !== members.length) uncertain[id] = 'Неполный или неоднозначный ответ импорта.'
               if (result.data.error) failed.push(result.data.error)
-              else if (members.every(({ row }) => saved.has(row.path))) failed.push(id + ': сервер не подтвердил завершение')
+              else if (members.every(({ row }) => saved.has(row.path))) {
+                uncertain[id] = 'Сервер не подтвердил завершение.'
+                failed.push(id + ': ' + uncertain[id])
+              }
             }
             if (uncertain[id]) break
           }
@@ -174,7 +196,7 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
       try { await refresh() } finally { busyRef.current = false; setBusy(false) }
     }
   }
-  return <section className="library-page" aria-labelledby="staging-title">
+  return <section className="library-page staging-editor" aria-labelledby="staging-title">
     <header className="library-heading"><div><p className="library-kicker">Загрузки</p><h1 id="staging-title">Редактор скачанных релизов</h1></div><Link to={all ? '/downloads' : '/downloads?job=' + encodeURIComponent(jobId)}>К очереди</Link></header>
     {!valid && <p role="alert">Некорректная задача.</p>}
     {query.isFetching && <p role="status">Загружаем актуальные дорожки…</p>}
@@ -186,8 +208,8 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     {[...groups.entries()].map(([key, group]) => {
       const eligible = group.filter((row) => !blocked[row.jobId] && !isStale(row))
       const picked = selected.filter((row) => row.group === key)
-      return <section key={key} className="tag-side-panel" aria-label={group[0].label}>
-        <h2>{group[0].label} · {group.length}</h2>
+      return <section key={key} className="tag-side-panel" aria-label={defaults[key]?.label ?? group[0].label}>
+        <h2>{defaults[key]?.label ?? group[0].label} · {group.length}</h2>
         <fieldset disabled={!available || !eligible.length}><legend>Метаданные релиза</legend>
           <label><input type="checkbox" checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label>
           <div className="tag-inspector-fields">{groupFields.map((field) => <label key={field}>{FIELD_LABELS[field]} (весь релиз)<input value={eligible.length && eligible.every((row) => fieldDisplay(tagsFor(row)[field]) === fieldDisplay(tagsFor(eligible[0])[field])) ? fieldDisplay(tagsFor(eligible[0])[field]) : ''} onChange={(event) => edit(eligible, field, event.target.value)}/></label>)}</div>
