@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test'
+import { mockEmptyApp } from './fixtures/emptyApp'
+
+const alpha = 'job-alpha'
+const beta = 'job-beta'
+const backfill = 'job-backfill'
+const pathFor = (id: string, n: number) => `tmp_downloads/${id}/converted/${n}.mp3`
+function track(id: string, n: number, title: string, album: string, artist = 'Artist') {
+  return { track_id: id + '-' + n, track_number: n, disc_number: 1, title, artist, album, album_artist: artist,
+    duration: 180, audio_source_url: 'https://soundcloud.com/artist/' + title, converted_path: `${id}/converted/${n}.mp3`, status: 'ready' }
+}
+type TestTrack = ReturnType<typeof track>
+type Submitted = { source_dir: string; reorganize: boolean; cover_base64?: string; tracks: { path: string; title: string; album: string; genre?: string }[] }
+
+async function mockStaging(page: Page) {
+  await mockEmptyApp(page)
+  const files: Record<string, TestTrack[]> = {
+    [alpha]: [track(alpha, 1, 'First', 'Alpha'), track(alpha, 2, 'Second', 'Beta')],
+    [beta]: [track(beta, 1, 'Third', 'alpha', 'ARTIST'), track(beta, 2, 'Solo', 'Singles')],
+  }
+  const deleted = new Set<string>()
+  const jobs = [alpha, beta, backfill, 'job-replacement', 'job-active'].map((id) => ({
+    id, status: id === beta ? 'PARTIAL_READY' : id === 'job-active' ? 'DOWNLOADING' : 'READY',
+    source: 'soundcloud', url: 'https://soundcloud.com/artist/' + id, progress: 100, current_step: 'Готово',
+    total_tracks: 2, completed_tracks: 2, is_backfill: id === backfill, is_redownload: id === 'job-replacement',
+    target_album_path: id === backfill ? 'Existing/Album' : undefined,
+    album_title: id, artist_name: 'Artist', created_at: '2026-12-01T12:00:00Z', tracks: [],
+  }))
+  const payloads: Submitted[] = []
+  const finished: string[] = []
+  let failPath = ''
+  let relocated = false
+  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: jobs.filter((job) => !deleted.has(job.id)) }))
+  await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
+    active_jobs: 1, queued_jobs: 0, completed_jobs: 3, error_jobs: 0, total_tracks: 6, completed_tracks: 4, overall_progress: 80, is_paused: false,
+  } }))
+  await page.route((url) => /^\/downloads\/job-[^/]+(?:\/tracks)?$/.test(url.pathname), async (route) => {
+    const url = new URL(route.request().url())
+    const id = url.pathname.split('/')[2]
+    if (route.request().method() === 'DELETE') {
+      expect(url.searchParams.get('imported')).toBe('true')
+      finished.push(id)
+      if ((files[id] ?? []).length) return route.fulfill({ json: { status: 'pending', job_id: id } })
+      deleted.add(id)
+      return route.fulfill({ json: { status: 'deleted', job_id: id } })
+    }
+    const job = jobs.find((item) => item.id === id)
+    if (!job || deleted.has(id)) return route.fulfill({ status: 404, json: { error: 'job not found' } })
+    if (!url.pathname.endsWith('/tracks')) return route.fulfill({ json: job })
+    return route.fulfill({ json: { job_id: id, album: 'Playlist', album_artist: 'Artist', track_total: 2, disc_total: 1,
+      is_backfill: job.is_backfill, tracks: files[id] ?? [] } })
+  })
+  await page.route('**/tags/cover?*', (route) => route.fulfill({ status: 404, body: '' }))
+  await page.route('**/tags/batch', async (route) => {
+    const payload = route.request().postDataJSON() as Submitted
+    payloads.push(payload)
+    const id = payload.source_dir.split('/')[1]
+    const results = payload.tracks.map((item) => ({
+      source_path: item.path, status: item.path === failPath ? (relocated ? 'tag_error' : 'missing') : 'moved',
+      ...(item.path === failPath ? { error: 'write failed', ...(relocated ? { destination_path: 'Artist/Album/02.mp3' } : {}) } : {}),
+    }))
+    const removed = new Set(results.filter((item) => item.status === 'moved' || item.status === 'tag_error').map((item) => item.source_path))
+    files[id] = files[id].filter((item) => !removed.has('tmp_downloads/' + item.converted_path))
+    return route.fulfill({ json: { success: results.every((item) => item.status === 'moved'), track_results: results, tracks: [], destination_dir: '' } })
+  })
+  return { files, payloads, finished, fail: (path: string, moved = false) => { failPath = path; relocated = moved } }
+}
+
+test('queue all opens React, groups by album metadata across jobs, and imports only the selected release', async ({ page }) => {
+  const mock = await mockStaging(page)
+  await page.goto('/app/downloads')
+  await page.getByRole('link', { name: 'В теги всё (3)' }).first().click()
+  await expect(page).toHaveURL(/\/app\/library\/staging\?all=1$/)
+  await expect(page.getByRole('heading', { name: 'Редактор скачанных релизов' })).toBeVisible()
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('heading')).toHaveText('Artist — Alpha · 2')
+  await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Artist — Синглы', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/app/library/backfill?job=job-backfill')
+  await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
+  await group.getByRole('textbox', { name: 'Жанр (весь релиз)', exact: true }).fill('Electronic')
+  await group.getByText('Обложка релиза', { exact: true }).click()
+  await group.getByLabel('Файл JPEG/PNG').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8kAAAAASUVORK5CYII=', 'base64') })
+  await expect(group.getByText(/Выбрана: cover.png/)).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await group.getByRole('button', { name: 'Импортировать выбранные в релизе (2)' }).click()
+  await expect(page.getByText('Импортировано: 2', { exact: true })).toBeVisible()
+  expect(mock.payloads).toHaveLength(2)
+  expect(mock.payloads.map((item) => item.tracks.map((t) => t.path))).toEqual([[pathFor(alpha, 1)], [pathFor(beta, 1)]])
+  for (const payload of mock.payloads) {
+    expect(payload.reorganize).toBe(true)
+    expect(payload.tracks[0].genre).toBe('Electronic')
+    expect(payload.cover_base64).toBeTruthy()
+  }
+  expect(mock.finished).toEqual([])
+  await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Синглы — ARTIST', exact: true })).toBeVisible()
+})
+
+test('single job retains a failed draft, does not clean up until all confirmed tracks are moved', async ({ page }) => {
+  const mock = await mockStaging(page)
+  mock.fail(pathFor(alpha, 2))
+  await page.goto('/app/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Beta', exact: true })
+  await group.getByText('Second · ' + pathFor(alpha, 2), { exact: true }).click()
+  await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited second')
+  await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await expect(page.getByText(/Импортировано: 1\. Не завершено:/)).toContainText('write failed')
+  expect(mock.finished).toEqual([])
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited second')
+  await expect(page.getByRole('region', { name: 'Artist — Alpha', exact: true })).toHaveCount(0)
+  mock.fail('')
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные (1)', exact: true }).click()
+  await expect(page.getByText('Импортировано: 1', { exact: true })).toBeVisible()
+  expect(mock.finished).toEqual([alpha])
+  expect(mock.payloads.at(-1)?.tracks).toMatchObject([{ path: pathFor(alpha, 2), title: 'Edited second' }])
+})
+
+test('changed source and foreign path cannot be imported from a stale draft', async ({ page }) => {
+  const mock = await mockStaging(page)
+  mock.files[alpha].push({ ...track(alpha, 3, 'Foreign', 'Alpha'), converted_path: beta + '/converted/99.mp3' })
+  await page.goto('/app/library/staging?job=' + alpha)
+  await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
+  await expect(page.getByText(/Foreign/)).toHaveCount(0)
+  mock.files[alpha][0].audio_source_url = 'https://soundcloud.com/artist/replaced'
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await expect(page.getByText(/состав задачи изменился; обновите редактор/)).toBeVisible()
+  expect(mock.payloads).toEqual([])
+  expect(mock.finished).toEqual([])
+  await expect(page.getByText('Дорожка изменилась. Отмените старый черновик перед повторным выбором.')).toHaveCount(1)
+})
+
+test('moved file with tag error is not retried automatically or cleaned up', async ({ page }) => {
+  const mock = await mockStaging(page)
+  mock.fail(pathFor(alpha, 1), true)
+  await page.goto('/app/library/staging?job=' + alpha)
+  await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await expect(page.getByText(/автоматический повтор заблокирован/)).toBeVisible()
+  expect(mock.payloads).toHaveLength(1)
+  expect(mock.finished).toEqual([])
+  await expect(page.getByText('Неподтверждённый черновик: ' + pathFor(alpha, 1))).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Импортировать выбранные (0)', exact: true })).toBeDisabled()
+})
