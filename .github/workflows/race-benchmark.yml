@@ -2,13 +2,11 @@ name: KEX-35 Race benchmark (experimental)
 
 # One-off branch experiment. Never a required check or a deploy dependency.
 on:
+  workflow_dispatch:
   push:
     branches: [chore/ci-parallelization]
     paths:
-      - '.github/workflows/race-benchmark.yml'
-      - 'scripts/ci_race_benchmark.py'
       - 'scripts/race-benchmark-weights.json'
-      - 'scripts/test_ci_race_benchmark.py'
 
 permissions:
   contents: read
