@@ -1,0 +1,77 @@
+name: CI toolchain setup
+description: Install pinned verification tools on an isolated runner
+inputs:
+  go:
+    description: Set up Go and its cache
+    default: 'false'
+  node:
+    description: Set up Node.js
+    default: 'false'
+  pnpm:
+    description: Set up pnpm and its store cache (requires Node.js)
+    default: 'false'
+  ffmpeg:
+    description: Install FFmpeg and verify ffprobe
+    default: 'false'
+  chrome:
+    description: Locate preinstalled Chrome
+    default: 'false'
+outputs:
+  go-cache-hit:
+    description: Go cache hit
+    value: ${{ steps.go-setup.outputs.cache-hit }}
+  pnpm-cache-hit:
+    description: pnpm cache hit
+    value: ${{ steps.pnpm-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      if: inputs.go == 'true'
+      id: go-setup
+      with:
+        go-version-file: go.mod
+        cache: true
+        cache-dependency-path: go.sum
+
+    - uses: actions/setup-node@v4
+      if: inputs.node == 'true'
+      with:
+        node-version: '24'
+
+    - uses: pnpm/action-setup@v4
+      if: inputs.pnpm == 'true'
+      with:
+        version: 11.25.0
+
+    - name: Locate pnpm store
+      if: inputs.pnpm == 'true'
+      id: pnpm-store
+      shell: bash
+      run: |
+        store=$(pnpm --dir frontend store path --silent)
+        test -n "$store"
+        printf 'path=%s\n' "$store" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      if: inputs.pnpm == 'true'
+      id: pnpm-cache
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+
+    - name: Install system test dependencies
+      if: inputs.ffmpeg == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ffmpeg
+        ffprobe -version
+
+    - name: Locate Chrome
+      if: inputs.chrome == 'true'
+      shell: bash
+      run: |
+        chrome_path=$(command -v google-chrome)
+        test -x "$chrome_path"
+        printf 'PLAYWRIGHT_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"

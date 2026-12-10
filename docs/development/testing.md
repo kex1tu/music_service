@@ -66,3 +66,18 @@ Legacy E2E проверяет доступность кнопки подтвер
 ### Метрики полного CI (KEX-35)
 
 В reusable workflow инструментирование включается только через `VERIFY_METRICS_FILE`. При выключенном параметре существующие команды и режимы verify.sh остаются без изменений. При включении runner собирает длительность этапов, Go JSON events и package inventory для обычного и race suite, а также JSON counters Playwright. В GitHub Actions публикуется только нормализованный JSON-отчёт и краткая сводка; сырые Go JSON events, Playwright suite details и приватные логи не загружаются. Cache hit Go/pnpm фиксируется отдельно. Package elapsed — длительность выполнения пакета, не чистое время компиляции; cached packages исключаются из TOP-20 свежих наблюдений и не используются как веса sharding. Ошибка/неполнота метрик при включённом инструментировании блокирует этот диагностический запуск, но не меняет режимы baseline/full.
+
+### Параллельные jobs и итоговый gate (KEX-35)
+
+Reusable workflow фиксирует checkout SHA и ancestor SHA в prepare. После него одновременно запускаются static (diff, Gitleaks, Go vet, Doccheck, actionlint, автономные тесты runner), backend (Go tests), race (Sandbox/SafeFS и полный Go Race), build (production build), api (API types), browser (Playwright). Legacy duplicates зависит только от prepare и build. Общая настройка инструментов находится в [composite action](../../.github/actions/ci-setup/action.yml); версии и frozen-lockfile сохранены. Независимые jobs не разделяют рабочий каталог.
+
+Локальные режимы остаются последовательными; для диагностики отдельной группы можно выполнить, например:
+
+```sh
+bash scripts/verify.sh baseline --base origin/develop --group race
+python3 -B scripts/test_ci_gate.py
+```
+
+Группы static/backend/race/build/api/browser/legacy — частичная проверка, не самостоятельное подтверждение baseline/full. Каждая публикует отдельный нормализованный metrics artifact с идентификатором run/attempt. Gate сохраняет имя проверки Verify & build и через always() проверяет точный набор required jobs, только success, соответствие SHA, режима и группы, полный набор этапов, отсутствие ошибок отчётов, Go package results и Playwright counters (0 FAIL/SKIP/FLAKY). При пропуске, отмене, падении или отсутствии отчёта общий gate не может стать успешным. Текущий workflow остаётся baseline до интеграции и согласованной full-приёмки KEX-15; gate поддерживает оба набора (12/13 этапов). Go Race пока один job, без шардирования.
+
+Build сначала публикует **кандидат**, а не проверенный релизный артефакт. Legacy job скачивает ровно этот кандидат, сверяет commit и SHA256 и запускает прежние тесты. Gate сверяет те же идентификаторы, повторно проверяет SHA256 и только после успеха всех проверок публикует music-manager-bin с существующими outputs commit_sha/binary_sha256/artifact_name. Deploy workflow и concurrency не меняются. При повторном запуске неуспешных jobs допустимо использовать точные артефакты успешных jobs той же серии run, с тем же SHA и не более поздним attempt; если артефакты истекли или outputs недоступны, повторить все jobs. Отдельно измерять время wall-clock и суммарные runner-minutes: запуск нескольких runners повторяет часть подготовки и Go compilation.

@@ -121,7 +121,12 @@
       "scripts/test_verify.py",
       "scripts/test-legacy-duplicates.sh",
       "scripts/resolve-ci-base.sh",
-      "scripts/test_ci_base.py"
+      "scripts/test_ci_base.py",
+      ".github/actions/ci-setup/action.yml",
+      "scripts/ci_metrics.py",
+      "scripts/test_ci_metrics.py",
+      "scripts/ci_gate.py",
+      "scripts/test_ci_gate.py"
     ],
     "documents": [
       "docs/development/testing.md",
