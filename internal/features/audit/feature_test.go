@@ -610,3 +610,39 @@ func TestAuditExplicitBackfillRequiresFreshCatalog(t *testing.T) {
 		t.Fatalf("stale catalog queued: status=%d calls=%v", resp.StatusCode, starter.calls)
 	}
 }
+
+func TestAuditSearchReturnsOnlyMatchingIndexedMedia(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	const wanted = "Index Album/01. Quartz Meridian.mp3"
+	const other = "Other Album/01. Amber Dune.mp3"
+	env.CreateDummyMP3(wanted, "Quartz Meridian", "Index Artist", "Index Album")
+	env.CreateDummyMP3(other, "Amber Dune", "Other Artist", "Other Album")
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := index.ScanAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/audit/search", "/files/audit/search"} {
+		resp := env.Get(endpoint + "?q=" + url.QueryEscape("Quartz Meridian") + "&limit=50")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("search: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var result struct {
+			Tracks []struct {
+				Path  string `json:"path"`
+				Title string `json:"title"`
+			} `json:"tracks"`
+		}
+		env.DecodeJSON(resp, &result)
+		if len(result.Tracks) != 1 || result.Tracks[0].Path != wanted || result.Tracks[0].Title != "Quartz Meridian" {
+			t.Fatalf("unexpected indexed matches: %+v", result.Tracks)
+		}
+		resp = env.Get(endpoint + "?q=NonexistentFixtureZebra&limit=50")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("negative search: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		env.DecodeJSON(resp, &result)
+		if len(result.Tracks) != 0 {
+			t.Fatalf("nonexistent query matched indexed tracks: %+v", result.Tracks)
+		}
+	}
+}
