@@ -158,3 +158,40 @@ func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 		})
 	}
 }
+
+// Exercise the release assignment itself, not just its individual score.
+func TestFullReleaseMatcher_DurationBoundary(t *testing.T) {
+	m := &FullReleaseMatcher{}
+	targets := []ResolvedTrack{
+		{Title: "Song One", Artist: "Vega", Duration: 150},
+		{Title: "Song Two", Artist: "Vega", Duration: 140},
+	}
+	for _, tc := range []struct {
+		name     string
+		duration int
+		accepted bool
+	}{
+		{"shorter by 12", 138, true},
+		{"longer by 12", 162, true},
+		{"shorter by 13", 137, false},
+		{"longer by 13", 163, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidates := []AlbumTrackCandidate{
+				{Title: "Song One", Artist: "Vega", Duration: tc.duration, VideoID: "boundary"},
+				{Title: "Song Two", Artist: "Vega", Duration: 140, VideoID: "unaffected"},
+			}
+			mapping, count := m.MatchTracklists(targets, candidates)
+			want := 1
+			if tc.accepted {
+				want++
+			}
+			if count != want || len(mapping) != want || mapping[1] != "https://music.youtube.com/watch?v=unaffected" {
+				t.Fatalf("release assignment: count=%d mapping=%v, want %d with unaffected position 1", count, mapping, want)
+			}
+			if got, ok := mapping[0]; ok != tc.accepted || (ok && got != "https://music.youtube.com/watch?v=boundary") {
+				t.Fatalf("boundary position: url=%q assigned=%v, want assigned=%v", got, ok, tc.accepted)
+			}
+		})
+	}
+}
