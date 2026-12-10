@@ -10,7 +10,7 @@ function track(id: string, n: number, title: string, album: string, artist = 'Ar
     duration: 180, audio_source_url: 'https://soundcloud.com/artist/' + title, converted_path: `${id}/converted/${n}.mp3`, status: 'ready' }
 }
 type TestTrack = ReturnType<typeof track>
-type Submitted = { source_dir: string; reorganize: boolean; cover_base64?: string; tracks: { path: string; title: string; album: string; genre?: string }[] }
+type Submitted = { source_dir: string; reorganize: boolean; cover_base64?: string; tracks: { path: string; title: string; album: string; album_artist?: string; genre?: string }[] }
 
 async function mockStaging(page: Page) {
   await mockEmptyApp(page)
@@ -90,6 +90,8 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   for (const payload of mock.payloads) {
     expect(payload.reorganize).toBe(true)
     expect(payload.tracks[0].genre).toBe('Electronic')
+    expect(payload.tracks[0].album).toBe('Alpha')
+    expect(payload.tracks[0].album_artist).toBe('Artist')
     expect(payload.cover_base64).toBeTruthy()
   }
   expect(mock.finished).toEqual([])
