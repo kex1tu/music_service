@@ -890,7 +890,7 @@ test('track source picker ignores stale search results and recovers preview and 
     if (switchCalls === 1) {
       return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'switch failed' }) })
     }
-    currentTrack = { ...currentTrack, source_url: freshCandidate.url, version_status: 'uncensored' }
+    currentTrack = { ...currentTrack, audio_source_url: freshCandidate.url, version_status: 'uncensored' }
     return route.fulfill({ json: { success: true, track_id: 'track-1' } })
   })
 
