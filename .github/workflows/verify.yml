@@ -93,8 +93,6 @@ jobs:
         id: setup
         with:
           go: 'true'
-          node: 'true'
-          ffmpeg: 'true'
 
       - name: Install pinned CI tools
         run: |
