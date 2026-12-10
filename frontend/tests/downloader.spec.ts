@@ -734,3 +734,111 @@ test('invalid batch shows rejection without clearing input or adding a job', asy
   expect(calls).toBe(1)
   await expect(page.getByText('Поставлено в очередь задач:', { exact: false })).toHaveCount(0)
 })
+
+
+test('download queue cancellation, retry and completed cleanup remain independent', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  let cancelCalls = 0
+  let retryCalls = 0
+  let clearCalls = 0
+  let jobs = [
+    { id: 'job-running', url: 'https://example.test/running', status: 'DOWNLOADING', progress: 35, album_title: 'Running release', artist_name: 'Artist', current_step: 'Downloading', total_tracks: 1, tracks: [], is_backfill: false, is_redownload: false },
+    { id: 'job-failed', url: 'https://example.test/failed', status: 'ERROR', progress: 0, album_title: 'Failed release', artist_name: 'Artist', error: 'network failure', total_tracks: 1, tracks: [], is_backfill: false, is_redownload: false },
+    { id: 'job-ready', url: 'https://example.test/ready', status: 'READY', progress: 100, album_title: 'Completed release', artist_name: 'Artist', current_step: 'Ready', total_tracks: 1, tracks: [], is_backfill: false, is_redownload: false },
+  ]
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({
+    json: { active_jobs: 1, queued_jobs: 1, completed_jobs: 1, error_jobs: 1, total_jobs: 3, total_tracks: 3, completed_tracks: 1, overall_progress: 35, is_paused: false },
+  }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: jobs })
+    return route.continue()
+  })
+  await page.route(/\/downloads\/job-running$/, async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    cancelCalls++
+    jobs = jobs.map((job) => job.id === 'job-running' ? { ...job, status: 'CANCELLED', current_step: 'Cancelled' } : job)
+    return route.fulfill({ json: { job_id: 'job-running', status: 'cancelled' } })
+  })
+  await page.route(/\/downloads\/job-failed\/retry$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    retryCalls++
+    jobs = jobs.map((job) => job.id === 'job-failed' ? { ...job, status: 'DOWNLOADING', progress: 0, current_step: 'Retrying', error: '' } : job)
+    return route.fulfill({ json: jobs.find((job) => job.id === 'job-failed') })
+  })
+  await page.route(/\/downloads\/clear-completed$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    clearCalls++
+    const before = jobs.length
+    jobs = jobs.filter((job) => job.status !== 'READY')
+    return route.fulfill({ json: { cleared: before - jobs.length } })
+  })
+
+  await page.goto('/downloads')
+  await expect(page.getByText('Artist — Running release')).toBeVisible()
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await expect.poll(() => cancelCalls).toBe(1)
+  await expect(page.getByText('Artist — Running release')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+  await expect.poll(() => retryCalls).toBe(1)
+  await expect(page.getByText('Artist — Failed release')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Очистить завершённые', exact: true }).click()
+  await expect.poll(() => clearCalls).toBe(1)
+  await expect(page.getByText('Artist — Completed release')).toHaveCount(0)
+  await expect(page.getByText('Artist — Running release')).toBeVisible()
+  await expect(page.getByText('Artist — Failed release')).toBeVisible()
+})
+
+test('redownload confirmation remains recoverable after replacement API failure', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  let attempts = 0
+  let confirmed = false
+  const job = {
+    id: 'job-redownload',
+    url: 'https://example.test/redownload',
+    status: 'READY',
+    progress: 100,
+    album_title: 'Release to replace',
+    artist_name: 'Artist',
+    current_step: 'Ready',
+    total_tracks: 1,
+    is_backfill: false,
+    is_redownload: true,
+    confirmed_redownload_tracks: [],
+    tracks: [{
+      track_id: 'track-1',
+      title: 'Replace this track',
+      status: 'ready',
+      converted_path: 'tmp_downloads/job-redownload/converted/01.mp3',
+      track_number: 1,
+      disc_number: 1,
+    }],
+  }
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({
+    json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 1, error_jobs: 0, total_jobs: 1, total_tracks: 1, completed_tracks: 1, overall_progress: 100, is_paused: false },
+  }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.fulfill({
+    json: [confirmed ? { ...job, confirmed_redownload_tracks: ['track-1'] } : job],
+  }))
+  await page.route(/\/files\/redownload\/job-redownload\/confirm$/, async (route) => {
+    attempts++
+    if (attempts === 1) {
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'simulated replacement failure' }) })
+    }
+    confirmed = true
+    return route.fulfill({ json: { results: [{ track_id: 'track-1', error: null }], updated_count: 1 } })
+  })
+
+  await page.goto('/downloads')
+  await page.getByRole('button', { name: 'Подтвердить замену', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Подтверждение замены файлов' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Принять выбранные (1)' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('simulated replacement failure')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Принять выбранные (1)' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Принять выбранные (1)' }).click()
+  await expect.poll(() => attempts).toBe(2)
+  await expect(dialog).toBeHidden()
+})
