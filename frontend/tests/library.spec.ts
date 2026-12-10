@@ -378,3 +378,65 @@ test('populated editor tabs support keyboard reflow, error recovery and preserve
   await expect(content).toHaveValue('Длинный черновик текста песни для проверки переполнения и сохранения')
   expect(attempts).toBe(1)
 })
+
+test('directory search pages preserve literal empty folder navigation and browser history', async ({ page }) => {
+  const emptyFolder = 'Artist %25/Empty %2f'
+  const firstFolder = 'Artist %25/First'
+  const queries: Array<{ query: string | null; offset: number; limit: number }> = []
+  await page.route('**/files/directories?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const query = params.get('query')
+    const offset = Number(params.get('offset') ?? '0')
+    const limit = Number(params.get('limit'))
+    queries.push({ query, offset, limit })
+    const items = query === 'Empty'
+      ? [{ name: 'Empty %2f', path: emptyFolder }]
+      : offset === 0
+        ? [{ name: 'First', path: firstFolder }]
+        : [{ name: 'Empty %2f', path: emptyFolder }]
+    return route.fulfill({ json: { items, total: query === 'Empty' ? 1 : 51, limit, offset } })
+  })
+  await page.route(/\/files(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+    return route.fulfill({ json: {
+      current_path: path, parent_path: path ? '' : null,
+      breadcrumbs: path ? [{ name: 'Корень', path: '' }, { name: path, path }] : [{ name: 'Корень', path: '' }],
+      items: [], total_directories: 0, total_files: 0,
+    } })
+  })
+  await page.goto('/app/library')
+  const search = page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' })
+  const submit = page.getByRole('button', { name: 'Найти папки' })
+  await search.fill('Artist %25')
+  await submit.click()
+  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
+  expect(queries).toContainEqual({ query: 'Artist %25', offset: 50, limit: 50 })
+  await page.getByRole('button', { name: 'Назад', exact: true }).click()
+  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+
+  // A different query must reset the offset, not retain the last page.
+  await search.fill('Empty')
+  await submit.click()
+  await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
+  expect(queries).toContainEqual({ query: 'Empty', offset: 0, limit: 50 })
+  await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: emptyFolder, exact: true }).click()
+  const crumbs = page.getByRole('navigation', { name: 'Путь в медиатеке' })
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
+  await expect(page.getByText('В этой папке пока нет файлов.')).toBeVisible()
+  await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\/app\/library$/)
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toHaveCount(0)
+  await page.goForward()
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
+})
