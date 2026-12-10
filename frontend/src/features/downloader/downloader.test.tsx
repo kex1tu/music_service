@@ -251,8 +251,8 @@ describe('DownloadsPage integration with mocked API', () => {
     expect(await screen.findByText('One More Time')).toBeTruthy()
     expect(screen.getByText(/AAC · 256 кбит\/с · Rolloff 19,4 кГц/)).toBeTruthy()
 
-    const legacyLink = screen.getByRole('link', { name: 'Открыть в редакторе тегов' })
-    expect(legacyLink.getAttribute('href')).toBe('/?tagEditorJob=job-1')
+    const editorLink = screen.getByRole('link', { name: 'Открыть в редакторе тегов' })
+    expect(editorLink.getAttribute('href')).toBe('/library/staging?job=job-1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Принять в медиатеку' }))
 
