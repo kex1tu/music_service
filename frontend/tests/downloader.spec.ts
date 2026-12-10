@@ -209,7 +209,7 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
   await expect(page.getByText('OPUS · 160 кбит/с · Rolloff 18,5 кГц')).toBeVisible({ timeout: 5000 })
   await expect(page.getByRole('link', { name: 'Открыть в редакторе тегов' })).toHaveAttribute(
     'href',
-    '/?tagEditorJob=job-ready-1',
+    '/app/library/staging?job=job-ready-1',
   )
 
   await page.getByRole('button', { name: 'Принять в медиатеку' }).click()

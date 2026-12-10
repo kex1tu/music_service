@@ -11,6 +11,7 @@ import { RadarPage, RadarReleasePage, RadarMonitor } from '../features/radar/Rad
 import { AuditPage } from '../features/audit/AuditPage'
 import { AuditBackgroundMonitor } from '../features/audit/AuditBackgroundMonitor'
 import { LibraryPage } from '../features/library/LibraryPage'
+import { StagingEditor } from '../features/library/StagingEditor'
 import { BackfillEditor } from '../features/library/BackfillEditor'
 import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
 import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
@@ -87,6 +88,7 @@ export function App() {
         <Route index element={<Navigate to="/downloads" replace />} />
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/library/staging" element={<StagingEditor />} />
         <Route path="/library/backfill" element={<BackfillEditor />} />
         <Route path="/radar" element={<RadarPage />} />
         <Route path="/radar/releases/:id" element={<RadarReleasePage />} />

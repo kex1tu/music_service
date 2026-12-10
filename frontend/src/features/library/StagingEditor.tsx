@@ -1,0 +1,211 @@
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useBlocker, useSearchParams } from 'react-router'
+import { downloadsApi, type TrackTags } from '../../shared/api'
+import { CoverPanel, type CoverChoice } from './CoverPanel'
+import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, type EditField } from './model'
+import { canEditStaging, readStagedJob, stagedPath, validJobId, type StagedJob, type StagedRow } from './stagingModel'
+
+type Draft = { row: StagedRow; tags: TrackTags }
+const groupFields = ['album', 'album_artist', 'year', 'genre', 'disc_total'] as const
+const urlForJob = (id: string) => '/library/backfill?job=' + encodeURIComponent(id)
+
+export function StagingEditor() {
+  const [params] = useSearchParams()
+  const all = params.get('all') === '1'
+  const job = params.get('job') ?? ''
+  return <Editor key={all ? 'all' : job} all={all} jobId={job}/>
+}
+
+function Editor({ all, jobId }: { all: boolean; jobId: string }) {
+  const qc = useQueryClient()
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [chosen, setChosen] = useState<Record<string, string>>({})
+  const [covers, setCovers] = useState<Record<string, CoverChoice | null>>({})
+  const [blocked, setBlocked] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const valid = all || validJobId(jobId)
+  const query = useQuery({
+    queryKey: ['staging-editor', all ? 'all' : jobId], enabled: valid, retry: false, refetchOnMount: 'always',
+    queryFn: async ({ signal }) => {
+      let ids = [jobId]
+      if (all) {
+        const jobs = await downloadsApi.listJobs(signal)
+        if (!jobs.ok) throw new Error(jobs.error.message)
+        ids = [...new Set(jobs.data.filter(canEditStaging).map((job) => job.id))]
+      }
+      const results: StagedJob[] = []
+      const errors: string[] = []
+      for (const id of ids) {
+        try {
+          if (!validJobId(id)) throw new Error('Некорректный идентификатор')
+          results.push(await readStagedJob(id, signal))
+        } catch (error) {
+          if (signal.aborted) throw error
+          errors.push(id + ': ' + (error instanceof Error ? error.message : String(error)))
+        }
+      }
+      return { results, errors }
+    },
+  })
+  const jobs = query.data?.results ?? []
+  const rows = jobs.flatMap((job) => job.rows)
+  const groups = new Map<string, StagedRow[]>()
+  for (const row of rows) groups.set(row.group, [...(groups.get(row.group) ?? []), row])
+  const isStale = (row: StagedRow) => Boolean(drafts[row.path] && drafts[row.path].row.identity !== row.identity)
+  const selected = rows.filter((row) => chosen[row.path] === row.identity && !blocked[row.jobId] && !isStale(row))
+  const dirty = Object.keys(drafts).length > 0 || Object.values(covers).some(Boolean)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    (dirty || busyRef.current) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (!busyRef.current && window.confirm('Есть несохранённые изменения. Покинуть редактор?')) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!dirty && !busyRef.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [dirty])
+  const available = valid && Boolean(query.data) && !query.isFetching && !query.isError && !busy
+  const tagsFor = (row: StagedRow) => drafts[row.path]?.tags ?? row.tags
+  function edit(items: StagedRow[], field: EditField, input: string) {
+    if (!available || busyRef.current) return
+    setDrafts((current) => {
+      const next = { ...current }
+      for (const row of items) {
+        if (blocked[row.jobId] || (current[row.path] && current[row.path].row.identity !== row.identity)) continue
+        next[row.path] = { row, tags: { ...(current[row.path]?.tags ?? row.tags), [field]: parseField(field, input) } }
+      }
+      return next
+    })
+  }
+  function select(items: StagedRow[], checked: boolean) {
+    setChosen((current) => {
+      const next = { ...current }
+      for (const row of items) {
+        if (checked && !blocked[row.jobId] && !isStale(row)) next[row.path] = row.identity
+        else delete next[row.path]
+      }
+      return next
+    })
+  }
+  async function refresh() {
+    await Promise.all(['staging-editor', 'queue', 'downloads', 'library', 'audit'].map((key) => qc.invalidateQueries({ queryKey: [key] })))
+  }
+  async function importRows(items: StagedRow[]) {
+    if (!available || busyRef.current || !items.length) return
+    if (!window.confirm('Перенести выбранные дорожки в медиатеку?\n' + items.map((row) => row.path).join('\n'))) return
+    busyRef.current = true
+    setBusy(true)
+    const saved = new Set<string>()
+    const failed: string[] = []
+    const uncertain: Record<string, string> = {}
+    const submitted = items.map((row) => ({ row, tags: { ...tagsFor(row), path: row.path } }))
+    setDrafts((current) => ({ ...current, ...Object.fromEntries(submitted.map((draft) => [draft.row.path, draft])) }))
+    try {
+      for (const id of new Set(items.map((row) => row.jobId))) {
+        const batch = submitted.filter(({ row }) => row.jobId === id)
+        try {
+          const fresh = await readStagedJob(id)
+          if (fresh.job.is_backfill || batch.some(({ row }) => !fresh.rows.some((actual) => actual.path === row.path && actual.identity === row.identity))) {
+            failed.push(id + ': состав задачи изменился; обновите редактор')
+            continue
+          }
+          let complete = true
+          for (const group of new Set(batch.map(({ row }) => row.group))) {
+            const members = batch.filter(({ row }) => row.group === group)
+            const cover = covers[group]
+            const result = await downloadsApi.batchSaveTags({
+              source_dir: 'tmp_downloads/' + id + '/converted', reorganize: true,
+              tracks: members.map(({ tags }) => tags),
+              ...(cover?.base64 ? { cover_base64: cover.base64 } : {}),
+              ...(cover?.url ? { cover_url: cover.url } : {}),
+            })
+            if (!result.ok) {
+              uncertain[id] = 'Ответ импорта не подтверждён: ' + result.error.message
+              failed.push(id + ': ' + uncertain[id])
+              complete = false
+              break
+            }
+            const outcomes = result.data.track_results ?? []
+            for (const { row } of members) {
+              const matches = outcomes.filter((outcome) => stagedPath(id, outcome.source_path) === row.path)
+              if (matches.length === 1 && matches[0].status === 'moved') saved.add(row.path)
+              else {
+                complete = false
+                failed.push(row.path + ': ' + (matches[0]?.error || matches[0]?.status || 'нет подтверждения'))
+                if (matches.length !== 1 || matches[0].destination_path || matches[0].status === 'tag_error' || matches[0].status === 'index_error') {
+                  uncertain[id] = 'Часть файлов могла быть перемещена. Проверьте медиатеку; автоматический повтор заблокирован.'
+                }
+              }
+            }
+            if (!result.data.success || outcomes.length !== members.length) {
+              complete = false
+              if (outcomes.length !== members.length) uncertain[id] = 'Неполный или неоднозначный ответ импорта.'
+              if (result.data.error) failed.push(result.data.error)
+              else if (members.every(({ row }) => saved.has(row.path))) failed.push(id + ': сервер не подтвердил завершение')
+            }
+            if (uncertain[id]) break
+          }
+          // Cleanup is never requested for a partial or uncertain batch. The server
+          // independently checks remaining staging files even for a complete selection.
+          if (complete && !uncertain[id] && fresh.rows.every((row) => saved.has(row.path))) {
+            const result = await downloadsApi.finishImport(id)
+            if (!result.ok) failed.push(id + ': ' + result.error.message)
+            else if (result.data.status !== 'deleted') failed.push(id + ': остались файлы в staging, задача сохранена')
+          }
+        } catch (error) {
+          failed.push(id + ': ' + (error instanceof Error ? error.message : String(error)))
+        }
+      }
+    } finally {
+      setBlocked((current) => ({ ...current, ...uncertain }))
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => !saved.has(path))))
+      setChosen((current) => Object.fromEntries(Object.entries(current).filter(([path]) => !saved.has(path))))
+      setCovers((current) => Object.fromEntries(Object.entries(current).filter(([group]) => rows.some((row) => row.group === group && !saved.has(row.path)))))
+      setMessage('Импортировано: ' + saved.size + (failed.length ? '. Не завершено: ' + failed.join('; ') : ''))
+      try { await refresh() } finally { busyRef.current = false; setBusy(false) }
+    }
+  }
+  return <section className="library-page" aria-labelledby="staging-title">
+    <header className="library-heading"><div><p className="library-kicker">Загрузки</p><h1 id="staging-title">Редактор скачанных релизов</h1></div><Link to={all ? '/downloads' : '/downloads?job=' + encodeURIComponent(jobId)}>К очереди</Link></header>
+    {!valid && <p role="alert">Некорректная задача.</p>}
+    {query.isFetching && <p role="status">Загружаем актуальные дорожки…</p>}
+    {query.isError && <p role="alert">{query.error.message}</p>}
+    {query.data?.errors.map((error) => <p role="alert" key={error}>{error}</p>)}
+    {jobs.filter(({ job }) => job.is_backfill).map(({ job }) => <p key={job.id}>Дозагрузка: <Link to={urlForJob(job.id)}>{job.album_title || job.id} — открыть редактор полного релиза</Link></p>)}
+    {query.data && !rows.length && <p>Нет готовых обычных дорожек.</p>}
+    <div className="tag-save-bar"><button type="button" disabled={!available || !rows.length} onClick={() => select(rows, true)}>Выбрать всё</button><button type="button" disabled={!available || !selected.length} onClick={() => void importRows(selected)}>Импортировать выбранные ({selected.length})</button><button type="button" disabled={busy || query.isFetching} onClick={() => void refresh()}>Обновить</button></div>
+    {[...groups.entries()].map(([key, group]) => {
+      const eligible = group.filter((row) => !blocked[row.jobId] && !isStale(row))
+      const picked = selected.filter((row) => row.group === key)
+      return <section key={key} className="tag-side-panel" aria-label={group[0].label}>
+        <h2>{group[0].label} · {group.length}</h2>
+        <fieldset disabled={!available || !eligible.length}><legend>Метаданные релиза</legend>
+          <label><input type="checkbox" checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label>
+          <div className="tag-inspector-fields">{groupFields.map((field) => <label key={field}>{FIELD_LABELS[field]} (весь релиз)<input value={eligible.length && eligible.every((row) => fieldDisplay(tagsFor(row)[field]) === fieldDisplay(tagsFor(eligible[0])[field])) ? fieldDisplay(tagsFor(eligible[0])[field]) : ''} onChange={(event) => edit(eligible, field, event.target.value)}/></label>)}</div>
+          <details><summary>Обложка релиза</summary><CoverPanel staged track={tagsFor(group[0])} selectedCount={picked.length} cover={covers[key] ?? null} onChoose={(cover) => { if (!busyRef.current) setCovers((current) => ({ ...current, [key]: cover })) }}/></details>
+        </fieldset>
+        {group.map((row) => <details key={row.path}><summary>{row.tags.title} · {row.path}</summary>
+          {isStale(row) && <p role="alert">Дорожка изменилась. Отмените старый черновик перед повторным выбором.</p>}
+          <fieldset disabled={!available || Boolean(blocked[row.jobId]) || isStale(row)}><legend>Теги дорожки</legend>
+            <label><input type="checkbox" checked={chosen[row.path] === row.identity} onChange={(event) => select([row], event.target.checked)}/> Выбрать {row.tags.title}</label>
+            <div className="tag-inspector-fields">{EDIT_FIELDS.map((field) => <label key={field}>{FIELD_LABELS[field]}<input value={fieldDisplay(tagsFor(row)[field])} onChange={(event) => edit([row], field, event.target.value)}/></label>)}</div>
+          </fieldset>
+          <button type="button" disabled={busy || !drafts[row.path] || Boolean(blocked[row.jobId])} onClick={() => setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== row.path)))}>Отменить правки дорожки</button>
+        </details>)}
+        <button type="button" disabled={!available || !picked.length} onClick={() => void importRows(picked)}>Импортировать выбранные в релизе ({picked.length})</button>
+      </section>
+    })}
+    {Object.entries(blocked).map(([id, reason]) => <p role="alert" key={id}>{id}: {reason}</p>)}
+    {Object.values(drafts).filter(({ row }) => !rows.some((actual) => actual.path === row.path)).map(({ row, tags }) => <details key={row.path} className="tag-side-panel"><summary>Неподтверждённый черновик: {row.path}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(tags, null, 2)}</pre></details>)}
+    {message && <p role="status" className="library-message">{message}</p>}
+  </section>
+}

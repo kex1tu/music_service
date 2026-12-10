@@ -4,7 +4,8 @@ import { libraryApi, type TrackTags } from '../../shared/api'
 
 export type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 
-export function CoverPanel({ track, selectedCount, cover, onChoose }: {
+export function CoverPanel({ track, selectedCount, cover, onChoose, staged = false }: {
+  staged?: boolean
   track: TrackTags | null
   selectedCount: number
   cover: CoverChoice | null
@@ -14,7 +15,7 @@ export function CoverPanel({ track, selectedCount, cover, onChoose }: {
   const [preview, setPreview] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [submitted, setSubmitted] = useState('')
-  const [scope, setScope] = useState<'tracks' | 'release'>('tracks')
+  const [scope, setScope] = useState<'tracks' | 'release'>(staged ? 'release' : 'tracks')
   const [sourceFilter, setSourceFilter] = useState('all')
   const [error, setError] = useState('')
   const currentCover = useQuery({ queryKey: ['library', 'cover', track?.path], queryFn: ({ signal }) => libraryApi.cover(track?.path ?? '', signal), enabled: Boolean(track?.path), retry: false })
@@ -59,11 +60,11 @@ export function CoverPanel({ track, selectedCount, cover, onChoose }: {
 
   return <section className="tag-side-panel" aria-label="Обложка">
     <h3>Обложка</h3>
-    <p>Обложка меняется только после сохранения выбранных дорожек. При удалении отдельных обложек общая обложка релиза сохраняется.</p>
+    <p>{staged ? 'Обложка применяется к выбранным дорожкам этого релиза при импорте.' : 'Обложка меняется только после сохранения выбранных дорожек. При удалении отдельных обложек общая обложка релиза сохраняется.'}</p>
     {preview && <img className="tag-cover-preview" src={preview} alt={`Текущая обложка: ${track?.title ?? 'трек'}`}/>}
     {!preview && <p>У выбранной дорожки нет обложки.</p>}
-    <fieldset><legend>Область применения</legend><label><input type="radio" name={scopeName} checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label><input type="radio" name={scopeName} checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз в открытой папке</label></fieldset>
-    <button type="button" disabled={!selectedCount} onClick={() => onChoose({ scope, remove: true, label: 'Удалить обложку' })}>Удалить обложку</button>
+    {!staged && <fieldset><legend>Область применения</legend><label><input type="radio" name={scopeName} checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label><input type="radio" name={scopeName} checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз в открытой папке</label></fieldset>}
+    {!staged && <button type="button" disabled={!selectedCount} onClick={() => onChoose({ scope, remove: true, label: 'Удалить обложку' })}>Удалить обложку</button>}
     <label>Файл JPEG/PNG <input type="file" accept="image/jpeg,image/png" onChange={(event) => void fileChosen(event.target.files?.[0])}/></label>
     <form onSubmit={(event) => { event.preventDefault(); setSubmitted(query.trim()) }}><label>Поиск в каталогах <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Артист и релиз"/></label><button type="submit" disabled={!query.trim()}>Найти обложки</button></form>
     {candidates.isPending && submitted && <p>Ищем варианты…</p>}
