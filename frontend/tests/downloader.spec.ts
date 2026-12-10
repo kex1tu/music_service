@@ -351,6 +351,27 @@ test('supports artist discography selection, track/release source picking, and q
       },
     }),
   )
+  let previewRequests = 0
+  await page.route('**/api/downloads/preview?*', (route) => {
+    previewRequests++
+    if (previewRequests > 1) return route.fulfill({ status: 502, json: { error: 'Источник предпрослушивания недоступен' } })
+    const dataSize = 8000 * 2 * 15
+    const wav = Buffer.alloc(44 + dataSize)
+    wav.write('RIFF', 0)
+    wav.writeUInt32LE(36 + dataSize, 4)
+    wav.write('WAVE', 8)
+    wav.write('fmt ', 12)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(8000, 24)
+    wav.writeUInt32LE(16000, 28)
+    wav.writeUInt16LE(2, 32)
+    wav.writeUInt16LE(16, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(dataSize, 40)
+    return route.fulfill({ contentType: 'audio/wav', body: wav })
+  })
   await page.route('**/api/downloads/tracks/tr-wait-1/switch-version', (route) => {
     const body = route.request().postDataJSON() as { target_url: string }
     switchedTrackUrl = body.target_url
@@ -469,6 +490,16 @@ test('supports artist discography selection, track/release source picking, and q
   const trackDialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
   await expect(trackDialog).toBeVisible()
   await expect(trackDialog.getByText('Da Funk (Original)')).toBeVisible()
+  await trackDialog.getByRole('button', { name: 'Предпрослушать Da Funk (Original)', exact: true }).click()
+  const stop = trackDialog.getByRole('button', { name: 'Остановить Da Funk (Original)', exact: true })
+  await expect(stop).toBeVisible()
+  await stop.click()
+  await expect(trackDialog.getByRole('button', { name: 'Предпрослушать Da Funk (Original)', exact: true })).toBeVisible()
+  expect(switchedTrackUrl).toBe('')
+  await trackDialog.getByRole('button', { name: 'Предпрослушать Da Funk (Original)', exact: true }).click()
+  await expect(trackDialog.getByRole('alert')).toContainText('Источник предпрослушивания недоступен')
+  expect(switchedTrackUrl).toBe('')
+  expect(previewRequests).toBe(2)
   await trackDialog.getByRole('button', { name: 'Выбрать', exact: true }).click()
   expect(switchedTrackUrl).toBe('https://soundcloud.com/daft/da-funk')
 
