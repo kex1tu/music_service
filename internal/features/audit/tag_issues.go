@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"music-manager/internal/core/safefs"
@@ -16,69 +15,7 @@ import (
 )
 
 func (s *Service) GetTagIssues(ctx context.Context, filter string, limit int) (*TagIssuesResponse, error) {
-	tracks, err := s.repo.GetTracksForTagAudit(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var issues []TagIssue
-	totalCount := 0
-	safeCount := 0
-
-	for _, t := range tracks {
-		item := analyzeTrackIssues(t.ID, t.FilePath, t.Title, t.Artist, t.Album, t.Year, t.TrackNumber, t.Duration, t.AlbumArtist)
-		if item == nil {
-			continue
-		}
-
-		if filter != "" && filter != "all" {
-			matched := false
-			if filter == "safe" || filter == "safe_autofix" {
-				matched = (item.Severity == "safe_autofix")
-			} else if filter == "review" || filter == "review_needed" {
-				matched = (item.Severity == "review_needed")
-			} else {
-				for _, iss := range item.Issues {
-					if iss == filter {
-						matched = true
-						break
-					}
-					if filter == "missing_tags" && (iss == "missing_year" || iss == "missing_album") {
-						matched = true
-						break
-					}
-				}
-			}
-			if !matched {
-				continue
-			}
-		}
-
-		totalCount++
-		if item.Severity == "safe_autofix" {
-			safeCount++
-		}
-		if limit <= 0 || len(issues) < limit {
-			// Bind proposals on the visible page to actual full file tags.
-			if limit > 0 && s.musicSandbox != nil {
-				if full, err := s.musicSandbox.Resolve(t.FilePath, false, sandbox.LiteralPath); err == nil {
-					if tags, err := id3.ReadTags(full, t.FilePath); err == nil {
-						actual := analyzeTrackIssues(t.ID, t.FilePath, tags.Title, tags.Artist, tags.Album, tags.Year, tags.TrackNumber, tags.Duration, tags.AlbumArtist)
-						if actual != nil && actual.Title == item.Title && actual.Artist == item.Artist && actual.Album == item.Album && actual.Severity == item.Severity && reflect.DeepEqual(actual.Issues, item.Issues) && reflect.DeepEqual(actual.Proposed, item.Proposed) {
-							item.TagVersion = tagVersion(tags)
-						}
-					}
-				}
-			}
-			issues = append(issues, *item)
-		}
-	}
-
-	return &TagIssuesResponse{
-		Issues:     issues,
-		TotalCount: totalCount,
-		SafeCount: safeCount,
-	}, nil
+	return s.collectTagIssues(ctx, filter, limit, true)
 }
 
 func (s *Service) FixTagIssue(ctx context.Context, req FixTagIssueRequest) (*id3.TrackTags, error) {

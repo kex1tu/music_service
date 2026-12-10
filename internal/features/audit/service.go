@@ -66,6 +66,10 @@ type Service struct {
 	itunes          *resolver.ITunesClient
 	httpClient      *http.Client
 
+	// Immutable per-report metadata cache; authorization versions are never cached.
+	tagAuditMu    sync.Mutex
+	tagAuditCache map[string]tagAuditMetadata
+
 	// Lifecycle and concurrency controls
 	ctx    context.Context
 	cancel context.CancelFunc
