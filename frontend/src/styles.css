@@ -609,3 +609,7 @@ a { color: inherit; }
 .audit-row audio { width: min(100%, 500px); }
 @media (max-width: 800px) { .audit-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .audit-censorship-form, .audit-decision { grid-template-columns: minmax(0, 1fr); } .audit-maintenance { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) { .audit-page { padding: 22px max(16px, env(safe-area-inset-right)) 60px max(16px, env(safe-area-inset-left)); } .audit-page button, .audit-page select, .audit-page input:not([type="radio"]) { min-height: 44px; } .audit-metric { min-height: 112px; padding: 11px; } .audit-intro, .audit-category { padding: 13px; } }
+
+/* Literal staging paths must wrap even on narrow viewports. */
+.staging-editor summary, .staging-editor h2, .staging-editor p { overflow-wrap: anywhere; min-width: 0; }
+.staging-editor fieldset { min-width: 0; }
