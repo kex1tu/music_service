@@ -60,10 +60,11 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   // group, while single tracks retain individual album titles. Remember the
   // initial spelling when the first row is removed by a partial import.
   useEffect(() => {
-    if (!query.data) return
+    const data = query.data
+    if (!data) return
     setDefaults((current) => {
       const next = { ...current }
-      for (const { rows } of query.data.results) for (const row of rows) {
+      for (const { rows } of data.results) for (const row of rows) {
         next[row.group] ??= { label: row.label, album: row.tags.album, album_artist: row.tags.album_artist }
       }
       return next
