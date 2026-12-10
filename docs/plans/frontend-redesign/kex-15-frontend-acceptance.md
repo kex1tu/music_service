@@ -307,11 +307,11 @@ CI [48582985203](https://github.com/kex1tu/music_service/actions/runs/4858298520
 
 ## Текущая проверка после расширения L-плана — 2026-12-10
 
-Предыдущие три матрицы — исторические доказательства, не текущая приёмка. [CI 48591394564](https://github.com/kex1tu/music_service/actions/runs/48591394564) на c540a99: 11/13 PASS; api-types FAIL; Playwright 139 PASS / 2 FAIL / 0 SKIP / 0 FLAKY. Go tests/race, doccheck и production build прошли на этом HEAD. Исправления 9c052f2 (regex accessible name), 160e464 (backfill editor сохраняет DOM при refetch) и 55096c7 (ограниченный вывод точного diff генерации, gate неизменён) опубликованы, результат исполнения ещё не подтверждён. d3b7865 добавляет отдельный release-assignment тест на ±12/13 секунд, включая неизменную соседнюю позицию. [CI 48595017935](https://github.com/kex1tu/music_service/actions/runs/48595017935) проверяет 55096c7, не последующие коммиты.
+Предыдущие три матрицы — исторические доказательства, не текущая приёмка. [CI 48591394564](https://github.com/kex1tu/music_service/actions/runs/48591394564) на c540a99: 11/13 PASS; api-types FAIL; Playwright 139 PASS / 2 FAIL / 0 SKIP / 0 FLAKY. Go tests/race, doccheck и production build прошли на этом HEAD. Исправления 9c052f2 (regex accessible name), 160e464 (backfill editor сохраняет DOM при refetch) и 55096c7 (ограниченный вывод точного diff генерации, gate неизменён) опубликованы, результат исполнения ещё не подтверждён. d3b7865 добавляет отдельный release-assignment тест на ±12/13 секунд, включая неизменную соседнюю позицию. [CI 48595017935](https://github.com/kex1tu/music_service/actions/runs/48595017935) на 55096c7 отменён новым push после api-types FAIL; Go/race/doccheck/build PASS, Playwright не завершён. Реальный diff показал перемещение DownloadMissingRequest из позиции перед BackfillJobInfo к позиции перед BatchJobResponse (11 строк без изменения полей). fea8129 применяет именно этот diff; генерация ещё не подтверждена на новом HEAD.
 
 | Матрица | Подтверждённая прежняя база | Текущие блокеры (не PASS) |
 |---|---|---|
-| 31 замечание | 30 PASS | N-P2-4 DEFECT: api-types FAIL; диагностический diff ещё не получен |
+| 31 замечание | 30 PASS | N-P2-4 DEFECT: api-types FAIL на 55096c7; fea8129 исправляет точный diff, ждёт CI |
 | 12 критериев | 4 PASS, 4 TEST GAP, 4 MANUAL VERIFICATION | Поведенческие регрессии regex и backfill: fixes pending; полная эквивалентность/восстановление/безопасность не подтверждены |
 | 41 FR | 22 PASS, 15 TEST GAP, 4 MIGRATION GAP | Четыре migration-пункта частично реализованы, ни один не принят полностью; новые доказательства требуют текущего CI |
 
@@ -324,7 +324,7 @@ CI [48582985203](https://github.com/kex1tu/music_service/actions/runs/4858298520
 | FR-LIB-06/09 | MIGRATION GAP, implementation pending acceptance: проверить unsupported ID3 fail closed, сохранение всех не-APIC фреймов, полный sidecar набор, невыбранные MP3 и общую обложку |
 | FR-LIB-08 | TEST GAP: общий cover.jpg при canonical reorg, не только track JPG |
 | FR-AUD-03 | DEFECT/MIGRATION GAP: partial progress в WeakMap теряется после reload; relocated retry использует исходный ResolvedTrack вместо отправленного draft. Нельзя автоматически повторять неизвестный результат по предположительному destination path. Требуется безопасное восстановление по подтверждённой сервером идентичности и регрессия lost response/reload |
-| FR-AUD-02 / N-P2-4 | DEFECT: получить реальный generation diff, исправить generated types и проверить Go/TS контракт |
+| FR-AUD-02 / N-P2-4 | DEFECT: реальный generation diff получен, fea8129 приводит порядок generated schemas к результату генератора; подтвердить zero diff и Go/TS контракт на актуальном HEAD |
 | FR-LIB-04, FR-LIB-05, FR-AUD-SEARCH-01, FR-AUD-ORG-01, FR-DL-01 | Реализация/тесты опубликованы; regex fix pending CI; положительные старые проверки не переносить автоматически |
 | Ручная приёмка | NOT VERIFIED, прежний чек-лист без изменений; исключения только шесть ранее согласованных MVP ID |
 
