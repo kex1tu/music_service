@@ -207,7 +207,7 @@ test('late tag save acknowledges only the submitted draft and reload reads saved
     await expect.poll(() => titles).toEqual(['Submitted'])
     await edit('Newer draft')
     await expect(cell).toContainText('Newer draft')
-    await expect(save).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Сохраняем…' })).toBeDisabled()
   } finally { releaseFirst() }
   await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
   await expect(cell).toContainText('Newer draft')
