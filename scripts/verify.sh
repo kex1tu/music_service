@@ -103,6 +103,8 @@ api_types() {
   pnpm --dir frontend exec openapi-typescript ../docs/api/openapi/openapi.yaml -o "$output" || return
   if ! cmp -s "$tracked" "$output"; then
     printf 'Generated types differ; run pnpm --dir frontend generate:api and review the diff.\n'
+    # Bound diagnostics, retaining the nonzero gate even when diff/head exits nonzero.
+    diff -u --label "$tracked" --label generated "$tracked" "$output" | head -n 160 || true
     return 1
   fi
 }
