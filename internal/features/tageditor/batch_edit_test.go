@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -411,6 +412,20 @@ func TestBatchEditTags_RemoveCoverPreservesLiveMetadataAndUnselectedMedia(t *tes
 			t.Fatal(err)
 		}
 	}
+	selectedBefore, err := safefs.ReadFile(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	framesBefore, err := id3.ReadRawFrames(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expectedFrames []id3.RawFrame
+	for _, frame := range framesBefore {
+		if frame.ID != "APIC" {
+			expectedFrames = append(expectedFrames, frame)
+		}
+	}
 	before, err := safefs.ReadFile(b)
 	if err != nil {
 		t.Fatal(err)
@@ -426,6 +441,15 @@ func TestBatchEditTags_RemoveCoverPreservesLiveMetadataAndUnselectedMedia(t *tes
 	resp.Body.Close()
 	if got, err := id3.ReadCover(a); err == nil && got != nil {
 		t.Fatal("selected APIC remains")
+	}
+	framesAfter, err := id3.ReadRawFrames(a)
+	if err != nil || !reflect.DeepEqual(framesAfter, expectedFrames) {
+		t.Fatalf("non-cover ID3 frames changed: %v", err)
+	}
+	selectedAfter, err := safefs.ReadFile(a)
+	if err != nil || len(selectedBefore) != len(selectedAfter) ||
+		!bytes.Equal(selectedBefore[len(selectedBefore)-128:], selectedAfter[len(selectedAfter)-128:]) {
+		t.Fatalf("selected MP3 audio or tag size changed: %v", err)
 	}
 	if tags, err := id3.ReadTags(a, first); err != nil || tags.Title != "Fresh title" {
 		t.Fatalf("live metadata changed: %+v %v", tags, err)

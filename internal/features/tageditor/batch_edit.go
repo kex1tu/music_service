@@ -369,7 +369,7 @@ func (s *Service) removeTrackCover(ctx context.Context, relative string) error {
 				shared = true
 			}
 		}
-		if err := id3.RemoveCover(full, relative); err != nil {
+		if err := id3.RemoveCover(full); err != nil {
 			return err
 		}
 		if shared {
