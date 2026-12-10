@@ -686,7 +686,7 @@ export function AuditCategory({ category }: { category: string }) {
               на странице: {albumPage?.total_missing_tracks ?? '—'}
             </p>
           </div>
-          {backfillJob && <p className="audit-message" role="status">Задача {backfillJob} поставлена в очередь. <Link to={`/downloads?job=${encodeURIComponent(backfillJob)}`}>Следить за загрузкой</Link> · После завершения <a href={`/?tagEditorJob=${encodeURIComponent(backfillJob)}`}>открыть полный релиз в редакторе</a>.</p>}
+          {backfillJob && <p className="audit-message" role="status">Задача {backfillJob} поставлена в очередь. <Link to={`/downloads?job=${encodeURIComponent(backfillJob)}`}>Следить за загрузкой</Link> · После завершения <Link to={`/library/backfill?job=${encodeURIComponent(backfillJob)}`}>открыть полный релиз в редакторе</Link>.</p>}
           <ul className="audit-list">
             {(albumPage?.albums ?? []).map((album) => (
               <AlbumRow

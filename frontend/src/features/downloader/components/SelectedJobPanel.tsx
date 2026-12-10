@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import {
   Check,
   Disc,
@@ -205,10 +206,13 @@ export function SelectedJobPanel({
               <FolderInput size={14} aria-hidden="true" />
               <span>Принять в медиатеку</span>
             </Button>
-            <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl(job.id)}>
+            {job.is_backfill ? <Link className="ui-button ui-button--compact dl-link-button" to={`/library/backfill?job=${encodeURIComponent(job.id)}`}>
               <ExternalLink size={14} aria-hidden="true" />
               <span>Открыть в редакторе тегов</span>
-            </a>
+            </Link> : <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl(job.id)}>
+              <ExternalLink size={14} aria-hidden="true" />
+              <span>Открыть в редакторе тегов</span>
+            </a>}
             {readyCount > 1 && (
               <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl('all')}>
                 <ExternalLink size={14} aria-hidden="true" />
