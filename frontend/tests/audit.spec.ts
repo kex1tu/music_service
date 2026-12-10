@@ -471,11 +471,14 @@ test('paths show loading and partial errors, update global count, and require co
   const actions: unknown[] = []
   let releaseList = () => {}
   const gate = new Promise<void>((resolve) => { releaseList = resolve })
-  let first = true
+  let listRequests = 0
   await page.route('**/api/audit/summary', (route) =>
     route.fulfill({ json: { ...summary, invalid_paths_count: paths.length } }))
   await page.route('**/api/audit/invalid-paths', async (route) => {
-    if (first) { first = false; await gate }
+    listRequests++
+    // A remount or refetch can replace the initial request. Keep every
+    // response gated until the pending UI has actually been observed.
+    await gate
     return route.fulfill({ json: paths.map((path) => ({ path, reason: 'Название', suggested_path: 'Fixed/' + path })) })
   })
   await page.route('**/api/audit/fix-path', (route) => {
@@ -487,9 +490,15 @@ test('paths show loading and partial errors, update global count, and require co
     actions.push('batch')
     return route.fulfill({ json: { success: false, fixed_count: 0, errors: ['Конфликт пути'] } })
   })
-  await page.goto('/app/audit/paths')
-  await expect(page.getByText('Загружаем список проблем…')).toBeVisible()
-  releaseList()
+  try {
+    await page.goto('/app/audit/paths')
+    await expect.poll(() => listRequests).toBeGreaterThan(0)
+    await expect(page.locator('.audit-category')).toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByText('Загружаем список проблем…')).toBeVisible()
+  } finally {
+    releaseList()
+  }
+  await expect(page.locator('.audit-category')).toHaveAttribute('aria-busy', 'false')
   await expect(page.getByRole('link', { name: /Некорректные пути/ })).toContainText('2')
   await page.getByRole('button', { name: 'Исправить', exact: true }).first().click()
   expect(actions).toEqual([])
