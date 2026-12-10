@@ -16346,17 +16346,6 @@ export interface components {
             completeness: "complete" | "incomplete" | "unknown";
             deezer_album_id?: string;
         };
-        DownloadMissingRequest: {
-            positions?: {
-                track_number?: number;
-                disc_number?: number;
-                deezer_id?: string;
-            }[];
-            path?: string;
-            deezer_album_id?: string | null;
-            track_urls?: string[];
-            track_numbers?: number[];
-        };
         BackfillJobInfo: {
             id: string;
             status: string;
@@ -17398,6 +17387,17 @@ export interface components {
             stream_url: string;
             cover_url: string;
             file_path?: string;
+        };
+        DownloadMissingRequest: {
+            positions?: {
+                track_number?: number;
+                disc_number?: number;
+                deezer_id?: string;
+            }[];
+            path?: string;
+            deezer_album_id?: string | null;
+            track_urls?: string[];
+            track_numbers?: number[];
         };
         BatchJobResponse: {
             job_ids: string[];
