@@ -71,3 +71,16 @@ KEX-15: общий axe helper используется не только на п
 При падении Playwright runner выводит ограниченный контекст ошибок line reporter и финальную сводку, даже если после ошибки прошло много успешных сценариев. JSON-отчёт остаётся приватным; исходный exit code и запрет пропусков сохраняются. Регрессия `test_e2e_failure_context_survives_later_progress` проверяет сохранение диагностики после 100 строк прогресса.
 
 KEX-15: регрессия `radar primary action keeps contrast when progress enables it with normal motion` удерживает ответ progress до явного освобождения, проверяет disabled/hover, отсутствие интерполяции фона primary при смене контрастной палитры и axe с обычной анимацией до и после разблокировки. Проверка не отключает правила WCAG и не использует искусственные паузы.
+
+
+### Проверка конкурентных регрессий KEX-15
+
+Профильные проверки выполняются на временной SQLite и синтетических MP3, с mock HTTP, без реальной медиатеки. Для гонок используйте канальные барьеры у границы операции (а не задержки для имитации порядка). Для отказа cleanup — детерминированный SQLite trigger. Пример профильного прогона перед `full`:
+
+```bash
+go test -race ./internal/features/downloader ./internal/features/audit ./internal/api \
+  -run 'TestBackfillReservation|TestNavidromeCoverAndEditor|TestCatalogCover|TestBackfillCoverUsesLiteral|TestCensorshipReevaluation|TestContract_AuditVersionedWrites'
+bash scripts/verify.sh full --base origin/develop
+```
+
+Команды являются инструкцией, а не заявлением об их успешном запуске. Уменьшенный CSS viewport и увеличенный resolved font-size в Playwright проверяют reflow и увеличение текста, но не реальный zoom браузера, системную клавиатуру, физическое устройство, safe-area или screen reader. В отчёте различайте исторический зелёный SHA, новые ожидающие CI тесты и ручные NOT VERIFIED.

@@ -147,3 +147,89 @@ CI [48524146082](https://github.com/kex1tu/music_service/actions/runs/4852414608
 Кэш live ID3 не меняет схему SQLite/формат API: проверяет состояние файла, инвалидирует метаданные при изменении, ограничивает тяжёлое чтение видимыми строками; cold-cache чтение метаданных и stat по индексированным путям остаются. Это не атомарный снимок всей файловой системы при одновременной внешней записи. Проверку версии перед записью не ослабляли.
 
 Локально Go 1.26 и pnpm/Playwright недоступны, сетевой доступ к зависимостям заблокирован; Go-файлы проверены gofmt и сверены по blob SHA, но реальные тесты новых коммитов выполняются только CI. Статусы критериев сохраняются PARTIAL/NOT VERIFIED до фактических доказательств. Без merge, deploy, KEX-16.
+
+## Сверка после `f764cab` и продолжение L-плана — 2026-12-10
+
+Последний подтверждённый зелёный baseline: [CI #48553935488](https://github.com/kex1tu/music_service/actions/runs/48553935488), HEAD `f764cab75683e04ef235b64393234e09d1f79169`, develop `14f0b3e9f8f5d3381aab3354569e57262077435e`. Журнал: 13/13 gates PASS, Playwright 124 PASS, 0 FAIL/SKIP/FLAKY. Это доказательство для baseline, а не для новых коммитов. Новые запуски на промежуточных HEAD отменены concurrency; полный CI на новом HEAD требуется. Локальный checkout не состоялся (DNS github.com), Go 1.26 и pnpm не доступны; новых локальных тестов не запускали.
+
+| Коммит | Добавленное доказательство (ещё не подтверждено исполнением) |
+|---|---|
+| `3e71812` | `TestBackfillReservationRejectsInFlightScannerSourceMove`: реальный scanner/organizer move, барьер после переноса до reconcile, source_path вне target; запрет admission и восстановление после завершения |
+| `6608705` | `TestBackfillReservationThroughReadyRetryAndCleanup`: READY/PARTIAL_READY, MP3/LRC staging, failure SQLite при публикации retry, сохранение reservation, повтор cleanup. Импорт моделируется обновлением каталога, не реальным importer |
+| `fdfda76` | `TestNavidromeCoverAndEditorPreserveConcurrentMP3Changes`: два порядка отложенного writer, третий редактор, ID3/APIC/audio/LRC/sidecar/индекс |
+| `877fd00` | `TestCatalogCoverRejectsStaleBeforeAndDuringDownload`, `TestCatalogCoverConcurrentPublicationKeepsExistingSidecar`, `TestCatalogCoverRejectsInvalidOrOversizedResponsesBeforeMutation`. Валидация декодируемого JPEG/PNG до изменения тегов: некорректный ответ мог удалить старый APIC. Дополнительная проверка оптимизации до записи; архитектура/схема не меняются |
+| `952da20` | `TestContract_AuditVersionedWritesAndPartialAliases`, `legacy-audit.test.ts`: обязательные версии, три alias-группы, HTTP 409/400, required batch response fields, partial legacy toast. Не исчерпывающий валидатор OpenAPI |
+| `a7756fb` | `TestBackfillCoverUsesLiteralPercentAlbumAndTrackPaths`: %25/%2F/%2e, защита декодированного соседа |
+| `a5d84d9` | `TestCensorshipReevaluationKeepsDecisionHistoricalAndStreamsReference`: реальные synthetic MP3/ffmpeg, повторный запуск, previous_decision, обязательные хэши, точные HTTP Range bytes для target/reference, MP3/LRC неизменны |
+| `d6659b2` | `audit.spec.ts`: queued/running/paused/cancel/retry, reload, смена категории, отказ от отмены и подтверждение, status live region; mock HTTP |
+| `3476f74` | `downloader.spec.ts`: заполненный Pre-Flight, 640/320 CSS px как приближение reflow при zoom 200/400%, 200% resolved text, 390×420, clipping/actionability/axe/focus. Не реальный системный zoom или экранная клавиатура |
+
+### Матрица 31 замечания — состояние доказательств
+
+PASS (baseline) = конкретное ранее указанное доказательство входит в зелёный full на f764cab, а не независимый вердикт о новом HEAD. PARTIAL = остаётся пробел либо новый тест ещё не исполнялся. Матрица не заменяет повторное независимое ревью. Исторический REQUEST CHANGES сохранён выше.
+
+| ID | Доказательство | Состояние / остаток |
+|---|---|---|
+| KEX-13 P1-1 | TestAuditLiteralPathsAndPartialFix, TestNormalizeNavidromeLibraryPreservesLiteralPercentPath, TestContract_LyricsLiteralPaths; a7756fb | PARTIAL: новый cover тест ожидает CI; прочие операции не исчерпаны |
+| KEX-13 P1-2 | TestAuditGenreCorrectionPreservesConcurrentEditorChanges | PASS (baseline) |
+| KEX-13 P1-3 | TestAuditRejectsStaleTagProposal | PASS (baseline) |
+| KEX-13 P1-4 | TestCensorshipAudioRejectsReplacedTrack | PASS (baseline) |
+| KEX-13 P1-5 | TestVerifiedBackfillQueueRejectsStaleAndConcurrentSelections, TestAuditExplicitBackfillRequiresFreshCatalog | PASS (baseline) |
+| KEX-13 P1-6 | audit.spec.ts polling/re-entry; d6659b2 | PARTIAL: новый lifecycle ожидает CI, все worker состояния не исчерпаны |
+| KEX-13 P2-1 | TestAuditLiteralPathsAndPartialFix; audit paths partial errors | PASS (baseline) |
+| KEX-13 P2-2 | audit pagination, global safe count | PASS (baseline) |
+| KEX-13 P2-3 | TestCensorshipAudioRejectsReplacedTrack; audit browser evidence; a5d84d9 | PARTIAL: новый rerun/range ожидает CI |
+| KEX-13 P2-4 | audit pending mutation across navigation | PASS (baseline, UI) |
+| KEX-13 N-P1-1 | TestBackfillReservationRejectsInFlightScannerSourceMove | PARTIAL: CI не подтверждён |
+| KEX-13 N-P1-2 | TestBackfillReservationThroughReadyRetryAndCleanup | PARTIAL: CI, реальный importer не пройден |
+| KEX-13 N-P1-3 | TestNavidromeCoverAndEditorPreserveConcurrentMP3Changes | PARTIAL: CI, все sidecar interleavings не исчерпаны |
+| KEX-13 N-P1-4 | TestBatchCoversCancelKeepsWorkerReservedUntilExit (2d37c0d) | PASS (baseline, worker) |
+| KEX-13 N-P2-1 | TestAuditTagIssuesLiveSnapshotAfterExternalEdit (aa4da01) | PASS (baseline, прежний FAIL исправлен для проверенного сценария) |
+| KEX-13 N-P2-2 | TestBatchCoversSelectsAll1001MissingAlbums, TestBatchCoversReportsSidecarWriteFailure | PASS (baseline, выборка/partial, не 1001 вызов provider) |
+| KEX-13 N-P2-3 | три TestCatalogCover* (877fd00) | PARTIAL: новый CI; все sidecar interleavings не доказаны |
+| KEX-13 N-P2-4 | TestContract_AuditVersionedWritesAndPartialAliases, legacy-audit.test.ts, a5d84d9 | PARTIAL: CI, все runtime/OpenAPI conditional semantics и aliases не исчерпаны |
+| KEX-14 P1-1 | radar.spec.ts pagination, DB feed | PASS (baseline) |
+| KEX-14 P1-2 | TestRadarCancelKeepsWorkerActiveUntilTerminal | PASS (baseline) |
+| KEX-14 P1-3 | TestRadarDownloadAtomicReceiptAndReplay, browser lost response | PASS (baseline) |
+| KEX-14 P1-4 | TestRadarDownloadSourceChangeAndConfirmedReplay | PASS (baseline) |
+| KEX-14 P2-1 | radar browser polling/re-entry | PASS (baseline, UI) |
+| KEX-14 P2-2 | radar browser filter return | PASS (baseline) |
+| KEX-14 P2-3 | radar browser clear override | PASS (baseline) |
+| KEX-14 R1 | TestRadarSingleScanSharesAdmissionAndCancellation | PASS (baseline) |
+| KEX-14 R2 | TestRadarDownloadSourceChangeAndConfirmedReplay | PASS (baseline) |
+| KEX-14 N1 | TestRadarDownloadSourceChangeAndConfirmedReplay; terminal retry | PASS (baseline, active dedup / intentional retry) |
+| KEX-14 N2 | legacy-radar.test.ts | PASS (baseline) |
+| KEX-14 N3 | TestRadarDownloadSourceChangeAndConfirmedReplay | PASS (baseline, confirmed retry) |
+| KEX-14 N4 | TestRadarMergePreservesBothDownloadReceipts, TestRadarDownloadMergedReceiptDoesNotCreateAnotherJob | PASS (baseline) |
+
+### Матрица 12 критериев — состояние доказательств
+
+| № | Состояние | Доказательство / остаток |
+|---|---|---|
+| 1 Vitest | PASS (baseline) | full, включая модульные тесты; новый legacy-audit ожидает CI |
+| 2 Playwright | PARTIAL | 124/124 baseline; FR-трассировка неполна, новые сценарии ожидают CI |
+| 3 Адаптивность | PARTIAL | navigation/components/audit/radar/library: 11 ширин, clipping и actionability на baseline; ручная визуальная оценка NOT VERIFIED |
+| 4 WCAG AA | PARTIAL | axe заполненных состояний, ошибок, диалогов, primary disabled/enabled/hover (f764cab) baseline; screen reader NOT VERIFIED |
+| 5 Мобильная адаптивность | PARTIAL | 11 ширин и short landscape baseline; устройство/safe-area NOT VERIFIED |
+| 6 Сложные мобильные состояния | PARTIAL | 3476f74 — reflow и 200% text ожидают CI; вложенные сценарии и системный zoom/keyboard NOT VERIFIED |
+| 7 Ошибки | PARTIAL | audit HTTP 500/recovery, partial batch, auth 401; 952da20 runtime aliases и новые сценарии ожидают CI; полный охват 404/500/network не доказан |
+| 8 Восстановление | PARTIAL | library failed draft, radar filter return, audit reload; d6659b2 ожидает CI; все черновики/фильтры после reload не доказаны |
+| 9 Фоновые задачи | PARTIAL | cover worker cancel/restart, audit progress backoff, radar worker baseline; d6659b2 lifecycle ожидает CI, остальные переходы не исчерпаны |
+| 10 Фокус | PARTIAL | keyboard skip, trap/restore, radar/audit dialogs baseline; 3476f74 ожидает CI; вложенные редакторы и screen reader NOT VERIFIED |
+| 11 Массовые операции | PARTIAL | audit partial cover/errors, 1001 выборка baseline; 6608705/fdfda76/952da20 ожидают CI |
+| 12 Безопасность файлов | PARTIAL | sandbox/race и подтверждения baseline; новые literal/concurrency/cover regressions ожидают CI; полный RC не доказан |
+
+### Дополнение FR-трассировки (не изменяет исходные критерии)
+
+| FR ID | Доказательство | Ограничение |
+|---|---|---|
+| FR-DL-02 | downloader.spec.ts preflight selection; 3476f74 | reflow/200% text ожидают CI |
+| FR-DL-07, FR-DL-08 | downloader.spec.ts queue controls; queue Go suite | полный worker lifecycle не исчерпан |
+| FR-DL-09, FR-AUD-03 | TestBackfillReservationThroughReadyRetryAndCleanup, TestBackfillReservationRejectsInFlightScannerSourceMove | новые тесты pending; настоящий importer не проверен новым тестом |
+| FR-AUD-01 | TestAuditTagIssuesLiveSnapshotAfterExternalEdit, audit eight metrics | baseline, не все внешние мутации атомарны |
+| FR-AUD-02, FR-LIB-02, FR-AUD-NAVI-01 | genre concurrent tests, TestNavidromeCoverAndEditorPreserveConcurrentMP3Changes, TestContract_AuditVersionedWritesAndPartialAliases | новые тесты pending |
+| FR-AUD-04 | audit evidence browser, TestCensorshipReevaluationKeepsDecisionHistoricalAndStreamsReference, d6659b2 | новый backend synthetic MP3 и mock UI pending |
+| FR-AUD-COV-01, FR-LIB-06 | covers 1001/partial/cancel, TestCatalogCover*, TestBackfillCoverUsesLiteralPercentAlbumAndTrackPaths | новые тесты pending, не все interleavings |
+| FR-AUD-LYR-01, FR-LIB-07 | TestContract_LyricsLiteralPaths, audit lyrics polling, library separate draft | baseline; остальная матрица требует отдельной сверки |
+
+Не готово к итоговой приёмке или повторному финальному ревью до полного зелёного CI и заполнения пробелов. Не объявлять ручную приёмку выполненной. KEX-15 остаётся In Review; merge, production deploy и KEX-16 не выполнялись.
