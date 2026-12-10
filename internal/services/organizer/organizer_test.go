@@ -608,3 +608,69 @@ func TestMoveAlbumIntoKeepsEditionsAndDiscsSeparate(t *testing.T) {
 		t.Fatalf("the other edition was touched: %q, %v", other, err)
 	}
 }
+
+func TestMoveAlbumIntoLiteralEditionAndTrackPaths(t *testing.T) {
+	music, staging := t.TempDir(), t.TempDir()
+	musicSB, err := sandbox.NewPathSandbox(music)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer musicSB.Close()
+	tmpSB, err := sandbox.NewPathSandbox(staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tmpSB.Close()
+	write := func(sb *sandbox.PathSandbox, rel, content string, syntax ...sandbox.PathSyntax) string {
+		t.Helper()
+		full, err := sb.Resolve(rel, false, syntax...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return full
+	}
+	const folder = "Live%25%2F%2eEdition"
+	const existing = folder + "/01. Existing%2e.mp3"
+	const staged = "job/converted/New%2FTrack.mp3"
+	const imported = folder + "/02. New%2FTrack.mp3"
+	write(musicSB, existing, "selected edition audio", sandbox.LiteralPath)
+	decoded := write(musicSB, existing, "other edition audio")
+	shadow := write(tmpSB, existing, "unrelated staged audio", sandbox.LiteralPath)
+	write(tmpSB, staged, "new track audio", sandbox.LiteralPath)
+	stagedShadow := write(tmpSB, staged, "decoded staged audio")
+	write(tmpSB, "job/converted/New%2FTrack.lrc", "literal lyrics", sandbox.LiteralPath)
+	result, err := NewService(musicSB, tmpSB).MoveAlbumInto(folder, "Live", "Band", []id3.TrackTags{
+		{Path: existing, TrackNumber: 1, Title: "Existing"},
+		{Path: "tmp_downloads/" + staged, TrackNumber: 2, Title: "New%2FTrack"},
+	}, "")
+	if err != nil || result == nil || !result.Complete() || len(result.Tracks) != 2 {
+		t.Fatalf("literal backfill: %+v, %v", result, err)
+	}
+	if result.DestinationDir != folder || result.Tracks[0].Path != existing || result.Tracks[1].Path != imported {
+		t.Fatalf("incorrect literal destinations: %+v", result)
+	}
+	for path, want := range map[string]string{
+		decoded: "other edition audio", shadow: "unrelated staged audio", stagedShadow: "decoded staged audio",
+		filepath.Join(music, folder, "02. New%2FTrack.lrc"): "literal lyrics",
+	} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Fatalf("unexpected change to %q: %q, %v", path, got, err)
+		}
+	}
+	for _, rel := range []string{existing, imported} {
+		full, err := musicSB.Resolve(rel, false, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(full); err != nil {
+			t.Fatalf("missing literal destination %s: %v", rel, err)
+		}
+	}
+}
