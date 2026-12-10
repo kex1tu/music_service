@@ -69,6 +69,15 @@ run() {
           tail -n 25 "$file"
         fi
         ;;
+      playwright)
+        # The line reporter prints failures before later successful tests.
+        # Retain bounded diagnostic context without publishing the JSON report.
+        if ! grep -E -B 3 -A 35 '(^[[:space:]]*[0-9]+\) |Error:|TimeoutError:|Test timeout|AssertionError:)' "$file" |
+          awk 'NR <= 240 {print} NR == 241 {print "[additional failure context omitted]"}'; then
+          :
+        fi
+        tail -n 25 "$file"
+        ;;
       *) tail -n 25 "$file" ;;
     esac
   fi

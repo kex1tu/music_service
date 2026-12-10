@@ -118,6 +118,17 @@ class VerifySmoke(unittest.TestCase):
         rc, out = self.baseline(MOCK_BUILD_RC='9'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  production-build (exit 9', out)
     def test_e2e_failure(self):
         rc, out = self.baseline(MOCK_E2E_RC='4'); self.assertNotEqual(rc, 0); self.assertIn('FAIL  playwright (exit 4', out)
+    def test_e2e_failure_context_survives_later_progress(self):
+        # Wrap the existing mock so report and exit-status checks still run.
+        pnpm = self.bin / 'pnpm'
+        original = self.bin / 'pnpm-original'
+        pnpm.rename(original)
+        self.mock('pnpm', '#!/usr/bin/env bash\nif [[ ${3:-} == test:e2e ]]; then\n  echo "  1) tests/audit.spec.ts:42:1 fixture"\n  echo "    Error: expected visible control"\n  for i in {1..100}; do echo "[$i/100] passing test"; done\nfi\nexec "$(dirname "$0")/pnpm-original" "$@"\n')
+        rc, out = self.baseline(MOCK_E2E_RC='4')
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('FAIL  playwright (exit 4', out)
+        self.assertIn('tests/audit.spec.ts:42:1 fixture', out)
+        self.assertIn('expected visible control', out)
     def test_e2e_counts_in_output_and_summary(self):
         summary = self.log_dir / 'summary.md'
         rc, out = self.baseline(GITHUB_STEP_SUMMARY=str(summary))
