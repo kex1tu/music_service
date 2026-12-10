@@ -44,7 +44,7 @@ function Progress({
           {current ?? 0} / {total ?? 0}
         </b>
       </span>
-      <progress value={current ?? 0} max={Math.max(total ?? 1, 1)} />
+      <progress aria-label={label} value={current ?? 0} max={Math.max(total ?? 1, 1)} />
       <small>
         Найдено: {found ?? 0} · Ошибок: {failed ?? 0}
       </small>

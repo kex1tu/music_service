@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import { radarApi, type RadarArtist, type RadarFilters, type RadarLinks, type RadarRelease } from '../../shared/api'
@@ -69,6 +69,7 @@ function Cover({ release }: { release: RadarRelease }) {
 function ReleaseActions({ release, writes, allowRestore = false }: { release: RadarRelease; writes: Writes; allowRestore?: boolean }) {
   const feedback = useActionFeedback()
   const [retry, setRetry] = useState<{ jobID: string; url: string } | null>(null)
+  const retryTrigger = useRef<HTMLButtonElement>(null)
   const [conflict, setConflict] = useState(false)
   const available = ['new', 'missing', 'version_exists'].includes(release.status)
   const prepareRetry = () => feedback.run(async () => {
@@ -89,7 +90,7 @@ function ReleaseActions({ release, writes, allowRestore = false }: { release: Ra
   return <div className="radar-actions">
     {available && <>
       <Button variant="primary" disabled={writes.busy || feedback.pending || !release.source_url}
-        onClick={() => void (conflict ? prepareRetry() : download())}>
+        onClick={(event) => { if (conflict) { retryTrigger.current = event.currentTarget; void prepareRetry() } else void download() }}>
         {conflict ? 'Скачать повторно' : 'Скачать'}
       </Button>
       {release.status === 'new' && <Button disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
@@ -97,10 +98,11 @@ function ReleaseActions({ release, writes, allowRestore = false }: { release: Ra
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
     {allowRestore && release.status === 'downloaded' && <Button disabled={writes.busy || feedback.pending || !release.source_url}
-      onClick={() => void prepareRetry()}>Скачать повторно</Button>}
+      onClick={(event) => { retryTrigger.current = event.currentTarget; void prepareRetry() }}>Скачать повторно</Button>}
     <Modal open={retry !== null} onOpenChange={(open) => { if (!open) setRetry(null) }}
       title="Подтвердить повторную загрузку" description={release.title}
-      preventClose={writes.busy || feedback.pending}>
+      preventClose={writes.busy || feedback.pending}
+      onCloseAutoFocus={(event) => { const trigger = retryTrigger.current; if (trigger?.isConnected && !trigger.disabled) { event.preventDefault(); trigger.focus() } }}>
       <p>Повторить загрузку этого релиза? Если предыдущая задача ещё активна, сначала завершите или отмените её.</p>
       <Button disabled={writes.busy || feedback.pending || retry?.url !== release.source_url} onClick={() => {
         if (!retry || retry.url !== release.source_url) return
@@ -193,7 +195,7 @@ function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writ
     <Button variant="primary" type="submit" loading={feedback.pending} disabled={writes.busy}>Сохранить ссылки</Button>{feedback.message}
   </form>
 }
-function Discography({ artist, writes, onClose }: { artist: RadarArtist; writes: Writes; onClose: () => void }) {
+function Discography({ artist, writes, onClose, onCloseAutoFocus }: { artist: RadarArtist; writes: Writes; onClose: () => void; onCloseAutoFocus: (event: Event) => void }) {
   const query = useQuery({
     queryKey: ['radar', 'data', 'discography', artist.name, artist.artist_id ?? 0],
     queryFn: ({ signal }) => unwrap(radarApi.discography(artist, signal)),
@@ -203,7 +205,7 @@ function Discography({ artist, writes, onClose }: { artist: RadarArtist; writes:
   const progress = useRadarProgress(true)
   const [statusFilter, setStatusFilter] = useState('all')
   const releases = (query.data?.releases ?? []).filter((release) => statusFilter === 'all' || release.status === statusFilter)
-  return <Modal open onOpenChange={(open) => { if (!open) onClose() }} title={'Дискография: ' + artist.name} size="large">
+  return <Modal open onOpenChange={(open) => { if (!open) onClose() }} title={'Дискография: ' + artist.name} size="large" onCloseAutoFocus={onCloseAutoFocus}>
     <div className="radar-modal">
       <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать артиста</Button>
@@ -226,6 +228,7 @@ function Discography({ artist, writes, onClose }: { artist: RadarArtist; writes:
 function Artists({ writes }: { writes: Writes }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<RadarArtist | null>(null)
+  const discographyTrigger = useRef<HTMLButtonElement>(null)
   const query = useQuery({
     queryKey: ['radar', 'data', 'artists', search],
     queryFn: ({ signal }) => unwrap(radarApi.artists(search, signal)),
@@ -242,10 +245,10 @@ function Artists({ writes }: { writes: Writes }) {
       <div><h3>{artist.name}</h3><p>Альбомов: {artist.album_count} · Треков: {artist.track_count} · Пропущено: {artist.gap_count}</p>
       {artist.custom_search_alias && <p>Псевдоним: {artist.custom_search_alias}</p>}
       <p>{[artist.deezer_id && 'Deezer: ' + artist.deezer_id, artist.musicbrainz_id && 'MusicBrainz: ' + artist.musicbrainz_id, artist.yandex_id && 'Yandex: ' + artist.yandex_id].filter(Boolean).join(' · ')}</p></div>
-      <div className="radar-actions"><Button onClick={() => setSelected(artist)}>Дискография</Button>
+      <div className="radar-actions"><Button onClick={(event) => { discographyTrigger.current = event.currentTarget; setSelected(artist) }}>Дискография</Button>
       <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать</Button></div>
     </article>)}</div>
-    {selected && <Discography key={selected.id} artist={selected} writes={writes} onClose={() => setSelected(null)} />}
+    {selected && <Discography key={selected.id} artist={selected} writes={writes} onClose={() => setSelected(null)} onCloseAutoFocus={(event) => { const trigger = discographyTrigger.current; if (trigger?.isConnected && !trigger.disabled) { event.preventDefault(); trigger.focus() } }} />}
   </>
 }
 function RadarContent() {

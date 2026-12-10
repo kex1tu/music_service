@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectNoAutomatedViolations } from './fixtures/accessibility'
 
 const summary = {
   total_tracks: 20,
@@ -98,6 +99,7 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
   ).toBeDisabled()
   await page.getByRole('radio').first().check()
+  await expectNoAutomatedViolations(page)
   page.once('dialog', (dialog) => void dialog.dismiss())
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
   expect(resolution).toBeNull()
@@ -303,6 +305,7 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true&expected_audio_hash=reference-hash')
   const targetAudio = page.getByLabel('Фрагмент Artist/Track.mp3')
   const referenceAudio = page.getByLabel('Эталон Artist/Track.mp3')
+  await expectNoAutomatedViolations(page)
   // Capture the first actual playing event, not an arbitrary polling sample.
   for (const player of [targetAudio, referenceAudio]) {
     expect(await player.evaluate((audio) => audio.readyState)).toBe(0)
@@ -357,6 +360,8 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByRole('combobox', { name: 'Решение' })).toHaveValue('uncertain')
   await page.getByLabel('Фрагмент Artist/Track.mp3').evaluate((audio) => audio.dispatchEvent(new Event('error')))
   await expect(page.getByRole('button', { name: 'Сохранить решение' })).toBeDisabled()
+  await expect(page.getByRole('alert').filter({ hasText: 'Проверенная аудиозапись недоступна' })).toBeVisible()
+  await expectNoAutomatedViolations(page)
   await page.getByRole('combobox', { name: 'Решение' }).selectOption('')
   await page.getByRole('button', { name: 'Сохранить решение' }).click()
   await expect.poll(() => decision).toMatchObject({ decision: '', note: 'Слушал фрагмент' })
@@ -491,8 +496,24 @@ test('paths show loading and partial errors, update global count, and require co
   await expect(page.getByText('Artist/one.mp3', { exact: true })).toHaveCount(0)
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить все' }).click()
-  await expect(page.getByText(/частично выполнено.*Конфликт пути/)).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /частично выполнено.*Конфликт пути/ })).toBeVisible()
+  await expectNoAutomatedViolations(page)
   expect(actions).toHaveLength(2)
+})
+
+test('audit list exposes HTTP 500 as an alert and recovers after reload', async ({ page }) => {
+  let failing = true
+  await page.route('**/api/audit/invalid-paths', (route) => failing
+    ? route.fulfill({ status: 500, json: { error: 'Ошибка чтения путей' } })
+    : route.fulfill({ json: [{ path: 'Artist/Track.mp3', reason: 'Название', suggested_path: 'Fixed/Track.mp3' }] }))
+  await page.goto('/app/audit/paths')
+  await expect(page.getByRole('alert').filter({ hasText: 'Ошибка чтения путей' })).toBeVisible()
+  await expectNoAutomatedViolations(page)
+  failing = false
+  await page.reload()
+  await expect(page.getByText('Artist/Track.mp3', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Ошибка чтения путей' })).toHaveCount(0)
+  await expectNoAutomatedViolations(page)
 })
 
 test('individual genre mutation targets one assignment and rejects stale selections', async ({ page }) => {
@@ -520,7 +541,8 @@ test('individual genre mutation targets one assignment and rejects stale selecti
   stale = true
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
-  await expect(page.getByText(/Запись жанра изменилась/)).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /Запись жанра изменилась/ })).toBeVisible()
+  await expectNoAutomatedViolations(page)
   expect(requests).toHaveLength(2)
 })
 
@@ -556,7 +578,8 @@ for (const kind of ['lyrics', 'covers'] as const) {
     await expect(button).toBeEnabled()
     page.once('dialog', (dialog) => void dialog.accept())
     await button.click()
-    await expect(page.locator('.audit-progress progress')).toBeVisible()
+    await expect(page.locator('.audit-progress').getByRole('progressbar')).toHaveAccessibleName(/.+/)
+    await expect(page.locator('.audit-progress').getByRole('progressbar')).toBeVisible()
     await expect(button).toBeDisabled()
     await expect(page.getByText('Временная ошибка', { exact: true })).toBeVisible({ timeout: 10000 })
     await expect(page.getByText(/Повторяем запрос/)).toBeVisible()
