@@ -82,7 +82,12 @@ function Editor({ jobId }: { jobId: string }) {
   }, [dirty])
 
   const fetching = jobQuery.isFetching || stagedQuery.isFetching || editorQuery.isFetching
-  const available = ready && !fetching && Boolean(editorQuery.data?.ok && stagedQuery.data?.ok)
+  // Keep the existing editor mounted during a refetch so open details, focus and drafts survive.
+  // The refreshed identity must still match the active job and target before actions are enabled.
+  const hasEditorData = ready && editorQuery.data?.ok === true && stagedQuery.data?.ok === true &&
+    stagedQuery.data.data.is_backfill && stagedQuery.data.data.target_album_path === target &&
+    editorQuery.data.data.source_dir === target && Boolean(editorQuery.data.data.job_ids?.includes(jobId))
+  const available = Boolean(hasEditorData && !fetching)
   const relocated = getRelocatedImportPaths(qc, jobId)
   function edit(row: Row, field: EditField, value: string) {
     if (busyRef.current) return
@@ -153,9 +158,9 @@ function Editor({ jobId }: { jobId: string }) {
     {fetching && <p role="status">Загружаем актуальные дорожки…</p>}
     {editorQuery.data && !editorQuery.data.ok && <p role="alert">{editorQuery.data.error.message}</p>}
     {stagedQuery.data && !stagedQuery.data.ok && <p role="alert">{stagedQuery.data.error.message}</p>}
-    {available && <>
+    {hasEditorData && <>
       <p>Локальные файлы сохраняются отдельно. Импорт переносит только явно выбранные скачанные дорожки, их позиции не редактируются.</p>
-      <fieldset disabled={busy || fetching}><legend>Дорожки релиза</legend>
+      <fieldset disabled={busy || !available}><legend>Дорожки релиза</legend>
         {rows.map((row) => {
           const track = drafts[row.track.path] ?? row.track
           const label = `${row.staged ? 'Скачан' : 'В медиатеке'} · ${row.track.disc_number ?? 1}.${row.track.track_number ?? 0} · ${row.track.path}`
@@ -169,11 +174,11 @@ function Editor({ jobId }: { jobId: string }) {
       </fieldset>
       {!rows.length && <p>Нет подтверждённых дорожек для редактирования.</p>}
       <div className="tag-save-bar">
-        <button type="button" disabled={busy || !localChanges.length} onClick={() => void saveLocal()}>Сохранить выбранные локальные ({localChanges.length})</button>
-        <button type="button" disabled={busy || !stagedSelection.length} onClick={() => void importSelected()}>Импортировать выбранные скачанные ({stagedSelection.length})</button>
-        {!!relocated.length && <button type="button" disabled={busy} onClick={() => void importSelected(true)}>Повторить ранее перенесённые с ошибкой ({relocated.length})</button>}
-        <button type="button" disabled={busy || !dirty} onClick={() => setDrafts({})}>Отменить все черновики</button>
-        <button type="button" disabled={busy} onClick={() => void refresh()}>Обновить</button>
+        <button type="button" disabled={busy || !available || !localChanges.length} onClick={() => void saveLocal()}>Сохранить выбранные локальные ({localChanges.length})</button>
+        <button type="button" disabled={busy || !available || !stagedSelection.length} onClick={() => void importSelected()}>Импортировать выбранные скачанные ({stagedSelection.length})</button>
+        {!!relocated.length && <button type="button" disabled={busy || !available} onClick={() => void importSelected(true)}>Повторить ранее перенесённые с ошибкой ({relocated.length})</button>}
+        <button type="button" disabled={busy || !available || !dirty} onClick={() => setDrafts({})}>Отменить все черновики</button>
+        <button type="button" disabled={busy || fetching} onClick={() => void refresh()}>Обновить</button>
       </div>
     </>}
     {message && <p role="status" className="library-message">{message}</p>}
