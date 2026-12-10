@@ -78,9 +78,11 @@ KEX-15: регрессия `radar primary action keeps contrast when progress en
 Профильные проверки выполняются на временной SQLite и синтетических MP3, с mock HTTP, без реальной медиатеки. Для гонок используйте канальные барьеры у границы операции (а не задержки для имитации порядка). Для отказа cleanup — детерминированный SQLite trigger. Пример профильного прогона перед `full`:
 
 ```bash
-go test -race ./internal/features/downloader ./internal/features/audit ./internal/api \
-  -run 'TestBackfillReservation|TestNavidromeCoverAndEditor|TestCatalogCover|TestBackfillCoverUsesLiteral|TestCensorshipReevaluation|TestContract_AuditVersionedWrites'
+go test -race ./internal/features/downloader ./internal/features/audit ./internal/api ./internal/services/organizer ./internal/features/tageditor \
+  -run 'TestBackfillReservation|TestNavidromeCoverAndEditor|TestCatalogCover|TestBackfillCoverUsesLiteral|TestCensorshipReevaluation|TestContract_AuditVersionedWrites|TestMoveAlbumIntoLiteralEditionAndTrackPaths|TestBatchEditTags_ConditionalCoverAndPartialAliasContract'
 bash scripts/verify.sh full --base origin/develop
 ```
 
 Команды являются инструкцией, а не заявлением об их успешном запуске. Уменьшенный CSS viewport и увеличенный resolved font-size в Playwright проверяют reflow и увеличение текста, но не реальный zoom браузера, системную клавиатуру, физическое устройство, safe-area или screen reader. В отчёте различайте исторический зелёный SHA, новые ожидающие CI тесты и ручные NOT VERIFIED.
+
+Реальный backfill importer проверяйте `TestBackfillReservationThroughRealImport`: только внешний каталог засевается SQL, локальное presence обновляется production scanner после organizer move. Проверяются READY/PARTIAL_READY, частичный отказ, bytes аудио, LRC, сохранение reservation при ошибке cleanup, индекс и повторная admission. `TestMoveAlbumIntoLiteralEditionAndTrackPaths` проверяет буквальные имена с %25/%2F/%2e и отсутствие подмены локального файла staging-двойником. `TestBatchEditTags_ConditionalCoverAndPartialAliasContract` проверяет оба alias, отсутствие изменений при 400 и HTTP 207 при отказе общей обложки. В `frontend/tests/library.spec.ts` поздние save/search ответы удерживаются управляемым Promise-барьером, ошибки 404/409/500/network сохраняют draft, а заполненная панель lyrics проверяется на 11 ширинах и axe с keyboard tabs. Это перечень тестов, не заявление об исполнении на любом HEAD. Актуальная [матрица FR, 31 замечания и 12 критериев](../plans/frontend-redesign/kex-15-frontend-acceptance.md) содержит SHA/CI и ручные ограничения.
