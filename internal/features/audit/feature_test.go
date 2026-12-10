@@ -646,3 +646,75 @@ func TestAuditSearchReturnsOnlyMatchingIndexedMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditReorganizeMovesRealTracksAndCompanionsAndReconcilesIndex(t *testing.T) {
+	env := testkit.NewEnv(t)
+	ctx := t.Context()
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
+	org := organizer.NewService(env.MusicSandbox, env.TmpSandbox)
+	org.SetTrackChanger(index)
+	svc := audit.NewService(audit.ServiceConfig{MusicSandbox: env.MusicSandbox, TmpSandbox: env.TmpSandbox,
+		Repo: audit.NewRepository(env.DB.Conn()), DB: env.DB.Conn(), Organizer: org, Scanner: index, TrackIndex: index})
+	for _, fixture := range []struct {
+		source, title string
+		number        int
+	}{
+		{"Unsorted/first.mp3", "First", 1},
+		{"Unsorted/second.mp3", "Second", 2},
+	} {
+		tags := id3.TrackTags{Title: fixture.title, Artist: "Artist", AlbumArtist: "Artist", Album: "Release", TrackNumber: fixture.number, TrackTotal: 2, DiscNumber: 1}
+		full := env.CreateDummyMP3WithTags(fixture.source, tags, nil)
+		base := strings.TrimSuffix(full, ".mp3")
+		for _, ext := range []string{".lrc", ".jpg"} {
+			if err := os.WriteFile(base+ext, []byte(fixture.title+ext), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := index.IndexFile(full, fixture.source); err != nil {
+			t.Fatal(err)
+		}
+		_, target := org.ComputeTargetPath("Artist", "Release", fixture.number, fixture.title, filepath.Base(fixture.source))
+		if _, err := env.DB.Conn().ExecContext(ctx, "UPDATE tracks SET is_path_valid=0,suggested_path=?,path_violation_reason='non_canonical' WHERE file_path=?", target, fixture.source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := svc.Reorganize(ctx)
+	if err != nil || !result.Success || result.MovedTracks != 2 {
+		t.Fatalf("reorganize: %+v %v", result, err)
+	}
+	for i, title := range []string{"First", "Second"} {
+		source := "Unsorted/" + strings.ToLower(title) + ".mp3"
+		_, target := org.ComputeTargetPath("Artist", "Release", i+1, title, filepath.Base(source))
+		old, err := env.MusicSandbox.Resolve(source, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(old); !os.IsNotExist(err) {
+			t.Fatalf("old path still exists: %q %v", source, err)
+		}
+		dest, err := env.MusicSandbox.Resolve(target, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := id3.ReadTags(dest, target)
+		if err != nil || got.Title != title || got.TrackNumber != i+1 {
+			t.Fatalf("destination metadata: %+v %v", got, err)
+		}
+		for _, ext := range []string{".lrc", ".jpg"} {
+			data, err := os.ReadFile(strings.TrimSuffix(dest, ".mp3") + ext)
+			if err != nil || string(data) != title+ext {
+				t.Fatalf("companion %q: %q %v", target, data, err)
+			}
+			if _, err := os.Stat(strings.TrimSuffix(old, ".mp3") + ext); !os.IsNotExist(err) {
+				t.Fatalf("old companion still exists: %v", err)
+			}
+		}
+		var oldCount, newCount int
+		if err := env.DB.Conn().QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE file_path=?", source).Scan(&oldCount); err != nil || oldCount != 0 {
+			t.Fatalf("old index entry: %d %v", oldCount, err)
+		}
+		if err := env.DB.Conn().QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE file_path=?", target).Scan(&newCount); err != nil || newCount != 1 {
+			t.Fatalf("new index entry: %d %v", newCount, err)
+		}
+	}
+}
