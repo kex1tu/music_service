@@ -921,17 +921,23 @@ test('censorship run controls recover across category navigation and reload', as
   expect(controls).toEqual(['pause', 'resume', 'cancel', 'retry'])
 })
 
-test('backfill restores a moved track by server audio identity after a lost response and reload', async ({ page }) => {
+test('backfill resumes a partial import by audio identity without moving processed files twice', async ({ page }) => {
   const jobId = 'backfill-recovery'
   const album = 'Artist/Release'
-  const identity = 'audio-sha256-v1:' + '2'.repeat(64)
+  const identity2 = 'audio-sha256-v1:' + '2'.repeat(64)
+  const identity3 = 'audio-sha256-v1:' + '3'.repeat(64)
   const local = { path: album + '/01.mp3', title: 'Local', artist: 'Artist', album: 'Release', disc_number: 1, track_number: 1, audio_identity: 'audio-sha256-v1:' + '1'.repeat(64) }
-  const stagedPath = 'tmp_downloads/' + jobId + '/converted/02.mp3'
-  const movedPath = album + '/02.mp3'
-  const staged = { path: stagedPath, title: 'Downloaded 2', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 2, audio_identity: identity }
-  let moved = { ...staged, path: movedPath, title: 'Original 2' }
-  let stagedTracks = [staged]
+  const staged2Path = 'tmp_downloads/' + jobId + '/converted/02.mp3'
+  const staged3Path = 'tmp_downloads/' + jobId + '/converted/03.mp3'
+  const moved2Path = album + '/02.mp3'
+  const moved3Path = album + '/03.mp3'
+  const staged2 = { path: staged2Path, title: 'Downloaded 2', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 2, audio_identity: identity2 }
+  const staged3 = { path: staged3Path, title: 'Downloaded 3', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 3, audio_identity: identity3 }
+  let moved2 = { ...staged2, path: moved2Path, title: 'Original 2' }
+  let moved3 = { ...staged3, path: moved3Path, title: 'Original 3' }
+  let stagedTracks = [staged2, staged3]
   let importCalls = 0
+  let importPaths: string[][] = []
   let saveCalls = 0
   let finishCalls = 0
   const job = {
@@ -939,32 +945,52 @@ test('backfill restores a moved track by server audio identity after a lost resp
     status: 'PARTIAL_READY',
     is_backfill: true,
     target_album_path: album,
-    tracks: [{ track_id: 'track-2', title: 'Downloaded 2', track_number: 2, disc_number: 1, converted_path: stagedPath, status: 'ready' }],
+    tracks: [
+      { track_id: 'track-2', title: 'Downloaded 2', track_number: 2, disc_number: 1, converted_path: staged2Path, status: 'ready' },
+      { track_id: 'track-3', title: 'Downloaded 3', track_number: 3, disc_number: 1, converted_path: staged3Path, status: 'ready' },
+    ],
   }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
   await page.route('**/downloads/' + jobId, (route) => route.fulfill({ json: job }))
   await page.route('**/downloads/' + jobId + '/tracks', (route) => route.fulfill({
     json: { job_id: jobId, is_backfill: true, target_album_path: album, album: 'Release', album_artist: 'Artist',
-      tracks: stagedTracks.map((track) => ({ ...track, track_id: 'track-2', converted_path: track.path, status: 'ready' })) },
+      tracks: stagedTracks.map((track) => ({ ...track, track_id: track.track_number === 2 ? 'track-2' : 'track-3', converted_path: track.path, status: 'ready' })) },
   }))
   await page.route('**/api/audit/incomplete-albums/editor-data?*', (route) => route.fulfill({
-    json: { album: {}, tracks: [local, ...(stagedTracks.length ? stagedTracks : [moved])], source_dir: album, job_ids: [jobId],
-      cover_path: '', has_cover: false, missing_count: 1, backfilled_count: 0 },
+    json: {
+      album: {},
+      tracks: [local, ...stagedTracks, ...(moved2.path === moved2Path && !stagedTracks.some((track) => track.audio_identity === identity2) ? [moved2] : []),
+        ...(moved3.path === moved3Path && !stagedTracks.some((track) => track.audio_identity === identity3) ? [moved3] : [])],
+      source_dir: album, job_ids: [jobId], cover_path: '', has_cover: false, missing_count: 2, backfilled_count: 0,
+    },
   }))
   await page.route('**/tags/batch', async (route) => {
     importCalls++
     const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
-    expect(body.tracks).toMatchObject([{ path: stagedPath, title: 'Edited 2' }])
-    moved = { ...staged, path: movedPath, title: 'Original 2' }
+    const paths = body.tracks.map((track) => track.path)
+    importPaths.push(paths)
+    if (importCalls === 1) {
+      expect(paths).toEqual([staged2Path])
+      expect(body.tracks).toMatchObject([{ title: 'Edited 2' }])
+      moved2 = { ...staged2, path: moved2Path, title: 'Original 2' }
+      stagedTracks = [staged3]
+      // The first file was moved successfully, but its HTTP response was lost.
+      await route.abort('failed')
+      return
+    }
+    expect(paths).toEqual([staged3Path])
+    moved3 = { ...staged3, path: moved3Path, title: 'Original 3' }
     stagedTracks = []
-    await route.abort('failed')
+    return route.fulfill({
+      json: { success: true, track_results: [{ source_path: staged3Path, destination_path: moved3Path, status: 'moved' }] },
+    })
   })
   await page.route('**/tags/batch-edit', async (route) => {
     saveCalls++
     const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
-    expect(body.tracks).toMatchObject([{ path: movedPath, title: 'Edited 2' }])
-    moved = { ...moved, title: 'Edited 2' }
-    return route.fulfill({ json: { success: true, track_results: [{ path: movedPath, status: 'saved' }] } })
+    expect(body.tracks).toMatchObject([{ path: moved2Path, title: 'Edited 2' }])
+    moved2 = { ...moved2, title: 'Edited 2' }
+    return route.fulfill({ json: { success: true, track_results: [{ path: moved2Path, status: 'saved' }] } })
   })
   await page.route(new RegExp(`/downloads/${jobId}\\?imported=true$`), (route) => {
     finishCalls++
@@ -973,16 +999,16 @@ test('backfill restores a moved track by server audio identity after a lost resp
 
   await page.goto('/app/library/backfill?job=' + jobId)
   await expect(page.getByRole('heading', { name: 'Редактор полного релиза' })).toBeVisible()
-  const stagedRow = page.locator('details').filter({ hasText: stagedPath })
-  await stagedRow.locator('summary').click()
-  await stagedRow.getByRole('checkbox').check()
-  await stagedRow.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited 2')
+  const staged2Row = page.locator('details').filter({ hasText: staged2Path })
+  await staged2Row.locator('summary').click()
+  await staged2Row.getByRole('checkbox').check()
+  await staged2Row.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited 2')
   await page.waitForFunction(({ jobId, identity }) => {
     const raw = localStorage.getItem('music-service:backfill-recovery:v1:' + jobId)
     if (!raw) return false
     const state = JSON.parse(raw)
     return state.identities?.includes(identity) && state.drafts?.[identity]?.title === 'Edited 2'
-  }, { jobId, identity })
+  }, { jobId, identity: identity2 })
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Импорт не завершён' })).toBeVisible()
@@ -991,18 +1017,30 @@ test('backfill restores a moved track by server audio identity after a lost resp
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.reload()
-  const movedRow = page.locator('details').filter({ hasText: movedPath })
-  await expect(movedRow).toBeVisible()
-  await movedRow.locator('summary').click()
-  await expect(movedRow.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+  const moved2Row = page.locator('details').filter({ hasText: moved2Path })
+  const staged3Row = page.locator('details').filter({ hasText: staged3Path })
+  await expect(moved2Row).toBeVisible()
+  await expect(staged3Row).toBeVisible()
+  await moved2Row.locator('summary').click()
+  await expect(moved2Row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
   await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toHaveCount(0)
-  await movedRow.getByRole('checkbox').check()
+
+  await staged3Row.locator('summary').click()
+  await staged3Row.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сначала сохраните изменения уже перемещённых локальных дорожек' })).toBeVisible()
+  expect(importCalls).toBe(1)
+
+  await moved2Row.getByRole('checkbox').check()
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Сохранить выбранные локальные (1)' }).click()
   await expect.poll(() => saveCalls).toBe(1)
-  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toBeVisible()
+  await expect(moved2Row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Завершить дозагрузку' }).click()
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await expect.poll(() => importCalls).toBe(2)
   await expect.poll(() => finishCalls).toBe(1)
-  expect(importCalls).toBe(1)
+  expect(importPaths).toEqual([[staged2Path], [staged3Path]])
+  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toHaveCount(0)
 })
