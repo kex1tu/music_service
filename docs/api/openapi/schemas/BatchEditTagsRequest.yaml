@@ -11,12 +11,15 @@ properties:
   cover:
     type: object
     required: [scope]
-    description: Опциональная новая обложка. Ровно одно из base64 или url.
+    description: Опциональная операция с обложкой. Для замены ровно одно из base64 или url; remove=true удаляет обложку без записи тегов и без источника.
     properties:
       scope:
         type: string
         enum: [tracks, release]
         description: tracks — APIC и sidecar выбранных дорожек; release — APIC, sidecar и общий cover.jpg при выборе всех MP3 одной папки.
+      remove:
+        type: boolean
+        description: Удалить APIC и sidecar; общий cover сохраняется при scope tracks.
       base64:
         type: string
         description: JPEG/PNG в base64, исходный файл до 5 MiB

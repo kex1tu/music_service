@@ -398,3 +398,70 @@ func TestBatchEditTags_ConditionalCoverAndPartialAliasContract(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchEditTags_RemoveCoverPreservesLiveMetadataAndUnselectedMedia(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	const first = "Album/01.mp3"
+	const second = "Album/02.mp3"
+	art := &id3.CoverInfo{MimeType: "image/jpeg", Data: testCover(t)}
+	a := env.CreateDummyMP3WithTags(first, id3.TrackTags{Title: "Fresh title", Artist: "Artist", Album: "Album"}, art)
+	b := env.CreateDummyMP3WithTags(second, id3.TrackTags{Title: "Other", Artist: "Artist", Album: "Album"}, art)
+	for _, name := range []string{"01.jpg", "02.jpg", "cover.jpg", "01.lrc"} {
+		if err := safefs.WriteFile(filepath.Join(filepath.Dir(a), name), []byte(name), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := safefs.ReadFile(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := tageditor.BatchEditRequest{
+		Tracks: []id3.TrackTags{{Path: first, Title: "Stale title"}},
+		Cover: &tageditor.BatchEditCover{Scope: "tracks", Remove: true},
+	}
+	resp := env.PostJSON("/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("remove track cover: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	if got, err := id3.ReadCover(a); err == nil && got != nil {
+		t.Fatal("selected APIC remains")
+	}
+	if tags, err := id3.ReadTags(a, first); err != nil || tags.Title != "Fresh title" {
+		t.Fatalf("live metadata changed: %+v %v", tags, err)
+	}
+	if _, err := safefs.Stat(filepath.Join(filepath.Dir(a), "01.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("selected sidecar remains: %v", err)
+	}
+	if got, err := safefs.ReadFile(b); err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("unselected audio changed: %v", err)
+	}
+	for _, name := range []string{"02.jpg", "cover.jpg", "01.lrc"} {
+		if got, err := safefs.ReadFile(filepath.Join(filepath.Dir(a), name)); err != nil || string(got) != name {
+			t.Fatalf("unselected or non-cover sidecar changed: %q %v", name, err)
+		}
+	}
+	req.Cover.Scope = "release"
+	resp = env.PostJSON("/api/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("incomplete release removal: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	req.Tracks = append(req.Tracks, id3.TrackTags{Path: second})
+	resp = env.PostJSON("/api/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("remove release covers: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	for _, name := range []string{"02.jpg", "cover.jpg"} {
+		if _, err := safefs.Stat(filepath.Join(filepath.Dir(a), name)); !os.IsNotExist(err) {
+			t.Fatalf("release sidecar remains %q: %v", name, err)
+		}
+	}
+	if got, err := id3.ReadCover(b); err == nil && got != nil {
+		t.Fatal("second APIC remains")
+	}
+	if got, err := safefs.ReadFile(filepath.Join(filepath.Dir(a), "01.lrc")); err != nil || string(got) != "01.lrc" {
+		t.Fatalf("lyrics changed: %v", err)
+	}
+}

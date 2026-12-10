@@ -18,6 +18,29 @@ func WriteTags(filePath string, tags TrackTags, cover *CoverInfo) error {
 	return writeTags(filePath, tags, cover, existingFrames, tags.SourceURL != "")
 }
 
+// RemoveCover removes embedded artwork using the current tags, not a stale
+// client snapshot. Callers must serialize this with all media mutations.
+func RemoveCover(filePath, relativePath string) error {
+	frames, err := ReadRawFrames(filePath)
+	if err != nil {
+		return err
+	}
+	kept := make([]RawFrame, 0, len(frames))
+	for _, frame := range frames {
+		if frame.ID != "APIC" {
+			kept = append(kept, frame)
+		}
+	}
+	if len(kept) == len(frames) {
+		return nil
+	}
+	tags, err := ReadTags(filePath, relativePath)
+	if err != nil {
+		return err
+	}
+	return writeTags(filePath, *tags, nil, kept, tags.SourceURL != "")
+}
+
 // ReplaceAudioTags keeps the original file's metadata frames on newly downloaded audio.
 func ReplaceAudioTags(downloaded, original string, tags TrackTags) error {
 	existingFrames, err := ReadRawFrames(original)

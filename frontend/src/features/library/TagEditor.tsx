@@ -8,7 +8,7 @@ import { CoverPanel } from './CoverPanel'
 import { LyricsPanel } from './LyricsPanel'
 import { CatalogPanel } from './CatalogPanel'
 
-type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; label: string }
+type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 type EditingCell = { path: string; field: EditField }
 const editorTabs = ['tags', 'cover', 'lyrics', 'catalog'] as const
 
@@ -154,7 +154,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const selectedTracks = rows.filter((row) => selection[row.id]).map((row) => row.original)
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, getItemKey: (index) => rows[index]?.id ?? index, estimateSize: () => 55, overscan: 8, useFlushSync: false })
 
-  const saveMutation = useMutation({ mutationFn: (body: { tracks: TrackTags[]; cover?: { scope: 'tracks' | 'release'; base64?: string; url?: string } }) => libraryApi.save(body) })
+  const saveMutation = useMutation({ mutationFn: (body: { tracks: TrackTags[]; cover?: { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean } }) => libraryApi.save(body) })
 
   async function saveSelected() {
     if (saving || deletingRef.current || renaming || !selectedTracks.length) return
@@ -163,11 +163,18 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
     if (cover?.scope === 'release' && (selectedPaths.length !== trackItems.length || changed.length !== trackItems.length || changed.length > 100)) {
       onMessage('Для обложки релиза выберите все MP3 этой папки (не более 100 дорожек).'); return
     }
+    if (cover?.remove) {
+      if (changedPaths.length || pendingCell || lyricsDirty) {
+        onMessage('Сначала сохраните или отмените правки тегов и текста отдельно от удаления обложки.')
+        return
+      }
+      if (!window.confirm(`Удалить обложки выбранных дорожек${cover.scope === 'release' ? ' и общую обложку релиза' : ''}?\n${selectedPaths.join('\n')}`)) return
+    }
     setSaving(true)
     const savedPaths = new Set<string>()
     const submittedByPath = new Map(changed.map((track) => [track.path, track]))
     const failures: string[] = []
-    const coverPayload = cover ? { scope: cover.scope, base64: cover.base64, url: cover.url } : undefined
+    const coverPayload = cover ? { scope: cover.scope, base64: cover.base64, url: cover.url, remove: cover.remove } : undefined
     for (let index = 0; index < changed.length; index += 100) {
       const group = changed.slice(index, index + 100)
       const result = await saveMutation.mutateAsync({ tracks: group, cover: coverPayload })
@@ -330,7 +337,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-lyrics`} aria-labelledby={`${tabId}-tab-lyrics`} hidden={activeTab !== 'lyrics'}><LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} /></div>
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-catalog`} aria-labelledby={`${tabId}-tab-catalog`} hidden={activeTab !== 'catalog'}>{activeTab === 'catalog' && <CatalogPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onApply={(updates) => { if (activeTrack?.path) setDrafts((current) => ({ ...current, [activeTrack.path!]: { ...(current[activeTrack.path!] ?? activeTrack), ...updates } })); setShowDiff(true) }} />}</div>
       <div className="tag-save-bar"><button type="button" onClick={() => setShowDiff((value) => !value)} disabled={!pendingTags}>Предпросмотр изменений</button><button type="button" onClick={() => { setDrafts({}); setCover(null); setShowDiff(false) }} disabled={!pendingTags}>Отменить черновик</button><button type="button" className="tag-save-primary" onClick={() => void saveSelected()} disabled={!pendingTags || !selectedPaths.length || saving}>{saving ? 'Сохраняем…' : 'Сохранить выбранные'}</button></div>
-      {showDiff && <div className="tag-diff" aria-label="Предпросмотр изменений"><h3>Изменения до сохранения</h3>{changedPaths.length ? <ul>{changedPaths.map((changedPath) => <li key={changedPath}><strong>{nameFromPath(changedPath)}</strong>{EDIT_FIELDS.filter((key) => (byPath.get(changedPath)?.[key] ?? '') !== (drafts[changedPath]?.[key] ?? '')).map((key) => <span key={key}>{FIELD_LABELS[key]}: {fieldDisplay(byPath.get(changedPath)?.[key]) || '—'} → {fieldDisplay(drafts[changedPath]?.[key]) || '—'}</span>)}</li>)}</ul> : <p>Теги не менялись.</p>}{cover && <p>Новая обложка: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : 'выбранные дорожки'}</p>}</div>}
+      {showDiff && <div className="tag-diff" aria-label="Предпросмотр изменений"><h3>Изменения до сохранения</h3>{changedPaths.length ? <ul>{changedPaths.map((changedPath) => <li key={changedPath}><strong>{nameFromPath(changedPath)}</strong>{EDIT_FIELDS.filter((key) => (byPath.get(changedPath)?.[key] ?? '') !== (drafts[changedPath]?.[key] ?? '')).map((key) => <span key={key}>{FIELD_LABELS[key]}: {fieldDisplay(byPath.get(changedPath)?.[key]) || '—'} → {fieldDisplay(drafts[changedPath]?.[key]) || '—'}</span>)}</li>)}</ul> : <p>Теги не менялись.</p>}{cover && <p>Обложка: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : 'выбранные дорожки'}</p>}</div>}
     </>}
   </section>
 }

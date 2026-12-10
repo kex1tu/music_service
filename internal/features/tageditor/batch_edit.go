@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type BatchEditCover struct {
 	Scope  string `json:"scope"` // tracks or release
 	Base64 string `json:"base64,omitempty"`
 	URL    string `json:"url,omitempty"`
+	Remove bool   `json:"remove,omitempty"`
 }
 
 type BatchEditRequest struct {
@@ -66,7 +68,11 @@ func validateBatchEdit(req BatchEditRequest) error {
 		if req.Cover.Scope != "tracks" && req.Cover.Scope != "release" {
 			return errors.New("cover scope must be tracks or release")
 		}
-		if (req.Cover.Base64 == "") == (req.Cover.URL == "") {
+		if req.Cover.Remove {
+			if req.Cover.Base64 != "" || req.Cover.URL != "" {
+				return errors.New("cover removal cannot specify a source")
+			}
+		} else if (req.Cover.Base64 == "") == (req.Cover.URL == "") {
 			return errors.New("provide exactly one cover source")
 		}
 	}
@@ -237,6 +243,9 @@ func (s *Service) BatchEditTags(ctx context.Context, req BatchEditRequest) (*Bat
 			return nil, err
 		}
 	}
+	if req.Cover != nil && req.Cover.Remove {
+		return s.removeBatchCovers(ctx, req)
+	}
 	cover, err := s.loadBatchCover(ctx, req.Cover)
 	if err != nil {
 		return nil, err
@@ -285,4 +294,164 @@ func (s *Service) BatchEditTags(ctx context.Context, req BatchEditRequest) (*Bat
 		}
 	}
 	return response, nil
+}
+
+// removeBatchCovers is deliberately cover-only. The request's track tags are
+// not used for writes; a concurrent editor's current ID3 metadata survives.
+func (s *Service) removeBatchCovers(ctx context.Context, req BatchEditRequest) (*BatchEditResponse, error) {
+	if s.trackIndex == nil {
+		return nil, errors.New("library track index not configured")
+	}
+	response := &BatchEditResponse{Success: true, CoverStatus: "saved", TrackResults: make([]BatchEditTrackResult, 0, len(req.Tracks))}
+	for _, track := range req.Tracks {
+		result := BatchEditTrackResult{Path: track.Path, Status: "saved"}
+		if err := s.removeTrackCover(ctx, track.Path); err != nil {
+			result.Status, result.Error = "failed", err.Error()
+			response.Success = false
+		}
+		response.TrackResults = append(response.TrackResults, result)
+	}
+	if !response.Success {
+		response.CoverStatus = "failed"
+		for _, result := range response.TrackResults {
+			if result.Status == "saved" {
+				response.CoverStatus = "partial"
+				break
+			}
+		}
+		if req.Cover.Scope == "release" {
+			response.CoverError = "a selected track failed; shared cover was not removed"
+		}
+		return response, nil
+	}
+	if req.Cover.Scope == "release" {
+		if err := s.removeSharedCover(ctx, req.Tracks); err != nil {
+			response.Success = false
+			response.CoverStatus, response.CoverError = "partial", err.Error()
+		}
+	}
+	return response, nil
+}
+
+func (s *Service) removeTrackCover(ctx context.Context, relative string) error {
+	full, err := s.musicSandbox.Resolve(relative, false, sandbox.LiteralPath)
+	if err != nil {
+		return err
+	}
+	if actual, err := s.musicSandbox.ToRelative(full); err != nil || actual != relative {
+		return ErrInvalidPath
+	}
+	lock := s.getDirLock(filepath.Dir(full))
+	lock.Lock()
+	defer lock.Unlock()
+	return s.trackIndex.ChangeTrack(ctx, full, full, false, func() error {
+		unlock := safefs.LockMediaMutation()
+		defer unlock()
+		if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+			return err
+		}
+		info, err := safefs.Lstat(full)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return ErrInvalidPath
+		}
+		entries, err := safefs.ReadDir(filepath.Dir(full))
+		if err != nil {
+			return err
+		}
+		stem := strings.TrimSuffix(filepath.Base(full), filepath.Ext(full))
+		shared := strings.EqualFold(stem, "cover") || strings.EqualFold(stem, "folder")
+		for _, entry := range entries {
+			other := entry.Name()
+			if other != filepath.Base(full) && strings.EqualFold(filepath.Ext(other), ".mp3") && strings.EqualFold(strings.TrimSuffix(other, filepath.Ext(other)), stem) {
+				shared = true
+			}
+		}
+		if err := id3.RemoveCover(full, relative); err != nil {
+			return err
+		}
+		if shared {
+			// A shared sidecar still belongs to another track or the album.
+			return nil
+		}
+		base := strings.TrimSuffix(relative, filepath.Ext(relative))
+		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+			if err := s.removeCoverFile(base + ext); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) removeCoverFile(relative string) error {
+	full, err := s.musicSandbox.Resolve(relative, false, sandbox.LiteralPath)
+	if err != nil {
+		return err
+	}
+	info, err := safefs.Lstat(full)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("cover path is not a regular file")
+	}
+	return safefs.Remove(full)
+}
+
+func (s *Service) removeSharedCover(ctx context.Context, tracks []TrackTags) error {
+	full, err := s.musicSandbox.Resolve(tracks[len(tracks)-1].Path, false, sandbox.LiteralPath)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(tracks[0].Path)
+	lock := s.getDirLock(filepath.Dir(full))
+	lock.Lock()
+	defer lock.Unlock()
+	return s.trackIndex.ChangeTrack(ctx, full, full, false, func() error {
+		unlock := safefs.LockMediaMutation()
+		defer unlock()
+		if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+			return err
+		}
+		// Recheck under the same media/index lock before deleting a shared file.
+		if err := s.validateReleaseSelection(tracks); err != nil {
+			return err
+		}
+		for _, track := range tracks {
+			absolute, err := s.musicSandbox.Resolve(track.Path, false, sandbox.LiteralPath)
+			if err != nil {
+				return err
+			}
+			info, err := safefs.Lstat(absolute)
+			if err != nil || !info.Mode().IsRegular() {
+				return errors.New("release membership changed")
+			}
+			tags, err := id3.ReadTags(absolute, track.Path)
+			if err != nil || tags.HasCover {
+				return errors.New("track artwork changed during removal")
+			}
+		}
+		for _, name := range []string{"cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.png"} {
+			if err := s.removeCoverFile(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
+		// All selected tracks have succeeded and membership is still complete;
+		// case-variant stems and reserved track artwork may now be removed.
+		for _, track := range tracks {
+			base := strings.TrimSuffix(track.Path, filepath.Ext(track.Path))
+			for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+				if err := s.removeCoverFile(base + ext); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }

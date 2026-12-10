@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { libraryApi, type TrackTags } from '../../shared/api'
 
-export type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; label: string }
+export type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 
 export function CoverPanel({ track, selectedCount, cover, onChoose }: {
   track: TrackTags | null
@@ -58,10 +58,11 @@ export function CoverPanel({ track, selectedCount, cover, onChoose }: {
 
   return <section className="tag-side-panel" aria-label="Обложка">
     <h3>Обложка</h3>
-    <p>Новая обложка применяется только после сохранения выбранных дорожек.</p>
+    <p>Обложка меняется только после сохранения выбранных дорожек. При удалении отдельных обложек общая обложка релиза сохраняется.</p>
     {preview && <img className="tag-cover-preview" src={preview} alt={`Текущая обложка: ${track?.title ?? 'трек'}`}/>}
     {!preview && <p>У выбранной дорожки нет обложки.</p>}
     <fieldset><legend>Область применения</legend><label><input type="radio" name="cover-scope" checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label><input type="radio" name="cover-scope" checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз в открытой папке</label></fieldset>
+    <button type="button" disabled={!selectedCount} onClick={() => onChoose({ scope, remove: true, label: 'Удалить обложку' })}>Удалить обложку</button>
     <label>Файл JPEG/PNG <input type="file" accept="image/jpeg,image/png" onChange={(event) => void fileChosen(event.target.files?.[0])}/></label>
     <form onSubmit={(event) => { event.preventDefault(); setSubmitted(query.trim()) }}><label>Поиск в каталогах <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Артист и релиз"/></label><button type="submit" disabled={!query.trim()}>Найти обложки</button></form>
     {candidates.isPending && submitted && <p>Ищем варианты…</p>}

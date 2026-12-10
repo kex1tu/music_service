@@ -17277,13 +17277,15 @@ export interface components {
         BatchEditTagsRequest: {
             /** @description Полные теги только выбранных MP3. path — буквальный относительный путь MUSIC_DIR; дубликаты запрещены. */
             tracks: components["schemas"]["TrackTags"][];
-            /** @description Опциональная новая обложка. Ровно одно из base64 или url. */
+            /** @description Опциональная операция с обложкой. Для замены ровно одно из base64 или url; remove=true удаляет обложку без записи тегов и без источника. */
             cover?: {
                 /**
                  * @description tracks — APIC и sidecar выбранных дорожек; release — APIC, sidecar и общий cover.jpg при выборе всех MP3 одной папки.
                  * @enum {string}
                  */
                 scope: "tracks" | "release";
+                /** @description Удалить APIC и sidecar; общий cover сохраняется при scope tracks. */
+                remove?: boolean;
                 /** @description JPEG/PNG в base64, исходный файл до 5 MiB */
                 base64?: string;
                 /**

@@ -483,3 +483,30 @@ test('delete requires exact selected paths and never retries a lost response', a
   await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
   expect(calls).toEqual([{ paths: [track1] }])
 })
+
+test('cover removal is a confirmed draft with explicit scope and refetch', async ({ page }) => {
+  const calls: unknown[] = []
+  let removed = false
+  await page.route('**/tags/cover?*', (route) => route.fulfill(removed ? { status: 404, json: { error: 'cover missing' } } : { contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=', 'base64') }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON()
+    calls.push(body)
+    expect(body).toMatchObject({ tracks: [{ path: track1 }], cover: { scope: 'tracks', remove: true } })
+    removed = true
+    return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }], cover_status: 'saved' } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await page.getByRole('tab', { name: 'Обложка' }).click()
+  await page.getByRole('button', { name: 'Удалить обложку', exact: true }).click()
+  expect(calls).toHaveLength(0)
+  const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await save.click()
+  expect(calls).toHaveLength(0)
+  page.once('dialog', (dialog) => dialog.accept())
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  await expect(page.getByText('У выбранной дорожки нет обложки.')).toBeVisible()
+  expect(calls).toHaveLength(1)
+})
