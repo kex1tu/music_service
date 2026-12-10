@@ -324,7 +324,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 					itemRel := filepath.Join("tmp_downloads", jobID, "converted", e.Name())
 					itemFull := filepath.Join(fullJobDir, e.Name())
 					if t, err := id3.ReadTags(itemFull, itemRel); err == nil {
-						backfillTracks = append(backfillTracks, *t)
+						backfillTracks = append(backfillTracks, backfillEditorTrack{TrackTags: *t, AudioIdentity: backfillAudioIdentity(itemFull)})
 					}
 				}
 			}

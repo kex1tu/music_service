@@ -580,7 +580,8 @@ x-schemas:
           properties:
             audio_identity:
               type: string
-              pattern: '^audio-sha256-v1:[0-9a-f]{64}
+              description: SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation.
+          additionalProperties: true
       source_dir:
         type: string
       cover_path:
