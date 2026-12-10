@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectActionReachable, expectControlsFit } from './fixtures/layout'
+import { expectDialogFocusTrap, expectNoAutomatedViolations } from './fixtures/accessibility'
 
 const VIEWPORT_WIDTHS = [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]
 
@@ -626,4 +628,56 @@ test('respects prefers-reduced-motion on downloader controls', async ({ page }) 
     .first()
     .evaluate((el) => getComputedStyle(el).transitionDuration)
   expect(duration).toBe('0s')
+})
+
+test('populated preflight remains operable in zoom-equivalent viewports and enlarged text', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: [] }))
+  await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
+    active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0,
+    total_tracks: 0, completed_tracks: 0, overall_progress: 0, is_paused: false,
+  } }))
+  await page.route('**/downloads/preflight', (route) => route.fulfill({ json: {
+    preflight_id: 'pf-large-text',
+    release: { title: 'Очень длинное название альбома для проверки переноса', artist: 'Artist', total_tracks: 2, fetched_tracks: 2, is_playlist: false },
+    tracks: [
+      { index: 0, track_number: 1, disc_number: 1, title: 'Новый трек с длинным названием', artist: 'Artist', duration: 250, status: 'NEW', default_selected: true },
+      { index: 1, track_number: 2, disc_number: 1, title: 'Existing track', artist: 'Artist', duration: 240, status: 'EXISTS_HIGH_QUALITY', default_selected: false },
+    ],
+    summary: { total_tracks: 2, new_tracks_count: 1, existing_high_quality_count: 1, upgrade_available_count: 0, fetched_tracks_count: 2, skipped_tracks_count: 0 },
+  } }))
+  await page.goto('/app/downloads')
+  await page.getByLabel('Ссылка на трек, альбом, плейлист или артиста').fill('https://soundcloud.com/artist/sets/album')
+  await page.getByRole('button', { name: 'Скачать' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Предпросмотр релиза (Pre-Flight)' })
+  const confirm = dialog.getByRole('button', { name: 'Скачать выбранные (1)' })
+  const hideExisting = dialog.getByRole('checkbox', { name: /Скрыть треки 320k/ })
+  await expect(confirm).toBeEnabled()
+  // 1280 CSS px / 2 and / 4: layout reflow equivalent, not actual browser zoom.
+  for (const width of [640, 320]) {
+    await page.setViewportSize({ width, height: 420 })
+    await expectControlsFit(dialog, 'preflight zoom-equivalent ' + width)
+    await expectActionReachable(confirm)
+    await expectActionReachable(hideExisting)
+  }
+  await page.setViewportSize({ width: 390, height: 420 })
+  // Override resolved font sizes, including px declarations, to exercise
+  // text enlargement separately from the reduced CSS viewport.
+  const scaled = await dialog.evaluate((root) => {
+    const elements = [...root.querySelectorAll<HTMLElement>('button, label, label span, h2, h3, p, dt, dd, .dl-track-title, .dl-track-artist, .dl-badge, .dl-mono-muted')]
+    const sizes = elements.map((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+    elements.forEach((el, index) => { el.style.fontSize = sizes[index]! * 2 + 'px' })
+    return elements.every((el, index) => Number.parseFloat(getComputedStyle(el).fontSize) >= sizes[index]! * 2 - 0.1)
+  })
+  expect(scaled).toBe(true)
+  await expectControlsFit(dialog, 'preflight 200% text')
+  await expectActionReachable(confirm)
+  await expectActionReachable(hideExisting)
+  await hideExisting.check()
+  await expect(dialog.getByText('Existing track')).toHaveCount(0)
+  await expect(confirm).toBeEnabled()
+  await expectNoAutomatedViolations(page)
+  await expectDialogFocusTrap(page, dialog)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
 })
