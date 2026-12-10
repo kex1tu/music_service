@@ -603,3 +603,38 @@ test('regex transformation previews and saves only the explicitly selected track
   await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toHaveText('Edited Second')
   await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
 })
+
+test('manual catalog mapping changes only the chosen local row and survives reload', async ({ page }) => {
+  let current = tracks.map((track) => ({ ...track }))
+  const writes: unknown[] = []
+  const release = { id: 'release-42', source: 'deezer', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 2 }
+  await page.route('**/api/auth/musicbrainz/status', (route) => route.fulfill({ json: { configured: false, connected: false } }))
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] }, shazam: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-42', (route) => route.fulfill({ json: { ...release, genre: 'Electronic', tracks: [{ title: 'Wrong catalog row', artist: 'Catalog artist', track_number: 1, disc_number: 1 }, { title: 'Manual catalog row', artist: 'Catalog artist', track_number: 2, disc_number: 2 }] } }))
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    writes.push(body)
+    expect(body.tracks).toHaveLength(1)
+    expect(body.tracks[0]).toMatchObject({ path: track1, title: 'Manual catalog row', artist: 'Catalog artist', album: 'Catalog release', track_number: 2, disc_number: 2 })
+    current = current.map((track) => track.path === track1 ? { ...track, ...body.tracks[0] } : track)
+    return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }] } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await page.getByRole('tab', { name: 'Каталог' }).click()
+  const catalog = page.getByRole('region', { name: 'Сверка каталогов' })
+  await catalog.getByLabel('Артист и релиз').fill('Catalog')
+  await catalog.getByRole('button', { name: 'Искать', exact: true }).click()
+  await catalog.getByRole('button', { name: /Catalog release/ }).click()
+  await catalog.getByLabel('Сопоставить дорожку').selectOption('1')
+  await catalog.getByRole('button', { name: 'Применить к черновику' }).click()
+  expect(writes).toHaveLength(0)
+  await expect(page.locator('.tag-diff')).toContainText('Manual catalog row')
+  await page.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  expect(writes).toHaveLength(1)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toHaveText('Manual catalog row')
+  await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
+})
