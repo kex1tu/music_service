@@ -510,3 +510,64 @@ test('cover removal is a confirmed draft with explicit scope and refetch', async
   await expect(page.getByText('У выбранной дорожки нет обложки.')).toBeVisible()
   expect(calls).toHaveLength(1)
 })
+
+test('multiple release folders preserve independent selection and partial save drafts', async ({ page }) => {
+  const otherFolder = 'Artist %25/Other %2f'
+  const otherTrack = `${otherFolder}/01.mp3`
+  const first = { ...tracks[0], path: track1 }
+  const second = { ...tracks[1], path: otherTrack, album: 'Other', track_number: 1 }
+  const calls: string[][] = []
+  let firstSaved = false
+  await page.route('**/files/directories?*', (route) => route.fulfill({ json: { items: [{ name: 'Album', path: folder }, { name: 'Other', path: otherFolder }], total: 2, limit: 50, offset: 0 } }))
+  await page.route(/\/files(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+    const item = path === folder ? first : path === otherFolder ? second : null
+    return route.fulfill({ json: {
+      current_path: path, parent_path: '', breadcrumbs: [{ name: path || 'Корень', path }],
+      items: item ? [{ name: '01.mp3', path: item.path, type: 'file', is_dir: false, size: 3200000, title: item.title, artist: item.artist }] : [],
+      total_directories: 0, total_files: item ? 1 : 0,
+    } })
+  })
+  await page.route(/\/tags(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path')
+    return route.fulfill({ json: { album: {}, tracks: path === folder ? [{ ...first, title: firstSaved ? 'Saved A' : first.title }] : [second], source_dir: path, has_cover: false } })
+  })
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
+    calls.push(body.tracks.map((track) => track.path))
+    if (body.tracks[0].path === track1) {
+      expect(body.tracks).toMatchObject([{ path: track1, title: 'Saved A' }])
+      firstSaved = true
+      return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }] } })
+    }
+    expect(body.tracks).toMatchObject([{ path: otherTrack, title: 'Draft B' }])
+    return route.fulfill({ status: 207, json: { success: false, track_results: [{ path: otherTrack, status: 'failed', error: 'write failed B' }] } })
+  })
+  await page.goto('/app/library')
+  await page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' }).fill('Artist')
+  await page.getByRole('button', { name: 'Найти папки' }).click()
+  await page.getByText('Выбор релизов для совместного редактирования', { exact: false }).click()
+  await page.getByRole('checkbox', { name: folder, exact: true }).check()
+  await page.getByRole('checkbox', { name: otherFolder, exact: true }).check()
+  await page.getByRole('button', { name: 'Открыть редактор нескольких релизов' }).click()
+  await expect(page.getByRole('heading', { name: 'Многорелизный редактор' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.getAll('release')).toEqual([folder, otherFolder])
+  const a = page.getByRole('region', { name: 'Релиз ' + folder, exact: true })
+  const b = page.getByRole('region', { name: 'Релиз ' + otherFolder, exact: true })
+  for (const [region, title] of [[a, 'Saved A'], [b, 'Draft B']] as const) {
+    await region.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+    await region.getByRole('button', { name: 'Редактировать Название 01.mp3' }).click()
+    await region.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  await a.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  await expect(b.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Draft B')
+  await b.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'write failed B' })).toBeVisible()
+  expect(calls).toEqual([[track1], [otherTrack]])
+  await expect(b.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Draft B')
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await page.getByRole('button', { name: 'Вернуться к папкам' }).click()
+  await expect(page.getByRole('heading', { name: 'Многорелизный редактор' })).toBeVisible()
+})

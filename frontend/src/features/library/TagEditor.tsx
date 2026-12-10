@@ -283,8 +283,8 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const activeTrack = draftByPath.get(activeTrackPath ?? undefined) ?? null
   const activeHidden = Boolean(activeTrackPath && !visiblePaths.has(activeTrackPath))
 
-  return <section className="tag-editor" aria-labelledby="tag-editor-title" aria-busy={deleting} inert={deleting}>
-    <div className="library-subhead"><div><h2 id="tag-editor-title">Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className="tag-editor-actions"><button type="button" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button><button type="button" onClick={() => setSelection({})}>Снять выбор</button><button type="button" disabled={!selectedPaths.length || pending || saving || renaming || deleting} onClick={() => void deleteSelected()}>Удалить выбранные файлы</button></div></div>
+  return <section className="tag-editor" aria-labelledby={`${tabId}-editor-title`} aria-busy={deleting} inert={deleting}>
+    <div className="library-subhead"><div><h2 id={`${tabId}-editor-title`}>Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className="tag-editor-actions"><button type="button" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button><button type="button" onClick={() => setSelection({})}>Снять выбор</button><button type="button" disabled={!selectedPaths.length || pending || saving || renaming || deleting} onClick={() => void deleteSelected()}>Удалить выбранные файлы</button></div></div>
     {tagsQuery.isPending && <p className="library-state">Читаем ID3…</p>}
     {activeHidden && <p className="library-state" role="status">Активная дорожка скрыта фильтром. Инспектор и вкладки всё ещё относятся к {nameFromPath(activeTrackPath ?? '')}.</p>}
     {tagsQuery.data && !tagsQuery.data.ok && <p role="alert" className="library-state">Не удалось прочитать теги: {tagsQuery.data.error.message}</p>}
