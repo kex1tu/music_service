@@ -14,7 +14,8 @@ Use a fresh isolated checkout with no real media, database or credentials.
 Install the pinned frontend toolchain, Go, FFmpeg, Playwright browser and
 Gitleaks >= 8.19 separately. The production build installs frontend packages.
 New untracked files must be staged before baseline/full secret scanning.
-Full mode checks test discovery; acceptance still requires review of coverage.
+Baseline/full reject skipped or empty Playwright runs; full also checks discovery.
+Acceptance still requires review of coverage.
 HELP
 }
 mode=${1:-}; if [[ "$mode" == -h || "$mode" == --help ]]; then usage; exit 0; fi
@@ -131,6 +132,35 @@ require_full_specs() {
   done
   return "$result"
 }
+# Validate the actual execution report, not just discovery or the runner's exit
+# code: Playwright can exit zero even when tests were skipped or marked fixme.
+playwright_check() {
+  local report="$logs/playwright.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
+  # Only the numeric counters are published; the JSON report remains private.
+  (umask 077; : >"$report"; : >"$stats") || return
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$report" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json || rc=$?
+  node - "$report" >"$stats" <<'JS' || stats_rc=$?
+const fs = require('node:fs');
+try {
+  const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  const keys = ['expected', 'unexpected', 'skipped', 'flaky'];
+  if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
+    throw new Error('invalid counters');
+  }
+  const { expected, unexpected, skipped, flaky } = stats;
+  console.log(`Playwright: passed=${expected}, failed=${unexpected}, skipped=${skipped}, flaky=${flaky}`);
+  if (expected + unexpected + flaky === 0 || skipped !== 0 || unexpected !== 0) {
+    process.exitCode = 1;
+  }
+} catch {
+  console.log('Playwright: missing or invalid execution report');
+  process.exitCode = 1;
+}
+JS
+  cat "$stats"
+  if (( rc != 0 )); then return "$rc"; fi
+  return "$stats_rc"
+}
 run diff-check diff_check
 case "$mode" in
   quick)
@@ -162,7 +192,11 @@ case "$mode" in
       run existing-browser-prerequisites bash -c 'test -f frontend/tests/navigation.spec.ts && test -f frontend/tests/library.spec.ts && test -f frontend/tests/components.spec.ts'
       # Entire existing suite includes the 11-width tests. No test filter that
       # could silently omit audit/radar once those suites have been added.
-      run playwright pnpm --dir frontend test:e2e --forbid-only
+      run playwright playwright_check
+      if [[ -s "$logs/playwright.stats" ]]; then
+        cat "$logs/playwright.stats"
+        summary "| Playwright counts | $(cat "$logs/playwright.stats") |"
+      fi
       run legacy-duplicates bash scripts/test-legacy-duplicates.sh
     else blocked frontend 'Go and pnpm are required'; fi
     ;;
