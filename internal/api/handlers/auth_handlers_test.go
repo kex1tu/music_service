@@ -26,7 +26,8 @@ func newAuthTestHandler(t *testing.T) (*AuthHandler, *accounts.Repository, *conf
 }
 
 func TestRegisterCreatesUserSessionAndNeverAdmin(t *testing.T) {
-	handler, repo, _ := newAuthTestHandler(t)
+	handler, repo, cfg := newAuthTestHandler(t)
+	cfg.SessionCookieSecure = true
 	body := []byte(`{"email":"New.User@example.com","password":"a-long-enough-password"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(body))
 	req.RemoteAddr = "192.0.2.10:1234"
@@ -39,7 +40,7 @@ func TestRegisterCreatesUserSessionAndNeverAdmin(t *testing.T) {
 		t.Fatalf("unexpected response: %+v", payload)
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "test_session" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+	if len(cookies) != 1 || cookies[0].Name != "test_session" || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("unexpected session cookie: %+v", cookies)
 	}
 	stored, _, err := repo.FindByEmail(req.Context(), "new.user@example.com")
@@ -59,6 +60,9 @@ func TestRegisterRejectsWeakPasswordAndDuplicateEmail(t *testing.T) {
 	if got := request("short"); got.Code != http.StatusBadRequest { t.Fatalf("weak password status=%d", got.Code) }
 	if got := request("long-enough-password"); got.Code != http.StatusOK { t.Fatalf("first registration status=%d body=%s", got.Code, got.Body.String()) }
 	if got := request("long-enough-password"); got.Code != http.StatusConflict { t.Fatalf("duplicate registration status=%d", got.Code) }
+	if got := request("long-enough-password"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("registration rate limit status=%d body=%s", got.Code, got.Body.String())
+	}
 }
 
 func TestLoginUsesEmailAndRateLimitsFailures(t *testing.T) {
@@ -96,5 +100,24 @@ func TestRegisterRejectsOversizedRequestBody(t *testing.T) {
 	}
 	if stored != nil {
 		t.Fatal("oversized request created an account")
+	}
+}
+
+
+func TestRegisterEnforcesUnicodeAndBcryptPasswordLimits(t *testing.T) {
+	handler, _, _ := newAuthTestHandler(t)
+	register := func(email, password, ip string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"email": email, "password": password})
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(body))
+		req.RemoteAddr = ip + ":1234"
+		rec := httptest.NewRecorder()
+		handler.Register(rec, req)
+		return rec
+	}
+	if got := register("unicode@example.com", strings.Repeat("я", 12), "192.0.2.21"); got.Code != http.StatusOK {
+		t.Fatalf("12 Unicode characters should be accepted: status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := register("oversized@example.com", strings.Repeat("я", 37), "192.0.2.22"); got.Code != http.StatusBadRequest {
+		t.Fatalf("password over bcrypt's 72-byte limit should be rejected: status=%d body=%s", got.Code, got.Body.String())
 	}
 }
