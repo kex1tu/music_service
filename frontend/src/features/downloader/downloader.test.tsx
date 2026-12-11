@@ -189,7 +189,7 @@ describe('DownloadsPage integration with mocked API', () => {
         calls.push(`${method} ${input}`)
 
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -278,7 +278,7 @@ describe('DownloadsPage integration with mocked API', () => {
         calls.push(`${method} ${input}`)
 
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -350,7 +350,7 @@ describe('DownloadsPage integration with mocked API', () => {
       vi.fn(async (input: string, init?: RequestInit) => {
         const method = init?.method ?? 'GET'
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -401,7 +401,7 @@ describe('DownloadsPage integration with mocked API', () => {
       'fetch',
       vi.fn(async (input: string, init?: RequestInit) => {
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -453,7 +453,7 @@ describe('DownloadsPage integration with mocked API', () => {
       vi.fn(async (input: string, init?: RequestInit) => {
         const method = init?.method ?? 'GET'
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -580,7 +580,7 @@ describe('DownloadsPage integration with mocked API', () => {
       vi.fn(async (input: string, init?: RequestInit) => {
         const method = init?.method ?? 'GET'
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -706,7 +706,7 @@ describe('DownloadsPage integration with mocked API', () => {
               headers: { 'Content-Type': 'application/json' },
             })
           }
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -837,7 +837,7 @@ describe('DownloadsPage integration with mocked API', () => {
       vi.fn(async (input: string, init?: RequestInit) => {
         const method = init?.method ?? 'GET'
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated: true, login: 'admin' }), {
+          return new Response(JSON.stringify({ authenticated: true, login: 'admin', email: 'admin@example.test', role: 'admin' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
