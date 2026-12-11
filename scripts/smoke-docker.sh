@@ -146,6 +146,8 @@ stage_invalid_runtime() {
   chmod 0555 "$test_dir/music"
 
   local output="$test_dir/startup.log"
+  local test_secret
+  test_secret="$(openssl rand -hex 32)"
   local common=(--rm --read-only --user "$(id -u):$(id -g)"
     --tmpfs "/tmp:rw,noexec,nosuid,nodev,size=64m"
     --mount "type=bind,src=$test_dir/data,dst=/data"
@@ -159,7 +161,7 @@ stage_invalid_runtime() {
   fi
   grep -Fq 'SECRET_KEY (at least 32 characters) is required' "$output"
 
-  if docker run "${common[@]}" -e SECRET_KEY=0123456789abcdef0123456789abcdef "$IMAGE" > "$output" 2>&1; then
+  if docker run "${common[@]}" -e "SECRET_KEY=$test_secret" "$IMAGE" > "$output" 2>&1; then
     echo "Container started with a read-only music mount." >&2
     return 1
   fi
