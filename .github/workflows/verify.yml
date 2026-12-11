@@ -29,7 +29,7 @@ jobs:
   prepare:
     name: Resolve verification identity
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       base_sha: ${{ steps.base.outputs.base_sha }}
       commit_sha: ${{ steps.base.outputs.commit_sha }}
@@ -58,6 +58,7 @@ jobs:
         id: setup
         with:
           go: 'true'
+          ffmpeg: 'true'
 
       - name: Create deterministic Go Race package plan
         id: race_plan
