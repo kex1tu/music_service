@@ -104,5 +104,7 @@ for required in (
 ):
     if required not in app_smoke:
         fail(f"application runtime smoke is missing required acceptance: {required}")
+if "chmod 0777" in app_smoke or 'chown "$APP_UID:$APP_GID"' not in app_smoke:
+    fail("application smoke bind mounts must use narrow UID/GID ownership, never chmod 0777")
 
 print("Docker context and static deployment contract: PASS")

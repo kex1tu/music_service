@@ -34,17 +34,34 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
-# Disposable test-only bind mounts: the host runner can inspect files while
-# the application still creates them under its configured non-root UID/GID.
-chmod 0777 "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
+# Keep permissions narrow: the app UID owns each disposable bind mount, while
+# mode 0755 lets the host runner inspect generated test files without write access.
+chmod 0755 "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
 
 APP_IDENTITY="$(docker image inspect --format '{{.Config.User}}' "$IMAGE")"
-if [[ ! "$APP_IDENTITY" =~ ^([1-9][0-9]*):([1-9][0-9]*)$ ]]; then
+if [[ "$APP_IDENTITY" =~ ^([1-9][0-9]*):([1-9][0-9]*)$ ]]; then
+  APP_UID="${BASH_REMATCH[1]}"
+  APP_GID="${BASH_REMATCH[2]}"
+else
   echo "Image must declare a numeric non-root UID:GID, got: $APP_IDENTITY" >&2
   exit 1
 fi
-APP_UID="${BASH_REMATCH[1]}"
-APP_GID="${BASH_REMATCH[2]}"
+
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+if [[ "$HOST_UID:$HOST_GID" != "$APP_UID:$APP_GID" ]]; then
+  if [[ "$HOST_UID" == "0" ]]; then
+    chown "$APP_UID:$APP_GID" "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
+  elif command -v sudo >/dev/null && sudo -n true; then
+    sudo -n chown "$APP_UID:$APP_GID" "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
+  else
+    echo "Cannot set test bind-mount ownership to image UID:GID $APP_UID:$APP_GID. Run with passwordless sudo or build with PUID/PGID matching the host." >&2
+    exit 1
+  fi
+fi
+for mount_dir in "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"; do
+  [[ "$(stat -c '%u:%g' "$mount_dir")" == "$APP_UID:$APP_GID" ]]
+done
 
 HOST_PORT="$(python3 - <<'PY'
 import socket
