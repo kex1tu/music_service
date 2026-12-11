@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 for (const width of widths) {
   test(`navigation remains usable at ${width} CSS px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/app/downloads')
+    await page.goto('/downloads')
     const navigation = page.getByRole('navigation', { name: width < 768 ? 'Нижняя навигация' : 'Основная навигация' })
     await expect(navigation).toBeVisible()
     for (const label of labels) {
@@ -39,14 +39,14 @@ for (const width of widths) {
 
 test('reduced motion removes transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   const duration = await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Загрузки' }).evaluate((element) => getComputedStyle(element).transitionDuration)
   expect(duration).toBe('0s')
 })
 
 test('all sidebar sections remain reachable in a short landscape viewport', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 320 })
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.evaluate((element) => { element.scrollTop = element.scrollHeight })
   const auditBottom = await navigation.getByRole('link', { name: 'Аудит' }).evaluate((element) => element.getBoundingClientRect().bottom)
@@ -59,7 +59,7 @@ test('all sidebar sections remain reachable in a short landscape viewport', asyn
 for (const width of [390, 1280]) {
   test(`keyboard users can skip the navigation at ${width} CSS px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/app/downloads')
+    await page.goto('/downloads')
     const skipLink = page.getByRole('link', { name: 'К содержимому' })
     const main = page.getByRole('main')
     // Navigation completion alone does not guarantee that React has committed

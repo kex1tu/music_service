@@ -48,7 +48,7 @@ test('searches, loads pages, opens details, keeps results on return, and queues 
     created_at: '2026-12-03T12:00:00Z', tracks: [],
   } }))
 
-  await page.goto('/app/soundcloud')
+  await page.goto('/soundcloud')
   await page.getByLabel('Поиск музыки').fill('Artist')
   await page.getByRole('button', { name: 'Найти' }).click()
   await expect(page.getByText('First Track').first()).toBeVisible()
@@ -78,20 +78,20 @@ test('searches, loads pages, opens details, keeps results on return, and queues 
   await expect(page.getByRole('button', { name: 'Добавить в очередь' })).toBeEnabled()
   await page.screenshot({ path: test.info().outputPath('desktop-details.png'), fullPage: true })
   await page.getByRole('button', { name: 'Добавить в очередь' }).click()
-  await expect(page).toHaveURL('/app/downloads?job=job-one')
-  await page.goto('/app/soundcloud?q=Artist&type=track')
+  await expect(page).toHaveURL('/downloads?job=job-one')
+  await page.goto('/soundcloud?q=Artist&type=track')
   await expect(page.getByRole('link', { name: 'В очереди' })).toBeVisible()
   await page.reload()
   await expect(page.getByText('First Track').first()).toBeVisible()
   expect(searchCalls).toBeGreaterThan(callsBeforeDetails)
-  await page.goto(`/app/soundcloud/details?url=${encodeURIComponent(permalink)}`)
+  await page.goto(`/soundcloud/details?url=${encodeURIComponent(permalink)}`)
   await expect(page.getByRole('heading', { name: 'First Track' })).toBeVisible()
   await expect(page.getByText('Этот результат уже есть в очереди.')).toBeVisible()
 })
 
 test('asks for login instead of leaving SoundCloud search loading', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: false, login: '' } }))
-  await page.goto('/app/soundcloud?q=Artist')
+  await page.goto('/soundcloud?q=Artist')
   await expect(page.getByRole('link', { name: 'Перейти ко входу' })).toBeVisible()
 })
 
@@ -103,8 +103,8 @@ test('opens an existing queued result while SoundCloud preflight is unavailable'
     created_at: '2026-12-03T12:00:00Z', tracks: [],
   }] }))
   await page.route('**/downloads/preflight', (route) => route.fulfill({ status: 502, json: { error: 'SoundCloud недоступен' } }))
-  await page.goto(`/app/soundcloud/details?url=${encodeURIComponent(permalink)}`)
-  await expect(page.getByRole('link', { name: /Открыть задачу/ })).toHaveAttribute('href', '/app/downloads?job=existing')
+  await page.goto(`/soundcloud/details?url=${encodeURIComponent(permalink)}`)
+  await expect(page.getByRole('link', { name: /Открыть задачу/ })).toHaveAttribute('href', '/downloads?job=existing')
   await expect(page.getByRole('alert')).toContainText('SoundCloud недоступен')
 })
 
@@ -130,10 +130,10 @@ test('refreshes an expired preflight before retrying the selected download', asy
       tracks: [{ index: 0, title: 'First Track', artist: 'Artist', duration: 123, status: 'NEW', default_selected: true }],
     } })
   })
-  await page.goto(`/app/soundcloud/details?url=${encodeURIComponent(permalink)}`)
+  await page.goto(`/soundcloud/details?url=${encodeURIComponent(permalink)}`)
   await page.getByRole('button', { name: 'Добавить в очередь' }).click()
   await expect(page.getByRole('button', { name: 'Обновить предпросмотр и выбор' })).toBeVisible()
   await page.getByRole('button', { name: 'Обновить предпросмотр и выбор' }).click()
   await page.getByRole('button', { name: 'Добавить в очередь' }).click()
-  await expect(page).toHaveURL('/app/downloads?job=new-job')
+  await expect(page).toHaveURL('/downloads?job=new-job')
 })

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { expectNoAutomatedViolations } from './fixtures/accessibility'
 
-test('logs in from /app/account, sets strict httpOnly cookie, and returns to original route', async ({ page, context }) => {
+test('logs in from /account, sets strict httpOnly cookie, and returns to original route', async ({ page, context }) => {
   let authenticated = false
 
   await page.route('**/api/auth/me', (route) =>
@@ -28,15 +28,15 @@ test('logs in from /app/account, sets strict httpOnly cookie, and returns to ori
     })
   })
 
-  await page.goto('/app/library')
+  await page.goto('/library')
   await page.getByRole('link', { name: 'Войти' }).click()
-  await expect(page).toHaveURL('/app/account')
+  await expect(page).toHaveURL('/account')
 
   await page.getByLabel('Логин').fill('admin')
   await page.getByLabel('Пароль').fill('secret123')
   await page.getByRole('button', { name: 'Войти' }).click()
 
-  await expect(page).toHaveURL('/app/library')
+  await expect(page).toHaveURL('/library')
   await expect(page.getByRole('link', { name: 'Аккаунт: admin' })).toBeVisible()
 
   const cookies = await context.cookies('http://127.0.0.1:4174')
@@ -58,12 +58,12 @@ test('shows 401 invalid credentials in login form without redirecting', async ({
     }),
   )
 
-  await page.goto('/app/account')
+  await page.goto('/account')
   await page.getByLabel('Логин').fill('admin')
   await page.getByLabel('Пароль').fill('wrong-password')
   await page.getByRole('button', { name: 'Войти' }).click()
 
-  await expect(page).toHaveURL('/app/account')
+  await expect(page).toHaveURL('/account')
   await expect(page.getByRole('alert')).toContainText('Неверный логин или пароль')
   await expectNoAutomatedViolations(page)
 })
@@ -104,7 +104,7 @@ test('logs out, keeps /api/auth/me at 200 authenticated:false, and redirects pro
     return route.fulfill({ json: { items: [] } })
   })
 
-  await page.goto('/app/account')
+  await page.goto('/account')
   await expect(page.getByRole('heading', { name: 'Вы вошли как admin' })).toBeVisible()
   await page.getByRole('button', { name: 'Выйти' }).click()
 
@@ -112,25 +112,25 @@ test('logs out, keeps /api/auth/me at 200 authenticated:false, and redirects pro
   await expect(page.getByRole('status')).toContainText('Сессия завершена.')
 
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Радар' }).click()
-  await expect(page).toHaveURL('/app/radar')
+  await expect(page).toHaveURL('/radar')
 
   await page.evaluate(async () => {
     const client = await import('/src/shared/api/client.ts')
     await client.getJson('/files')
   })
 
-  await expect(page).toHaveURL('/app/account')
+  await expect(page).toHaveURL('/account')
   await expect(page.getByRole('status')).toContainText('Требуется авторизация')
 
   await page.getByLabel('Логин').fill('admin')
   await page.getByLabel('Пароль').fill('secret123')
   await page.getByRole('button', { name: 'Войти' }).click()
 
-  await expect(page).toHaveURL('/app/radar')
+  await expect(page).toHaveURL('/radar')
   await expect(page.getByRole('link', { name: 'Аккаунт: admin' })).toBeVisible()
 })
 
-test('does not trigger login redirect on 5xx, network, or decode errors and shows retry on /app/account', async ({ page }) => {
+test('does not trigger login redirect on 5xx, network, or decode errors and shows retry on /account', async ({ page }) => {
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({ status: 503, headers: { 'Content-Type': 'text/plain' }, body: 'unavailable' }),
   )
@@ -142,7 +142,7 @@ test('does not trigger login redirect on 5xx, network, or decode errors and show
     route.fulfill({ status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'not-json' }),
   )
 
-  await page.goto('/app/audit')
+  await page.goto('/audit')
   await expect(page.getByRole('status', { name: 'Статус аккаунта недоступен' })).toBeVisible()
 
   await page.evaluate(async () => {
@@ -151,9 +151,9 @@ test('does not trigger login redirect on 5xx, network, or decode errors and show
     await client.getJson('/files')
     await client.getJson('/api/health')
   })
-  await expect(page).toHaveURL('/app/audit')
+  await expect(page).toHaveURL('/audit')
 
-  await page.goto('/app/account')
+  await page.goto('/account')
   await expect(page.getByRole('heading', { name: 'Не удалось проверить статус сессии' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible()
   await expectNoAutomatedViolations(page)
@@ -165,7 +165,7 @@ for (const width of [320, 390, 1920]) {
     await page.route('**/api/auth/me', (route) =>
       route.fulfill({ json: { authenticated: false, login: '' } }),
     )
-    await page.goto('/app/account')
+    await page.goto('/account')
     await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

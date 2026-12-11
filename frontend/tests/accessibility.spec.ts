@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => mockEmptyApp(page))
 
 for (const section of ['account', 'downloads', 'soundcloud', 'library', 'audit', 'radar']) {
   test(`${section} initial page has no automated WCAG 2.2 AA violations`, async ({ page }) => {
-    await page.goto(`/app/${section}`)
+    await page.goto(`/${section}`)
     await expect(page.locator('#main-content')).toBeVisible()
     await expectNoAutomatedViolations(page)
   })
@@ -25,7 +25,7 @@ test('radar primary action keeps contrast when progress enables it with normal m
   })
 
   try {
-    await page.goto('/app/radar')
+    await page.goto('/radar')
     const scan = page.getByRole('button', { name: 'Сканировать всех' })
     await expect(scan).toBeDisabled()
     // A disabled primary must keep its disabled palette even under the pointer.
@@ -60,7 +60,7 @@ test('radar primary action keeps contrast when progress enables it with normal m
 })
 
 test('open dialog keeps focus inside and restores it on close', async ({ page }) => {
-  await page.goto('/app/components')
+  await page.goto('/components')
   const trigger = page.getByRole('button', { name: 'Открыть диалог' })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: 'Пример диалога' })

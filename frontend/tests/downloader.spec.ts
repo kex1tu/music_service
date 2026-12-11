@@ -192,7 +192,7 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
     })
   })
 
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await page
     .getByLabel('Ссылка на трек, альбом, плейлист или артиста')
     .fill('https://soundcloud.com/daft-punk/sets/discovery')
@@ -209,7 +209,7 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
   await expect(page.getByText('OPUS · 160 кбит/с · Rolloff 18,5 кГц')).toBeVisible({ timeout: 5000 })
   await expect(page.getByRole('link', { name: 'Открыть в редакторе тегов' })).toHaveAttribute(
     'href',
-    '/app/library/staging?job=job-ready-1',
+    '/library/staging?job=job-ready-1',
   )
 
   await page.getByRole('button', { name: 'Принять в медиатеку' }).click()
@@ -462,7 +462,7 @@ test('supports artist discography selection, track/release source picking, and q
     })
   })
 
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
 
   // Pause & Resume queue
   await page.getByRole('button', { name: 'Пауза' }).click()
@@ -511,7 +511,7 @@ test('supports artist discography selection, track/release source picking, and q
   expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1' })
 })
 
-test('redirects 401 from protected queue endpoint to /app/account', async ({ page }) => {
+test('redirects 401 from protected queue endpoint to /account', async ({ page }) => {
   await mockAuthenticatedSession(page)
   await page.route('**/downloads/queue/summary', (route) =>
     route.fulfill({
@@ -530,8 +530,8 @@ test('redirects 401 from protected queue endpoint to /app/account', async ({ pag
       }),
   )
 
-  await page.goto('/app/downloads')
-  await expect(page).toHaveURL('/app/account')
+  await page.goto('/downloads')
+  await expect(page).toHaveURL('/account')
 })
 
 for (const width of VIEWPORT_WIDTHS) {
@@ -576,7 +576,7 @@ for (const width of VIEWPORT_WIDTHS) {
     )
 
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/app/downloads')
+    await page.goto('/downloads')
     await expect(page.getByRole('heading', { name: 'Загрузки' })).toBeVisible()
     await expect(page.getByText('Discovery (Very Long Album Title For Overflow Check)')).toBeVisible()
 
@@ -653,7 +653,7 @@ test('respects prefers-reduced-motion on downloader controls', async ({ page }) 
   )
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/app/downloads?job=job-rm-1')
+  await page.goto('/downloads?job=job-rm-1')
   const duration = await page
     .locator('.dl-progress-fill')
     .first()
@@ -677,7 +677,7 @@ test('populated preflight remains operable in zoom-equivalent viewports and enla
     ],
     summary: { total_tracks: 2, new_tracks_count: 1, existing_high_quality_count: 1, upgrade_available_count: 0, fetched_tracks_count: 2, skipped_tracks_count: 0 },
   } }))
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await page.getByLabel('Ссылка на трек, альбом, плейлист или артиста').fill('https://soundcloud.com/artist/sets/album')
   await page.getByRole('button', { name: 'Скачать' }).click()
   const dialog = page.getByRole('dialog', { name: 'Предпросмотр релиза (Pre-Flight)' })
@@ -723,7 +723,7 @@ test('invalid batch shows rejection without clearing input or adding a job', asy
     expect(route.request().postDataJSON()).toMatchObject({ urls: ['https://www.youtube.com/watch?v=video111111', 'https://example.invalid/not-allowed'] })
     return route.fulfill({ status: 400, json: { error: 'Домен не разрешён' } })
   })
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await page.getByRole('button', { name: 'Список', exact: true }).click()
   const input = page.getByLabel('Список ссылок для пакетного скачивания')
   const batch = 'https://www.youtube.com/watch?v=video111111\nhttps://example.invalid/not-allowed'
@@ -774,7 +774,7 @@ test('download queue cancellation, retry and completed cleanup remain independen
     return route.fulfill({ json: { cleared: before - jobs.length } })
   })
 
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await expect(page.getByText('Artist — Running release')).toBeVisible()
   await page.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect.poll(() => cancelCalls).toBe(1)
@@ -832,7 +832,7 @@ test('redownload confirmation remains recoverable after replacement API failure'
     return route.fulfill({ json: { results: [{ track_id: 'track-1', error: null }], updated_count: 1 } })
   })
 
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await page.getByRole('button', { name: 'Подтвердить замену', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Подтверждение замены файлов' })
   await expect(dialog).toBeVisible()
@@ -899,7 +899,7 @@ test('track source picker ignores stale search results and recovers preview and 
     return route.fulfill({ json: { success: true, track_id: 'track-1' } })
   })
 
-  await page.goto('/app/downloads?job=' + jobId)
+  await page.goto('/downloads?job=' + jobId)
   await expect(page.getByRole('button', { name: 'Слушать трек: Song' })).toBeVisible()
   await page.getByRole('button', { name: 'Слушать трек: Song' }).click()
   await expect(page.getByRole('alert').filter({ hasText: /Ошибка потокового воспроизведения файла|Не удалось воспроизвести скачанный файл/ })).toBeVisible()
@@ -959,7 +959,7 @@ test('manual backfill source stays bound to its selected position after reload',
     return route.fulfill({ json: { success: true, track_id: 'track-second' } })
   })
 
-  await page.goto('/app/downloads?job=' + jobId)
+  await page.goto('/downloads?job=' + jobId)
   await page.getByRole('button', { name: 'Выбрать источник: Second' }).click()
   const dialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
   await dialog.getByRole('tab', { name: 'Прямая ссылка' }).click()

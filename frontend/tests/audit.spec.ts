@@ -88,7 +88,7 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
       },
     })
   })
-  await page.goto('/app/audit')
+  await page.goto('/audit')
   await expect(page.locator('.audit-metric')).toHaveCount(8)
   await expect(page.getByRole('link', { name: /Без обложек/ })).toContainText(
     '1',
@@ -190,7 +190,7 @@ test('incomplete album queues only confirmed missing positions', async ({
       return route.fulfill({ json: [{ id: 'job-1', status: 'queued' }] })
     },
   )
-  await page.goto('/app/audit/albums')
+  await page.goto('/audit/albums')
   await page.getByRole('button', { name: 'Сверить с каталогом' }).click()
   page.once('dialog', (dialog) => void dialog.accept())
   await page
@@ -297,7 +297,7 @@ test('censorship shows evidence and saves decision through separate endpoint', a
     decisionVerified = Boolean(storedDecision)
     return route.fulfill({ json: { ok: true } })
   })
-  await page.goto('/app/audit/censorship')
+  await page.goto('/audit/censorship')
   await expect(page.getByText('Подозрение').first()).toBeVisible()
   await expect(page.getByText('Не весь трек')).toBeVisible()
   await expect(page.getByText('Сохранённое решение устарело', { exact: false })).toBeVisible()
@@ -379,7 +379,7 @@ test('searches audit index and applies only a confirmed catalog tag match', asyn
   await page.route('**/api/audit/tag-issues?*', (route) => route.fulfill({ json: { issues: [{ id: 1, tag_version: issueVersion, file_path: 'Artist/Local.mp3', title: 'Local', artist: 'Artist', album: 'Album', year: 2020, track_number: 1, duration: 200, issues: ['Название отличается'], severity: 'review_needed', proposed: { title: 'Local', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020 } }], total_count: 1 } }))
   await page.route('**/api/audit/tag-issues/catalog-match?*', (route) => route.fulfill({ json: { tag_version: 'catalog-version', current: {}, matches: [{ source: 'deezer', title: 'Catalog', artist: 'Artist', artists: ['Artist'], album: 'Album', year: 2020, track_number: 1, duration: 200, cover_url: '', match_score: 91 }] } }))
   await page.route('**/api/audit/tag-issues/apply-catalog', (route) => { applied = route.request().postDataJSON(); return route.fulfill({ json: { success: true } }) })
-  await page.goto('/app/audit')
+  await page.goto('/audit')
   await page.getByRole('textbox', { name: 'Поиск по индексу аудита' }).fill('Local')
   await page.getByRole('button', { name: 'Найти', exact: true }).click()
   await expect(page.getByText('Artist — Local')).toBeVisible()
@@ -400,7 +400,7 @@ test('searches audit index and applies only a confirmed catalog tag match', asyn
 test('audit has no horizontal overflow at target widths', async ({
   page,
 }, testInfo) => {
-  await page.goto('/app/audit')
+  await page.goto('/audit')
   await expect(page.locator('.audit-metric')).toHaveCount(8)
   for (const width of [
     320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920,
@@ -448,7 +448,7 @@ test('album pagination and unsuccessful fresh match cannot queue stale positions
     queueRequests++
     return route.fulfill({ json: [] })
   })
-  await page.goto('/app/audit/albums')
+  await page.goto('/audit/albums')
   await expect(page.getByRole('link', { name: /Неполные релизы/ })).toContainText('51')
   await expect(page.getByText('51 альбомов · недостающих на странице: 1')).toBeVisible()
   await page.getByRole('button', { name: 'Далее', exact: true }).click()
@@ -491,7 +491,7 @@ test('paths show loading and partial errors, update global count, and require co
     return route.fulfill({ json: { success: false, fixed_count: 0, errors: ['Конфликт пути'] } })
   })
   try {
-    await page.goto('/app/audit/paths')
+    await page.goto('/audit/paths')
     await expect.poll(() => listRequests).toBeGreaterThan(0)
     await expect(page.locator('.audit-category')).toHaveAttribute('aria-busy', 'true')
     await expect(page.getByText('Загружаем список проблем…')).toBeVisible()
@@ -523,7 +523,7 @@ test('audit list exposes HTTP 500 as an alert and recovers after reload', async 
   await page.route('**/api/audit/invalid-paths', (route) => failing
     ? route.fulfill({ status: 500, json: { error: 'Ошибка чтения путей' } })
     : route.fulfill({ json: [{ path: 'Artist/Track.mp3', reason: 'Название', suggested_path: 'Fixed/Track.mp3' }] }))
-  await page.goto('/app/audit/paths')
+  await page.goto('/audit/paths')
   await expect(page.getByRole('alert').filter({ hasText: 'Ошибка чтения путей' })).toBeVisible()
   await expectNoAutomatedViolations(page)
   failing = false
@@ -547,7 +547,7 @@ test('individual genre mutation targets one assignment and rejects stale selecti
       ? route.fulfill({ status: 409, json: { error: 'Запись жанра изменилась' } })
       : route.fulfill({ json: { success: true, updated_count: 1, total_checked: 1, errors: [] } })
   })
-  await page.goto('/app/audit/genres')
+  await page.goto('/audit/genres')
   await expect(page.getByText('Рок → Rock')).toBeVisible()
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
   expect(requests).toEqual([])
@@ -590,7 +590,7 @@ for (const kind of ['lyrics', 'covers'] as const) {
       started = true
       return route.fulfill({ json: state(true, 0) })
     })
-    await page.goto('/app/audit/' + kind)
+    await page.goto('/audit/' + kind)
     const button = page.getByRole('button', { name: isLyrics ? 'Найти тексты' : 'Найти все', exact: true })
     await expect(button).toBeEnabled()
     page.once('dialog', (dialog) => void dialog.accept())
@@ -631,7 +631,7 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
       return route.fulfill({ json: { success: true } })
     })
   }
-  await page.goto('/app/audit/artists')
+  await page.goto('/audit/artists')
   const apply = page.getByRole('button', { name: 'Применить', exact: true })
   await expect(apply).toBeDisabled()
   await page.getByLabel('Выбор исполнителя для ' + path).selectOption('2')
@@ -668,7 +668,7 @@ test('scan indicator remains visible until refresh and summary finish', async ({
     done = true
     return route.fulfill({ json: { ...summary, total_tracks: 21 } })
   })
-  await page.goto('/app/audit')
+  await page.goto('/audit')
   await page.getByRole('button', { name: 'Обновить индекс' }).click()
   await expect(page.getByRole('progressbar', { name: 'Сканирование' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Сканирование…' })).toBeDisabled()
@@ -701,7 +701,7 @@ test('safe individual and batch tag fixes preserve confirmation and update total
     issues = []
     return route.fulfill({ json: { success: true, fixed_count: 1, total_found: 1, errors: [] } })
   })
-  await page.goto('/app/audit/tags')
+  await page.goto('/audit/tags')
   await expect(page.locator('.audit-safe')).toHaveCount(2)
   await page.getByRole('button', { name: 'Применить предложение' }).first().click()
   expect(calls).toEqual([])
@@ -754,7 +754,7 @@ for (const fixture of categoryFixtures) {
       await page.route('**/api/audit/missing-' + kind + '/progress', (route) =>
         route.fulfill({ json: { is_running: false, total: 0, current: 0, found: 0, failed: 0 } }))
     }
-    await page.goto('/app/audit/' + fixture.id)
+    await page.goto('/audit/' + fixture.id)
     await expect(page.getByRole('heading', { name: fixture.heading, exact: true })).toBeVisible()
     if (fixture.id !== 'maintenance') await expect(page.locator('.audit-row').first()).toBeVisible()
     const category = page.locator('.audit-category')
@@ -805,7 +805,7 @@ test('genre batch is confirmed and summary follows server results', async ({ pag
     fixed = true
     return route.fulfill({ json: { success: true, updated_count: 2, total_checked: 2, errors: [] } })
   })
-  await page.goto('/app/audit/genres')
+  await page.goto('/audit/genres')
   await expect(page.locator('.audit-row')).toHaveCount(2)
   const button = page.getByRole('button', { name: 'Нормализовать все' })
   await button.click()
@@ -833,7 +833,7 @@ test('pending mutation remains blocked across category navigation', async ({ pag
     fixed = true
     return route.fulfill({ json: { success: true } })
   })
-  await page.goto('/app/audit/paths')
+  await page.goto('/audit/paths')
   const button = page.getByRole('button', { name: 'Исправить', exact: true })
   await expect(button).toBeEnabled()
   page.once('dialog', (dialog) => void dialog.accept())
@@ -861,7 +861,7 @@ test('global safe tag count enables correction beyond first page', async ({ page
     called = true
     return route.fulfill({ json: { success: true, fixed_count: 1, total_found: 1, errors: [] } })
   })
-  await page.goto('/app/audit/tags')
+  await page.goto('/audit/tags')
   const button = page.getByRole('button', { name: 'Исправить безопасные' })
   await expect(button).toBeEnabled()
   page.once('dialog', (dialog) => void dialog.accept())
@@ -888,7 +888,7 @@ test('censorship run controls recover across category navigation and reload', as
     state = transitions[action]!
     return route.fulfill({ json: { ok: true } })
   })
-  await page.goto('/app/audit/censorship')
+  await page.goto('/audit/censorship')
   const pause = page.getByRole('button', { name: 'Пауза', exact: true })
   const resume = page.getByRole('button', { name: 'Продолжить', exact: true })
   const cancel = page.getByRole('button', { name: 'Отменить', exact: true })
@@ -997,7 +997,7 @@ test('backfill resumes a partial import by audio identity without moving process
     return route.fulfill({ json: { status: 'deleted', job_id: jobId } })
   })
 
-  await page.goto('/app/library/backfill?job=' + jobId)
+  await page.goto('/library/backfill?job=' + jobId)
   await expect(page.getByRole('heading', { name: 'Редактор полного релиза' })).toBeVisible()
   const staged2Row = page.locator('details').filter({ hasText: staged2Path })
   await staged2Row.locator('summary').click()
