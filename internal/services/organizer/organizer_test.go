@@ -733,7 +733,7 @@ func TestMoveAlbumNoMergePreservesPublishedTrackAndArtwork(t *testing.T) {
 	if err := os.WriteFile(stagedTrack, publishedBytes, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(stagingDir, "01. Song.jpg"), []byte("staged-sidecar"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(stagingDir, "1.jpg"), []byte("staged-sidecar"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -791,5 +791,13 @@ func TestMoveAlbumNoMergePreservesPublishedTrackAndArtwork(t *testing.T) {
 	}
 	if string(sidecarBytes) != "published-sidecar" {
 		t.Fatal("existing track sidecar was overwritten")
+	}
+	newSidecar := strings.TrimSuffix(newTrack, filepath.Ext(newTrack)) + ".jpg"
+	newSidecarBytes, err := os.ReadFile(newSidecar)
+	if err != nil {
+		t.Fatalf("expected staged sidecar to move alongside the new track: %v", err)
+	}
+	if string(newSidecarBytes) != "staged-sidecar" {
+		t.Fatalf("unexpected staged sidecar content: %q", newSidecarBytes)
 	}
 }
