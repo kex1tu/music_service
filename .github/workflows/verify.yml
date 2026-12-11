@@ -94,12 +94,31 @@ jobs:
         with:
           go: 'true'
 
+      - name: Cache pinned CI tools
+        id: ci-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: \${{ runner.temp }}/ci-tools
+          key: ci-tools-\${{ runner.os }}-\${{ runner.arch }}-go1.26.0-\${{ hashFiles('go.mod') }}-gitleaks-v8.30.1-actionlint-v1.7.12
+
       - name: Install pinned CI tools
+        if: steps.ci-tools-cache.outputs.cache-hit != 'true'
+        env:
+          GOBIN: \${{ runner.temp }}/ci-tools
         run: |
-          export GOBIN="$RUNNER_TEMP/ci-tools"
+          mkdir -p "$GOBIN"
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          printf '%s\n' "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Verify pinned CI tools
+        env:
+          CI_TOOLS_DIR: \${{ runner.temp }}/ci-tools
+        run: |
+          test -x "$CI_TOOLS_DIR/gitleaks"
+          test -x "$CI_TOOLS_DIR/actionlint"
+          printf '%s\n' "$CI_TOOLS_DIR" >> "$GITHUB_PATH"
+          "$CI_TOOLS_DIR/gitleaks" version | grep -Eq '(^|[^0-9])8\.30\.1([^0-9]|$)'
+          "$CI_TOOLS_DIR/actionlint" -version 2>&1 | grep -F '1.7.12'
 
       - name: Check workflow and runner syntax
         run: |
@@ -411,8 +430,31 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
 
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-\${{ runner.os }}-\${{ runner.arch }}-\${{ hashFiles('frontend/pnpm-lock.yaml') }}
+
+      - name: Install Playwright system dependencies
+        run: pnpm --dir frontend exec playwright install-deps chromium
+
       - name: Install pinned Playwright Chromium
-        run: pnpm --dir frontend exec playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --dir frontend exec playwright install chromium
+
+      - name: Verify Playwright Chromium executable
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const { chromium } = require('./frontend/node_modules/playwright')
+          const executable = chromium.executablePath()
+          if (!fs.existsSync(executable)) {
+            throw new Error('Cached Playwright Chromium executable is missing')
+          }
+          console.log('Playwright Chromium executable is present:', executable)
+          NODE
 
       - name: Verify browser group
         id: report
