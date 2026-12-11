@@ -5,12 +5,14 @@ WORKDIR /src
 RUN npm install --global pnpm@11.25.0
 
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/
+WORKDIR /src/frontend
+RUN test "$(pnpm --version)" = "11.25.0"
 RUN --mount=type=cache,id=music-service-pnpm,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
-    pnpm --dir frontend install --frozen-lockfile
+    pnpm install --frozen-lockfile
 
-COPY frontend ./frontend
-RUN pnpm --dir frontend build
+COPY frontend/ ./
+RUN pnpm build
 
 
 FROM golang:1.26.0-bookworm AS backend-build
