@@ -111,7 +111,7 @@ describe('auth cancellation and 401 redirect flow', () => {
                   role: 'admin',
                   user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' },
                 }
-              : { authenticated: false, email: '', login: '', role: '' },
+              : { authenticated: false, email: '', login: '' },
           ), {
             headers: { 'Content-Type': 'application/json' },
           })
@@ -166,7 +166,7 @@ describe('auth cancellation and 401 redirect flow', () => {
       'fetch',
       vi.fn(async (input: string) => {
         if (input === '/api/auth/me') {
-          return new Response('{"authenticated":false,"email":"","login":"","role":""}', {
+          return new Response('{"authenticated":false,"email":"","login":""}', {
             headers: { 'Content-Type': 'application/json' },
           })
         }

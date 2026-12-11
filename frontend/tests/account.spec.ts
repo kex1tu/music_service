@@ -10,7 +10,6 @@ const unauthenticated = {
   authenticated: false,
   email: '',
   login: '',
-  role: '',
 }
 
 const authenticated = {

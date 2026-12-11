@@ -286,7 +286,7 @@ describe('shared/api client', () => {
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response('{"authenticated":false,"email":"","role":""}', {
+          new Response('{"authenticated":false,"email":"","login":""}', {
             headers: { 'Content-Type': 'application/json' },
           }),
         )
