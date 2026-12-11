@@ -59,9 +59,13 @@ func NewRouter(p RouterParams) http.Handler {
 	// Browser document requests negotiate HTML; fetch/API requests keep the JSON contract.
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if primaryReact && isDownloadsDocumentRequest(r) {
-				app.ServeHTTP(w, r)
-				return
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+				(r.URL.Path == "/downloads" || r.URL.Path == "/downloads/") {
+				w.Header().Add("Vary", "Accept")
+				if primaryReact && isDownloadsDocumentRequest(r) {
+					app.ServeHTTP(w, r)
+					return
+				}
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -93,6 +97,9 @@ func NewRouter(p RouterParams) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.Method == http.MethodHead {
+			return
+		}
 		if tmpl != nil && tmpl.Lookup("index.html") != nil {
 			if err := tmpl.ExecuteTemplate(w, "index.html", nil); err == nil {
 				return
@@ -103,9 +110,7 @@ func NewRouter(p RouterParams) http.Handler {
 			http.Error(w, "failed to read index.html", http.StatusInternalServerError)
 			return
 		}
-		if r.Method != http.MethodHead {
-			_, _ = w.Write(indexHTML)
-		}
+		_, _ = w.Write(indexHTML)
 	})
 
 	rootHandler := http.Handler(legacyHandler)
@@ -122,7 +127,13 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Head("/", rootHandler.ServeHTTP)
 
 	// Legacy stays available while React is primary and is also the runtime rollback target.
-	legacyRedirect := http.RedirectHandler("/legacy/", http.StatusPermanentRedirect)
+	legacyRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		target := "/legacy/"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusPermanentRedirect)
+	})
 	r.Get("/legacy", legacyRedirect.ServeHTTP)
 	r.Head("/legacy", legacyRedirect.ServeHTTP)
 	r.Get("/legacy/", legacyHandler.ServeHTTP)
@@ -135,7 +146,13 @@ func NewRouter(p RouterParams) http.Handler {
 	if app != nil {
 		r.Get("/assets/*", app.ServeHTTP)
 		r.Head("/assets/*", app.ServeHTTP)
-		appRedirect := http.RedirectHandler("/app/", http.StatusPermanentRedirect)
+		appRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			target := "/app/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusPermanentRedirect)
+		})
 		r.Get("/app", appRedirect.ServeHTTP)
 		r.Head("/app", appRedirect.ServeHTTP)
 		r.Get("/app/", app.ServeHTTP)

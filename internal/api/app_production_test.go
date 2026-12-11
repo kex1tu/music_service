@@ -35,6 +35,9 @@ func TestProductionAppRoutes(t *testing.T) {
 		if got := response.Header().Get("Cache-Control"); got != "no-cache" {
 			t.Fatalf("%s: cache=%q", route, got)
 		}
+		if route == "/downloads" && response.Header().Get("Vary") != "Accept" {
+			t.Fatalf("downloads page must vary by Accept, got %q", response.Header().Get("Vary"))
+		}
 	}
 
 	legacy := httptest.NewRecorder()
@@ -47,6 +50,11 @@ func TestProductionAppRoutes(t *testing.T) {
 	router.ServeHTTP(legacyRedirect, httptest.NewRequest(http.MethodGet, "/legacy", nil))
 	if legacyRedirect.Code != http.StatusPermanentRedirect || legacyRedirect.Header().Get("Location") != "/legacy/" {
 		t.Fatalf("legacy redirect status=%d location=%q", legacyRedirect.Code, legacyRedirect.Header().Get("Location"))
+	}
+	queryRedirect := httptest.NewRecorder()
+	router.ServeHTTP(queryRedirect, httptest.NewRequest(http.MethodGet, "/legacy?code=oauth-code", nil))
+	if queryRedirect.Code != http.StatusPermanentRedirect || queryRedirect.Header().Get("Location") != "/legacy/?code=oauth-code" {
+		t.Fatalf("legacy query redirect status=%d location=%q", queryRedirect.Code, queryRedirect.Header().Get("Location"))
 	}
 
 	for _, route := range []string{"/assets/missing.js", "/app/assets/missing.js"} {
@@ -72,6 +80,9 @@ func TestProductionAppRoutes(t *testing.T) {
 	router.ServeHTTP(apiResponse, apiRequest)
 	if apiResponse.Code != http.StatusOK || !strings.Contains(apiResponse.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("downloads API status=%d type=%q body=%q", apiResponse.Code, apiResponse.Header().Get("Content-Type"), apiResponse.Body.String())
+	}
+	if apiResponse.Header().Get("Vary") != "Accept" {
+		t.Fatalf("downloads API must vary by Accept, got %q", apiResponse.Header().Get("Vary"))
 	}
 
 	health := httptest.NewRecorder()
