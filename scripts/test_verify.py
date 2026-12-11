@@ -66,7 +66,7 @@ exit 0
     def test_baseline(self):
         rc, out = self.baseline(); self.assertEqual(rc, 0, out); self.assertIn('Baseline is not full coverage', out)
     def test_full_missing(self):
-        rc, out = self.verify('full', '--base', self.base); self.assertNotEqual(rc, 0); self.assertIn('FAIL  full-test-prerequisites', out); self.assertIn('audit.spec.ts', out); self.assertIn('radar.spec.ts', out); self.assertIn('@axe-core/playwright', out)
+        rc, out = self.verify('full', '--base', self.base); self.assertNotEqual(rc, 0); self.assertIn('FAIL  full-test-prerequisites', out); self.assertIn('audit.spec.ts', out); self.assertIn('radar.spec.ts', out); self.assertIn('account.spec.ts', out); self.assertIn('@axe-core/playwright', out)
     @unittest.skipUnless(shutil.which('node'), 'node required for prerequisite test')
     def test_full_wired(self):
         for name in ('audit','radar','accessibility','account'): self.put(f'frontend/tests/{name}.spec.ts', '// fixture only\n')

@@ -286,7 +286,7 @@ describe('shared/api client', () => {
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response('{"authenticated":false,"login":""}', {
+          new Response('{"authenticated":false,"email":"","role":""}', {
             headers: { 'Content-Type': 'application/json' },
           }),
         )
@@ -296,7 +296,7 @@ describe('shared/api client', () => {
           }),
         )
         .mockResolvedValueOnce(
-          new Response('{"success":true,"message":"Авторизация успешна"}', {
+          new Response('{"success":true,"message":"Авторизация успешна","user":{"id":"admin-test","email":"admin@example.test","role":"admin"}}', {
             headers: { 'Content-Type': 'application/json' },
           }),
         )
@@ -321,7 +321,7 @@ describe('shared/api client', () => {
     })
     expect(await authApi.login({ email: 'admin@example.test', password: 'secret' })).toEqual({
       ok: true,
-      data: { success: true, message: 'Авторизация успешна' },
+      data: { success: true, message: 'Авторизация успешна', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } },
     })
     expect(await authApi.logout()).toEqual({
       ok: true,

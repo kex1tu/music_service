@@ -459,7 +459,6 @@ jobs:
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
           VERIFY_METRICS_FILE: ${{ runner.temp }}/verification-metrics.json
-          VERIFY_GO_CACHE_HIT: ${{ steps.setup.outputs.go-cache-hit }}
           VERIFY_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
         run: |
           printf 'name=verification-metrics-browser-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"

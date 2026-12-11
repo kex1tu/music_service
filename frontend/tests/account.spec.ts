@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const user = {
   id: 'user-123',
@@ -21,7 +21,7 @@ const authenticated = {
   user,
 }
 
-async function mockDownloads(page: Parameters<typeof test>[0] extends never ? never : any) {
+async function mockDownloads(page: Page) {
   await page.route('**/downloads', (route) =>
     route.request().resourceType() === 'document'
       ? route.continue()
