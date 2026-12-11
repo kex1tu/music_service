@@ -102,7 +102,7 @@ describe('auth cancellation and 401 redirect flow', () => {
       'fetch',
       vi.fn(async (input: string) => {
         if (input === '/api/auth/me') {
-          return new Response(JSON.stringify({ authenticated, login: authenticated ? 'admin' : '' }), {
+          return new Response(JSON.stringify(authenticated ? { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } : { authenticated: false, email: '', login: '', role: '' }), {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -114,7 +114,7 @@ describe('auth cancellation and 401 redirect flow', () => {
         }
         if (input === '/api/auth/login') {
           authenticated = true
-          return new Response('{"success":true,"message":"Авторизация успешна"}', {
+          return new Response('{"success":true,"message":"Авторизация успешна","user":{"id":"admin-test","email":"admin@example.test","role":"admin"}}', {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -156,7 +156,7 @@ describe('auth cancellation and 401 redirect flow', () => {
       'fetch',
       vi.fn(async (input: string) => {
         if (input === '/api/auth/me') {
-          return new Response('{"authenticated":false,"login":""}', {
+          return new Response('{"authenticated":false,"email":"","login":"","role":""}', {
             headers: { 'Content-Type': 'application/json' },
           })
         }
@@ -212,7 +212,7 @@ describe('auth cancellation and 401 redirect flow', () => {
         if (calls === 1) {
           return new Response('unavailable', { status: 503 })
         }
-        return new Response('{"authenticated":true,"login":"admin"}', {
+        return new Response('{"authenticated":true,"email":"admin@example.test","login":"admin@example.test","role":"admin","user":{"id":"admin-test","email":"admin@example.test","role":"admin"}}', {
           headers: { 'Content-Type': 'application/json' },
         })
       }),
@@ -238,7 +238,7 @@ describe('auth cancellation and 401 redirect flow', () => {
         <SessionProbe />
       </QueryClientProvider>,
     )
-    expect(await screen.findByText('ok:admin')).toBeTruthy()
+    expect(await screen.findByText('ok:admin@example.test')).toBeTruthy()
     expect(calls).toBe(2)
   })
 })

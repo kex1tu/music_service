@@ -22,7 +22,7 @@ test('shows confirmed account state and opens account page', async ({ page }) =>
   await page.getByRole('link', { name: 'Войти' }).click()
   await expect(page).toHaveURL('/account')
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.reload()
   await expect(page.getByRole('link', { name: 'Аккаунт: admin' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Вы вошли как admin' })).toBeVisible()
