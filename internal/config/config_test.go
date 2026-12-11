@@ -47,15 +47,43 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestMissingSecretsFailBeforeStorageAccess(t *testing.T) {
-	for _, pair := range [][2]string{{"", ""}, {strings.Repeat("x", 32), ""}, {"short", "invalid"}, {strings.Repeat("x", 32), "invalid"}} {
-		t.Setenv("SECRET_KEY", pair[0])
-		t.Setenv("ADMIN_PASSWORD_HASH", pair[1])
+	for _, secret := range []string{"", "short", "change_me_in_production"} {
+		t.Setenv("SECRET_KEY", secret)
+		t.Setenv("ADMIN_PASSWORD_HASH", "")
 		t.Setenv("MUSIC_DIR", t.TempDir()+"/must-not-create")
+		t.Setenv("TMP_DIR", t.TempDir()+"/must-not-create-tmp")
 		if _, err := loadEnvironment(); err == nil {
-			t.Fatal("accepted missing or invalid secrets")
+			t.Fatal("accepted missing or invalid SECRET_KEY")
 		}
 		if _, err := os.Stat(os.Getenv("MUSIC_DIR")); !os.IsNotExist(err) {
 			t.Fatal("touched storage before validating secrets")
 		}
+	}
+}
+
+func TestRuntimeConfigDoesNotRequireBootstrapPasswordHash(t *testing.T) {
+	t.Setenv("SECRET_KEY", strings.Repeat("x", 32))
+	t.Setenv("ADMIN_PASSWORD_HASH", "")
+	t.Setenv("DATABASE_PATH", t.TempDir()+"/test.db")
+	music, err := os.MkdirTemp("", "cfg_music_*")
+	if err != nil { t.Fatal(err) }
+	defer os.RemoveAll(music)
+	tmp, err := os.MkdirTemp("", "cfg_tmp_*")
+	if err != nil { t.Fatal(err) }
+	defer os.RemoveAll(tmp)
+	t.Setenv("MUSIC_DIR", music)
+	t.Setenv("TMP_DIR", tmp)
+	cfg, err := loadEnvironment()
+	if err != nil { t.Fatalf("runtime config should not require bootstrap hash: %v", err) }
+	if cfg.AdminPasswordHash != "" { t.Fatal("unexpected bootstrap hash") }
+}
+
+func TestInvalidBootstrapHashStillFailsConfigValidation(t *testing.T) {
+	t.Setenv("SECRET_KEY", strings.Repeat("x", 32))
+	t.Setenv("ADMIN_PASSWORD_HASH", "not-a-bcrypt-hash")
+	t.Setenv("MUSIC_DIR", t.TempDir()+"/music")
+	t.Setenv("TMP_DIR", t.TempDir()+"/tmp")
+	if _, err := loadEnvironment(); err == nil || !strings.Contains(err.Error(), "ADMIN_PASSWORD_HASH") {
+		t.Fatalf("expected invalid bootstrap hash error, got %v", err)
 	}
 }

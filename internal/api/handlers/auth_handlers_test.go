@@ -1,0 +1,81 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"music-manager/internal/config"
+	"music-manager/internal/core/auth"
+	"music-manager/internal/db"
+	"music-manager/internal/features/accounts"
+)
+
+func newAuthTestHandler(t *testing.T) (*AuthHandler, *accounts.Repository, *config.Config) {
+	t.Helper()
+	database, err := db.Open(filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func(){ _ = database.Close() })
+	cfg := &config.Config{SecretKey: strings.Repeat("s", 32), SessionCookieName: "test_session", SessionTTL: 3600}
+	repo := accounts.NewRepository(database.Conn())
+	return NewAuthHandler(cfg, repo), repo, cfg
+}
+
+func TestRegisterCreatesUserSessionAndNeverAdmin(t *testing.T) {
+	handler, repo, _ := newAuthTestHandler(t)
+	body := []byte(`{"email":"New.User@example.com","password":"a-long-enough-password"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(body))
+	req.RemoteAddr = "192.0.2.10:1234"
+	rec := httptest.NewRecorder()
+	handler.Register(rec, req)
+	if rec.Code != http.StatusOK { t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String()) }
+	var payload authResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil { t.Fatal(err) }
+	if !payload.Success || payload.User == nil || payload.User.Role != accounts.RoleUser || payload.User.Email != "new.user@example.com" {
+		t.Fatalf("unexpected response: %+v", payload)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "test_session" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("unexpected session cookie: %+v", cookies)
+	}
+	stored, _, err := repo.FindByEmail(req.Context(), "new.user@example.com")
+	if err != nil || stored == nil || stored.Role != accounts.RoleUser { t.Fatalf("stored=%+v err=%v", stored, err) }
+}
+
+func TestRegisterRejectsWeakPasswordAndDuplicateEmail(t *testing.T) {
+	handler, _, _ := newAuthTestHandler(t)
+	request := func(password string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"email":"user@example.com","password":password})
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(body))
+		req.RemoteAddr = "192.0.2.11:1234"
+		rec := httptest.NewRecorder()
+		handler.Register(rec, req)
+		return rec
+	}
+	if got := request("short"); got.Code != http.StatusBadRequest { t.Fatalf("weak password status=%d", got.Code) }
+	if got := request("long-enough-password"); got.Code != http.StatusOK { t.Fatalf("first registration status=%d body=%s", got.Code, got.Body.String()) }
+	if got := request("long-enough-password"); got.Code != http.StatusConflict { t.Fatalf("duplicate registration status=%d", got.Code) }
+}
+
+func TestLoginUsesEmailAndRateLimitsFailures(t *testing.T) {
+	handler, repo, _ := newAuthTestHandler(t)
+	hash, err := auth.HashPassword("correct-password-long")
+	if err != nil { t.Fatal(err) }
+	if _, err := repo.CreateUser(t.Context(), "user@example.com", hash); err != nil { t.Fatal(err) }
+	for i:=0;i<5;i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"user@example.com","password":"wrong-password"}`))
+		req.RemoteAddr = "192.0.2.12:1234"
+		rec := httptest.NewRecorder()
+		handler.Login(rec, req)
+		if rec.Code != http.StatusUnauthorized { t.Fatalf("failure %d status=%d", i+1, rec.Code) }
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"user@example.com","password":"correct-password-long"}`))
+	req.RemoteAddr = "192.0.2.12:1234"
+	rec := httptest.NewRecorder()
+	handler.Login(rec, req)
+	if rec.Code != http.StatusTooManyRequests { t.Fatalf("rate limit status=%d body=%s", rec.Code, rec.Body.String()) }
+}

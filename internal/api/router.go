@@ -24,6 +24,7 @@ import (
 type RouterParams struct {
 	Config            *config.Config
 	AuthHandler       *handlers.AuthHandler
+	Users             auth.UserLookup
 	DownloaderModule  *downloader.Module
 	AuditModule       *featureAudit.Module
 	TagEditorModule   *featureTagEditor.Module
@@ -130,12 +131,20 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Post("/logout", p.AuthHandler.Logout)
 	r.Route("/api/auth", func(r chi.Router) {
 		r.Post("/login", p.AuthHandler.Login)
+		r.Post("/register", p.AuthHandler.Register)
 		r.Post("/logout", p.AuthHandler.Logout)
 		r.Get("/me", p.AuthHandler.Me)
 	})
 
-	// Protected Endpoints
-	authMiddleware := auth.Middleware(p.Config.SecretKey, auth.Policy{Name: p.Config.SessionCookieName, TTL: p.Config.SessionTTL, Secure: p.Config.SessionCookieSecure})
+	// Protected endpoints resolve the signed user ID against SQLite on every request.
+	var authMiddleware func(http.Handler) http.Handler
+	policy := auth.Policy{Name: p.Config.SessionCookieName, TTL: p.Config.SessionTTL, Secure: p.Config.SessionCookieSecure}
+	if p.Users != nil {
+		authMiddleware = auth.DatabaseMiddleware(p.Config.SecretKey, p.Users, policy)
+	} else {
+		// Compatibility for isolated router tests; production always supplies the account repository.
+		authMiddleware = auth.Middleware(p.Config.SecretKey, policy)
+	}
 
 	// MusicBrainz OAuth Endpoints
 	if p.TagEditorModule != nil {

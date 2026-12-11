@@ -39,7 +39,8 @@ func NormalizeEmail(value string) (string, error) {
 		return "", ErrInvalidEmail
 	}
 	parsed, err := mail.ParseAddress(email)
-	if err != nil || parsed.Address != email || !strings.Contains(email, "@") {
+	parts := strings.Split(email, "@")
+	if err != nil || parsed.Address != email || len(parts) != 2 || !strings.Contains(parts[1], ".") {
 		return "", ErrInvalidEmail
 	}
 	return email, nil
