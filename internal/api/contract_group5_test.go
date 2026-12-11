@@ -87,7 +87,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"email":"admin@example.test","password":"testkit-admin-password"}`), nil)
+	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"email":"admin@example.test","password":"contract_pass"}`), nil)
 	var loginRes struct {
 		Success bool   `json:"success"`
 		Message string `json:"message"`
