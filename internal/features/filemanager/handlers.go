@@ -48,6 +48,9 @@ func (m *Module) ListFiles(w http.ResponseWriter, r *http.Request) {
 	if relPath == "" {
 		relPath = httputil.QueryString(r, "dir", "")
 	}
+	if !m.authorizeStagingRead(w, r, relPath) {
+		return
+	}
 	recursive := httputil.QueryBool(r, "recursive", false)
 
 	resp, err := m.service.ListFiles(r.Context(), relPath, recursive)
@@ -208,6 +211,9 @@ func (m *Module) StreamAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizeStagingRead(w, r, path) {
+		return
+	}
 	m.service.StreamAudio(w, r, path)
 }
 

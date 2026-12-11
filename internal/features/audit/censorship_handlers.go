@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
@@ -330,11 +331,11 @@ func (a *CensorshipAudit) relinkAudio(ctx context.Context, id int64, reference b
 
 func (m *Module) registerCensorshipRoutes(r chi.Router) {
 	r.Get("/censorship", m.CensorshipRuns)
-	r.Post("/censorship", m.StartCensorship)
+	r.With(auth.RequireRole("admin")).Post("/censorship", m.StartCensorship)
 	r.Get("/censorship/{runID}/items", m.CensorshipItems)
-	r.Post("/censorship/{runID}/{action}", m.ControlCensorship)
-	r.Post("/censorship-items/{itemID}/decision", m.DecideCensorship)
-	r.Post("/censorship-items/{itemID}/relink", m.RelinkCensorshipAudio)
+	r.With(auth.RequireRole("admin")).Post("/censorship/{runID}/{action}", m.ControlCensorship)
+	r.With(auth.RequireRole("admin")).Post("/censorship-items/{itemID}/decision", m.DecideCensorship)
+	r.With(auth.RequireRole("admin")).Post("/censorship-items/{itemID}/relink", m.RelinkCensorshipAudio)
 	r.Get("/censorship-items/{itemID}/audio", m.CensorshipAudio)
 	r.Head("/censorship-items/{itemID}/audio", m.CensorshipAudio)
 }
