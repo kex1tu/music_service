@@ -16,11 +16,13 @@ import (
 
 func main() {
 	if len(os.Args) < 3 {
-		log.Fatal("usage: kex36-fixture seed|seed-queue|seed-redownload|inspect DATABASE [arguments]")
+		log.Fatal("usage: kex36-fixture seed|seed-queue|seed-redownload|seed-owned|inspect DATABASE [arguments]")
 	}
 	command := os.Args[1]
-	if (command != "seed" && command != "seed-queue" && command != "seed-redownload" && command != "inspect") ||
-		(command == "seed-redownload" && len(os.Args) != 5) || (command != "seed-redownload" && len(os.Args) != 3) {
+	if (command != "seed" && command != "seed-queue" && command != "seed-redownload" && command != "seed-owned" && command != "inspect") ||
+		(command == "seed-redownload" && len(os.Args) != 5) ||
+		(command == "seed-owned" && len(os.Args) != 5) ||
+		(command != "seed-redownload" && command != "seed-owned" && len(os.Args) != 3) {
 		log.Fatal("invalid fixture command")
 	}
 	database, err := db.Open(os.Args[2])
@@ -92,6 +94,30 @@ func main() {
 		return
 	}
 	repo := downloader.NewRepository(database.Conn())
+	if command == "seed-owned" {
+		ownerID, jobID := os.Args[3], os.Args[4]
+		if ownerID == "" || jobID == "" {
+			log.Fatal("seed-owned requires an owner ID and job ID")
+		}
+		album, artist := "Album", "Artist"
+		convertedPath := jobID + "/converted/1.mp3"
+		job := &downloader.Job{
+			ID: jobID, OwnerUserID: ownerID, Status: downloader.StatusReady,
+			Source: "soundcloud", URL: "https://soundcloud.com/test/" + jobID,
+			Progress: 100, TotalTracks: 1, CompletedTracks: 1,
+			AlbumTitle: &album, ArtistName: &artist,
+			Tracks: []resolver.ResolvedTrack{{
+				TrackID: jobID + "-1", TrackNumber: 1, DiscNumber: 1,
+				Title: "Song", Artist: artist, Album: album, AlbumArtist: artist,
+				AudioSourceURL: "https://soundcloud.com/test/" + jobID,
+				ConvertedPath: &convertedPath, Status: "ready",
+			}},
+		}
+		if err := repo.CreateJob(context.Background(), job); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if command == "seed-queue" {
 		for _, item := range []struct {
 			id     string
