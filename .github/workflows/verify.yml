@@ -117,8 +117,12 @@ jobs:
           test -x "$CI_TOOLS_DIR/gitleaks"
           test -x "$CI_TOOLS_DIR/actionlint"
           printf '%s\n' "$CI_TOOLS_DIR" >> "$GITHUB_PATH"
-          "$CI_TOOLS_DIR/gitleaks" version | grep -Eq '(^|[^0-9])8\.30\.1([^0-9]|$)'
-          "$CI_TOOLS_DIR/actionlint" -version 2>&1 | grep -F '1.7.12'
+          gitleaks_version=$("$CI_TOOLS_DIR/gitleaks" version 2>&1)
+          printf 'Gitleaks version: %s\n' "$gitleaks_version"
+          grep -Eq '(^|[^0-9])8[.]30[.]1([^0-9]|$)' <<< "$gitleaks_version"
+          actionlint_version=$("$CI_TOOLS_DIR/actionlint" -version 2>&1)
+          printf 'actionlint version: %s\n' "$actionlint_version"
+          grep -Fq '1.7.12' <<< "$actionlint_version"
 
       - name: Check workflow and runner syntax
         run: |
