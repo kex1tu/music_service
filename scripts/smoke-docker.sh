@@ -140,6 +140,41 @@ PY
     '
 }
 
+stage_invalid_runtime() {
+  local test_dir="$SMOKE_TMP_DIR/invalid-runtime"
+  mkdir -p "$test_dir/data" "$test_dir/music" "$test_dir/staging"
+  chmod 0555 "$test_dir/music"
+
+  local output="$test_dir/startup.log"
+  local common=(--rm --read-only --user "$(id -u):$(id -g)"
+    --tmpfs "/tmp:rw,noexec,nosuid,nodev,size=64m"
+    --mount "type=bind,src=$test_dir/data,dst=/data"
+    --mount "type=bind,src=$test_dir/music,dst=/music"
+    --mount "type=bind,src=$test_dir/staging,dst=/tmp_downloads"
+    -e DATABASE_PATH=/data/library.db -e MUSIC_DIR=/music -e TMP_DIR=/tmp_downloads)
+
+  if docker run "${common[@]}" -e SECRET_KEY=invalid "$IMAGE" > "$output" 2>&1; then
+    echo "Container accepted an invalid SECRET_KEY." >&2
+    return 1
+  fi
+  grep -Fq 'SECRET_KEY (at least 32 characters) is required' "$output"
+
+  if docker run "${common[@]}" -e SECRET_KEY=0123456789abcdef0123456789abcdef "$IMAGE" > "$output" 2>&1; then
+    echo "Container started with a read-only music mount." >&2
+    return 1
+  fi
+  grep -Fq 'MUSIC_DIR' "$output"
+  grep -Fq 'недоступен для записи' "$output"
+
+  if docker run --rm \
+    --mount "type=bind,src=$test_dir/missing,dst=/music" \
+    --entrypoint /bin/true "$IMAGE" > "$output" 2>&1; then
+    echo "Docker accepted a missing bind-mount source." >&2
+    return 1
+  fi
+  grep -Fq 'bind source path does not exist' "$output"
+}
+
 stage_healthcheck_contract() {
   local user stop_signal healthcheck
   user="$(docker image inspect --format '{{.Config.User}}' "$IMAGE")"
@@ -173,6 +208,7 @@ run_stage compose-config stage_compose_config
 run_stage runtime-dependencies stage_runtime_dependencies
 run_stage non-root-readonly stage_non_root_readonly
 run_stage persistent-mounts stage_persistent_mounts
+run_stage invalid-runtime stage_invalid_runtime
 run_stage healthcheck-contract stage_healthcheck_contract
 run_stage image-secret-scan stage_image_secret_scan
 run_stage application-runtime bash scripts/smoke-docker-app.sh "$IMAGE" "$REVISION"

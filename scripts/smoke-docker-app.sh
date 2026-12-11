@@ -363,6 +363,16 @@ curl -fsS -b "$ADMIN_COOKIE_JAR" -X DELETE \
 test ! -e "$SMOKE_TMP_DIR/music/kex41-smoke-renamed.mp3"
 printf 'PASS SQLite account/session persistence and media/staging persistence after restart/recreate\n'
 
+compose down --remove-orphans
+test -s "$SMOKE_TMP_DIR/data/library.db"
+test -s "$SMOKE_TMP_DIR/staging/kex41-staging-marker"
+compose up -d --no-build music-service
+CONTAINER_ID="$(compose ps -q music-service)"
+wait_healthy
+curl -fsS -b "$ADMIN_COOKIE_JAR" "$BASE_URL/api/auth/me" -o "$SMOKE_TMP_DIR/admin-after-down.json"
+assert_json_field "$SMOKE_TMP_DIR/admin-after-down.json" role admin
+printf 'PASS SQLite, sessions and staging persistence after Compose down/up\n'
+
 # A second SIGTERM verifies the recreated container also exits cleanly.
 compose stop --timeout 30 music-service
 CONTAINER_ID="$(compose ps -aq music-service)"
