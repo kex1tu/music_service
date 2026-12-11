@@ -1,8 +1,11 @@
 package filemanager_test
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"image"
+	"image/jpeg"
 	"os"
 	"testing"
 
@@ -104,10 +107,11 @@ func createScannedAlbumCoverFixture(t *testing.T, env *testkit.TestEnv, embedded
 	}
 	var embeddedCover *id3.CoverInfo
 	if embedded {
-		embeddedCover = &id3.CoverInfo{
-			MimeType: "image/jpeg",
-			Data:     []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xd9},
+		var imageBytes bytes.Buffer
+		if err := jpeg.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 16, 16)), nil); err != nil {
+			t.Fatal(err)
 		}
+		embeddedCover = &id3.CoverInfo{MimeType: "image/jpeg", Data: imageBytes.Bytes()}
 	}
 	env.CreateDummyMP3WithTags(trackPath, tags, embeddedCover)
 	if sidecar {
