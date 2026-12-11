@@ -12,7 +12,7 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 TMP_ROOT="$(mktemp -d)"
-HASH_SOURCE="$ROOT_DIR/scripts/.smoke-password-$$.go"
+HASH_SOURCE="$ROOT_DIR/scripts/smoke-password-$.go"
 SERVER_PID=""
 PORT="$(python3 - <<'PY'
 import socket
