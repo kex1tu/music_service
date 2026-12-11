@@ -100,7 +100,7 @@ app_smoke = (ROOT / "scripts/smoke-docker-app.sh").read_text(encoding="utf-8")
 for required in (
     "bootstrap-admin", "/api/health", "/api/auth/register", "/api/auth/login",
     "/api/auth/me", "/api/files/rename", "library_files=true",
-    "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.", "TMPDIR=/yt-dlp-tmp",
+    "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.", "TMPDIR=/yt-dlp-tmp", "ANONYMOUS_STATUS", "sudo -n rm -rf",
 ):
     if required not in app_smoke:
         fail(f"application runtime smoke is missing required acceptance: {required}")

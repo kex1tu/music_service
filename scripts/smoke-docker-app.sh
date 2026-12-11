@@ -29,7 +29,15 @@ compose() {
 
 cleanup() {
   compose down --remove-orphans >/dev/null 2>&1 || true
-  rm -rf "$SMOKE_TMP_DIR"
+  if [[ -d "$SMOKE_TMP_DIR" ]]; then
+    if [[ "$(id -u)" == "0" ]]; then
+      rm -rf "$SMOKE_TMP_DIR"
+    elif command -v sudo >/dev/null && sudo -n true; then
+      sudo -n rm -rf "$SMOKE_TMP_DIR"
+    else
+      rm -rf "$SMOKE_TMP_DIR" || true
+    fi
+  fi
 }
 trap cleanup EXIT
 
@@ -175,8 +183,8 @@ curl -fsS -H 'Accept: text/html' "$BASE_URL/downloads" -o "$SMOKE_TMP_DIR/downlo
 grep -Fq "$JS_ASSET" "$SMOKE_TMP_DIR/downloads.html"
 printf 'PASS embedded React assets and deep links\n'
 
-curl -fsS "$BASE_URL/api/auth/me" -o "$SMOKE_TMP_DIR/anonymous.json"
-assert_json_field "$SMOKE_TMP_DIR/anonymous.json" authenticated false
+ANONYMOUS_STATUS="$(curl -sS -o "$SMOKE_TMP_DIR/anonymous.json" -w '%{http_code}' "$BASE_URL/api/auth/me")"
+[[ "$ANONYMOUS_STATUS" == "401" ]]
 
 ADMIN_COOKIE_JAR="$SMOKE_TMP_DIR/admin.cookies"
 USER_COOKIE_JAR="$SMOKE_TMP_DIR/user.cookies"
