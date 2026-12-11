@@ -404,6 +404,7 @@ jobs:
       - uses: ./.github/actions/ci-setup
         id: setup
         with:
+          go: 'true'
           node: 'true'
           pnpm: 'true'
 

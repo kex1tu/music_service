@@ -81,19 +81,35 @@ measured_go() {
   return "$decode_rc"
 }
 playwright_check() {
-  local report="$logs/playwright.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
+  local report="$logs/playwright.json" integration_report="$logs/playwright-integration.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
+  # The real-backend specs run the production router and embedded React build.
+  # Build from this checkout so a stale local binary cannot satisfy the gate.
+  need go || { echo 'Go is required for real-backend Playwright tests'; return 1; }
+  pnpm --dir frontend build || return
+  PLAYWRIGHT_INTEGRATION_BINARY="$logs/music-manager-integration"
+  CGO_ENABLED=0 go build -tags production -o "$PLAYWRIGHT_INTEGRATION_BINARY" ./cmd/server || return
+  PLAYWRIGHT_STAGING_SEED_BINARY="$logs/kex36-fixture"
+  CGO_ENABLED=0 go build -tags kex36fixture -o "$PLAYWRIGHT_STAGING_SEED_BINARY" ./scripts/kex36-fixture || return
+  export PLAYWRIGHT_INTEGRATION_BINARY
+  export PLAYWRIGHT_STAGING_SEED_BINARY
   # Only the numeric counters are published; the JSON report remains private.
-  (umask 077; : >"$report"; : >"$stats") || return
+  (umask 077; : >"$report"; : >"$integration_report"; : >"$stats") || return
   PLAYWRIGHT_JSON_OUTPUT_FILE="$report" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json || rc=$?
-  node - "$report" >"$stats" <<'JS' || stats_rc=$?
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$integration_report" pnpm --dir frontend exec playwright test -c real-backend.playwright.config.ts --forbid-only --reporter=line,json || rc=$?
+  node - "$report" "$integration_report" >"$stats" <<'JS' || stats_rc=$?
 const fs = require('node:fs');
 try {
-  const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   const keys = ['expected', 'unexpected', 'skipped', 'flaky'];
-  if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
-    throw new Error('invalid counters');
+  const total = Object.fromEntries(keys.map(key => [key, 0]));
+  for (const file of process.argv.slice(2)) {
+    const { stats } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
+      throw new Error('invalid counters in ' + file);
+    }
+    if (stats.expected === 0) throw new Error('no Playwright tests executed in ' + file);
+    for (const key of keys) total[key] += stats[key];
   }
-  const { expected, unexpected, skipped, flaky } = stats;
+  const { expected, unexpected, skipped, flaky } = total;
   console.log(`Playwright: passed=${expected}, failed=${unexpected}, skipped=${skipped}, flaky=${flaky}`);
   if (expected === 0 || skipped !== 0 || unexpected !== 0 || flaky !== 0) {
     process.exitCode = 1;
@@ -200,6 +216,7 @@ require_full_specs() {
   require_spec frontend/tests/audit.spec.ts || result=1
   require_spec frontend/tests/radar.spec.ts || result=1
   require_spec frontend/tests/accessibility.spec.ts || result=1
+  require_spec frontend/tests/real-backend.spec.ts || result=1
   if ! node -e 'const p=require("./frontend/package.json"); if(!p.devDependencies?.["@axe-core/playwright"]) process.exit(1)'; then
     echo "Missing required dependency: @axe-core/playwright"; result=1
   fi

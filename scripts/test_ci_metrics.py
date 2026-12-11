@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci_metrics import collect_go, collect_playwright, collect_stages, decode
+from ci_metrics import collect_go, collect_playwright, collect_playwright_reports, collect_stages, decode
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -93,6 +93,14 @@ class MetricsTests(unittest.TestCase):
             with self.subTest(stats=stats), self.assertRaises((ValueError, KeyError)):
                 collect_playwright(self.write('pw', json.dumps({'stats': stats})))
 
+    def test_playwright_reports_require_each_suite_and_sum_counts(self):
+        first = self.write('pw-mock', json.dumps({'stats': dict(expected=3, unexpected=0, skipped=0, flaky=0)}))
+        second = self.write('pw-real', json.dumps({'stats': dict(expected=2, unexpected=0, skipped=0, flaky=0)}))
+        self.assertEqual(collect_playwright_reports(first, second)['expected'], 5)
+        second.write_text(json.dumps({'stats': dict(expected=0, unexpected=0, skipped=1, flaky=0)}))
+        with self.assertRaises(ValueError):
+            collect_playwright_reports(first, second)
+
     def test_stages_validated(self):
         self.assertEqual(collect_stages(self.write('stages', 'go-race\tPASS\t1500000000\n'))[0]['seconds'], 1.5)
         for bad in ('go-race\tPASS\t-1\n', 'invalid\tPASS\t1\n', 'go-race\tPASS\t1\ngo-race\tFAIL\t1\n'):
@@ -116,10 +124,11 @@ class VerifyIntegration(unittest.TestCase):
         self.put('scripts/test-legacy-duplicates.sh', 'exit 0\n')
         self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}')
         self.put('frontend/src/shared/api/generated/openapi.ts', 'generated\n')
-        for name in ('navigation', 'library', 'components', 'audit', 'radar', 'accessibility'):
+        for name in ('navigation', 'library', 'components', 'audit', 'radar', 'accessibility', 'real-backend'):
             self.put('frontend/tests/'+name+'.spec.ts', '// fixture\n')
         self.mock('go', '''#!/usr/bin/env bash
 set -eu
+if [[ "$1" == build ]]; then exit 0; fi
 if [[ "$1" == list ]]; then
   [[ "$*" == 'list ./...' || "$*" == 'list -race ./...' ]] || exit 91
   printf 'fixture/a\\n'; exit 0
@@ -139,11 +148,16 @@ exit 92
         self.mock('pnpm', '''#!/usr/bin/env bash
 set -eu
 if [[ "$3" == exec && "$4" == playwright ]]; then
-  [[ "$*" == *"test --list" ]] || exit 95
-  printf '%s\\n' '  audit.spec.ts:1:1 fixture' '  radar.spec.ts:1:1 fixture' '  accessibility.spec.ts:1:1 fixture'
+  if [[ "$*" == *"test --list" ]]; then
+    printf '%s\\n' '  audit.spec.ts:1:1 fixture' '  radar.spec.ts:1:1 fixture' '  accessibility.spec.ts:1:1 fixture'
+    exit 0
+  fi
+  [[ "$*" == *--forbid-only* && "$*" == *--reporter=line,json* && -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]] || exit 95
+  printf '%s\\n' '{"stats":{"expected":2,"unexpected":0,"skipped":0,"flaky":0}}' > "$PLAYWRIGHT_JSON_OUTPUT_FILE"
   exit 0
 fi
 if [[ "$3" == exec ]]; then printf 'generated\\n' > "${@: -1}"; exit 0; fi
+if [[ "$3" == build ]]; then exit 0; fi
 if [[ "$3" == test:e2e ]]; then
   if [[ -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]]; then
     [[ "$*" == *--forbid-only* && "$*" == *--reporter=line,json* ]] || exit 93
@@ -180,7 +194,7 @@ exit 94
         report = (self.root/'report.json').read_text(); data = json.loads(report)
         self.assertEqual(len(data['stages']), 12)
         self.assertEqual(data['go']['go-race']['packages'][0]['package'], 'fixture/a')
-        self.assertEqual(data['playwright']['expected'], 2)
+        self.assertEqual(data['playwright']['expected'], 4)
         self.assertNotIn('PRIVATE_FIXTURE_DATA', report)
         self.assertNotIn('PRIVATE_FIXTURE_DATA', (self.root/'summary.md').read_text())
         self.assertEqual((self.root/'report.json').stat().st_mode & 0o777, 0o600)
