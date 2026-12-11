@@ -24,6 +24,19 @@ type Cmd struct {
 func CommandContext(ctx context.Context, name string, args ...string) *Cmd {
 	args = append([]string(nil), args...)
 	c := &Cmd{Cmd: exec.CommandContext(ctx, name, args...)}
+	if filepath.Base(name) == "yt-dlp" {
+		// PyInstaller's standalone yt-dlp extracts shared libraries before exec.
+		// Keep that executable extraction isolated from the hardened noexec /tmp.
+		if dir := strings.TrimSpace(os.Getenv("YTDLP_TMP_DIR")); dir != "" {
+			env := os.Environ()[:0]
+			for _, entry := range os.Environ() {
+				if !strings.HasPrefix(entry, "TMPDIR=") {
+					env = append(env, entry)
+				}
+			}
+			c.Env = append(env, "TMPDIR="+dir)
+		}
+	}
 	if c.Err != nil {
 		return c
 	}
