@@ -4,6 +4,8 @@
 
 После интеграции KEX-33 [CI](../../.github/workflows/ci.yml) проверяет PR в `develop` и `main`, push в эти ветки и отдельные ручные запуски. Рабочие ветки без PR не запускают CI. Ни одно событие CI не устанавливает бинарник на сервер.
 
+`scripts/build-production.sh` после сборки запускает `scripts/smoke-production-binary.sh` на итоговом артефакте во временном окружении: проверяются React root/deep links/assets, `/downloads` content negotiation, auth login/logout, Legacy handoff и `FRONTEND_PRIMARY=legacy` rollback. Production-файлы и пользовательские данные не затрагиваются.
+
 Для frontend rollback без отката всего релиза задать `FRONTEND_PRIMARY=legacy` в service environment (`.env`, загружаемый приложением из рабочего каталога) и перезапустить `music-manager.service`. Это переключает только основной UI route на Legacy; API, сессии и данные не изменяются. React остаётся доступен на `/app/*`, пока assets встроены. Это операционная инструкция, а не разрешение на production deploy в рамках KEX-16.
 
 [Manual Deploy](../../.github/workflows/deploy.yml) разрешён только по `workflow_dispatch` из `main`, с явным выбором цели `nl_music`. Сервер `server2` выведен из эксплуатации; старые варианты в скрипте и проекте canary не являются разрешением на их использование. Перед выпуском общий [workflow проверки](../../.github/workflows/verify.yml) запускает проверки и собирает бинарник, фиксирует commit и SHA256. Deploy скачивает артефакт этого запуска, проверяет SHA256 и только затем вызывает [scripts/deploy.sh](../../scripts/deploy.sh). Очередь деплоя отдельная, текущий выпуск не отменяется новым CI.
