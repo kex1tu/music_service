@@ -347,6 +347,23 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     const adminJobs = await adminJobsResponse.json() as Array<{ id: string }>
     expect(adminJobs.map((job) => job.id)).toEqual(expect.arrayContaining(['job-user-a', 'job-user-b']))
 
+    // A user cannot read, retry, or delete another account's job.
+    expect((await userAContext.request.get(`${app.url}/downloads/job-user-b`)).status()).toBe(404)
+    expect((await userAContext.request.post(`${app.url}/downloads/job-user-b/retry`)).status()).toBe(404)
+    expect((await userAContext.request.delete(`${app.url}/downloads/job-user-b`)).status()).toBe(404)
+
+    // Hiding controls in React is not the security boundary: server-side RBAC must reject direct requests.
+    const forbiddenResponses = await Promise.all([
+      userAContext.request.post(`${app.url}/downloads/pause`),
+      userAContext.request.post(`${app.url}/downloads/queue/clear`),
+      userAContext.request.delete(`${app.url}/files`),
+      userAContext.request.post(`${app.url}/tags/batch-edit`),
+      userAContext.request.post(`${app.url}/audit/refresh`),
+      userAContext.request.post(`${app.url}/radar/scan`),
+      userAContext.request.post(`${app.url}/api/auth/musicbrainz/disconnect`),
+    ])
+    expect(forbiddenResponses.map((response) => response.status())).toEqual([403, 403, 403, 403, 403, 403, 403])
+
     const ownStagingPath = 'tmp_downloads/job-user-a/converted/1.mp3'
     const otherStagingPath = 'tmp_downloads/job-user-b/converted/1.mp3'
     expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
