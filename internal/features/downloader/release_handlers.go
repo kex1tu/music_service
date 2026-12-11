@@ -33,12 +33,13 @@ func (m *Module) GetReleaseCandidates(w http.ResponseWriter, r *http.Request) {
 			httputil.RespondError(w, http.StatusNotFound, "job not found")
 			return
 		}
-		targetTracks = job.Tracks
-		if artist == "" && job.ArtistName != nil {
-			artist = *job.ArtistName
+		snapshot := job.Snapshot()
+		targetTracks = snapshot.Tracks
+		if artist == "" && snapshot.ArtistName != nil {
+			artist = *snapshot.ArtistName
 		}
-		if album == "" && job.AlbumTitle != nil {
-			album = *job.AlbumTitle
+		if album == "" && snapshot.AlbumTitle != nil {
+			album = *snapshot.AlbumTitle
 		}
 	}
 
