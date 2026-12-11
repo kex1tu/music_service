@@ -3,6 +3,7 @@ package filemanager
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 
 	"music-manager/internal/db"
@@ -21,7 +22,8 @@ type Repository interface {
 	DeleteTrackByPath(ctx context.Context, relPath string) (int64, error)
 	DeleteDirectoryRecords(ctx context.Context, dirRelPath string) (int64, error)
 	UpdateTrackPath(ctx context.Context, oldRelPath, newRelPath string) error
-	UpdateAlbumCoverStatus(ctx context.Context, folderPath string, hasCover bool) error
+	GetAlbumCoverPath(ctx context.Context, folderPath string) (string, error)
+	UpdateAlbumCoverStatus(ctx context.Context, folderPath, coverPath, coverMime string) error
 	GetTrackDetailsForRedownload(ctx context.Context, relPath string) (artist, title, album, deezerID, pinnedURL string, duration int, albumDeezerID string, err error)
 	GetAlbumDetailsForRedownload(ctx context.Context, dirRelPath string) (artist, album, deezerID string, err error)
 }
@@ -66,7 +68,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksMetadataCache: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -89,7 +91,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 			&durVal, &bit, &cov, &lyrStatus, &genre,
 			&dzID, &pinnedURL, &albDzID,
 		); err != nil {
-			continue
+			return nil, fmt.Errorf("GetTracksMetadataCache: scan: %w", err)
 		}
 		if !fPath.Valid || fPath.String == "" {
 			continue
@@ -142,6 +144,9 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 		cache[cleanPath] = it
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksMetadataCache: iterate: %w", err)
+	}
 	return cache, nil
 }
 
@@ -165,14 +170,72 @@ func (r *SQLiteRepository) UpdateTrackPath(ctx context.Context, oldRelPath, newR
 	return nil
 }
 
-// UpdateAlbumCoverStatus обновляет статус наличия обложки в каталоге.
-func (r *SQLiteRepository) UpdateAlbumCoverStatus(ctx context.Context, folderPath string, hasCover bool) error {
-	val := 0
-	if hasCover {
-		val = 1
+// GetAlbumCoverPath returns the currently indexed sidecar path for a library album.
+func (r *SQLiteRepository) GetAlbumCoverPath(ctx context.Context, folderPath string) (string, error) {
+	var coverPath sql.NullString
+	root := db.AlbumRoot(filepath.ToSlash(folderPath))
+	if err := r.db.QueryRowContext(ctx, "SELECT cover_path FROM albums WHERE folder_path = ?", root).Scan(&coverPath); err != nil {
+		if err == sql.ErrNoRows {
+			return "", nil
+		}
+		return "", fmt.Errorf("GetAlbumCoverPath: %w", err)
 	}
-	_, err := r.db.ExecContext(ctx, "UPDATE albums SET has_cover = ? WHERE folder_path = ?", val, folderPath)
-	return err
+	return coverPath.String, nil
+}
+
+// UpdateAlbumCoverStatus stores the surviving sidecar and recomputes the album
+// aggregate in the same transaction, including covers embedded in any track.
+func (r *SQLiteRepository) UpdateAlbumCoverStatus(ctx context.Context, folderPath, coverPath, coverMime string) error {
+	var tx *sql.Tx
+	ownedTx := false
+	switch pool := r.db.(type) {
+	case *sql.Tx:
+		tx = pool
+	case interface {
+		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+	}:
+		var err error
+		tx, err = pool.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("UpdateAlbumCoverStatus: begin: %w", err)
+		}
+		ownedTx = true
+	default:
+		return fmt.Errorf("UpdateAlbumCoverStatus requires a SQLite transaction")
+	}
+	if ownedTx {
+		defer tx.Rollback()
+	}
+
+	// Acquire the SQLite writer before reading album state. A deferred WAL
+	// transaction must not upgrade from a stale read snapshot after another writer commits.
+	if _, err := tx.ExecContext(ctx, "UPDATE albums SET cover_path = cover_path WHERE 0"); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: acquire writer: %w", err)
+	}
+
+	root := db.AlbumRoot(filepath.ToSlash(folderPath))
+	var albumID int64
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM albums WHERE folder_path = ?", root).Scan(&albumID); err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return fmt.Errorf("UpdateAlbumCoverStatus: find album: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE albums
+		SET cover_path = NULLIF(?1, ''), cover_mime = NULLIF(?2, ''),
+			updated_at = CURRENT_TIMESTAMP
+		WHERE id = ?3`, coverPath, coverMime, albumID); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: save sidecar: %w", err)
+	}
+	if err := db.RefreshLibraryAlbum(ctx, tx, albumID); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: refresh aggregate: %w", err)
+	}
+	if ownedTx {
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("UpdateAlbumCoverStatus: commit: %w", err)
+		}
+	}
+	return nil
 }
 
 // GetTrackDetailsForRedownload извлекает необходимые метаданные и идентификаторы трека для повторной загрузки.

@@ -2,6 +2,7 @@ package filemanager
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -71,7 +72,10 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 
 	var metadataCache map[string]FileItem
 	if s.repo != nil && !isTmp {
-		metadataCache, _ = s.repo.GetTracksMetadataCache(ctx)
+		metadataCache, err = s.repo.GetTracksMetadataCache(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list files: %w", err)
+		}
 	}
 
 	var items []FileItem

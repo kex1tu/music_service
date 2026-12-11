@@ -65,10 +65,15 @@ func (s *Service) executeRegular(ctx context.Context, job *Job) {
 		return
 	}
 	if snapshot.SkipExisting && !hasManual && !hasAutoRelease && s.repo != nil {
-		tracks = slices.DeleteFunc(tracks, func(track resolver.ResolvedTrack) bool {
-			existing, err := s.repo.CheckTrackInLibrary(ctx, track.Title, track.Artist, track.ISRC)
-			return err == nil && existing != nil
-		})
+		tracks, err = filterMissingTracks(ctx, tracks, s.repo.CheckTrackInLibrary)
+		if err != nil {
+			if ctx.Err() != nil {
+				job.SetError("Загрузка отменена")
+			} else {
+				job.SetError(fmt.Sprintf("Ошибка проверки медиатеки: %v", err))
+			}
+			return
+		}
 		if len(tracks) == 0 {
 			job.SetReady(0, 0)
 			return
@@ -109,6 +114,28 @@ func (s *Service) executeRegular(ctx context.Context, job *Job) {
 	}
 
 	s.processTracks(ctx, job, meta, tracks, rawDir, convertedDir)
+}
+
+// filterMissingTracks returns a complete, ordered selection or an error.
+// A failed lookup must not allow a partially checked release to be downloaded.
+func filterMissingTracks(ctx context.Context, tracks []resolver.ResolvedTrack, lookup func(context.Context, string, string, ...*string) (*ExistingTrackInfo, error)) ([]resolver.ResolvedTrack, error) {
+	missing := make([]resolver.ResolvedTrack, 0, len(tracks))
+	for _, track := range tracks {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		existing, err := lookup(ctx, track.Title, track.Artist, track.ISRC)
+		if err != nil {
+			return nil, fmt.Errorf("%q — %q: %w", track.Artist, track.Title, err)
+		}
+		if existing == nil {
+			missing = append(missing, track)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return missing, nil
 }
 
 func (s *Service) executeBackfill(ctx context.Context, job *Job) {
