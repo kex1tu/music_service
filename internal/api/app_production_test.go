@@ -12,6 +12,8 @@ import (
 )
 
 func TestProductionAppRoutes(t *testing.T) {
+	// An old deployment environment value must not restore the retired UI.
+	t.Setenv("FRONTEND_PRIMARY", "legacy")
 	router, _ := setupTestRouter(t)
 
 	for _, route := range []string{

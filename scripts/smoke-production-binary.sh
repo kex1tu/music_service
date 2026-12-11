@@ -118,19 +118,16 @@ done < <(grep -oE '/assets/[^" ]+\.(js|css)' "$TMP_ROOT/root.html" | sort -u)
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/assets/missing-kex38.js")" = 404
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/missing-kex38")" = 404
 
-legacy_status="$(curl --silent --show-error --output "$TMP_ROOT/legacy.html" --write-out '%{http_code}' "$BASE_URL/legacy/")"
-if [[ "$legacy_status" == 200 ]] && ! grep -q 'id="root"' "$TMP_ROOT/legacy.html"; then
-  echo 'Legacy frontend is still reachable at /legacy/' >&2
-  exit 1
-fi
-if [[ "$legacy_status" != 200 && "$legacy_status" != 404 ]]; then
-  echo "Unexpected /legacy/ status: $legacy_status" >&2
-  exit 1
-fi
-if curl --silent --show-error --fail "$BASE_URL/static/js/downloader/soundcloud_search.js" >"$TMP_ROOT/legacy.js"; then
-  echo 'Legacy JavaScript is still served' >&2
-  exit 1
-fi
+for removed_path in /legacy /legacy/ /legacy/old /static/js/downloader/soundcloud_search.js; do
+  status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$BASE_URL$removed_path")"
+  if [[ "$status" != 404 ]]; then
+    echo "Removed frontend route $removed_path returned $status instead of 404" >&2
+    exit 1
+  fi
+done
+handoff_status="$(curl --silent --show-error --output /dev/null --dump-header "$TMP_ROOT/handoff.headers" --write-out '%{http_code}' "$BASE_URL/?tagEditorJob=all")"
+[[ "$handoff_status" == 303 ]]
+grep -qi '^Location: /library/staging?all=1' "$TMP_ROOT/handoff.headers"
 if grep -Eq 'downloaderComponent\(\)|/static/js/' "$TMP_ROOT/root.html" "$TMP_ROOT/deep-link.html"; then
   echo 'React route includes Legacy frontend assets' >&2
   exit 1
