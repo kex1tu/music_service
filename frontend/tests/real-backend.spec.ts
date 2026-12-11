@@ -296,3 +296,121 @@ test('AUD-02: React genre correction updates ID3 and SQLite while keeping anothe
   await page.reload()
   await expect(page.getByText('Рок → Rock')).toHaveCount(0)
 })
+
+test('KEX-40: isolates two users, keeps shared library read-only, and preserves published files on import', async ({ browser, app }) => {
+  const userAContext = await browser.newContext()
+  const userBContext = await browser.newContext()
+  const adminContext = await browser.newContext()
+  const userAPage = await userAContext.newPage()
+  const adminPage = await adminContext.newPage()
+
+  try {
+    await userAPage.goto(`${app.url}/app/account`)
+    await userAPage.getByRole('button', { name: 'Создать аккаунт' }).click()
+    await userAPage.getByLabel('Email').fill('listener-a@example.test')
+    await userAPage.getByLabel('Пароль').fill('listener-a-password-123')
+    await userAPage.getByRole('button', { name: 'Зарегистрироваться' }).click()
+    await expect(userAPage.getByText('Вы вошли как listener-a@example.test')).toBeVisible()
+
+    const registerB = await userBContext.request.post(`${app.url}/api/auth/register`, {
+      data: { email: 'listener-b@example.test', password: 'listener-b-password-123' },
+    })
+    expect(registerB.status()).toBe(200)
+    const userB = await registerB.json() as { user: { id: string; role: string } }
+    expect(userB.user.role).toBe('user')
+
+    const meAResponse = await userAContext.request.get(`${app.url}/api/auth/me`)
+    const userA = await meAResponse.json() as { user: { id: string; role: string } }
+    expect(userA.user.role).toBe('user')
+
+    await app.seedOwnedStaging(userA.user.id, 'job-user-a')
+    await app.seedOwnedStaging(userB.user.id, 'job-user-b')
+
+    const adminLogin = await adminContext.request.post(`${app.url}/api/auth/login`, {
+      data: { email: 'admin@example.test', password: app.password },
+    })
+    expect(adminLogin.status()).toBe(200)
+    const adminMe = await adminContext.request.get(`${app.url}/api/auth/me`)
+    const admin = await adminMe.json() as { user: { role: string } }
+    expect(admin.user.role).toBe('admin')
+
+    const userAJobsResponse = await userAContext.request.get(`${app.url}/downloads`)
+    const userAJobs = await userAJobsResponse.json() as Array<{ id: string }>
+    expect(userAJobs.map((job) => job.id)).toContain('job-user-a')
+    expect(userAJobs.map((job) => job.id)).not.toContain('job-user-b')
+
+    const userBJobsResponse = await userBContext.request.get(`${app.url}/downloads`)
+    const userBJobs = await userBJobsResponse.json() as Array<{ id: string }>
+    expect(userBJobs.map((job) => job.id)).toEqual(['job-user-b'])
+
+    const adminJobsResponse = await adminContext.request.get(`${app.url}/downloads`)
+    const adminJobs = await adminJobsResponse.json() as Array<{ id: string }>
+    expect(adminJobs.map((job) => job.id)).toEqual(expect.arrayContaining(['job-user-a', 'job-user-b']))
+
+    const ownStagingPath = 'tmp_downloads/job-user-a/converted/1.mp3'
+    const otherStagingPath = 'tmp_downloads/job-user-b/converted/1.mp3'
+    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
+    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await userAContext.request.get(`${app.url}/tags?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await userAContext.request.get(`${app.url}/tags/cover?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await userAContext.request.get(`${app.url}/downloads/job-user-b`)).status()).toBe(404)
+    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await adminContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
+
+    const publishedAudioBefore = await app.file(app.first)
+    const publishedCoverBefore = await app.file(`${app.folder}/cover.jpg`)
+    const publishedSidecarBefore = await app.file(`${app.folder}/01. Song.jpg`)
+    const importResponse = await userAContext.request.post(`${app.url}/tags/batch`, {
+      data: {
+        source_dir: 'tmp_downloads/job-user-a/converted',
+        album: { album_artist: 'Artist', album: 'Album', year: null, genre: 'Test Genre' },
+        tracks: [{
+          path: 'job-user-a/converted/1.mp3',
+          title: 'Song',
+          artist: 'Artist',
+          album: 'Album',
+          album_artist: 'Artist',
+          track_number: 1,
+          disc_number: 1,
+          genre: 'Test Genre',
+        }],
+        cover_base64: Buffer.from('new-cover').toString('base64'),
+        reorganize: true,
+      },
+    })
+    expect(importResponse.status()).toBe(200)
+    const importResult = await importResponse.json() as { success: boolean; track_results: Array<{ status: string; destination_path: string }> }
+    expect(importResult.success).toBe(true)
+    expect(importResult.track_results[0]?.status).toBe('moved')
+    expect(importResult.track_results[0]?.destination_path).not.toBe(app.first)
+
+    expect(await app.file(app.first)).toEqual(publishedAudioBefore)
+    expect(await app.file(`${app.folder}/cover.jpg`)).toEqual(publishedCoverBefore)
+    expect(await app.file(`${app.folder}/01. Song.jpg`)).toEqual(publishedSidecarBefore)
+    await access(join(app.music, app.folder, '01. Song (1).mp3'))
+    await access(join(app.music, app.folder, '01. Song (1).jpg'))
+
+    await userAPage.goto(`${app.url}/app/downloads`)
+    await expect(userAPage.getByRole('button', { name: 'Пауза', exact: true })).toHaveCount(0)
+    await expect(userAPage.getByRole('button', { name: 'Очистить завершённые', exact: true })).toHaveCount(0)
+    await userAPage.goto(`${app.url}/app/library?path=${encodeURIComponent(app.folder)}`)
+    await expect(userAPage.getByRole('heading', { name: 'Редактор тегов' })).toHaveCount(0)
+    await expect(userAPage.getByRole('button', { name: 'Удалить текущую папку' })).toHaveCount(0)
+    await userAPage.goto(`${app.url}/app/radar`)
+    await expect(userAPage.getByRole('button', { name: 'Сканировать всех' })).toHaveCount(0)
+    await userAPage.goto(`${app.url}/app/audit`)
+    await expect(userAPage.getByRole('button', { name: 'Обновить индекс' })).toHaveCount(0)
+    await userAPage.goto(`${app.url}/app/library/backfill?job=job-user-a`)
+    await expect(userAPage.getByRole('alert')).toContainText('только администратору')
+
+    await adminPage.goto(`${app.url}/app/downloads`)
+    await expect(adminPage.getByRole('button', { name: 'Пауза', exact: true })).toBeVisible()
+    await expect(adminPage.getByRole('button', { name: 'Очистить завершённые', exact: true })).toBeVisible()
+    await adminPage.goto(`${app.url}/app/library?path=${encodeURIComponent(app.folder)}`)
+    await expect(adminPage.getByRole('heading', { name: 'Редактор тегов' })).toBeVisible()
+  } finally {
+    await userAContext.close()
+    await userBContext.close()
+    await adminContext.close()
+  }
+})
