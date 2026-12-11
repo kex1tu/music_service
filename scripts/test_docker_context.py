@@ -100,7 +100,7 @@ app_smoke = (ROOT / "scripts/smoke-docker-app.sh").read_text(encoding="utf-8")
 for required in (
     "bootstrap-admin", "/api/health", "/api/auth/register", "/api/auth/login",
     "/api/auth/me", "/api/files/rename", "library_files=true",
-    "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.", "TMPDIR=/yt-dlp-tmp", "cmd/passwordhash", "authenticated false", "ADMIN_PASSWORD_HASH=", "sudo -n rm -rf",
+    "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.", "TMPDIR=/yt-dlp-tmp", "cmd/passwordhash", "authenticated false", "ADMIN_PASSWORD_HASH=", "ADMIN_TEST_PASSWORD", "sudo -n rm -rf",
 ):
     if required not in app_smoke:
         fail(f"application runtime smoke is missing required acceptance: {required}")
@@ -108,5 +108,7 @@ if "chmod 0777" in app_smoke or 'chown "$APP_UID:$APP_GID"' not in app_smoke:
     fail("application smoke bind mounts must use narrow UID/GID ownership, never chmod 0777")
 if "$2a$" in app_smoke:
     fail("application smoke must generate its bcrypt fixture, not hard-code a hash")
+if app_smoke.count(r'password\":\"$ADMIN_TEST_PASSWORD\"') < 2:
+    fail("admin login must expand the generated smoke password in both login requests")
 
 print("Docker context and static deployment contract: PASS")

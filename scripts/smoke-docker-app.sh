@@ -209,9 +209,10 @@ ADMIN_COOKIE_JAR="$SMOKE_TMP_DIR/admin.cookies"
 USER_COOKIE_JAR="$SMOKE_TMP_DIR/user.cookies"
 curl -fsS -c "$ADMIN_COOKIE_JAR" \
   -H 'Content-Type: application/json' \
-  --data '{"email":"admin@kex41.test","password":"$ADMIN_TEST_PASSWORD"}' \
+  --data "{\"email\":\"admin@kex41.test\",\"password\":\"$ADMIN_TEST_PASSWORD\"}" \
   "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/admin-login.json"
 assert_json_field "$SMOKE_TMP_DIR/admin-login.json" user.role admin
+printf 'PASS bootstrap admin login\n'
 
 curl -fsS -c "$USER_COOKIE_JAR" \
   -H 'Content-Type: application/json' \
@@ -322,9 +323,10 @@ curl -fsS -c "$SMOKE_TMP_DIR/user-after-recreate.cookies" \
 assert_json_field "$SMOKE_TMP_DIR/user-after-recreate-login.json" user.role user
 curl -fsS -c "$SMOKE_TMP_DIR/admin-after-recreate.cookies" \
   -H 'Content-Type: application/json' \
-  --data '{"email":"admin@kex41.test","password":"$ADMIN_TEST_PASSWORD"}' \
+  --data "{\"email\":\"admin@kex41.test\",\"password\":\"$ADMIN_TEST_PASSWORD\"}" \
   "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/admin-after-recreate-login.json"
 assert_json_field "$SMOKE_TMP_DIR/admin-after-recreate-login.json" user.role admin
+printf 'PASS administrator re-login after recreate\n'
 unset ADMIN_TEST_PASSWORD
 
 test -s "$SMOKE_TMP_DIR/music/kex41-smoke-renamed.mp3"
