@@ -724,7 +724,7 @@ func TestBackfillEditorAudioIdentitySurvivesRelocationAndRetag(t *testing.T) {
 	env, _, _ := setupAuditTest(t)
 	albumRel := "Artist/Release"
 	jobID := "backfill-job-12345"
-	env.CreateDummyMP3WithTags(albumRel+"/01.mp3", id3.TrackTags{Title:"Existing",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:1})
+	env.CreateDummyMP3WithTags(albumRel+"/01.mp3", id3.TrackTags{Title:"Existing",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:1}, nil)
 	stageRel := jobID + "/converted/02.mp3"
 	stageFull := env.CreateDummyFile(env.TmpSandbox, stageRel, []byte("audio-payload-for-backfill-track"))
 	if err := id3.WriteTags(stageFull, id3.TrackTags{Title:"Downloaded",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:2}, nil); err != nil { t.Fatal(err) }

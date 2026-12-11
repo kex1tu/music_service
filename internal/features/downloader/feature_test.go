@@ -23,6 +23,23 @@ import (
 	"music-manager/internal/testkit"
 )
 
+func TestDownloadProgressRemainsMonotonicAcrossTrackUpdates(t *testing.T) {
+	job := &downloader.Job{Status: downloader.StatusDownloading}
+	job.SetMetadata(resolver.ReleaseMetadata{}, []resolver.ResolvedTrack{{Title: "First"}, {Title: "Second"}})
+	last := job.Snapshot().Progress
+	for _, update := range []struct {
+		index int
+		pct   float64
+	}{{0, 40}, {0, 20}, {1, 25}, {0, 100}, {1, 10}, {1, 100}} {
+		job.UpdateTrackProgress(update.index, update.pct, "Downloading")
+		current := job.Snapshot().Progress
+		if current < last {
+			t.Fatalf("progress decreased from %.1f to %.1f after track %d update", last, current, update.index)
+		}
+		last = current
+	}
+}
+
 // setupTestModule инициализирует изолированное тестовое окружение и возвращает TestEnv с примонтированным Chi роутером.
 func setupTestModule(t *testing.T) (*testkit.TestEnv, *downloader.Module) {
 	t.Helper()

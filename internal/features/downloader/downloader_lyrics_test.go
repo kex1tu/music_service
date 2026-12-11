@@ -546,7 +546,7 @@ func TestFailedConversionOrTaggingDoesNotPublishMP3(t *testing.T) {
 		name, output, expectedError string
 	}{
 		{"transcode error", "printf partial > \"$last\"\nexit 1\n", "ffmpeg transcoding error"},
-		{"tag error", "printf 'ID3\\004\\000\\000\\000\\000\\001\\000' > \"$last\"\n", "тег ID3 выходит за пределы"},
+		{"tag error", "printf 'ID3\\004\\000\\000\\000\\000\\001\\000' > \"$last\"\n", "cannot safely preserve existing ID3 frames"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The spectral probe writes to standard output. Simulate failures only for file output.

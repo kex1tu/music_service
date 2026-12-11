@@ -723,7 +723,7 @@ func TestFileManagerDeleteLibraryTrackRemovesSupportedSidecarsAndPreservesNeighb
 	resp := env.Do(env.NewRequest(http.MethodDelete, "/files?library_files=true", map[string]any{"paths": []string{"Album/01.mp3"}}))
 	if resp.StatusCode != http.StatusOK { t.Fatalf("delete status=%d body=%s", resp.StatusCode, env.ReadBody(resp)) }
 	body := env.ReadBody(resp)
-	if !strings.Contains(body, "Album/01.mp3") { t.Fatalf("delete response did not confirm selected path: %s", body) }
+	if !strings.Contains(string(body), "Album/01.mp3") { t.Fatalf("delete response did not confirm selected path: %s", body) }
 	if _, err := os.Stat(selected); !os.IsNotExist(err) { t.Fatalf("selected MP3 still exists: %v", err) }
 	for _, ext := range extensions {
 		if _, err := os.Stat(strings.TrimSuffix(selected, ".mp3")+ext); !os.IsNotExist(err) { t.Fatalf("selected sidecar %s still exists: %v", ext, err) }
