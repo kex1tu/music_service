@@ -251,7 +251,7 @@ export function QueueSection({
                       </Button>
                     )}
 
-                    {isReadyLike && job.is_redownload && unconfirmed.length > 0 && (
+                    {isAdmin && isReadyLike && job.is_redownload && unconfirmed.length > 0 && (
                       <Button size="compact" variant="primary" onClick={() => onOpenRedownloadConfirm(job.id)}>
                         <ShieldCheck size={13} aria-hidden="true" />
                         <span>Подтвердить замену</span>
