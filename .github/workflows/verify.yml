@@ -463,7 +463,7 @@ jobs:
             test ! -e "$path" || { echo "Unexpected pre-existing sentinel: $path" >&2; exit 1; }
           done
           cp .env.docker.example .env.docker
-          printf 'SECRET_KEY=KEX41_BUILD_CONTEXT_SECRET_SENTINEL\n' >> .env.docker
+          sed -i 's/^SECRET_KEY=.*/SECRET_KEY=KEX41_BUILD_CONTEXT_SECRET_SENTINEL/' .env.docker
           printf 'KEX41_BUILD_CONTEXT_SECRET_SENTINEL\n' > .env
           printf 'KEX41_BUILD_CONTEXT_SECRET_SENTINEL\n' > .env.kex41-smoke
           printf 'KEX41_BUILD_CONTEXT_SECRET_SENTINEL\n' > cookies.txt

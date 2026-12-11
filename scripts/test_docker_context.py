@@ -37,6 +37,7 @@ required_dockerfile = [
     "FROM golang:1.26.0-bookworm AS backend-build",
     "FROM debian:trixie-slim AS runtime",
     "pnpm@11.25.0",
+    "COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/",
     "pnpm --dir frontend install --frozen-lockfile",
     "COPY --from=frontend-build /src/web/dist ./web/dist",
     "go build -tags production",

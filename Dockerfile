@@ -4,7 +4,7 @@ FROM node:24.24.0-bookworm-slim AS frontend-build
 WORKDIR /src
 RUN npm install --global pnpm@11.25.0
 
-COPY frontend/package.json frontend/pnpm-lock.yaml ./frontend/
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/
 RUN --mount=type=cache,id=music-service-pnpm,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
     pnpm --dir frontend install --frozen-lockfile
