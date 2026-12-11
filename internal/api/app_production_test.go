@@ -40,6 +40,14 @@ func TestProductionAppRoutes(t *testing.T) {
 		}
 	}
 
+	legacyHandoff := httptest.NewRecorder()
+	handoffRequest := httptest.NewRequest(http.MethodGet, "/?tagEditorJob=all", nil)
+	handoffRequest.Header.Set("Accept", "text/html")
+	router.ServeHTTP(legacyHandoff, handoffRequest)
+	if legacyHandoff.Code != http.StatusOK || !strings.Contains(legacyHandoff.Body.String(), "downloaderComponent()") {
+		t.Fatalf("legacy tag-editor handoff status=%d body=%q", legacyHandoff.Code, legacyHandoff.Body.String())
+	}
+
 	legacy := httptest.NewRecorder()
 	router.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/legacy/", nil))
 	if legacy.Code != http.StatusOK || !strings.Contains(legacy.Body.String(), "downloaderComponent()") {

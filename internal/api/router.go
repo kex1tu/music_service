@@ -116,7 +116,8 @@ func NewRouter(p RouterParams) http.Handler {
 	rootHandler := http.Handler(legacyHandler)
 	if primaryReact {
 		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Query().Get("code") != "" {
+			query := r.URL.Query()
+			if query.Get("code") != "" || query.Get("tagEditorJob") != "" {
 				legacyHandler.ServeHTTP(w, r)
 				return
 			}
