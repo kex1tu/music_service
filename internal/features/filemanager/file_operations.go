@@ -304,7 +304,7 @@ func (s *Service) refreshAlbumCoverStatus(ctx context.Context, deletedRelPath st
 			}
 			return fmt.Errorf("resolve album cover %q: %w", clean, err)
 		}
-		info, err := safefs.Lstat(fullPath)
+		info, err := safefs.Stat(fullPath)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
