@@ -94,12 +94,35 @@ jobs:
         with:
           go: 'true'
 
+      - name: Cache pinned CI tools
+        id: ci-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-go1.26.0-${{ hashFiles('go.mod') }}-gitleaks-v8.30.1-actionlint-v1.7.12
+
       - name: Install pinned CI tools
+        if: steps.ci-tools-cache.outputs.cache-hit != 'true'
+        env:
+          GOBIN: ${{ runner.temp }}/ci-tools
         run: |
-          export GOBIN="$RUNNER_TEMP/ci-tools"
+          mkdir -p "$GOBIN"
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          printf '%s\n' "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Verify pinned CI tools
+        env:
+          CI_TOOLS_DIR: ${{ runner.temp }}/ci-tools
+        run: |
+          test -x "$CI_TOOLS_DIR/gitleaks"
+          test -x "$CI_TOOLS_DIR/actionlint"
+          printf '%s\n' "$CI_TOOLS_DIR" >> "$GITHUB_PATH"
+          gitleaks_build_info=$(go version -m "$CI_TOOLS_DIR/gitleaks")
+          printf '%s\n' "$gitleaks_build_info"
+          grep -Fq 'v8.30.1' <<< "$gitleaks_build_info"
+          actionlint_version=$("$CI_TOOLS_DIR/actionlint" -version 2>&1)
+          printf 'actionlint version: %s\n' "$actionlint_version"
+          grep -Fq '1.7.12' <<< "$actionlint_version"
 
       - name: Check workflow and runner syntax
         run: |
@@ -404,15 +427,32 @@ jobs:
       - uses: ./.github/actions/ci-setup
         id: setup
         with:
-          go: 'true'
+          go: 'false'
           node: 'true'
           pnpm: 'true'
 
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
 
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+
+      - name: Install Playwright system dependencies
+        run: pnpm --dir frontend exec playwright install-deps chromium
+
       - name: Install pinned Playwright Chromium
-        run: pnpm --dir frontend exec playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --dir frontend exec playwright install chromium
+
+      - name: Verify Playwright Chromium executable
+        run: |
+          browser_executable=$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name headless_shell -o -name chrome-headless-shell \) -perm -111 -print -quit)
+          test -n "$browser_executable"
+          printf 'Playwright Chromium executable is present: %s\n' "$browser_executable"
 
       - name: Verify browser group
         id: report
