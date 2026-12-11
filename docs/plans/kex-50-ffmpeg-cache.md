@@ -40,7 +40,7 @@ Custom images доступны только на Larger Runners, а Larger Runne
 - Immutable asset URL: [ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-8.1.tar.xz).
 - SHA-256 (GitHub Release API): 254dbd9798cfd2248168239121a3385f06c6d41919051ebe11a5317c2ac2af5e.
 
-Upstream README сообщает, что Linux builds являются static и рассчитаны на glibc 2.28+. LGPL variant исключает GPL-only библиотеки; scripts.d/50-libmp3lame.sh собирает LAME с --disable-shared --enable-static и включает --enable-libmp3lame. build.sh вкладывает COPYING.LGPLv3 в архив как LICENSE.txt.
+Upstream README сообщает, что Linux builds являются static и рассчитаны на glibc 2.28+. Это означает статически включённые FFmpeg/codec libraries, но не полностью static ELF: бинарники используют базовые системные glibc runtime libraries. CI разрешает только базовые glibc/runtime libraries и блокирует любые дополнительные динамические зависимости. LGPL variant исключает GPL-only библиотеки; scripts.d/50-libmp3lame.sh собирает LAME с --disable-shared --enable-static и включает --enable-libmp3lame. build.sh вкладывает COPYING.LGPLv3 в архив как LICENSE.txt.
 
 Ежедневные сборки upstream хранит 14 дней; последний build месяца — два года. Поэтому ежедневный FFmpeg 8.1.4 candidate отклонён, выбран monthly release 2026-11-30. Плавающий latest не используется.
 
