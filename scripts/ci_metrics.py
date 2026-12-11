@@ -14,7 +14,7 @@ TEST = re.compile(r'(?:Test|Example|Fuzz)[A-Za-z0-9_]*\Z')
 STAGES = {
     'diff-check', 'secrets', 'go-tests', 'go-vet', 'sandbox-tests', 'go-race',
     'doccheck', 'production-build', 'api-types', 'full-test-prerequisites',
-    'existing-browser-prerequisites', 'playwright', 'legacy-duplicates',
+    'existing-browser-prerequisites', 'playwright',
     'typecheck', 'lint', 'vitest', 'go', 'frontend',
 }
 TERMINAL = {'pass', 'fail', 'skip'}
@@ -219,7 +219,7 @@ def main():
     for flag in ('stages', 'logs', 'out', 'commit'):
         r.add_argument('--' + flag, required=True)
     r.add_argument('--mode', choices=['quick', 'docs', 'baseline', 'full'], required=True)
-    r.add_argument('--group', choices=['all', 'static', 'backend', 'race', 'race_shards', 'build', 'api', 'browser', 'legacy'], default='all')
+    r.add_argument('--group', choices=['all', 'static', 'backend', 'race', 'race_shards', 'build', 'api', 'browser'], default='all')
     r.add_argument('--go-cache', default='unknown')
     r.add_argument('--pnpm-cache', default='unknown')
     args = parser.parse_args()

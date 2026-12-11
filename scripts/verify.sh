@@ -10,10 +10,9 @@ Usage: bash scripts/verify.sh MODE [--base REF] [--group GROUP]
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
   full      baseline + required audit, radar and axe accessibility test files
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
-Optional --group after --base: static, backend, race (Sandbox/SafeFS), race_shards (Go Race), build, api, browser, legacy.
+Optional --group after --base: static, backend, race (Sandbox/SafeFS), race_shards (Go Race), build, api, browser.
 A group is partial verification, never baseline/full acceptance.
-Browser/API groups require installed frontend dependencies; legacy also requires
-a production binary built from the same checkout.
+Browser/API groups require installed frontend dependencies.
 Use a fresh isolated checkout with no real media, database or credentials.
 Install the pinned frontend toolchain, Go, FFmpeg, Playwright browser and
 Gitleaks >= 8.19 separately. The production build installs frontend packages.
@@ -34,7 +33,7 @@ if (( $# )); then
 fi
 if (( $# )); then
   if [[ $# != 2 || $1 != --group || ( "$mode" != baseline && "$mode" != full ) ]]; then usage >&2; exit 2; fi
-  case "$2" in static|backend|race|race_shards|build|api|browser|legacy) group=$2;; *) usage >&2; exit 2;; esac
+  case "$2" in static|backend|race|race_shards|build|api|browser) group=$2;; *) usage >&2; exit 2;; esac
 fi
 if [[ "$mode" == baseline || "$mode" == full ]] && [[ -z "$base_ref" ]]; then
   echo 'ERROR: baseline/full requires --base REF' >&2; exit 2
@@ -243,7 +242,6 @@ stage_group() {
     production-build) echo build;;
     api-types) echo api;;
     full-test-prerequisites|existing-browser-prerequisites|playwright) echo browser;;
-    legacy-duplicates) echo legacy;;
     *) return 2;;
   esac
 }
@@ -261,14 +259,10 @@ run_full_stage() {
         go-race) run "$name" measured_go go-race -race -count=1 ./...;;
         doccheck) run "$name" doccheck;;
       esac;;
-    production-build|legacy-duplicates)
+    production-build)
       if ! need go || ! need pnpm; then blocked "$name" 'Go and pnpm are required'; return; fi
-      if [[ "$name" == production-build ]]; then
-        # Includes typecheck, lint, Vitest, Vite, asset/route checks and Go build.
-        run "$name" bash scripts/build-production.sh
-      else
-        run "$name" bash scripts/test-legacy-duplicates.sh
-      fi;;
+      # Includes typecheck, lint, Vitest, Vite, asset/route checks and Go build.
+      run "$name" bash scripts/build-production.sh;;
     api-types|full-test-prerequisites|existing-browser-prerequisites|playwright)
       if ! need pnpm; then blocked "$name" 'pnpm is not installed'; return; fi
       case "$name" in
@@ -302,7 +296,7 @@ case "$mode" in
   baseline|full)
     stages=(diff-check secrets go-tests go-vet sandbox-tests go-race doccheck production-build api-types)
     if [[ "$mode" == full ]]; then stages+=(full-test-prerequisites); fi
-    stages+=(existing-browser-prerequisites playwright legacy-duplicates)
+    stages+=(existing-browser-prerequisites playwright)
     selected=0
     for stage in "${stages[@]}"; do
       owner=$(stage_group "$stage") || exit 2

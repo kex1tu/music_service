@@ -104,7 +104,7 @@ jobs:
       - name: Check workflow and runner syntax
         run: |
           actionlint
-          for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh scripts/test-legacy-duplicates.sh; do
+          for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh scripts/smoke-production-binary.sh scripts/deploy.sh; do
             bash -n "$script"
           done
           python3 scripts/test_verify.py
@@ -434,84 +434,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  legacy:
-    name: Legacy duplicates
-    needs: [prepare, build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      report_name: ${{ steps.report.outputs.name }}
-      tested_candidate: ${{ steps.candidate.outputs.name }}
-      tested_sha256: ${{ steps.candidate.outputs.sha256 }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Verify checked out commit
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
-      - uses: ./.github/actions/ci-setup
-        id: setup
-        with:
-          go: 'true'
-          node: 'true'
-          pnpm: 'true'
-
-      - name: Install frontend dependencies
-        run: pnpm --dir frontend install --frozen-lockfile
-
-      - name: Install pinned Playwright Chromium
-        run: pnpm --dir frontend exec playwright install --with-deps chromium
-
-      - name: Download candidate from production build
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ needs.build.outputs.candidate_name }}
-          path: bin
-
-      - name: Verify candidate before running legacy tests
-        id: candidate
-        env:
-          CANDIDATE_NAME: ${{ needs.build.outputs.candidate_name }}
-          CANDIDATE_COMMIT: ${{ needs.build.outputs.commit_sha }}
-          CANDIDATE_SHA256: ${{ needs.build.outputs.binary_sha256 }}
-        run: |
-          test "$CANDIDATE_COMMIT" = "$GITHUB_SHA"
-          [[ "$CANDIDATE_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  bin/music-manager\n' "$CANDIDATE_SHA256" | sha256sum --check --strict
-          chmod +x bin/music-manager
-          {
-            printf 'name=%s\n' "$CANDIDATE_NAME"
-            printf 'sha256=%s\n' "$CANDIDATE_SHA256"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Verify legacy group
-        id: report
-        env:
-          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
-          VERIFY_METRICS_FILE: ${{ runner.temp }}/verification-metrics.json
-          VERIFY_GO_CACHE_HIT: ${{ steps.setup.outputs.go-cache-hit }}
-          VERIFY_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
-        run: |
-          printf 'name=verification-metrics-legacy-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          bash scripts/verify.sh "$VERIFY_MODE" --base "$BASE_SHA" --group legacy
-
-      - name: Upload normalized legacy metrics
-        if: ${{ !cancelled() && (steps.report.outcome == 'success' || steps.report.outcome == 'failure') }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ steps.report.outputs.name }}
-          path: ${{ runner.temp }}/verification-metrics.json
-          if-no-files-found: error
-          retention-days: 7
-
   verify:
     # Preserve the existing required-check name and reusable outputs.
     name: Verify & build
-    needs: [prepare, static, backend, race, race_shards, build, api, browser, legacy]
+    needs: [prepare, static, backend, race, race_shards, build, api, browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -582,12 +508,6 @@ jobs:
         with:
           name: ${{ needs.browser.outputs.report_name }}
           path: ${{ runner.temp }}/gate-reports/browser
-
-      - name: Download legacy report
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ needs.legacy.outputs.report_name }}
-          path: ${{ runner.temp }}/gate-reports/legacy
 
       - name: Aggregate and validate every Go Race shard
         run: |

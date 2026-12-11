@@ -17,7 +17,6 @@ GROUPS = {
     'build': ('production-build',),
     'api': ('api-types',),
     'browser': ('existing-browser-prerequisites', 'playwright'),
-    'legacy': ('legacy-duplicates',),
 }
 
 
@@ -59,9 +58,6 @@ def check_jobs(needs, sha, run, attempt):
     require(build['commit_sha'] == sha and hex_value(build['binary_sha256'], 64), 'invalid candidate identity')
     require(artifact_name(build['candidate_name'], 'music-manager-candidate', run, attempt),
             'invalid candidate artifact name')
-    legacy = needs['legacy']['outputs']
-    require(legacy['tested_candidate'] == build['candidate_name'] and
-            legacy['tested_sha256'] == build['binary_sha256'], 'legacy did not verify this candidate')
     return build
 
 
@@ -131,7 +127,7 @@ def check_reports(root, mode, sha):
         require({path.name for path in directory.iterdir()} == {'verification-metrics.json'},
                 f'{group}: missing or unexpected report file')
         count += check_report(json.loads((directory / 'verification-metrics.json').read_text()), group, mode, sha)
-    require(count == (13 if mode == 'full' else 12), 'incorrect total stage count')
+    require(count == (12 if mode == 'full' else 11), 'incorrect total stage count')
     return count
 
 

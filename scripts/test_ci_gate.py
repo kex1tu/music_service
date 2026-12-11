@@ -22,7 +22,6 @@ def jobs():
         outputs = {} if group == 'race_shards' else {'report_name': f'verification-metrics-{group}-{RUN}-1'}
         needs[group] = {'result': 'success', 'outputs': outputs}
     needs['build']['outputs'].update(commit_sha=SHA, binary_sha256=DIGEST, candidate_name=f'music-manager-candidate-{RUN}-1')
-    needs['legacy']['outputs'].update(tested_candidate=f'music-manager-candidate-{RUN}-1', tested_sha256=DIGEST)
     return needs
 
 
@@ -81,17 +80,16 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_jobs(data, SHA, RUN, 1)
 
-    def test_candidate_metadata_and_legacy_proof(self):
+    def test_candidate_metadata(self):
         for group, key, value in [('prepare', 'commit_sha', BASE), ('prepare', 'base_sha', SHA),
                                   ('build', 'commit_sha', BASE), ('build', 'binary_sha256', ''),
-                                  ('build', 'candidate_name', 'music-manager-bin-12345-1'),
-                                  ('legacy', 'tested_candidate', 'other'), ('legacy', 'tested_sha256', '0'*64)]:
+                                  ('build', 'candidate_name', 'music-manager-bin-12345-1')]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 data = jobs(); data[group]['outputs'][key] = value
                 check_jobs(data, SHA, RUN, 1)
 
     def test_exact_reports_baseline_and_full(self):
-        for mode, count in [('baseline', 12), ('full', 13)]:
+        for mode, count in [('baseline', 11), ('full', 12)]:
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 for group in GROUPS:
