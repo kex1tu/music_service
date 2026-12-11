@@ -184,7 +184,8 @@ grep -Fq "$JS_ASSET" "$SMOKE_TMP_DIR/downloads.html"
 printf 'PASS embedded React assets and deep links\n'
 
 ANONYMOUS_STATUS="$(curl -sS -o "$SMOKE_TMP_DIR/anonymous.json" -w '%{http_code}' "$BASE_URL/api/auth/me")"
-[[ "$ANONYMOUS_STATUS" == "401" ]]
+[[ "$ANONYMOUS_STATUS" == "200" ]]
+assert_json_field "$SMOKE_TMP_DIR/anonymous.json" authenticated false
 
 ADMIN_COOKIE_JAR="$SMOKE_TMP_DIR/admin.cookies"
 USER_COOKIE_JAR="$SMOKE_TMP_DIR/user.cookies"
