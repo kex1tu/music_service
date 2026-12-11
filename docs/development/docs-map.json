@@ -149,8 +149,7 @@
       "docs/development/contributing.md",
       "docs/operations/deployment.md",
       "docs/plans/kex-36-e2e-coverage.md",
-      "docs/operations/docker.md",
-      "docs/plans/kex-41-docker.md"
+      "docs/operations/docker.md"
     ]
   },
   {
@@ -165,8 +164,7 @@
       "docs/operations/docker.md",
       "docs/operations/deployment.md",
       "docs/operations/installation.md",
-      "docs/operations/backup-and-recovery.md",
-      "docs/plans/kex-41-docker.md"
+      "docs/operations/backup-and-recovery.md"
     ]
   }
 ]
