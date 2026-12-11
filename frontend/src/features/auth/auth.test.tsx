@@ -82,7 +82,7 @@ describe('auth cancellation and 401 redirect flow', () => {
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
           })
         }
-        if (input === '/login') {
+        if (input === '/api/auth/login') {
           authenticated = true
           return new Response('{"success":true,"message":"Авторизация успешна"}', {
             headers: { 'Content-Type': 'application/json' },
@@ -112,7 +112,7 @@ describe('auth cancellation and 401 redirect flow', () => {
     })
     expect(screen.getByRole('status').textContent).toContain('Требуется авторизация')
 
-    fireEvent.change(screen.getByLabelText('Логин'), { target: { value: 'admin' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
     fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
 
@@ -133,7 +133,7 @@ describe('auth cancellation and 401 redirect flow', () => {
         if (input === '/files') {
           return new Response('service unavailable', { status: 503 })
         }
-        if (input === '/login') {
+        if (input === '/api/auth/login') {
           return new Response('{"error":"invalid credentials"}', {
             status: 401,
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -163,12 +163,12 @@ describe('auth cancellation and 401 redirect flow', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Войти' }))
     expect(await screen.findByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText('Логин'), { target: { value: 'admin' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
     fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'wrong' } })
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('Неверный логин или пароль')
+      expect(screen.getByRole('alert').textContent).toContain('Неверный email или пароль')
     })
     expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
   })
