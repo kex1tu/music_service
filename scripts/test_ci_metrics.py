@@ -138,6 +138,11 @@ exit 92
 ''')
         self.mock('pnpm', '''#!/usr/bin/env bash
 set -eu
+if [[ "$3" == exec && "$4" == playwright ]]; then
+  [[ "$*" == *"test --list" ]] || exit 95
+  printf '%s\\n' '  audit.spec.ts:1:1 fixture' '  radar.spec.ts:1:1 fixture' '  accessibility.spec.ts:1:1 fixture'
+  exit 0
+fi
 if [[ "$3" == exec ]]; then printf 'generated\\n' > "${@: -1}"; exit 0; fi
 if [[ "$3" == test:e2e ]]; then
   if [[ -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]]; then
