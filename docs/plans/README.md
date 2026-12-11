@@ -5,6 +5,7 @@
 | [KEX-36: аудит E2E-покрытия](kex-36-e2e-coverage.md) | active | Матрица DL/LIB/AUD/RADAR/PLAY и реальные React→Go сценарии |
 | [KEX-15: комплексная приёмка React frontend](frontend-redesign/kex-15-frontend-acceptance.md) | active | L-план утверждён 2026-12-09: покрытие, ревью KEX-13/14, axe и переход CI на full |
 | [KEX-35: распараллеливание CI](kex-35-ci-parallelization.md) | active | Сбор метрик, Go/Playwright sharding и fail-closed gate |
+| [KEX-41: Docker, Compose и CI-контейнеризация](kex-41-docker.md) | active | Один production image, persistent bind mounts, non-root и обязательный Docker gate; app/auth smoke после KEX-40 |
 | [KEX-33: изоляция CI и deploy](kex-33-ci-workflow-isolation.md) | active | Согласованный этап KEX-21: verify.sh и независимые очереди |
 | [KEX-31: счётчики аудита](kex-31-audit-summary-counts.md) | active | Согласование единиц сводки и страниц для KEX-13 |
 | [KEX-34: безопасное разрешение дубликатов](kex-34-safe-duplicate-resolution.md) | active | Проверка группы и содержимого до удаления; блокер KEX-13 |

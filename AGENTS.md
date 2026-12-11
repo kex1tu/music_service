@@ -12,11 +12,13 @@
 
 ---
 
-## 2. Технологические инварианты (без исключений)
+## 2. Технологические инварианты (исключения — только по явному разрешению владельца)
 
 1. **Pure Go / Zero-Python / Zero-Node.js Runtime.** Сервис компилируется в единый статический бинарный файл `bin/music-manager`. Не добавлять Python runtime для самого приложения. **Zero-Node.js Runtime** — production-приложение не требует установленного Node.js и не использует Node.js как backend-сервер. Node.js разрешается только для локальной разработки frontend, установки frontend-зависимостей, проверки типов, статического анализа, автоматического тестирования, сборки статических ресурсов и CI build stage. Production deployment не должен требовать Node.js, pnpm/npm, node_modules или отдельного frontend-сервера. Целевой production-артефакт — Go-бинарник со встроенным собранным frontend через `go:embed`. Штатные внешние инструменты yt-dlp и ffmpeg разрешены; не менять способ их установки без согласования.
 2. **Sandbox обязателен.** Любое чтение/запись/удаление/переименование файла — только через `PathSandbox.Resolve()`. Прямая работа с путём от клиента запрещена.
-3. **No Docker.** Деплой — `systemd` (`music-manager.service`) с запуском бинарника `bin/music-manager`. Dockerfile/docker-compose создавать нельзя.
+3. **Deployment paths.** Штатный production deployment остаётся `systemd` (`music-manager.service`) с запуском `bin/music-manager`. Дополнительный Docker Compose путь разрешён только в границах owner-approved KEX-41: один контейнер `music-service`, один Go binary с embedded React, без отдельных frontend/API/SQLite/Nginx контейнеров. Он не меняет и не заменяет systemd deployment.
+
+   **Approved exception KEX-41:** разрешены корневые `Dockerfile`, `.dockerignore`, `compose.yaml`, read-only cookies override, Docker smoke scripts и обязательный Docker CI job. Это не разрешает менять business logic, API, OpenAPI, migrations, auth/RBAC, systemd deployment, deploy workflow, branch protection, публиковать image в GHCR или выполнять production deployment.
 4. **Аудио-пайплайн фиксирован.** Скачивание — `yt-dlp`; для защищённых каталожных источников, в которых `yt-dlp` не поддерживает авторизацию или шифрование потоков (Яндекс Музыка API при наличии OAuth-токена Яндекс Плюс), допускается нативный Go HTTP-транспорт с потоковым дешифрованием AES-128-CTR; конвертация — `ffmpeg` в MP3 320 kbps CBR / 44.1 kHz; теги — строго ID3v2.4 UTF-8 через внутренний пакет `internal/id3`, множественные значения — `\x00` внутри фрейма, `\\` — только формат пользовательского ввода на фронте.
 5. **Тексты песен не вшиваются в MP3** — только внешние `.lrc`/`.txt` рядом с треком.
 
@@ -36,7 +38,7 @@
 | **Metadata & Storage** | `internal/id3/`, `internal/services/organizer/`, `internal/services/lyrics/`, `internal/services/scanner/`, `internal/db/` | ID3v2.4 парсер/генератор, LRCLIB, навигация по ФС, перемещение/переименование файлов, SQLite | Любой вызов файловых операций в обход `PathSandbox` |
 | **HTTP API & Handlers** | `internal/api/`, `internal/api/handlers/` | Chi роутер, обработчики HTTP-запросов, middleware | Бизнес-логика конвертации, обход `PathSandbox` |
 | **Frontend (целевой)** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, Zustand, React Router, Tailwind, Radix UI, Motion, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
-| **DevOps / Deploy** | `music-manager.service`, `cmd/server/main.go` | systemd unit, бинарная сборка | Dockerfile, хардкод пользовательских путей |
+| **DevOps / Deploy** | `music-manager.service`, `scripts/deploy.sh`, `.github/workflows/deploy.yml`, `Dockerfile`, `compose.yaml` | systemd unit, бинарная сборка, optional single-image Docker Compose и CI smoke | изменение существующего systemd/deploy workflow без согласования, production deploy, GHCR publishing, хардкод пользовательских путей |
 
 ---
 
@@ -97,7 +99,7 @@ go test -v ./...
 
 **DevOps / Deploy**
 - Не хардкодить пути пользователя — только через `.env`/`Config`.
-- Не добавлять Docker/Compose ни при каких условиях.
+- Docker/Compose разрешены только как дополнительный путь в границах owner-approved KEX-41; systemd/manual deployment остаётся независимым и не меняется. Не использовать Docker для production deployment без отдельного разрешения владельца.
 - После явного разрешения владельца развёртывать на серверах только через единый скрипт `scripts/deploy.sh` с явным выбором цели (`nl_music`, `server2` или `all`). Не заменять его ручной последовательностью `scp`, замены бинарника и перезапуска systemd.
 - Если скрипт не поддерживает нужный сценарий, согласовать его доработку как задачу L, проверить её и только после разрешения выполнить деплой через него. Незакоммиченные изменения или неудобство текущего скрипта не являются основанием для ручного обхода.
 - Проверки, сборка, резервирование, установка, проверка здоровья и откат должны оставаться в скрипте. Проверять фактические настройки каждого сервера, включая порт приложения; не переносить настройки одного сервера на другой по предположению.
@@ -181,5 +183,5 @@ go test -v ./...
 - Обход PathSandbox при файловых операциях, включая `os.Open`, `os.Create`, `os.Remove`, `os.RemoveAll`, `os.Rename`, `os.ReadDir`.
 - Деструктивные shell-команды (`rm -rf` вне временных подкаталогов проекта, работа с блочными устройствами).
 - Реальные секреты, токены, пароли и хэши в репозитории; только плейсхолдеры в `.env.example`.
-- Docker/Compose; npm/yarn/pnpm и сборщики на production-сервере. Для разработки, тестов, CI и статической сборки React frontend действует разрешение раздела 2.
+- Docker/Compose для production deployment без отдельного разрешения; npm/yarn/pnpm и сборщики на production-сервере/runtime image. KEX-41 разрешает Docker build/Compose как дополнительный необязательный путь и Docker CI smoke; runtime image не содержит Node.js, pnpm, Go toolchain или исходники. Для разработки, тестов, CI и статической сборки React frontend действует разрешение раздела 2.
 - Несогласованные действия с production, обход штатного deploy-скрипта, обход обязательных проверок и ограничений Git.
