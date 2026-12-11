@@ -45,7 +45,7 @@ Production deployment не должен требовать Node.js, pnpm/npm, no
 
 Целевой production-артефакт — существующий Go-бинарник `bin/music-manager` со встроенным собранным frontend через `go:embed` (`web/embed.go`).
 
-Веб-интерфейс legacy (Alpine.js + Tailwind CDN + Go-шаблоны) сохраняется до завершения миграции на React + TypeScript + Vite. Для среды развёртывания legacy требуется доступ браузера к используемым CDN. Общее состояние legacy интерфейса ведётся в Alpine, сетевые обращения проходят через общий клиент API, прогресс загрузки обновляется неблокирующим опросом.
+Веб-интерфейс React + TypeScript + Vite является primary в production и отдаётся на `GET /` из встроенного Go-бинарника. Legacy (Alpine.js + Tailwind CDN + Go-шаблоны) сохраняется на `/legacy/` и `/legacy/*` до отдельной KEX-38; его ресурсы продолжают работать через `/static/*`. Runtime rollback на Legacy выполняется параметром `FRONTEND_PRIMARY=legacy` с перезапуском сервиса, без пересборки. Прежний React mount `/app/*` остаётся compatibility alias. Для среды развёртывания Legacy требуется доступ браузера к используемым CDN.
 
 **Приёмка**
 

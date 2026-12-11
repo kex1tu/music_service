@@ -70,6 +70,7 @@ Production deployment не должен требовать:
 - React Router сохраняет поддержку прежнего basename `/app`; `/app/*` остаётся compatibility alias, а его старые ссылки продолжают работать.
 - Legacy остаётся доступен по `/legacy/` и `/legacy/*`; `/static/*` остаётся его отдельным пространством ресурсов.
 - `FRONTEND_PRIMARY=legacy` переключает `GET /` на Legacy без пересборки бинарника; React остаётся доступен по `/app/*`, если assets встроены.
+- Root query `/?tagEditorJob=<id|all>` остаётся Legacy handoff для старого tag editor; `/?code=...` сохраняет MusicBrainz callback. Эти два query-маршрута — явные исключения из React root.
 - SPA fallback действует только для пользовательских GET/HEAD путей. Backend prefixes (`/api`, `/downloads`, `/files`, `/tags`, `/lyrics`, `/auth`, `/login`, `/logout`) не получают React index.
 - `GET /downloads` имеет два существующих назначения: browser navigation с `Accept: text/html` получает React page, fetch/API с `Accept: application/json` или `*/*` сохраняет JSON endpoint Go. Backend API contract не меняется.
 - Production build остаётся последовательным: pnpm install → typecheck/lint/Vitest → Playwright → Vite build → проверка index/manifest/assets → production Go build → запуск бинарника. Smoke проверяет primary root, deep links, reload, assets/404, API/health, Legacy и runtime rollback.

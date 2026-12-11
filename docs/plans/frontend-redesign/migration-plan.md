@@ -18,7 +18,7 @@
 
 Роутер Go (`internal/api/router.go`) должен:
 
-- Отдавать React index на `GET /`, когда production assets встроены и `FRONTEND_PRIMARY=react`; в режиме rollback основной маршрут обслуживает Legacy.
+- Отдавать React index на `GET /`, когда production assets встроены и `FRONTEND_PRIMARY=react`; в режиме rollback основной маршрут обслуживает Legacy. Исторический root handoff `/?tagEditorJob=<id|all>` и MusicBrainz callback `/?code=...` продолжают обслуживаться Legacy.
 - Обслуживать `/legacy/` как Legacy entry point и `/app/*` как совместимый React alias.
 - Возвращать React index для неизвестных пользовательских GET/HEAD маршрутов, но не для API, health endpoints, Legacy и статических путей.
 - Не перехватывать `/api/*`, `/downloads/*`, `/files/*`, `/tags/*`, `/lyrics/*`, `/auth/*`, `/login`, `/logout`, `/static/*`, `/legacy/*`.
@@ -32,7 +32,7 @@
 3. Тестирование (Vitest + Playwright).
 4. Удаление прежнего игнорируемого `web/dist/`, затем Vite build прямо в `web/dist/` (не копировать в `web/static/`). Включить Vite manifest и проверить `index.html` и ссылки на хешированные файлы.
 5. Production Go build с явным build tag и `CGO_ENABLED=0`; отсутствие `web/dist/index.html` или ресурсов — ошибка, выпуск запрещён. Обычный `go test ./...` и обычная Go-сборка остаются возможными без `dist` и Node.js.
-6. Smoke-тест именно полученного бинарника: `/`, прямое открытие и reload `/library/staging`, `/radar/releases/:id`, `/account`, `/assets/*`, `/legacy/`, `/app/*` compatibility alias, `/api/health` и авторизованный API. Для `/downloads` отдельно проверить browser `Accept: text/html` и API `Accept: application/json`.
+6. Smoke-тест именно полученного бинарника: `/`, прямое открытие и reload `/library/staging`, `/radar/releases/:id`, `/account`, `/assets/*`, `/legacy/`, `/app/*` compatibility alias, `/api/health` и авторизованный API. Для `/downloads` отдельно проверить browser `Accept: text/html` и API `Accept: application/json`; отдельно проверить Legacy handoff `/?tagEditorJob=all` и OAuth callback query.
 
 Воспроизводимость: версии инструментов и зависимости фиксированы, lockfile в Git, `web/dist/` в `.gitignore`; CI сначала строит frontend и затем один production-бинарник для штатного `scripts/deploy.sh`. `index.html` получает `no-cache`, хешированные assets — `immutable`. Runtime rollback — `FRONTEND_PRIMARY=legacy` и restart сервиса; предыдущий проверенный бинарник остаётся дополнительным вариантом отката. Детали — `target-architecture.md` §4.
 

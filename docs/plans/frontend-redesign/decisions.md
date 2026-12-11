@@ -141,5 +141,6 @@
 - Legacy сохраняется на `/legacy/` и `/static/*`; удаление выполняется только в отдельной KEX-38.
 - `FRONTEND_PRIMARY=legacy` возвращает Legacy на `GET /` без пересборки бинарника. React остаётся доступен через `/app/*` compatibility alias.
 - Конфликт `GET /downloads` решается content negotiation: браузерный HTML navigation получает React, fetch/API запрос сохраняет JSON контракт. Другие backend routes и API priority не меняются.
+- Исторический root handoff `/?tagEditorJob=<id|all>` и MusicBrainz callback `/?code=...` остаются Legacy exceptions, чтобы не ломать старый tag editor и OAuth callback.
 - Авторизация, cookies, sessions и backend API остаются same-origin и не переписываются.
 - Источник: явное утверждение владельца и план выполнения KEX-16 от 2026-12-11.
