@@ -233,9 +233,13 @@ func writeJobSnapshot(ctx context.Context, tx *sql.Tx, snap *Job, query string, 
 	if snap.CleanupPending != "" {
 		status = snap.CleanupPending
 	}
+	var ownerUserID any
+	if snap.OwnerUserID != "" {
+		ownerUserID = snap.OwnerUserID
+	}
 	args := []any{status, snap.Source, snap.URL, snap.Progress, snap.CurrentStep,
 		snap.TotalTracks, snap.CompletedTracks, snap.Error, snap.TargetAlbumPath,
-		snap.IsBackfill, snap.AlbumTitle, snap.ArtistName, backfill, snap.ArtistID, string(selection), snap.OwnerUserID}
+		snap.IsBackfill, snap.AlbumTitle, snap.ArtistName, backfill, snap.ArtistID, string(selection), ownerUserID}
 	if insert {
 		args = append([]any{snap.ID}, args...)
 	} else {

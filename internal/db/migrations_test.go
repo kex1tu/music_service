@@ -76,6 +76,13 @@ func openMigrated(t *testing.T, path string) *db.DB {
 	return database
 }
 
+func downgradeAccountsMigration(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	execMigrationSQL(t, conn, `DROP INDEX IF EXISTS idx_download_jobs_owner_created;
+		ALTER TABLE download_jobs DROP COLUMN owner_user_id;
+		DROP TABLE users;`)
+}
+
 func preMigrationCopy(t *testing.T, path string) *sql.DB {
 	t.Helper()
 	copies, err := filepath.Glob(path + ".pre-v7-*.sqlite")
@@ -394,7 +401,9 @@ func TestRadarDownloadReceiptsMigrationFrom14(t *testing.T) {
 		t.Fatal(err)
 	}
 	execMigrationSQL(t, original.Conn(), seedLibrary)
-	execMigrationSQL(t, original.Conn(), "DROP TABLE radar_download_receipt_history; DROP TABLE radar_download_receipts; PRAGMA user_version=14")
+	execMigrationSQL(t, original.Conn(), "DROP TABLE radar_download_receipt_history; DROP TABLE radar_download_receipts")
+	downgradeAccountsMigration(t, original.Conn())
+	execMigrationSQL(t, original.Conn(), "PRAGMA user_version=14")
 	if err := original.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -419,8 +428,9 @@ func TestRadarReceiptReplayMigrationFrom15(t *testing.T) {
 		VALUES(1,'Artist','artist','Album','album','album','https://www.deezer.com/album/42','deezer:42');
 		INSERT INTO radar_download_receipts(release_id,job_id) VALUES(1,'original-job');
 		DROP TABLE radar_download_receipt_history;
-		ALTER TABLE radar_download_receipts DROP COLUMN previous_job_id;
-		PRAGMA user_version=15;`)
+		ALTER TABLE radar_download_receipts DROP COLUMN previous_job_id;`)
+	downgradeAccountsMigration(t, original.Conn())
+	execMigrationSQL(t, original.Conn(), "PRAGMA user_version=15")
 	if err := original.Close(); err != nil {
 		t.Fatal(err)
 	}

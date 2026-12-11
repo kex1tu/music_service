@@ -15,6 +15,7 @@ import (
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
+	"music-manager/internal/features/accounts"
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
