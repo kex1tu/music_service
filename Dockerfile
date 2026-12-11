@@ -128,7 +128,8 @@ ENV HOST=0.0.0.0 \
     YTDLP_COOKIES_PATH=/run/secrets/yt-dlp-cookies.txt \
     HOME=/tmp \
     XDG_CACHE_HOME=/tmp/.cache \
-    DENO_DIR=/tmp/deno
+    DENO_DIR=/tmp/deno \
+    YTDLP_TMP_DIR=/yt-dlp-tmp
 
 WORKDIR /app
 EXPOSE 8010
