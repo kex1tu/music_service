@@ -8,7 +8,7 @@
 
 Не менять business logic, API/OpenAPI, SQLite migrations, auth/RBAC, существующий systemd/manual deployment или production. Не публиковать image в GHCR и не выполнять merge/deploy без отдельного разрешения.
 
-KEX-38 завершена. KEX-40 выполняется отдельно; его незавершённые коммиты не переносятся в KEX-41.
+KEX-38 завершена. KEX-40 интегрирована в develop через PR #69; текущий develop на момент синхронизации KEX-41 — 90a3cf50f7892b203e42e1b4a81a8f880c2a4f15.
 
 ## Текущая архитектура
 
@@ -29,11 +29,11 @@ KEX-38 завершена. KEX-40 выполняется отдельно; ег�
 
 Host directories создаются заранее; Compose не создаёт их автоматически. UID/GID в .env.docker используются как build args и встраиваются в image. Не решать проблемы bind mounts через 777.
 
-## Изоляция KEX-40
+## Интеграция KEX-40 и runtime contract
 
-KEX-41 не меняет config/auth/session/users/roles/migrations/API/downloader ownership/RBAC и не использует ветку KEX-40. Не закреплять старые ADMIN_LOGIN / ADMIN_PASSWORD_HASH, не выдумывать bootstrap-команду и не создавать фиктивные учётные записи.
+KEX-41 не меняет config/auth/session/users/roles/migrations/API/downloader ownership/RBAC. KEX-40 уже интегрирована через PR #69. В Docker используется фактический контракт: для пустой базы до запуска HTTP-сервера выполняется одноразовая команда music-manager bootstrap-admin --email ... с bcrypt ADMIN_PASSWORD_HASH, переданным только в environment bootstrap-контейнера. Hash не хранится в .env.docker и не остаётся в runtime environment. Старые ADMIN_LOGIN / ADMIN_PASSWORD_HASH не используются как runtime-настройки.
 
-До merge KEX-40 допускаются Docker build, Compose config, runtime tools, non-root/read-only, bind mount persistence, image secret scan и проверка healthcheck contract. Полный запуск приложения, UI/API/auth smoke остаётся pending. После интеграции KEX-40: обновить env/bootstrap docs по фактическому контракту, синхронизировать ветку от develop, выполнить app health/UI/deep-link/API/auth smoke и полную повторную приёмку.
+Ветка KEX-41 синхронизирована с develop merge-коммитом 1b5d14b041462db843890a5ad6b16ca3905e8661; merge-base PR #70 теперь совпадает с актуальным develop на момент синхронизации. Полный app smoke выполняется отдельным scripts/smoke-docker-app.sh через реальный Compose service: bootstrap, health, React assets/deep links, auth register/login/me, user/admin RBAC, SQLite account/session persistence после restart/recreate, SafeFS/FileManager list/rename/delete, staging write, FFmpeg/ffprobe, yt-dlp extractor loading, Deno и SIGTERM. Успешная сборка image сама по себе не закрывает эти критерии; подтверждением служит только новый успешный CI на актуальном PR HEAD.
 
 ## CI и fail-closed gate
 
@@ -45,7 +45,7 @@ Docker report добавлен в scripts/ci_gate.py и обязателен д�
 
 - SQLite consistency: backup только при остановленном сервисе; подготовить offline snapshot существующим --prepare-sqlite-snapshot, архивировать весь /data вместе с библиотекой и staging.
 - Bind mount permissions: UID/GID должны соответствовать владельцу host каталогов; не использовать широкие права.
-- KEX-40 contract: auth smoke не заявлять до интеграции; не обходить устаревшими env.
+- Bootstrap contract: не запускать HTTP service на пустой users table; передавать bcrypt hash только одноразовой bootstrap-команде и не сохранять его в runtime env.
 - Image update: сохранить предыдущий image tag и backup до обновления; при несовместимости вернуть предыдущий tag и восстановить согласованный backup.
 - Systemd: не удалять и не изменять существующие unit, deploy script и workflow.
 
@@ -57,6 +57,14 @@ Docker report добавлен в scripts/ci_gate.py и обязателен д�
 - Build context и image layers автоматически проверяются на секреты и пользовательские данные.
 - Docker build/container infrastructure smoke является обязательной частью Verify & build.
 - Документация описывает install/update/backup/restore/troubleshooting и сохранение systemd.
-- После merge KEX-40 выполнен полный application/auth smoke по актуальному контракту.
+- Полный Compose application/auth smoke проходит на актуальном HEAD: bootstrap, HTTP health, React assets/deep links, API, auth/RBAC, SQLite persistence после recreate, media/staging operations и graceful shutdown.
 - Независимое read-only ревью не оставляет открытых P1/P2.
 - Отдельный PR подготовлен; merge и production deploy требуют отдельного разрешения.
+
+
+## Актуализация 2026-12-12
+
+- KEX-40: PR #69 merged; Linear KEX-40 — Done.
+- KEX-41: PR #70 сохранён; ветка синхронизирована с develop merge-коммитом 1b5d14b041462db843890a5ad6b16ca3905e8661.
+- До нового CI и runtime smoke на обновлённом HEAD критерии реального запуска приложения остаются pending.
+- Отдельный Dockerfile для тестов не входит в обязательный объём; он не добавляется без измеримого выигрыша.

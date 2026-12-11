@@ -140,6 +140,7 @@
       "scripts/ci_gate.py",
       "scripts/test_ci_gate.py",
       "scripts/smoke-docker.sh",
+      "scripts/smoke-docker-app.sh",
       "scripts/test_docker_context.py",
       "scripts/test_docker_compose.py"
     ],

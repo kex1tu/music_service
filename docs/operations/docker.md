@@ -4,7 +4,7 @@ Docker — дополнительный способ запуска Music Servic
 
 Docker Compose не заменяет systemd/manual deployment, не подключён к текущему Manual Deploy workflow, не публикует image в GHCR и не выполняет production deployment.
 
-> **Статус KEX-41 / KEX-40.** Dockerfile, Compose и auth-independent инфраструктурные smoke проверяются независимо. Пока KEX-40 не интегрирована в develop, нельзя считать проверенными запуск приложения, /api/health, UI/API и авторизацию. Не обходить этот блокер фиктивными пользователями или устаревшими ADMIN_LOGIN / ADMIN_PASSWORD_HASH. После merge KEX-40 нужно обновить env/bootstrap-инструкции и выполнить полный app/auth smoke по фактическому контракту.
+> **Статус KEX-41 / KEX-40.** KEX-40 интегрирована в develop через PR #69. Docker CI дополнен отдельным runtime smoke, который запускает реальный Compose-сервис и использует фактическую одноразовую команду bootstrap-admin. Он проверяет health, React assets/deep links, регистрацию/вход/RBAC, SQLite и bind mounts после restart/recreate, файловые операции через FileManager и SIGTERM. До успешного нового CI на текущем HEAD эти runtime-критерии остаются непроверенными. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
 
 ## Архитектура и версии
 
@@ -46,14 +46,35 @@ aria2c не устанавливается: активного вызова torr
 
    MUSIC_HOST_DIR может указывать на уже существующую медиатеку. Файлы копировать не нужно. Убедитесь, что выбранный UID/GID имеет необходимые права на чтение, запись, rename и unlink. Не выполняйте рекурсивный chown существующей медиатеки без отдельной проверки.
 
-5. Проверьте конфигурацию и запустите:
+5. Проверьте конфигурацию и соберите image:
 
        docker compose --env-file .env.docker config --quiet
-       docker compose --env-file .env.docker up -d --build
+       docker compose --env-file .env.docker build
+
+6. Если таблица users в SQLite ещё пуста (новая установка или база после миграции KEX-40 без первого пользователя), создайте первого администратора **до запуска HTTP-сервера**. Сгенерируйте bcrypt hash доверенным инструментом; в репозитории есть cmd/passwordhash, который читает пароль из stdin. Пример с Go 1.26:
+
+       read -r -s -p "Admin password: " ADMIN_PASSWORD
+       printf '\n'
+       ADMIN_PASSWORD_HASH="$(printf '%s' "$ADMIN_PASSWORD" | go run ./cmd/passwordhash)"
+       unset ADMIN_PASSWORD
+       export ADMIN_PASSWORD_HASH
+
+       docker compose --env-file .env.docker run --rm --no-deps \
+         -e ADMIN_PASSWORD_HASH \
+         --entrypoint /usr/local/bin/music-manager \
+         music-service bootstrap-admin --email admin@example.com
+
+       unset ADMIN_PASSWORD_HASH
+
+   Не записывайте ADMIN_PASSWORD_HASH в .env.docker: он нужен только одноразовому bootstrap-контейнеру. Если база уже содержит пользователей, bootstrap пропустите — повторный запуск намеренно отклоняется.
+
+7. Запустите сервис и проверьте его состояние:
+
+       docker compose --env-file .env.docker up -d
        docker compose --env-file .env.docker ps
        docker compose --env-file .env.docker logs -f music-service
 
-   Порт по умолчанию — 8010:8010; изменить host port можно через APP_PORT. После интеграции KEX-40 проверьте http://127.0.0.1:8010/api/health и UI.
+   Порт по умолчанию — 8010:8010; изменить host port можно через APP_PORT. Проверьте http://127.0.0.1:8010/api/health и React UI.
 
 ### Постоянные каталоги
 
@@ -178,7 +199,7 @@ docker compose down останавливает и удаляет контейн�
 |---|---|
 | permission denied в /data, /music или staging | Сверьте PUID/PGID с владельцем host paths; после смены UID/GID пересоберите image. Не используйте chmod 777. |
 | SQLITE_BUSY / database is locked | Убедитесь, что работает только один экземпляр приложения и /data расположен на локальной FS; проверьте, не запущен ли одновременно systemd instance на той же базе. |
-| Контейнер unhealthy | docker compose logs --tail=200 music-service; проверьте /api/health, env и права каталогов. До merge KEX-40 application startup/auth smoke не считается принятым. |
+| Контейнер unhealthy | docker compose logs --tail=200 music-service; проверьте /api/health, env и права каталогов. Если контейнер не стартует, проверьте, что для пустой таблицы users выполнен одноразовый bootstrap-admin; приложение намеренно отказывает в старте без первого администратора. |
 | Нет FFmpeg/ffprobe | docker compose exec music-service ffmpeg -version и ffprobe -version; пересоберите image из проверенного Dockerfile. |
 | yt-dlp / Deno недоступны | Проверьте yt-dlp --version и deno --version внутри контейнера; версии фиксируются и проверяются при build. |
 | Cookies не применяются | Проверьте Netscape format, YTDLP_COOKIES_FILE и запуск с compose.cookies.yaml; mount должен быть read-only. |

@@ -19,7 +19,7 @@ GROUPS = {
     'browser': ('existing-browser-prerequisites', 'playwright'),
     'docker': ('docker-build', 'compose-config', 'runtime-dependencies',
                'non-root-readonly', 'persistent-mounts', 'healthcheck-contract',
-               'image-secret-scan'),
+               'image-secret-scan', 'application-runtime'),
 }
 
 

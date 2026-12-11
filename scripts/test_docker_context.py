@@ -96,4 +96,13 @@ cookies_override = (ROOT / "compose.cookies.yaml").read_text(encoding="utf-8")
 if "read_only: true" not in cookies_override or "create_host_path: false" not in cookies_override:
     fail("optional yt-dlp cookies mount must be read-only and fail on missing source")
 
+app_smoke = (ROOT / "scripts/smoke-docker-app.sh").read_text(encoding="utf-8")
+for required in (
+    "bootstrap-admin", "/api/health", "/api/auth/register", "/api/auth/login",
+    "/api/auth/me", "/api/files/rename", "library_files=true",
+    "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.",
+):
+    if required not in app_smoke:
+        fail(f"application runtime smoke is missing required acceptance: {required}")
+
 print("Docker context and static deployment contract: PASS")

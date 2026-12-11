@@ -175,6 +175,7 @@ run_stage non-root-readonly stage_non_root_readonly
 run_stage persistent-mounts stage_persistent_mounts
 run_stage healthcheck-contract stage_healthcheck_contract
 run_stage image-secret-scan stage_image_secret_scan
+run_stage application-runtime bash scripts/smoke-docker-app.sh "$IMAGE" "$REVISION"
 
 mkdir -p "$(dirname "$METRICS_FILE")"
 python3 - "$METRICS_FILE" "$REVISION" "${STAGE_ROWS[@]}" <<'PY'
@@ -202,4 +203,4 @@ with open(path, "w", encoding="utf-8") as stream:
     stream.write("\n")
 PY
 
-printf 'Docker infrastructure smoke passed; app/auth smoke remains gated on KEX-40 integration.\n'
+printf 'Docker infrastructure and application runtime smoke passed.\n'
