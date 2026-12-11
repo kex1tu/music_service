@@ -26,7 +26,8 @@ func seedAlbumCoverState(t *testing.T, env *testkit.TestEnv, embedded bool, save
 	}
 	if _, err := env.DB.Conn().Exec(`
 		INSERT INTO albums(id, artist_id, title, clean_title, folder_path, cover_path, cover_mime, has_cover)
-		VALUES (21, 11, 'Album', 'album', 'Artist/Album', NULLIF(?, ''), 'image/jpeg', 1)`, savedCover); err != nil {
+		VALUES (21, 11, 'Album', 'album', 'Artist/Album', NULLIF(?, ''),
+			CASE WHEN ? <> '' THEN 'image/jpeg' END, ?)`, savedCover, savedCover, savedCover != "" || embedded); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.DB.Conn().Exec(`
@@ -273,7 +274,7 @@ func TestDeleteAlbumSidecarReportsDatabaseFailure(t *testing.T) {
 
 func TestDeleteAlbumSidecarRejectsDirectoryWithoutChangingIndex(t *testing.T) {
 	env, mod := setupFileManagerEnv(t)
-	seedAlbumCoverState(t, env, false, "")
+	seedAlbumCoverState(t, env, true, "")
 	coverDir, err := env.MusicSandbox.Resolve("Artist/Album/cover.jpg", false)
 	if err != nil {
 		t.Fatal(err)
