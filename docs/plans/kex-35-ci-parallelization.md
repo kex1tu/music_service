@@ -101,6 +101,18 @@
 
 Очередность оставшихся работ после согласования 11.12.2026: проверить и опубликовать изолированный Playwright experiment; проверить Browser и Production build без FFmpeg; ускорить Legacy duplicates; повторно измерить критический путь; внедрить Playwright sharding только при подтверждённом выигрыше; провести окончательную full-приёмку после интеграции KEX-15.
 
+Проверка FFmpeg: Browser выполнил 104 Playwright теста, а Production build прошёл typecheck, lint, Vitest, Vite, проверки встроенных ресурсов и Go build при подставленных локальных `ffmpeg`/`ffprobe`, завершающихся ошибкой. CI [#48742716151](https://github.com/kex1tu/music_service/actions/runs/48742716151) подтвердил обе группы без установки FFmpeg и итоговый gate, 12/12 SUCCESS. Legacy duplicates использует три небольших синтетических MP3, проверяет их SHA-256 перед копированием во временную медиатеку и по-прежнему проверяет отказ для разных записей, слияние одинаковых и перенос LRC. Локальный реальный UI сценарий прошёл при недоступном FFmpeg; CI [#48743661138](https://github.com/kex1tu/music_service/actions/runs/48743661138) подтвердил Legacy и gate, 12/12 SUCCESS. Кандидат бинарника по-прежнему скачивается из Build и сверяется по commit SHA и SHA-256 до запуска Legacy.
+
+Повторное измерение baseline CI (разные SHA, runner и состояние кеша; не контрольная серия full):
+
+| Run / SHA | Workflow | Active wall-clock | Runner time | Build | Legacy | Browser | Самый долгий Race shard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [#48741623660](https://github.com/kex1tu/music_service/actions/runs/48741623660) / `7c378c3` | 332 с | 329 с | 1262 с | 110 с | 48 с | 139 с | 294 с |
+| [#48742716151](https://github.com/kex1tu/music_service/actions/runs/48742716151) / `4742c23` | 360 с | 356 с | 1296 с | 96 с | 104 с | 108 с | 315 с |
+| [#48743661138](https://github.com/kex1tu/music_service/actions/runs/48743661138) / `844f07d` | 352 с | 348 с | 1279 с | 92 с | 32 с | 99 с | 309 с |
+
+На последнем запуске критический путь проходит через Race shard 0 и gate. Ускорение Legacy job на последнем запуске относительно предыдущего составило 72 с, но workflow занял 352 с из-за Race shard 0. Цель ≤5 минут пока не достигнута. Playwright sharding остаётся только экспериментом: измеренный выигрыш 10 с при +96 runner-секундах не улучшил бы этот критический путь. Следующее измерение на одинаковом SHA и окончательная full-приёмка остаются после интеграции KEX-15.
+
 Коммит: perf(ci): optimize runner setup and dependency caching.
 
 ### 7. Итоговый gate и совместимость
