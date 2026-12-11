@@ -3071,6 +3071,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Публичная регистрация обычного пользователя */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterRequest"];
+                };
+            };
+            responses: {
+                /** @description Аккаунт создан и пользователь авторизован */
+                200: {
+                    headers: {
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RegisterResponse"];
+                    };
+                };
+                400: {
+                    headers: { [name: string]: unknown };
+                    content: { "text/plain": string };
+                };
+                409: {
+                    headers: { [name: string]: unknown };
+                    content: { "text/plain": string };
+                };
+                429: {
+                    headers: { [name: string]: unknown };
+                    content: { "text/plain": string };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/musicbrainz/callback": {
         parameters: {
             query?: never;
@@ -15380,8 +15433,10 @@ export interface components {
             version?: string;
         };
         LoginRequest: {
-            /** @example admin */
-            login: string;
+            /** @example admin@example.test */
+            email: string;
+            /** @description Совместимый алиас email для старых клиентов входа */
+            login?: string;
             /** @example password123 */
             password: string;
         };
@@ -15390,12 +15445,37 @@ export interface components {
             success?: boolean;
             /** @example Авторизация успешна */
             message?: string;
+            user?: components["schemas"]["AccountUser"];
         };
         AuthMeResponse: {
-            /** @example admin */
+            /** @example admin@example.test */
             login?: string;
+            /** @example admin@example.test */
+            email?: string;
+            /** @enum {string} */
+            role?: "user" | "admin";
             /** @example true */
             authenticated?: boolean;
+            user?: components["schemas"]["AccountUser"];
+        };
+        AccountUser: {
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+        };
+        RegisterRequest: {
+            /** @example listener@example.test */
+            email: string;
+            /** @description Не менее 12 Unicode-символов и не более 72 байт */
+            password: string;
+        };
+        RegisterResponse: {
+            /** @example true */
+            success?: boolean;
+            /** @example Аккаунт создан */
+            message?: string;
+            user?: components["schemas"]["AccountUser"];
         };
         DownloadJob: {
             /** @example 3fa85f64-5717-4562-b3fc-2c963f66afa6 */
