@@ -18,7 +18,7 @@ GROUPS = {
     'api': ('api-types',),
     'browser': ('existing-browser-prerequisites', 'playwright'),
     'docker': ('docker-build', 'compose-config', 'runtime-dependencies',
-               'non-root-readonly', 'persistent-mounts', 'healthcheck-contract',
+               'non-root-readonly', 'persistent-mounts', 'invalid-runtime', 'healthcheck-contract',
                'image-secret-scan', 'application-runtime'),
 }
 

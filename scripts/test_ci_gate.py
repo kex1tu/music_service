@@ -89,7 +89,7 @@ class GateTests(unittest.TestCase):
                 check_jobs(data, SHA, RUN, 1)
 
     def test_exact_reports_baseline_and_full(self):
-        for mode, count in [('baseline', 19), ('full', 20)]:
+        for mode, count in [('baseline', 20), ('full', 21)]:
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 for group in GROUPS:
