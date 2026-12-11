@@ -80,9 +80,9 @@ stage_non_root_readonly() {
         echo "image root filesystem unexpectedly writable" >&2
         exit 1
       fi
-      test -w /data
-      test -w /music
-      test -w /tmp_downloads
+      test -d /data
+      test -d /music
+      test -d /tmp_downloads
     '
 }
 

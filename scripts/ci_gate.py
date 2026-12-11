@@ -17,6 +17,9 @@ GROUPS = {
     'build': ('production-build',),
     'api': ('api-types',),
     'browser': ('existing-browser-prerequisites', 'playwright'),
+    'docker': ('docker-build', 'compose-config', 'runtime-dependencies',
+               'non-root-readonly', 'persistent-mounts', 'healthcheck-contract',
+               'image-secret-scan'),
 }
 
 
@@ -127,7 +130,9 @@ def check_reports(root, mode, sha):
         require({path.name for path in directory.iterdir()} == {'verification-metrics.json'},
                 f'{group}: missing or unexpected report file')
         count += check_report(json.loads((directory / 'verification-metrics.json').read_text()), group, mode, sha)
-    require(count == (12 if mode == 'full' else 11), 'incorrect total stage count')
+    expected = sum(len(stages) + (1 if mode == 'full' and group == 'browser' else 0)
+                   for group, stages in GROUPS.items())
+    require(count == expected, 'incorrect total stage count')
     return count
 
 

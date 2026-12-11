@@ -28,6 +28,7 @@ COPY . .
 RUN test ! -e /src/.env \
     && test ! -e /src/.env.docker \
     && test ! -e /src/.env.kex41-smoke \
+    && test ! -e /src/cookies.txt \
     && test ! -e /src/secrets/yt-dlp-cookies.txt \
     && test ! -e /src/data/kex41-smoke.sqlite \
     && test ! -e /src/music_library/kex41-smoke.mp3 \

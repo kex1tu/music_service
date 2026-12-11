@@ -58,7 +58,7 @@ for value in required_dockerfile:
 
 sentinels = [
     "/src/.env", "/src/.env.docker", "/src/.env.kex41-smoke",
-    "/src/secrets/yt-dlp-cookies.txt", "/src/data/kex41-smoke.sqlite",
+    "/src/cookies.txt", "/src/secrets/yt-dlp-cookies.txt", "/src/data/kex41-smoke.sqlite",
     "/src/music_library/kex41-smoke.mp3", "/src/tmp_downloads/kex41-smoke.tmp",
     "/src/bin/kex41-smoke", "/src/node_modules/kex41-smoke",
     "/src/frontend/node_modules/kex41-smoke", "/src/frontend/dist/kex41-smoke",
