@@ -369,7 +369,7 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
         source_dir: 'tmp_downloads/job-user-a/converted',
         album: { album_artist: 'Artist', album: 'Album', year: null, genre: 'Test Genre' },
         tracks: [{
-          path: 'job-user-a/converted/1.mp3',
+          path: 'tmp_downloads/job-user-a/converted/1.mp3',
           title: 'Song',
           artist: 'Artist',
           album: 'Album',
