@@ -477,6 +477,9 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      - name: Start Docker build timer
+        run: echo "DOCKER_BUILD_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build production image from this commit
         uses: docker/build-push-action@v6
         with:
@@ -494,6 +497,9 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=music-service-docker
           cache-to: type=gha,scope=music-service-docker,mode=max
+
+      - name: Record Docker build duration
+        run: echo "DOCKER_BUILD_SECONDS=$(($(date +%s) - DOCKER_BUILD_STARTED))" >> "$GITHUB_ENV"
 
       - name: Run Docker infrastructure smoke
         id: report

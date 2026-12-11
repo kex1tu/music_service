@@ -24,6 +24,9 @@ run_stage() {
   local started="$SECONDS"
   "$@"
   local elapsed="$((SECONDS - started))"
+  if [[ "$name" == "docker-build" && -n "${DOCKER_BUILD_SECONDS:-}" ]]; then
+    elapsed="$DOCKER_BUILD_SECONDS"
+  fi
   STAGE_ROWS+=("$name|$elapsed")
   printf 'PASS %s (%ss)\n' "$name" "$elapsed"
 }

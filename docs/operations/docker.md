@@ -125,7 +125,7 @@ Backup должен быть согласованным набором из SQLi
        set +a
 
        BACKUP_FILE="/srv/backups/music-service-$(date +%Y%m%d-%H%M%S).tar"
-       mkdir -p "$(dirname "$BACKUP_FILE")"
+       sudo mkdir -p "$(dirname "$BACKUP_FILE")"
 
        docker compose --env-file .env.docker stop music-service
        restart_service() {
