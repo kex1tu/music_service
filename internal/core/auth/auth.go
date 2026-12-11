@@ -32,8 +32,14 @@ type JobOwnerLookup interface {
 // StagingJobID returns the owner-bearing job ID from a canonical staging path.
 func StagingJobID(value string) (string, bool) {
 	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
-	value = strings.TrimPrefix(value, "tmp_downloads/")
-	value = strings.TrimPrefix(value, "tmp/")
+	if strings.HasPrefix(value, "tmp_downloads/") || strings.HasPrefix(value, "tmp/") {
+		value = strings.TrimPrefix(strings.TrimPrefix(value, "tmp_downloads/"), "tmp/")
+		parts := strings.Split(value, "/")
+		if len(parts) == 0 || parts[0] == "" {
+			return "", true
+		}
+		return parts[0], true
+	}
 	value = strings.TrimPrefix(value, "./")
 	parts := strings.Split(value, "/")
 	if len(parts) < 2 || parts[0] == "" || (parts[1] != "raw" && parts[1] != "converted") {

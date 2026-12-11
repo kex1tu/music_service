@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"music-manager/internal/core/auth"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
@@ -27,6 +28,9 @@ func (m *Module) GetTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizePath(w, r, relPath, false) {
+		return
+	}
 	asAlbum := httputil.QueryBool(r, "as_album", false)
 
 	result, err := m.service.GetTags(r.Context(), relPath, asAlbum)
@@ -58,6 +62,9 @@ func (m *Module) SaveTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizePath(w, r, tags.Path, true) {
+		return
+	}
 	if err := m.service.SaveTags(r.Context(), tags); err != nil {
 		if errors.Is(err, ErrInvalidPath) {
 			httputil.RespondError(w, http.StatusBadRequest, "track path must point to a regular MP3 file")
@@ -87,6 +94,37 @@ func (m *Module) BatchSaveTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if principal.Role != "admin" {
+		jobID, staging := auth.StagingJobID(req.SourceDir)
+		if !staging || jobID == "" || req.TargetAlbumPath != "" || normalizeStagingPath(req.SourceDir) != jobID+"/converted" {
+			httputil.RespondError(w, http.StatusForbidden, "user imports must originate from their own converted staging directory")
+			return
+		}
+		if !m.authorizePath(w, r, req.SourceDir, true) {
+			return
+		}
+		allowedPaths, err := m.jobOwners.GetJobTrackPaths(r.Context(), jobID)
+		if err != nil {
+			httputil.RespondError(w, http.StatusInternalServerError, "failed to verify staged tracks")
+			return
+		}
+		allowed := make(map[string]bool, len(allowedPaths))
+		for _, path := range allowedPaths {
+			allowed[normalizeStagingPath(path)] = true
+		}
+		for _, track := range req.Tracks {
+			trackJobID, isStaging := auth.StagingJobID(track.Path)
+			if !isStaging || trackJobID != jobID || !allowed[normalizeStagingPath(track.Path)] {
+				httputil.RespondError(w, http.StatusForbidden, "import contains a track outside this job")
+				return
+			}
+		}
+	}
 	res, err := m.service.BatchSaveTags(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
@@ -132,6 +170,9 @@ func (m *Module) GetCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizePath(w, r, relPath, false) {
+		return
+	}
 	cover, err := m.service.GetCover(r.Context(), relPath)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
@@ -262,6 +303,9 @@ func (m *Module) RecognizeAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizePath(w, r, req.Path, false) {
+		return
+	}
 	resp, err := m.service.RecognizeAudio(r.Context(), req.Path)
 	if err != nil {
 		httputil.RespondJSON(w, http.StatusOK, RecognizeAudioResponse{Recognized: false})
@@ -282,6 +326,9 @@ func (m *Module) SearchCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if audioPath != "" && !m.authorizePath(w, r, audioPath, false) {
+		return
+	}
 	resp, err := m.service.SearchCatalog(r.Context(), query, audioPath)
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
@@ -342,6 +389,9 @@ func (m *Module) GetCatalogShazamTrack(w http.ResponseWriter, r *http.Request) {
 	audioPath := httputil.QueryString(r, "audio_path", "")
 	query := httputil.QueryString(r, "query", "")
 
+	if audioPath != "" && !m.authorizePath(w, r, audioPath, false) {
+		return
+	}
 	track, err := m.service.GetCatalogShazamTrack(r.Context(), id, query, audioPath)
 	if err != nil {
 		switch {

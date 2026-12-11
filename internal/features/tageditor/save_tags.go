@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
@@ -87,6 +88,11 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 	if s.organizer == nil {
 		return nil, errors.New("organizer service not configured")
 	}
+	principal, hasPrincipal := auth.PrincipalFromContext(ctx)
+	userImport := hasPrincipal && principal.Role != "admin"
+	if userImport && req.TargetAlbumPath != "" {
+		return nil, errors.New("regular users cannot import into an existing album or use backfill targets")
+	}
 
 	if !s.organizer.HasTrackChanger() {
 		return nil, errors.New("organizer track index not configured")
@@ -145,7 +151,17 @@ func (s *Service) BatchSaveTags(ctx context.Context, req BatchSaveRequest) (*Bat
 	}
 
 	move := s.organizer.MoveAlbum
-	if contextual, ok := s.organizer.(interface {
+	if userImport {
+		noMerge, ok := s.organizer.(interface {
+			MoveAlbumNoMergeContext(context.Context, string, string, string, []id3.TrackTags, string) (*organizer.OrganizerResult, error)
+		})
+		if !ok {
+			return nil, errors.New("safe no-merge import is not available")
+		}
+		move = func(dir, album, artist string, tracks []id3.TrackTags, cover string) (*organizer.OrganizerResult, error) {
+			return noMerge.MoveAlbumNoMergeContext(ctx, dir, album, artist, tracks, cover)
+		}
+	} else if contextual, ok := s.organizer.(interface {
 		MoveAlbumContext(context.Context, string, string, string, []id3.TrackTags, string) (*organizer.OrganizerResult, error)
 	}); ok {
 		move = func(dir, album, artist string, tracks []id3.TrackTags, cover string) (*organizer.OrganizerResult, error) {
