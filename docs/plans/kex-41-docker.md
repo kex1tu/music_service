@@ -33,7 +33,7 @@ Host directories создаются заранее; Compose не создаёт 
 
 KEX-41 не меняет config/auth/session/users/roles/migrations/API/downloader ownership/RBAC. KEX-40 уже интегрирована через PR #69. В Docker используется фактический контракт: для пустой базы до запуска HTTP-сервера выполняется одноразовая команда music-manager bootstrap-admin --email ... с bcrypt ADMIN_PASSWORD_HASH, переданным только в environment bootstrap-контейнера. Hash не хранится в .env.docker и не остаётся в runtime environment. Старые ADMIN_LOGIN / ADMIN_PASSWORD_HASH не используются как runtime-настройки.
 
-Ветка KEX-41 синхронизирована с develop merge-коммитом 1b5d14b041462db843890a5ad6b16ca3905e8661; merge-base PR #70 теперь совпадает с актуальным develop на момент синхронизации. Полный app smoke выполняется отдельным scripts/smoke-docker-app.sh через реальный Compose service: bootstrap, health, React assets/deep links, auth register/login/me, user/admin RBAC, SQLite account/password-hash persistence и session-cookie validation после restart/recreate, SafeFS/FileManager list/rename/delete, staging write, FFmpeg/ffprobe, yt-dlp extractor loading, Deno и SIGTERM. Успешная сборка image сама по себе не закрывает эти критерии; подтверждением служит только новый успешный CI на актуальном PR HEAD.
+PR #70 основан на актуальном develop HEAD `90a3cf50f7892b203e42e1b4a81a8f880c2a4f15` и не отстаёт от него; KEX-40 merge commit `1b5d14b041462db843890a5ad6b16ca3905e8661` находится в ancestry. Полный app smoke выполняется через реальный Compose service: bootstrap, health, React assets/deep links, auth register/login/me, user/admin RBAC, SQLite account/password-hash persistence и session-cookie validation после restart/recreate, SafeFS/FileManager list/rename/delete, staging write, FFmpeg/ffprobe, yt-dlp extractor loading и локальная синтетическая file:// загрузка в staging, проверка cleanup `/yt-dlp-tmp`/`.part`, Deno и SIGTERM при пустой очереди. Внешние provider downloads и остановка активной внешней загрузки этим smoke не заявляются как проверенные. Успешная сборка image сама по себе не закрывает критерии; подтверждением служит успешный обязательный CI на актуальном PR HEAD.
 
 ## CI и fail-closed gate
 
@@ -66,5 +66,10 @@ Docker report добавлен в scripts/ci_gate.py и обязателен д�
 
 - KEX-40: PR #69 merged; Linear KEX-40 — Done.
 - KEX-41: PR #70 сохранён; ветка синхронизирована с develop merge-коммитом 1b5d14b041462db843890a5ad6b16ca3905e8661.
-- До нового CI и runtime smoke на обновлённом HEAD критерии реального запуска приложения остаются pending.
+- Последний полный CI #297 прошёл на кодовом HEAD `00da2189b1724efd2f440c3540c5cf8c8bf7d30a`: https://github.com/kex1tu/music_service/actions/runs/48894295540. Успешны все три Go Race shards, Playwright, static checks, Go tests, API types, Sandbox/SafeFS, production build, Docker image/application smoke и fail-closed aggregate `Verify & build`.
+- Docker smoke: image build 102s; Compose application runtime smoke 43s. Проверены bootstrap/login/register/RBAC, React assets/deep links, SafeFS/FileManager, SQLite и media/staging persistence после restart/recreate, FFmpeg/ffprobe, yt-dlp local file transfer и cleanup temp, SIGTERM.
+- Dockerfile frontend и Node/Go/Debian base images закреплены по SHA-256 manifest digests. Bootstrap hash helper в CI fallback монтирует только необходимые read-only исходники, не весь репозиторий.
+- Read-only review: GitHub review threads отсутствуют; отдельного внешнего review пока нет. Исправлены документационные расхождения по Docker install/network exposure и topology `nl_music`/`server2`.
+- Ограничения: CI не обращается к внешним медиапровайдерам и не использует реальные cookies; provider-specific authentication/download и cancellation активной внешней загрузки не подтверждены. Независимое сравнение двух builds на byte-identical output не проводилось.
+- PR #70 остаётся открытым Draft. Merge, GHCR publication и production deployment не выполнялись; для них требуется отдельное разрешение.
 - Отдельный Dockerfile для тестов не входит в обязательный объём; он не добавляется без измеримого выигрыша.

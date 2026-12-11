@@ -4,7 +4,26 @@ Docker — дополнительный способ запуска Music Servic
 
 Docker Compose не заменяет systemd/manual deployment, не подключён к текущему Manual Deploy workflow, не публикует image в GHCR и не выполняет production deployment.
 
-> **Статус KEX-41 / KEX-40.** KEX-40 интегрирована в develop через PR #69. Docker CI дополнен отдельным runtime smoke, который запускает реальный Compose-сервис и использует фактическую одноразовую команду bootstrap-admin. Он проверяет health, React assets/deep links, регистрацию/вход/RBAC, SQLite и bind mounts после restart/recreate, файловые операции через FileManager и SIGTERM. До успешного нового CI на текущем HEAD эти runtime-критерии остаются непроверенными. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
+> **Runtime acceptance.** Обязательный `Verify & build` запускает настоящий Compose service на изолированных синтетических bind mounts. Smoke проверяет HTTP health, embedded React assets/deep links, bootstrap/register/login/RBAC, SafeFS/FileManager, SQLite и сохранность media/staging после restart/recreate, FFmpeg/ffprobe, Deno, yt-dlp extractor loading и локальную синтетическую `file://` загрузку в staging с очисткой временных файлов. SIGTERM проверяется при пустой очереди загрузок. Smoke не использует production data, реальные cookies или внешних медиапровайдеров: provider-specific authentication/download и отмена активной внешней загрузки остаются отдельной проверкой. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
+
+## Установка Docker Engine и Compose
+
+Поддерживаемая платформа этого Compose deployment — Linux `amd64`. Для Ubuntu/Debian:
+
+1. Настройте официальный Docker APT repository по инструкции для своей ОС: [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) или [Debian](https://docs.docker.com/engine/install/debian/).
+2. Установите Engine, Buildx и Compose v2 plugin:
+
+       sudo apt-get update
+       sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+       sudo systemctl enable --now docker
+
+3. Проверьте установку:
+
+       sudo docker run --rm hello-world
+       docker compose version
+       docker buildx version
+
+Не используйте устаревший Compose v1 (`docker-compose`). Если команды Docker выполняются без `sudo`, помните: членство в группе `docker` фактически предоставляет root-equivalent доступ к хосту. Добавляйте туда только доверенных пользователей. Для других Linux-дистрибутивов используйте соответствующую официальную инструкцию Docker.
 
 ## Архитектура и версии
 
@@ -19,7 +38,7 @@ Docker Compose не заменяет systemd/manual deployment, не подкл�
 
 aria2c не устанавливается: активного вызова torrent transport в текущем коде нет. songrec вызывается только как необязательная интеграция; базовый image его не включает, поэтому Shazam/acoustic recognition недоступен без отдельного расширения runtime. Это не блокирует обычную работу медиатеки и загрузчика.
 
-Сборка рассчитана на linux/amd64. Версии и SHA должны обновляться явно вместе с соответствующими проверками.
+Сборка рассчитана на linux/amd64. Dockerfile frontend, Node, Go и Debian base images закреплены immutable SHA-256 manifest digests; при обновлении версии обновляйте tag и digest вместе и проверяйте сборку.
 
 ## Первоначальная установка
 
@@ -42,9 +61,11 @@ aria2c не устанавливается: активного вызова torr
 
 4. Создайте каталоги данных и staging. Например, если PUID/PGID совпадают с текущим пользователем:
 
-       mkdir -p ./data ./tmp_downloads
+       mkdir -p ./data ./music_library ./tmp_downloads
 
    MUSIC_HOST_DIR может указывать на уже существующую медиатеку. Файлы копировать не нужно. Убедитесь, что выбранный UID/GID имеет необходимые права на чтение, запись, rename и unlink. Не выполняйте рекурсивный chown существующей медиатеки без отдельной проверки.
+
+> **Сетевой доступ.** `APP_PORT=8010` по умолчанию публикует порт на всех host interfaces. Для доступа только с хоста или через reverse proxy задайте `APP_PORT=127.0.0.1:8010`. Docker-published ports могут обходить обычные UFW rules; не полагайтесь только на UFW и не выставляйте HTTP напрямую в интернет. При TLS termination на reverse proxy задайте `SESSION_COOKIE_SECURE=true`.
 
 5. Проверьте конфигурацию и соберите image:
 
@@ -112,7 +133,7 @@ Compose использует create_host_path: false: отсутствующий
        docker compose --env-file .env.docker \
          -f compose.yaml -f compose.cookies.yaml up -d --build
 
-Override подключает файл read-only. Не помещайте cookies в репозиторий или Docker build context.
+Override подключает файл read-only. Файл должен быть читаем контейнерному UID/GID (`PUID:PGID`) и не должен быть world-readable: при совпадающем владельце достаточно `chmod 0400`; при несовпадении назначьте владельца/группу runtime UID/GID и сохраните закрытые права. Не помещайте cookies в репозиторий или Docker build context.
 
 ## Обновление и откат
 
