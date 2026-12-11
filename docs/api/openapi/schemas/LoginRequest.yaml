@@ -1,11 +1,19 @@
 type: object
 required:
-- login
-- password
+  - email
+  - password
 properties:
+  email:
+    type: string
+    format: email
+    example: admin@example.test
   login:
     type: string
-    example: admin
+    deprecated: true
+    description: Совместимый алиас email для старых клиентов входа.
+    example: admin@example.test
   password:
     type: string
-    example: password123
+    format: password
+    minLength: 1
+    writeOnly: true

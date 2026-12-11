@@ -1,8 +1,21 @@
 type: object
+required:
+  - authenticated
 properties:
   login:
     type: string
+    description: Совместимый алиас email.
+    example: admin@example.test
+  email:
+    type: string
+    format: email
+    example: admin@example.test
+  role:
+    type: string
+    enum: [user, admin]
     example: admin
   authenticated:
     type: boolean
     example: true
+  user:
+    $ref: AccountUser.yaml
