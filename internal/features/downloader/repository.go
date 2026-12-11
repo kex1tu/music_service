@@ -91,11 +91,12 @@ func scanJob(scanner interface{ Scan(dest ...any) error }) (*Job, error) {
 	var selection sql.NullString
 	var createdAtRaw, updatedAtRaw any
 	var backfill sql.NullString
+	var ownerUserID sql.NullString
 
 	err := scanner.Scan(
 		&j.ID, &statusStr, &j.Source, &j.URL, &j.Progress, &j.CurrentStep,
 		&j.TotalTracks, &j.CompletedTracks, &j.Error, &j.TargetAlbumPath,
-		&j.IsBackfill, &j.AlbumTitle, &j.ArtistName, &createdAtRaw, &updatedAtRaw, &selection, &backfill, &j.ArtistID,
+		&j.IsBackfill, &j.AlbumTitle, &j.ArtistName, &createdAtRaw, &updatedAtRaw, &selection, &backfill, &j.ArtistID, &ownerUserID,
 	)
 	if err != nil {
 		return nil, err
@@ -105,6 +106,9 @@ func scanJob(scanner interface{ Scan(dest ...any) error }) (*Job, error) {
 		if err := json.Unmarshal([]byte(backfill.String), &j.Backfill); err != nil {
 			j.selectionCorrupt = true
 		}
+	}
+	if ownerUserID.Valid {
+		j.OwnerUserID = ownerUserID.String
 	}
 	j.Status = JobStatus(statusStr)
 	if j.Status == cleanupDelete || j.Status == cleanupRetry {
@@ -132,21 +136,21 @@ const insertJobSQL = `
 	INSERT INTO download_jobs (
 		id, status, source, url, progress, current_step,
 		total_tracks, completed_tracks, error, target_album_path,
-		is_backfill, album_title, artist_name, backfill_selection, artist_id, selection_json, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+		is_backfill, album_title, artist_name, backfill_selection, artist_id, selection_json, owner_user_id, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
 
 const updateJobSQL = `
 	UPDATE download_jobs SET
 		status=?, source=?, url=?, progress=?, current_step=?, total_tracks=?,
 		completed_tracks=?, error=?, target_album_path=?, is_backfill=?, album_title=?,
-		artist_name=?, backfill_selection=?, artist_id=?, selection_json=?, updated_at=CURRENT_TIMESTAMP
+		artist_name=?, backfill_selection=?, artist_id=?, selection_json=?, owner_user_id=?, updated_at=CURRENT_TIMESTAMP
 	WHERE id=?`
 
 const selectJobSQL = `
 	SELECT j.id, j.status, j.source, j.url, j.progress, j.current_step,
 	       j.total_tracks, j.completed_tracks, j.error, j.target_album_path,
 	       j.is_backfill, j.album_title, j.artist_name, j.created_at, j.updated_at,
-	       j.selection_json, j.backfill_selection, j.artist_id
+	       j.selection_json, j.backfill_selection, j.artist_id, j.owner_user_id
 	FROM download_jobs j`
 
 func (r *Repository) CreateJob(ctx context.Context, job *Job) error {
@@ -175,7 +179,8 @@ func (r *Repository) SaveJob(ctx context.Context, job *Job) error {
 		error=excluded.error, target_album_path=excluded.target_album_path,
 		is_backfill=excluded.is_backfill, album_title=excluded.album_title,
 		artist_id=excluded.artist_id, artist_name=excluded.artist_name,
-		backfill_selection=excluded.backfill_selection, selection_json=excluded.selection_json, updated_at=CURRENT_TIMESTAMP`, true)
+		backfill_selection=excluded.backfill_selection, selection_json=excluded.selection_json,
+		owner_user_id=excluded.owner_user_id, updated_at=CURRENT_TIMESTAMP`, true)
 }
 
 // updateProgressSnapshot only updates an existing job that is no longer queued.
@@ -230,7 +235,7 @@ func writeJobSnapshot(ctx context.Context, tx *sql.Tx, snap *Job, query string, 
 	}
 	args := []any{status, snap.Source, snap.URL, snap.Progress, snap.CurrentStep,
 		snap.TotalTracks, snap.CompletedTracks, snap.Error, snap.TargetAlbumPath,
-		snap.IsBackfill, snap.AlbumTitle, snap.ArtistName, backfill, snap.ArtistID, string(selection)}
+		snap.IsBackfill, snap.AlbumTitle, snap.ArtistName, backfill, snap.ArtistID, string(selection), snap.OwnerUserID}
 	if insert {
 		args = append([]any{snap.ID}, args...)
 	} else {

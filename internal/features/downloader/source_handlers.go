@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/mediaexec"
 	"music-manager/internal/db"
@@ -47,7 +48,24 @@ func (m *Module) SwitchTrackVersion(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, 400, "invalid version_policy")
 		return
 	}
-	result, err := m.service.switchJobTrackSource(r.Context(), strings.TrimSpace(req.JobID), trackID, req.TargetURL, req.VersionPolicy)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	jobID := strings.TrimSpace(req.JobID)
+	if principal.Role != "admin" {
+		if jobID == "" {
+			httputil.RespondError(w, http.StatusForbidden, "job_id is required for a user-owned staging track")
+			return
+		}
+		job, exists := m.service.GetJob(jobID)
+		if !exists || job.Snapshot().OwnerUserID != principal.ID {
+			httputil.RespondError(w, http.StatusNotFound, "job not found")
+			return
+		}
+	}
+	result, err := m.service.switchJobTrackSource(r.Context(), jobID, trackID, req.TargetURL, req.VersionPolicy)
 	if err != nil {
 		respondQueueChangeError(w, err)
 		return

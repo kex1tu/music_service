@@ -51,6 +51,7 @@ func generateUUID() string {
 
 // JobOptions содержит дополнительные параметры постановки задачи на загрузку.
 type JobOptions struct {
+	OwnerUserID          string
 	PreflightID          string
 	SelectedTrackIndices []int
 	SkipExisting         bool
@@ -62,7 +63,7 @@ func (s *Service) CreateJobWithOptions(ctx context.Context, rawURL, source strin
 	if err != nil {
 		return nil, err
 	}
-	if existing := s.findExistingSoundCloudJob(job.URL); existing != nil {
+	if existing := s.findExistingSoundCloudJob(job.URL, job.OwnerUserID); existing != nil {
 		return existing, nil
 	}
 	if len(job.SelectedTrackIndices) > 0 {
@@ -105,6 +106,7 @@ func (s *Service) newQueuedJob(rawURL, source string, opts JobOptions) (*Job, er
 	jobID := generateUUID()
 	return &Job{
 		ID:                   jobID,
+		OwnerUserID:          opts.OwnerUserID,
 		Status:               StatusQueued,
 		Source:               source,
 		URL:                  cleanURL,
@@ -155,9 +157,13 @@ func (s *Service) CreateBatchJobs(ctx context.Context, urls []string, source str
 
 // CreateBatchJobsWithCount reports how many tasks were actually added to the queue.
 func (s *Service) CreateBatchJobsWithCount(ctx context.Context, urls []string, source string) ([]*Job, int, error) {
+	return s.CreateBatchJobsWithCountForOwner(ctx, urls, source, "")
+}
+
+func (s *Service) CreateBatchJobsWithCountForOwner(ctx context.Context, urls []string, source, ownerID string) ([]*Job, int, error) {
 	created := make([]*Job, 0, len(urls))
 	for _, rawURL := range urls {
-		job, err := s.newQueuedJob(rawURL, source, JobOptions{})
+		job, err := s.newQueuedJob(rawURL, source, JobOptions{OwnerUserID: ownerID})
 		if err != nil {
 			return nil, 0, err
 		}
@@ -186,7 +192,7 @@ func soundCloudJobKey(raw string) string {
 	return "soundcloud.com" + path
 }
 
-func (s *Service) findExistingSoundCloudJob(rawURL string) *Job {
+func (s *Service) findExistingSoundCloudJob(rawURL, ownerID string) *Job {
 	key := soundCloudJobKey(rawURL)
 	if key == "" {
 		return nil
@@ -196,7 +202,7 @@ func (s *Service) findExistingSoundCloudJob(rawURL string) *Job {
 	var found *Job
 	for _, job := range s.jobs {
 		snap := job.Snapshot()
-		if !snap.IsBackfill && !snap.IsRedownload && soundCloudJobKey(snap.URL) == key &&
+		if snap.OwnerUserID == ownerID && !snap.IsBackfill && !snap.IsRedownload && soundCloudJobKey(snap.URL) == key &&
 			(found == nil || snap.CreatedAt < found.Snapshot().CreatedAt) {
 			found = job
 		}
@@ -222,6 +228,7 @@ func (s *Service) enqueueUniqueSoundCloudJobs(ctx context.Context, jobs []*Job) 
 		if key == "" {
 			continue
 		}
+		key = snap.OwnerUserID + "\x00" + key
 		if previous := byURL[key]; previous == nil || snap.CreatedAt < previous.Snapshot().CreatedAt {
 			byURL[key] = existing
 		}
@@ -231,6 +238,7 @@ func (s *Service) enqueueUniqueSoundCloudJobs(ctx context.Context, jobs []*Job) 
 	for _, job := range jobs {
 		key := soundCloudJobKey(job.URL)
 		if key != "" {
+			key = job.OwnerUserID + "\x00" + key
 			if existing := byURL[key]; existing != nil {
 				result = append(result, existing)
 				continue
@@ -601,6 +609,30 @@ func (s *Service) GetJob(id string) (*Job, bool) {
 	return job, true
 }
 
+// GetJobOwner returns the immutable owner of a queued or persisted job.
+func (s *Service) GetJobOwner(ctx context.Context, id string) (string, bool, error) {
+	job, ok := s.GetJob(id)
+	if !ok {
+		return "", false, nil
+	}
+	return job.Snapshot().OwnerUserID, true, nil
+}
+
+func (s *Service) GetJobTrackPaths(ctx context.Context, id string) ([]string, error) {
+	job, ok := s.GetJob(id)
+	if !ok {
+		return nil, nil
+	}
+	snap := job.Snapshot()
+	paths := make([]string, 0, len(snap.Tracks))
+	for _, track := range snap.Tracks {
+		if track.ConvertedPath != nil && *track.ConvertedPath != "" {
+			paths = append(paths, *track.ConvertedPath)
+		}
+	}
+	return paths, nil
+}
+
 // GetAllJobs возвращает снимок всех задач из памяти.
 func (s *Service) GetAllJobs() []*Job {
 	s.jobsMu.RLock()
@@ -648,6 +680,17 @@ func (s *Service) GetSortedJobSnapshots() []*Job {
 	return snapshots
 }
 
+func (s *Service) GetSortedJobSnapshotsForOwner(ownerID string) []*Job {
+	all := s.GetSortedJobSnapshots()
+	filtered := make([]*Job, 0, len(all))
+	for _, job := range all {
+		if job.OwnerUserID == ownerID {
+			filtered = append(filtered, job)
+		}
+	}
+	return filtered
+}
+
 // GetSummary рассчитывает сводку очереди задач.
 func (s *Service) GetSummary() QueueSummaryResponse {
 	all := s.GetAllJobs()
@@ -678,6 +721,33 @@ func (s *Service) GetSummary() QueueSummaryResponse {
 	}
 	summary.IsPaused = s.IsQueuePaused()
 
+	return summary
+}
+
+func (s *Service) GetSummaryForOwner(ownerID string) QueueSummaryResponse {
+	jobs := s.GetSortedJobSnapshotsForOwner(ownerID)
+	var summary QueueSummaryResponse
+	totalProgress := 0.0
+	for _, job := range jobs {
+		switch job.Status {
+		case StatusQueued:
+			summary.QueuedJobs++
+		case StatusResolving, StatusDownloading, StatusConverting, StatusTagging:
+			summary.ActiveJobs++
+		case StatusReady, StatusPartialReady:
+			summary.CompletedJobs++
+		case StatusError:
+			summary.ErrorJobs++
+		}
+		summary.TotalTracks += job.TotalTracks
+		summary.CompletedTracks += job.CompletedTracks
+		totalProgress += job.Progress
+	}
+	if len(jobs) > 0 {
+		summary.OverallProgress = totalProgress / float64(len(jobs))
+	}
+	// Queue pause is global and deliberately not exposed to regular users.
+	summary.IsPaused = false
 	return summary
 }
 
