@@ -200,7 +200,7 @@ describe('shared/api client', () => {
     })
     expect(onUnauthorized).toHaveBeenCalledTimes(1)
 
-    const loginRes = await authApi.login({ login: 'admin', password: 'wrong' })
+    const loginRes = await authApi.login({ email: 'admin@example.test', password: 'wrong' })
     expect(loginRes).toEqual({
       ok: false,
       error: { kind: 'unauthorized', status: 401, message: 'invalid credentials' },
@@ -309,7 +309,7 @@ describe('shared/api client', () => {
 
     expect(await authApi.me()).toEqual({
       ok: true,
-      data: { authenticated: false, login: '' },
+      data: { authenticated: false, login: '', email: '', role: '' },
     })
     expect(await authApi.me()).toEqual({
       ok: false,
@@ -319,7 +319,7 @@ describe('shared/api client', () => {
         contentType: 'application/json',
       },
     })
-    expect(await authApi.login({ login: 'admin', password: 'secret' })).toEqual({
+    expect(await authApi.login({ email: 'admin@example.test', password: 'secret' })).toEqual({
       ok: true,
       data: { success: true, message: 'Авторизация успешна' },
     })

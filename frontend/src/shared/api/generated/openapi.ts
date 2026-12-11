@@ -15448,11 +15448,20 @@ export interface components {
             user?: components["schemas"]["AccountUser"];
         };
         AuthMeResponse: {
-            /** @example admin@example.test */
+            /**
+             * @description Совместимый алиас email.
+             * @example admin@example.test
+             */
             login?: string;
-            /** @example admin@example.test */
+            /**
+             * Format: email
+             * @example admin@example.test
+             */
             email?: string;
-            /** @enum {string} */
+            /**
+             * @example admin
+             * @enum {string}
+             */
             role?: "user" | "admin";
             /** @example true */
             authenticated: boolean;

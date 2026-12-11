@@ -762,6 +762,7 @@ func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
 
 func checkBatchIndexRecovery(t *testing.T, trigger string) {
 	env := testkit.NewEnv(t)
+	env.SetAuthUser("admin")
 	ctx := context.Background()
 	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
 	org := organizer.NewService(env.MusicSandbox, env.TmpSandbox)

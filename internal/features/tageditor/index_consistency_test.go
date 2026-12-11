@@ -212,6 +212,7 @@ func TestTagEditorMissingIndexPreservesFiles(t *testing.T) {
 	for _, editorIndex := range []bool{false, true} {
 		t.Run(fmt.Sprint(editorIndex), func(t *testing.T) {
 			env := testkit.NewEnv(t)
+			env.SetAuthUser("admin")
 			full := env.CreateDummyMP3("song.mp3", "Original", "Artist", "Album")
 			before, err := os.ReadFile(full)
 			if err != nil {
