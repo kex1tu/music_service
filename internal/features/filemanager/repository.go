@@ -25,7 +25,6 @@ type Repository interface {
 	GetAlbumCoverPath(ctx context.Context, folderPath string) (string, error)
 	UpdateAlbumCoverStatus(ctx context.Context, folderPath, coverPath, coverMime string) error
 	GetTrackDetailsForRedownload(ctx context.Context, relPath string) (artist, title, album, deezerID, pinnedURL string, duration int, albumDeezerID string, err error)
-	GetAlbumDetailsForRedownload(ctx context.Context, dirRelPath string) (artist, album, deezerID string, err error)
 }
 
 // SQLiteRepository реализует Repository поверх базы SQLite.
@@ -260,37 +259,5 @@ func (r *SQLiteRepository) GetTrackDetailsForRedownload(ctx context.Context, rel
 	row := r.db.QueryRowContext(ctx, query, cleanRel, relPath)
 	err = row.Scan(&artist, &title, &album, &deezerID, &pinnedURL, &dur, &albumDeezerID)
 	duration = int(dur)
-	return
-}
-
-// GetAlbumDetailsForRedownload извлекает метаданные и deezer_id альбома по пути к его директории.
-func (r *SQLiteRepository) GetAlbumDetailsForRedownload(ctx context.Context, dirRelPath string) (artist, album, deezerID string, err error) {
-	cleanRel := filepath.ToSlash(filepath.Clean(dirRelPath))
-	// 1. Попытка прямого сопоставления по folder_path альбома
-	query := `
-	SELECT COALESCE(ar.name, al.album_artist, ''), COALESCE(al.title, ''), COALESCE(al.deezer_id, '')
-	FROM albums al
-	JOIN artists ar ON al.artist_id = ar.id
-	WHERE al.folder_path = ? OR al.folder_path = ?
-	LIMIT 1;
-	`
-	row := r.db.QueryRowContext(ctx, query, cleanRel, dirRelPath)
-	err = row.Scan(&artist, &album, &deezerID)
-	if err == nil && (artist != "" || album != "") {
-		return artist, album, deezerID, nil
-	}
-
-	// 2. Фоллбэк: поиск трека внутри этой папки
-	prefix := cleanRel + "/%"
-	query2 := `
-	SELECT COALESCE(ar.name, ''), COALESCE(al.title, ''), COALESCE(al.deezer_id, '')
-	FROM tracks t
-	JOIN albums al ON t.album_id = al.id
-	JOIN artists ar ON t.artist_id = ar.id
-	WHERE t.file_path LIKE ?
-	LIMIT 1;
-	`
-	row2 := r.db.QueryRowContext(ctx, query2, prefix)
-	err = row2.Scan(&artist, &album, &deezerID)
 	return
 }
