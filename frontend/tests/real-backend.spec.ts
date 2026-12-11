@@ -349,17 +349,17 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
 
     const ownStagingPath = 'tmp_downloads/job-user-a/converted/1.mp3'
     const otherStagingPath = 'tmp_downloads/job-user-b/converted/1.mp3'
-    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
-    expect((await userBContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
-    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(app.first)}`)).status()).toBe(200)
+    expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
+    expect((await userBContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
+    expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(app.first)}`)).status()).toBe(200)
     expect((await userAContext.request.get(`${app.url}/tags?path=${encodeURIComponent(app.first)}`)).status()).toBe(200)
     expect((await userAContext.request.post(`${app.url}/tags`, { data: { path: app.first, title: 'Injected by user' } })).status()).toBe(403)
-    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
     expect((await userAContext.request.get(`${app.url}/tags?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
     expect((await userAContext.request.get(`${app.url}/tags/cover?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
     expect((await userAContext.request.get(`${app.url}/downloads/job-user-b`)).status()).toBe(404)
-    expect((await userAContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
-    expect((await adminContext.request.get(`${app.url}/files/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
+    expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
+    expect((await adminContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
 
     const publishedAudioBefore = await app.file(app.first)
     const publishedCoverBefore = await app.file(`${app.folder}/cover.jpg`)
