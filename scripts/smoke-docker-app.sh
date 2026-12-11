@@ -132,8 +132,8 @@ PY
 wait_healthy
 
 # Exercise yt-dlp and Deno in the actual Compose runtime without external URLs.
-compose exec -T music-service yt-dlp --ignore-config --list-extractors > "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
-grep -Fxq "Generic" "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
+compose exec -T -e TMPDIR=/yt-dlp-tmp music-service yt-dlp --ignore-config --list-extractors > "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
+grep -Fxq "generic" "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
 deno_output="$(compose exec -T music-service deno eval 'console.log("KEX41_DENO_OK")')"
 grep -Fq "KEX41_DENO_OK" <<<"$deno_output"
 printf 'PASS yt-dlp extractor loading and Deno runtime\n'
@@ -215,6 +215,7 @@ curl -fsS -b "$ADMIN_COOKIE_JAR" -X POST \
   -H 'Content-Type: application/json' \
   --data '{"oldPath":"kex41-smoke-original.mp3","newPath":"kex41-smoke-renamed.mp3"}' \
   "$BASE_URL/api/files/rename" -o "$SMOKE_TMP_DIR/rename.json"
+assert_json_field "$SMOKE_TMP_DIR/rename.json" success true
 test ! -e "$SMOKE_TMP_DIR/music/kex41-smoke-original.mp3"
 test -s "$SMOKE_TMP_DIR/music/kex41-smoke-renamed.mp3"
 
