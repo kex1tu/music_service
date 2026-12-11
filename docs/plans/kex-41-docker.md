@@ -65,9 +65,10 @@ Docker report добавлен в scripts/ci_gate.py и обязателен д�
 ## Актуализация 2026-12-12
 
 - KEX-40: PR #69 merged; Linear KEX-40 — Done.
-- KEX-41: PR #70 сохранён; ветка синхронизирована с develop merge-коммитом 1b5d14b041462db843890a5ad6b16ca3905e8661.
-- Последний полный CI #297 прошёл на кодовом HEAD `00da2189b1724efd2f440c3540c5cf8c8bf7d30a`: https://github.com/kex1tu/music_service/actions/runs/48894295540. Успешны все три Go Race shards, Playwright, static checks, Go tests, API types, Sandbox/SafeFS, production build, Docker image/application smoke и fail-closed aggregate `Verify & build`.
-- Docker smoke: image build 102s; Compose application runtime smoke 43s. Проверены bootstrap/login/register/RBAC, React assets/deep links, SafeFS/FileManager, SQLite и media/staging persistence после restart/recreate, FFmpeg/ffprobe, yt-dlp local file transfer и cleanup temp, SIGTERM.
+- KEX-41: PR #70 остаётся Draft; ветка основана на актуальном develop HEAD `90a3cf50f7892b203e42e1b4a81a8f880c2a4f15` и не отстаёт от него. KEX-40 PR #69 merge commit `1b5d14b041462db843890a5ad6b16ca3905e8661` находится в ancestry.
+- CI #297 прошёл на кодовом HEAD `00da2189b1724efd2f440c3540c5cf8c8bf7d30a`: https://github.com/kex1tu/music_service/actions/runs/48894295540. Успешны все три Go Race shards, Playwright, static checks, Go tests, API types, Sandbox/SafeFS, production build, Docker image/application smoke и fail-closed aggregate `Verify & build`.
+- Последующий полный CI #298 прошёл на PR HEAD `3cece678c32534994718c63953f0f7944e66f69f` после обновления операционной документации: https://github.com/kex1tu/music_service/actions/runs/48896000807. Повторно успешны Docker image build, runtime smoke и все aggregate inputs.
+- Docker smoke в CI #297: image build 102s; Compose application runtime smoke 43s. В CI #298: image build 268s; runtime smoke 38s; image size 283.6 MiB. Проверены bootstrap/login/register/RBAC, React assets/deep links, SafeFS/FileManager, SQLite и media/staging persistence после restart/recreate, FFmpeg/ffprobe, yt-dlp local file transfer и cleanup temp, SIGTERM.
 - Dockerfile frontend и Node/Go/Debian base images закреплены по SHA-256 manifest digests. Bootstrap hash helper в CI fallback монтирует только необходимые read-only исходники, не весь репозиторий.
 - Read-only review: GitHub review threads отсутствуют; отдельного внешнего review пока нет. Исправлены документационные расхождения по Docker install/network exposure и topology `nl_music`/`server2`.
 - Ограничения: CI не обращается к внешним медиапровайдерам и не использует реальные cookies; provider-specific authentication/download и cancellation активной внешней загрузки не подтверждены. Независимое сравнение двух builds на byte-identical output не проводилось.

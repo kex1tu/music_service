@@ -11,6 +11,9 @@ Docker Compose не заменяет systemd/manual deployment, не подкл�
 Поддерживаемая платформа этого Compose deployment — Linux `amd64`. Для Ubuntu/Debian:
 
 1. Настройте официальный Docker APT repository по инструкции для своей ОС: [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) или [Debian](https://docs.docker.com/engine/install/debian/).
+
+   Если на хосте уже установлены `docker.io`, `containerd`, `runc` или legacy `docker-compose`, сначала сверьтесь с официальным списком конфликтующих пакетов. Не удаляйте пакеты на существующем сервере вслепую.
+
 2. Установите Engine, Buildx и Compose v2 plugin:
 
        sudo apt-get update
@@ -65,7 +68,7 @@ aria2c не устанавливается: активного вызова torr
 
    MUSIC_HOST_DIR может указывать на уже существующую медиатеку. Файлы копировать не нужно. Убедитесь, что выбранный UID/GID имеет необходимые права на чтение, запись, rename и unlink. Не выполняйте рекурсивный chown существующей медиатеки без отдельной проверки.
 
-> **Сетевой доступ.** `APP_PORT=8010` по умолчанию публикует порт на всех host interfaces. Для доступа только с хоста или через reverse proxy задайте `APP_PORT=127.0.0.1:8010`. Docker-published ports могут обходить обычные UFW rules; не полагайтесь только на UFW и не выставляйте HTTP напрямую в интернет. При TLS termination на reverse proxy задайте `SESSION_COOKIE_SECURE=true`.
+   > **Сетевой доступ.** `APP_PORT=8010` по умолчанию публикует порт на всех host interfaces. Для доступа только с хоста или через reverse proxy задайте `APP_PORT=127.0.0.1:8010`. Docker-published ports могут обходить обычные UFW rules; не полагайтесь только на UFW и не выставляйте HTTP напрямую в интернет. При TLS termination на reverse proxy задайте `SESSION_COOKIE_SECURE=true`.
 
 5. Проверьте конфигурацию и соберите image:
 
@@ -77,6 +80,20 @@ aria2c не устанавливается: активного вызова torr
        read -r -s -p "Admin password: " ADMIN_PASSWORD
        printf '\n'
        ADMIN_PASSWORD_HASH="$(printf '%s' "$ADMIN_PASSWORD" | go run ./cmd/passwordhash)"
+
+    Если на хосте нет Go 1.26.0, вместо команды выше используйте одноразовый Go-контейнер. Он монтирует только необходимые исходники read-only и не получает доступ к `.env.docker`, cookies, базе или медиатеке:
+
+       ADMIN_PASSWORD_HASH="$(
+         printf '%s' "$ADMIN_PASSWORD" | docker run --rm -i \
+           -e GOFLAGS=-mod=readonly \
+           -v "$PWD/go.mod:/src/go.mod:ro" \
+           -v "$PWD/go.sum:/src/go.sum:ro" \
+           -v "$PWD/cmd/passwordhash:/src/cmd/passwordhash:ro" \
+           -v "$PWD/internal/core/auth:/src/internal/core/auth:ro" \
+           -w /src \
+           golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c \
+           go run ./cmd/passwordhash
+       )"
        unset ADMIN_PASSWORD
        export ADMIN_PASSWORD_HASH
 
