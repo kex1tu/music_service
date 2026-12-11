@@ -196,12 +196,29 @@ func (s *Service) writeBatchCover(relative string, data []byte) error {
 	if _, err := safefs.Stat(filepath.Dir(path)); err != nil {
 		return err
 	}
+
+	// Preserve the existing sidecar's access mode. New media-library covers
+	// use the same 0644 mode as the organizer's existing cover writers.
+	perm := os.FileMode(0644)
+	if info, statErr := safefs.Lstat(path); statErr == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("cover destination is not a regular file")
+		}
+		perm = info.Mode().Perm()
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
+
 	f, err := safefs.CreateTemp(filepath.Dir(path), ".cover-write-*.tmp")
 	if err != nil {
 		return err
 	}
 	defer safefs.Remove(f.Name())
 	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
 		f.Close()
 		return err
 	}

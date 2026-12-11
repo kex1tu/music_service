@@ -489,3 +489,52 @@ func TestBatchEditTags_RemoveCoverPreservesLiveMetadataAndUnselectedMedia(t *tes
 		t.Fatalf("lyrics changed: %v", err)
 	}
 }
+
+
+func TestBatchEditTags_CoverSidecarPermissions(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	first := "Album/01.mp3"
+	second := "Album/02.mp3"
+	firstAbs := env.CreateDummyMP3(first, "First", "Artist", "Album")
+	env.CreateDummyMP3(second, "Second", "Artist", "Album")
+	if n, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox).ScanAll(t.Context()); err != nil || n != 2 {
+		t.Fatalf("initial scan: count=%d err=%v", n, err)
+	}
+
+	firstSidecar := filepath.Join(filepath.Dir(firstAbs), "01.jpg")
+	if err := safefs.WriteFile(firstSidecar, testCover(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.Chmod(firstSidecar, 0640); err != nil {
+		t.Fatal(err)
+	}
+
+	request := tageditor.BatchEditRequest{
+		Tracks: []id3.TrackTags{
+			{Path: first, Title: "First", Artist: "Artist", Album: "Album"},
+			{Path: second, Title: "Second", Artist: "Artist", Album: "Album"},
+		},
+		Cover: &tageditor.BatchEditCover{
+			Scope:  "tracks",
+			Base64: base64.StdEncoding.EncodeToString(testCover(t)),
+		},
+	}
+	response := env.PostJSON("/tags/batch-edit", request)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("cover update expected 200, got %d: %s", response.StatusCode, env.ReadBody(response))
+	}
+	response.Body.Close()
+
+	for path, want := range map[string]os.FileMode{
+		firstSidecar: 0640, // replacement preserves the existing access mode
+		filepath.Join(filepath.Dir(firstAbs), "02.jpg"): 0644, // new sidecar matches organizer defaults
+	} {
+		info, err := safefs.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s mode = %04o, want %04o", path, got, want)
+		}
+	}
+}
