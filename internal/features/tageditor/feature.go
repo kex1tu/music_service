@@ -106,7 +106,7 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/", m.GetTags)
 		r.Post("/", m.SaveTags)
 		r.Post("/batch", m.BatchSaveTags)
-		r.Post("/batch-edit", m.BatchEditTags)
+		r.With(auth.RequireRole("admin")).Post("/batch-edit", m.BatchEditTags)
 		r.Put("/batch", m.BatchSaveTags)
 		r.Post("/recognize-audio", m.RecognizeAudio)
 		r.Get("/cover", m.GetCover)

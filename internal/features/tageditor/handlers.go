@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	"music-manager/internal/core/auth"
-	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
