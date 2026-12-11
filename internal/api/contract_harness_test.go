@@ -48,6 +48,7 @@ type contractEnv struct {
 	itunesClient      *resolver.ITunesClient
 	scSearcher        *resolver.SoundCloudSetSearcher
 	adminCookie       *http.Cookie
+	accounts          *accounts.Repository
 }
 
 func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEnv {
@@ -100,6 +101,10 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
+	accountRepo := accounts.NewRepository(database.Conn())
+	if _, err := accountRepo.BootstrapAdmin(context.Background(), "admin@example.test", pwHash); err != nil {
+		t.Fatalf("bootstrap contract admin: %v", err)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -157,6 +162,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		RedirectURI:     cfg.MusicBrainzRedirectURI,
 	})
 	tagEditorMod := featureTagEditor.NewModule(tagEditorSvc)
+	tagEditorMod.SetJobOwnerLookup(downloaderSvc)
 
 	censorshipAudit, err := featureAudit.NewCensorshipAudit(database.Conn(), musicSb, nil, 0)
 	if err != nil {
@@ -197,6 +203,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		RedownloadOrganizer: organizerSvc,
 	})
 	fileManagerMod := featureFileManager.NewModule(fileManagerSvc)
+	fileManagerMod.SetJobOwnerLookup(downloaderSvc)
 
 	discogAgg := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
 	radarEngine := radar.NewService(database, discogAgg, cfg)
@@ -207,7 +214,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 	})
 	radarMod := featureRadar.NewModule(radarSvc)
 
-	authHandler := handlers.NewAuthHandler(cfg)
+	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
 	tagHandler := handlers.NewTagHandler(musicSb, tmpSb, organizerSvc, deezerClient, sourceResolver.Enricher())
 	tagHandler.SetDB(database)
 	tagHandler.SetConfig(cfg)
@@ -219,6 +226,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 	router := NewRouter(RouterParams{
 		Config:            cfg,
 		AuthHandler:       authHandler,
+		Users:             accountRepo,
 		DownloaderModule:  downloaderMod,
 		AuditModule:       auditMod,
 		TagEditorModule:   tagEditorMod,
@@ -251,6 +259,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		ytMusicClient:  ytMusicClient,
 		itunesClient:   itunesClient,
 		scSearcher:     scSearcher,
+		accounts:       accountRepo,
 	}
 	env.adminCookie = env.loginAdmin(t)
 	return env
@@ -258,7 +267,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 
 func (e *contractEnv) loginAdmin(t *testing.T) *http.Cookie {
 	t.Helper()
-	payload, _ := json.Marshal(map[string]string{"login": "admin", "password": "contract_pass"})
+	payload, _ := json.Marshal(map[string]string{"email": "admin@example.test", "password": "contract_pass"})
 	resp, err := http.Post(e.server.URL+"/api/auth/login", "application/json", bytes.NewReader(payload))
 	if err != nil {
 		t.Fatalf("login failed: %v", err)
