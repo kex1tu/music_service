@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ffmpeg-cache"
           curl --fail --location --silent --show-error --retry 1 --retry-all-errors --connect-timeout 20 --max-time 600 "$ARCHIVE_URL" --output "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz"
-          printf '%s  %s\\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
 
       - name: Verify source archive
         shell: bash
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz"
-          printf '%s  %s\\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
 
       - name: Upload archive as workflow artifact
         uses: actions/upload-artifact@v6
@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz"
-          printf '%s  %s\\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-cache/ffmpeg.tar.xz" | sha256sum --check
           echo "Warm cache hit: ${{ steps.cache.outputs.cache-hit }}"
 
   artifact-consumer:
@@ -92,4 +92,4 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$RUNNER_TEMP/ffmpeg-artifact/ffmpeg.tar.xz"
-          printf '%s  %s\\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-artifact/ffmpeg.tar.xz" | sha256sum --check
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/ffmpeg-artifact/ffmpeg.tar.xz" | sha256sum --check
