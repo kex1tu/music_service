@@ -79,3 +79,22 @@ func TestLoginUsesEmailAndRateLimitsFailures(t *testing.T) {
 	handler.Login(rec, req)
 	if rec.Code != http.StatusTooManyRequests { t.Fatalf("rate limit status=%d body=%s", rec.Code, rec.Body.String()) }
 }
+
+func TestRegisterRejectsOversizedRequestBody(t *testing.T) {
+	handler, repo, _ := newAuthTestHandler(t)
+	body := `{"email":"large@example.com","password":"a-long-enough-password","padding":"` + strings.Repeat("x", 8<<10) + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/register", strings.NewReader(body))
+	req.RemoteAddr = "192.0.2.13:1234"
+	rec := httptest.NewRecorder()
+	handler.Register(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("oversized registration status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	stored, _, err := repo.FindByEmail(req.Context(), "large@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored != nil {
+		t.Fatal("oversized request created an account")
+	}
+}
