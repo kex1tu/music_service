@@ -56,6 +56,7 @@ export type RealApp = {
   file: (name: string) => Promise<Buffer>
   restart: () => Promise<void>
   seedStaging: () => Promise<void>
+  seedOwnedStaging: (ownerID: string, jobID: string) => Promise<void>
   seedQueue: () => Promise<void>
   seedRedownload: (staleHash?: boolean) => Promise<void>
   databaseState: () => Promise<{ tracks: string[]; ready_jobs: number; jobs: Record<string, string>; genres: Record<string, string[]> }>
@@ -154,6 +155,19 @@ export const test = base.extend<{ app: RealApp }>({
           await writeFile(join(converted, '1.lrc'), '[00:01.00]Staged lyric\n')
           await writeFile(join(converted, '2.lrc'), '[00:02.00]Second staged lyric\n')
           await execFileAsync(seedBinary, ['seed', database], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
+          await start()
+        },
+        seedOwnedStaging: async (ownerID: string, jobID: string) => {
+          await stop()
+          const converted = join(staging, jobID, 'converted')
+          await mkdir(converted, { recursive: true })
+          await writeFile(join(converted, '1.mp3'), syntheticMP3('Song', 1))
+          await writeFile(join(converted, '1.jpg'), Buffer.from('staged-sidecar'))
+          const publishedCover = join(music, folder, 'cover.jpg')
+          const publishedSidecar = join(music, folder, '01. Song.jpg')
+          try { await readFile(publishedCover) } catch { await writeFile(publishedCover, Buffer.from('published-cover')) }
+          try { await readFile(publishedSidecar) } catch { await writeFile(publishedSidecar, Buffer.from('published-sidecar')) }
+          await execFileAsync(seedBinary, ['seed-owned', database, ownerID, jobID], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
           await start()
         },
       })
