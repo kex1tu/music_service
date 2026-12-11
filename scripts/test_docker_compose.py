@@ -37,10 +37,17 @@ def validate_config(config):
         "MUSIC_DIR": "/music",
         "TMP_DIR": "/tmp_downloads",
         "YTDLP_COOKIES_PATH": "/run/secrets/yt-dlp-cookies.txt",
+        "YTDLP_TMP_DIR": "/yt-dlp-tmp",
     }
     for key, expected in expected_env.items():
         if str(env.get(key, "")) != expected:
             raise ValueError(f"environment {key} must be {expected!r}")
+
+    tmpfs = service.get("tmpfs", [])
+    if not any(str(entry).startswith("/tmp:") and "noexec" in str(entry) for entry in tmpfs):
+        raise ValueError("/tmp must remain a noexec tmpfs")
+    if not any(str(entry).startswith("/yt-dlp-tmp:") and "exec" in str(entry) and "noexec" not in str(entry) for entry in tmpfs):
+        raise ValueError("yt-dlp requires a dedicated executable tmpfs")
 
     ports = service.get("ports", [])
     if not any(str(port.get("published")) == "8010" and int(port.get("target", 0)) == 8010
@@ -77,12 +84,14 @@ class ComposeConfigTests(unittest.TestCase):
                         "DATABASE_PATH": "/data/library.db", "MUSIC_DIR": "/music",
                         "TMP_DIR": "/tmp_downloads",
                         "YTDLP_COOKIES_PATH": "/run/secrets/yt-dlp-cookies.txt",
+                        "YTDLP_TMP_DIR": "/yt-dlp-tmp",
                     },
                     "ports": [{"published": "8010", "target": 8010}],
                     "volumes": [
                         {"type": "bind", "target": target, "bind": {"create_host_path": False}}
                         for target in ("/data", "/music", "/tmp_downloads")
                     ],
+                    "tmpfs": ["/tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777", "/yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777"],
                     "build": {"args": {"APP_UID": "10001", "APP_GID": "10001"}},
                 }
             }
