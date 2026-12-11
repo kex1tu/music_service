@@ -37,7 +37,7 @@
 - User import принимает только собственный READY/PARTIAL_READY job и только его converted tracks.
 - При совпадении имени или содержимого импорт не перезаписывает существующие аудио, теги, обложки и sidecars.
 - Все HTTP aliases защищены одинаково; OpenAPI отражает реальные методы и ответы.
-- Go tests, race, frontend build/typecheck, Playwright real-backend и `verify.sh full` проходят без пропуска обязательных suites.
+- Go tests, race, frontend build/typecheck, React/Vite Playwright с mocked API и `verify.sh full` проходят без пропуска обязательных suites. Playwright не поднимает production Go server; backend ownership/RBAC/SQLite проверяются Go integration tests.
 
 ## Ограничения интеграции
 
