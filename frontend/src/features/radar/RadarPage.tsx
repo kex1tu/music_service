@@ -254,6 +254,7 @@ function Artists({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
   </>
 }
 function RadarContent() {
+  const { isAdmin } = useSignedIn()
   const [tab, setTab] = useState<'feed' | 'artists'>('feed')
   const writes = useRadarWrites()
   const progress = useRadarProgress(true)
@@ -263,9 +264,9 @@ function RadarContent() {
     <div className="section-heading"><h1>Радар</h1><p>Новые релизы артистов медиатеки</p></div>
     <div className="radar-toolbar">
       <p>Непрочитанные: <strong>{unread.data?.unread ?? '—'}</strong></p>
-      <Button variant="primary" disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running}
-        onClick={() => void feedback.run(() => writes.scan(), 'Сканирование запущено')}>Сканировать всех</Button>
-      {progress.data?.is_running && <Button disabled={writes.busy} onClick={() => void feedback.run(writes.cancel, 'Запрошена отмена сканирования')}>Отменить сканирование</Button>}
+      {isAdmin && <Button variant="primary" disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running}
+        onClick={() => void feedback.run(() => writes.scan(), 'Сканирование запущено')}>Сканировать всех</Button>}
+      {isAdmin && progress.data?.is_running && <Button disabled={writes.busy} onClick={() => void feedback.run(writes.cancel, 'Запрошена отмена сканирования')}>Отменить сканирование</Button>}
       </div>
     <QueryNotice pending={false} error={unread.error} retry={() => void unread.refetch()} />
     <QueryNotice pending={progress.isPending} error={progress.error} retry={() => void progress.refetch()} />
@@ -276,13 +277,14 @@ function RadarContent() {
     </div>}
     {feedback.message}
     <div className="radar-actions"><Button aria-pressed={tab === 'feed'} onClick={() => setTab('feed')}>Новые релизы</Button><Button aria-pressed={tab === 'artists'} onClick={() => setTab('artists')}>Артисты</Button></div>
-    {tab === 'feed' ? <Feed writes={writes} /> : <Artists writes={writes} />}
+    {tab === 'feed' ? <Feed writes={writes} isAdmin={isAdmin} /> : <Artists writes={writes} isAdmin={isAdmin} />}
   </section>
 }
 export function RadarPage() {
   return <RequireSession title="Радар"><RadarContent /></RequireSession>
 }
 function ReleaseContent() {
+  const { isAdmin } = useSignedIn()
   const id = validReleaseId(useParams().id)
   const writes = useRadarWrites()
   const query = useQuery({
@@ -297,7 +299,7 @@ function ReleaseContent() {
     {id === null ? <p role="alert">Некорректный ID релиза</p> : <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />}
     {release && <>
       <div className="radar-detail"><Cover release={release}/><div><h2>{release.artist_name}</h2><p>{release.release_date || release.year || 'Дата неизвестна'}</p><p>{statuses[release.status]} · {release.track_count} треков по данным каталога</p></div></div>
-      <ReleaseActions release={release} writes={writes} allowRestore />
+      <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} allowRestore />
       <h2>Треклист</h2>
       {release.tracklist_status === 'available' && release.tracks?.length > 0
         ? <ol className="radar-tracklist">{release.tracks.map((track) => <li key={track.disc_number + ':' + track.track_number}>
