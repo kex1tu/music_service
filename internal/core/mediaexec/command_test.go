@@ -19,6 +19,9 @@ func TestYTDLPPostprocessHelper(t *testing.T) {
 	if os.Getenv("MUSIC_MEDIAEXEC_HELPER") != "1" {
 		return
 	}
+	if want := os.Getenv("MUSIC_MEDIAEXEC_EXPECT_TMPDIR"); want != "" && os.Getenv("TMPDIR") != want {
+		t.Fatalf("TMPDIR = %q, want %q", os.Getenv("TMPDIR"), want)
+	}
 	var output string
 	for i, arg := range os.Args {
 		if arg == "-o" || arg == "--output" {
@@ -56,6 +59,10 @@ func TestYTDLPPostprocessorSurvivesDirectorySwap(t *testing.T) {
 	}
 	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("MUSIC_MEDIAEXEC_HELPER", "1")
+	ytDlpTmp := t.TempDir()
+	t.Setenv("TMPDIR", "/tmp/default")
+	t.Setenv("YTDLP_TMP_DIR", ytDlpTmp)
+	t.Setenv("MUSIC_MEDIAEXEC_EXPECT_TMPDIR", ytDlpTmp)
 	sb, err := sandbox.NewPathSandbox(root)
 	if err != nil {
 		t.Fatal(err)
