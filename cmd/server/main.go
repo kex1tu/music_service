@@ -259,6 +259,7 @@ func main() {
 		RedirectURI: cfg.MusicBrainzRedirectURI,
 	})
 	tagEditorModule := featureTagEditor.NewModule(tagFeatureSvc)
+	tagEditorModule.SetJobOwnerLookup(downloaderFeatureSvc)
 
 	// Initialize FileManager Vertical Feature Slice
 	fileManagerRepo := featureFileManager.NewRepository(database.Conn())
@@ -273,6 +274,7 @@ func main() {
 		RedownloadOrganizer: organizerService,
 	})
 	fileManagerModule := featureFileManager.NewModule(fileManagerFeatureSvc)
+	fileManagerModule.SetJobOwnerLookup(downloaderFeatureSvc)
 
 	// 7. Initialize Radar Services
 	discographyAggregator := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
