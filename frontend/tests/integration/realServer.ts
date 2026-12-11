@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:net'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -20,11 +21,11 @@ function frame(id: string, value: string): Buffer {
   return Buffer.concat([Buffer.from(id), syncsafe(data.length), Buffer.alloc(2), data])
 }
 
-function syntheticMP3(title: string, track: number): Buffer {
+function syntheticMP3(title: string, track: number, genre = 'Electronic'): Buffer {
   const tags = Buffer.concat([
     frame('TIT2', title), frame('TPE1', 'Artist'), frame('TPE2', 'Artist'),
     frame('TALB', 'Album'), frame('TRCK', String(track)), frame('TPOS', '1'),
-    frame('TCON', 'Electronic'),
+    frame('TCON', genre),
   ])
   const header = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0]), syncsafe(tags.length)])
   const audio = Buffer.alloc(1044 * 4)
@@ -55,7 +56,9 @@ export type RealApp = {
   file: (name: string) => Promise<Buffer>
   restart: () => Promise<void>
   seedStaging: () => Promise<void>
-  databaseState: () => Promise<{ tracks: string[]; ready_jobs: number }>
+  seedQueue: () => Promise<void>
+  seedRedownload: (staleHash?: boolean) => Promise<void>
+  databaseState: () => Promise<{ tracks: string[]; ready_jobs: number; jobs: Record<string, string>; genres: Record<string, string[]> }>
 }
 
 export const test = base.extend<{ app: RealApp }>({
@@ -77,7 +80,7 @@ export const test = base.extend<{ app: RealApp }>({
     try {
       await mkdir(join(music, folder), { recursive: true })
       await mkdir(staging)
-      await writeFile(join(music, first), syntheticMP3('Song', 1))
+      await writeFile(join(music, first), syntheticMP3('Song', 1, 'Рок\x00Jazz'))
       await writeFile(join(music, second), syntheticMP3('Other', 2))
       await writeFile(join(music, folder, '01. Song.lrc'), '[00:01.00]Synthetic lyric\n')
       const port = await freePort()
@@ -124,7 +127,21 @@ export const test = base.extend<{ app: RealApp }>({
         restart: async () => { await stop(); await start() },
         databaseState: async () => {
           const { stdout } = await execFileAsync(seedBinary, ['inspect', database], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
-          return JSON.parse(stdout) as { tracks: string[]; ready_jobs: number }
+          return JSON.parse(stdout) as { tracks: string[]; ready_jobs: number; jobs: Record<string, string>; genres: Record<string, string[]> }
+        },
+        seedQueue: async () => {
+          await stop()
+          await execFileAsync(seedBinary, ['seed-queue', database], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
+          await start()
+        },
+        seedRedownload: async (staleHash = false) => {
+          await stop()
+          const converted = join(staging, 'job-redownload', 'converted')
+          await mkdir(converted, { recursive: true })
+          await writeFile(join(converted, '1.mp3'), syntheticMP3('Replacement', 1))
+          const originalHash = staleHash ? '0'.repeat(64) : createHash('sha256').update(await readFile(join(music, first))).digest('hex')
+          await execFileAsync(seedBinary, ['seed-redownload', database, folder, originalHash], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
+          await start()
         },
         seedStaging: async () => {
           await stop()
@@ -133,6 +150,7 @@ export const test = base.extend<{ app: RealApp }>({
           await writeFile(join(converted, '1.mp3'), syntheticMP3('First', 1))
           await writeFile(join(converted, '2.mp3'), syntheticMP3('Second', 2))
           await writeFile(join(converted, '1.lrc'), '[00:01.00]Staged lyric\n')
+          await writeFile(join(converted, '2.lrc'), '[00:02.00]Second staged lyric\n')
           await execFileAsync(seedBinary, ['seed', database], { cwd: root, env: { PATH: process.env.PATH ?? '', HOME: root } })
           await start()
         },
