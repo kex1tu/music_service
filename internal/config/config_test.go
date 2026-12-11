@@ -78,12 +78,19 @@ func TestRuntimeConfigDoesNotRequireBootstrapPasswordHash(t *testing.T) {
 	if cfg.AdminPasswordHash != "" { t.Fatal("unexpected bootstrap hash") }
 }
 
-func TestInvalidBootstrapHashStillFailsConfigValidation(t *testing.T) {
+func TestRuntimeConfigIgnoresLegacyBootstrapHash(t *testing.T) {
 	t.Setenv("SECRET_KEY", strings.Repeat("x", 32))
 	t.Setenv("ADMIN_PASSWORD_HASH", "not-a-bcrypt-hash")
-	t.Setenv("MUSIC_DIR", t.TempDir()+"/music")
-	t.Setenv("TMP_DIR", t.TempDir()+"/tmp")
-	if _, err := loadEnvironment(); err == nil || !strings.Contains(err.Error(), "ADMIN_PASSWORD_HASH") {
-		t.Fatalf("expected invalid bootstrap hash error, got %v", err)
-	}
+	t.Setenv("DATABASE_PATH", t.TempDir()+"/test.db")
+	music, err := os.MkdirTemp("", "cfg_music_*")
+	if err != nil { t.Fatal(err) }
+	defer os.RemoveAll(music)
+	tmp, err := os.MkdirTemp("", "cfg_tmp_*")
+	if err != nil { t.Fatal(err) }
+	defer os.RemoveAll(tmp)
+	t.Setenv("MUSIC_DIR", music)
+	t.Setenv("TMP_DIR", tmp)
+	cfg, err := loadEnvironment()
+	if err != nil { t.Fatalf("runtime must ignore the one-time bootstrap hash: %v", err) }
+	if cfg.AdminPasswordHash != "not-a-bcrypt-hash" { t.Fatal("legacy hash not retained for the bootstrap command") }
 }
