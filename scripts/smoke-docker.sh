@@ -46,7 +46,7 @@ stage_compose_config() {
 
 stage_runtime_dependencies() {
   docker run --rm --read-only \
-    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
     --entrypoint /bin/sh "$IMAGE" -ec '
       set -eu
       test "$(id -u)" -ne 0
@@ -74,7 +74,7 @@ stage_runtime_dependencies() {
 
 stage_non_root_readonly() {
   docker run --rm --read-only \
-    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
     --entrypoint /bin/sh "$IMAGE" -ec '
       set -eu
       test "$(id -u)" -ne 0
@@ -100,7 +100,7 @@ stage_persistent_mounts() {
   mkdir -p "$SMOKE_TMP_DIR/data" "$SMOKE_TMP_DIR/music" "$SMOKE_TMP_DIR/staging"
 
   docker run --rm --read-only \
-    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
     --user "$uid:$gid" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/data,dst=/data" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/music,dst=/music" \
@@ -122,7 +122,7 @@ with sqlite3.connect(sys.argv[1]) as db:
 PY
 
   docker run --rm --read-only \
-    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
     --user "$uid:$gid" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/data,dst=/data" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/music,dst=/music" \
