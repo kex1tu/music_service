@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, ChevronRight, Folder, Search } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Folder, Search, Trash2 } from 'lucide-react'
 import { libraryApi, type LibraryItem } from '../../shared/api'
 import { TagEditor } from './TagEditor'
 import { MultiReleaseEditor } from './MultiReleaseEditor'
@@ -30,6 +30,7 @@ function libraryUrl(path: string): string {
 export function LibraryPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const path = params.get('path') ?? ''
   const releasePaths = useMemo(() => [...new Set(params.getAll('release').filter(Boolean))], [params])
   const [pickedReleases, setPickedReleases] = useState<string[]>([])
@@ -40,6 +41,7 @@ export function LibraryPage() {
   const [sort, setSort] = useState<SortKey>('name')
   const [dirty, setDirty] = useState(false)
   const [message, setMessage] = useState('')
+  const [deletingDirectory, setDeletingDirectory] = useState(false)
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && `${currentLocation.pathname}${currentLocation.search}` !== `${nextLocation.pathname}${nextLocation.search}`)
@@ -95,6 +97,34 @@ export function LibraryPage() {
     navigate(libraryUrl(pathToOpen))
   }
 
+  async function deleteDirectory(target: string, current: boolean) {
+    if (!target || deletingDirectory) return
+    if (dirtyRef.current) {
+      setMessage('Сначала сохраните или отмените несохранённые изменения редактора.')
+      return
+    }
+    if (!window.confirm(`Физически удалить папку «${target}» и всё её содержимое?\nЭто действие нельзя отменить.`)) return
+    setDeletingDirectory(true)
+    try {
+      const result = await libraryApi.deleteDirectory(target)
+      if (!result.ok || !result.data.success) {
+        setMessage(`Папка не удалена: ${result.ok ? 'сервер не подтвердил удаление' : result.error.message}`)
+        return
+      }
+      setPickedReleases((paths) => paths.filter((value) => value !== target && !value.startsWith(`${target}/`)))
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['library'] }),
+        queryClient.invalidateQueries({ queryKey: ['audit'] }),
+      ])
+      if (current) navigate(libraryUrl(content?.parent_path ?? ''))
+      setMessage(`Удалена папка: ${target}`)
+    } catch {
+      setMessage('Папка не удалена: сервер недоступен. Повторите попытку.')
+    } finally {
+      setDeletingDirectory(false)
+    }
+  }
+
   if (releasePaths.length) return <section className="library-page" aria-labelledby="library-title">
     <header className="library-heading">
       <div><p className="library-kicker">Файловая медиатека</p><h1 id="library-title">Многорелизный редактор</h1></div>
@@ -132,12 +162,12 @@ export function LibraryPage() {
       <button type="button" disabled={pickedReleases.length < 2} onClick={openReleases}>Открыть редактор нескольких релизов</button>
     </details>}
 
-    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span></div>
+    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span>{path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
     {listing.isPending && <p className="library-state">Загружаем папку…</p>}
     {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
     {content && <>
       {!items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
-      {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button></li>)}</ul>}
+      {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button><button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button></li>)}</ul>}
       {tracks.length > 0 && <div className="library-tracks"><div className="library-subhead"><strong>Треки в папке · {visibleTracks.length}</strong><label>Поиск в этой папке <input value={trackSearch} onChange={(event) => setTrackSearch(event.target.value)} placeholder="Название или артист"/></label></div>{!visibleTracks.length && <p className="library-state">В открытой папке нет совпадений.</p>}</div>}
       {tracks.length > 0 && <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage} />}
       {message && <p role="status" className="library-message">{message}</p>}

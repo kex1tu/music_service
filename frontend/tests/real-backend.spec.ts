@@ -39,6 +39,57 @@ test('LIB-08/09: React renames a track with its sidecar through Go and then dele
   await expect(page.getByRole('checkbox', { name: 'Выбрать 02. Other.mp3' })).toBeVisible()
 })
 
+test('LIB-09: React confirms nested and current folder deletion through Go and SQLite', async ({ page, app }) => {
+  const nested = `${app.folder}/Nested`
+  await mkdir(join(app.music, nested), { recursive: true })
+  await writeFile(join(app.music, nested, '01. Copy.mp3'), await app.file(app.first))
+  await app.restart()
+  await login(page, app)
+  await page.goto(`${app.url}/app/library?path=${encodeURIComponent(app.folder)}`)
+  const nestedDelete = page.getByRole('button', { name: `Удалить папку ${nested}` })
+  await expect(nestedDelete).toBeVisible()
+  let deleteRequests = 0
+  page.on('request', (request) => { if (request.method() === 'DELETE' && request.url().includes('/api/files/directory')) deleteRequests++ })
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain(nested)
+    expect(dialog.message()).toContain('всё её содержимое')
+    await dialog.dismiss()
+  })
+  await nestedDelete.click()
+  expect(deleteRequests).toBe(0)
+  await access(join(app.music, nested, '01. Copy.mp3'))
+  page.once('dialog', (dialog) => dialog.accept())
+  await nestedDelete.click()
+  await expect(nestedDelete).toHaveCount(0)
+  await expect(access(join(app.music, nested))).rejects.toThrow()
+  expect((await app.file(app.first)).subarray(0, 3).toString()).toBe('ID3')
+  await expect.poll(async () => (await app.databaseState()).tracks).toEqual([app.first, app.second])
+
+  await page.getByRole('button', { name: 'Редактировать Название 01. Song.mp3' }).click()
+  await page.getByRole('textbox', { name: 'Правка Название 01. Song.mp3' }).fill('Unsaved')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Удалить текущую папку' }).click()
+  await expect(page.getByRole('status')).toContainText('несохранённые изменения')
+  expect(deleteRequests).toBe(1)
+  await access(join(app.music, app.first))
+})
+
+test('LIB-09: deleting the open folder returns to its parent', async ({ page, app }) => {
+  await login(page, app)
+  await page.goto(`${app.url}/app/library?path=${encodeURIComponent(app.folder)}`)
+  const remove = page.getByRole('button', { name: 'Удалить текущую папку' })
+  await expect(remove).toBeVisible()
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain(app.folder)
+    await dialog.accept()
+  })
+  await remove.click()
+  await expect(page).toHaveURL(`${app.url}/app/library`)
+  await expect(page.getByRole('button', { name: 'Удалить текущую папку' })).toHaveCount(0)
+  await expect(access(join(app.music, app.folder))).rejects.toThrow()
+  await expect.poll(async () => (await app.databaseState()).tracks).toEqual([])
+})
+
 test('AUD-01/02: React audit summary agrees with the indexed synthetic library in SQLite', async ({ page, app }) => {
   await login(page, app)
   await page.goto(`${app.url}/app/audit`)
