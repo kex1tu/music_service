@@ -45,7 +45,7 @@ func setupFileManagerEnv(t *testing.T) (*testkit.TestEnv, *filemanager.Module) {
 
 	mod := filemanager.NewModule(svc)
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)
 		mod.RegisterRoutes(r)
@@ -486,7 +486,7 @@ func setupFileManagerWithRedownloadEnv(t *testing.T) (*testkit.TestEnv, *downloa
 
 	mod := filemanager.NewModule(svc)
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)
 		mod.RegisterRoutes(r)

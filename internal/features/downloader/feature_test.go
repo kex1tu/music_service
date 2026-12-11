@@ -69,7 +69,7 @@ func setupTestModule(t *testing.T) (*testkit.TestEnv, *downloader.Module) {
 	mod := downloader.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)

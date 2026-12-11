@@ -60,7 +60,7 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 	mod := tageditor.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	// Public callback
 	r.Get("/api/auth/musicbrainz/callback", mod.MusicBrainzCallback)
