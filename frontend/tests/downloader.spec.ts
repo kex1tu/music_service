@@ -750,6 +750,7 @@ test('download queue cancellation, retry and completed cleanup remain independen
     json: { active_jobs: 1, queued_jobs: 1, completed_jobs: 1, error_jobs: 1, total_jobs: 3, total_tracks: 3, completed_tracks: 1, overall_progress: 35, is_paused: false },
   }))
   await page.route(/\/downloads(?:\?.*)?$/, (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: jobs })
     return route.continue()
   })
@@ -773,7 +774,7 @@ test('download queue cancellation, retry and completed cleanup remain independen
     return route.fulfill({ json: { cleared: before - jobs.length } })
   })
 
-  await page.goto('/downloads')
+  await page.goto('/app/downloads')
   await expect(page.getByText('Artist — Running release')).toBeVisible()
   await page.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect.poll(() => cancelCalls).toBe(1)
@@ -781,13 +782,13 @@ test('download queue cancellation, retry and completed cleanup remain independen
 
   await page.getByRole('button', { name: 'Повторить', exact: true }).click()
   await expect.poll(() => retryCalls).toBe(1)
-  await expect(page.getByText('Artist — Failed release')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Artist — Failed release' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Очистить завершённые', exact: true }).click()
   await expect.poll(() => clearCalls).toBe(1)
   await expect(page.getByText('Artist — Completed release')).toHaveCount(0)
   await expect(page.getByText('Artist — Running release')).toBeVisible()
-  await expect(page.getByText('Artist — Failed release')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Artist — Failed release' })).toBeVisible()
 })
 
 test('redownload confirmation remains recoverable after replacement API failure', async ({ page }) => {
@@ -818,9 +819,10 @@ test('redownload confirmation remains recoverable after replacement API failure'
   await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({
     json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 1, error_jobs: 0, total_jobs: 1, total_tracks: 1, completed_tracks: 1, overall_progress: 100, is_paused: false },
   }))
-  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.fulfill({
-    json: [confirmed ? { ...job, confirmed_redownload_tracks: ['track-1'] } : job],
-  }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
+    return route.fulfill({ json: [confirmed ? { ...job, confirmed_redownload_tracks: ['track-1'] } : job] })
+  })
   await page.route(/\/files\/redownload\/job-redownload\/confirm$/, async (route) => {
     attempts++
     if (attempts === 1) {
@@ -830,7 +832,7 @@ test('redownload confirmation remains recoverable after replacement API failure'
     return route.fulfill({ json: { results: [{ track_id: 'track-1', error: null }], updated_count: 1 } })
   })
 
-  await page.goto('/downloads')
+  await page.goto('/app/downloads')
   await page.getByRole('button', { name: 'Подтвердить замену', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Подтверждение замены файлов' })
   await expect(dialog).toBeVisible()
@@ -863,7 +865,10 @@ test('track source picker ignores stale search results and recovers preview and 
   await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({
     json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 1, error_jobs: 0, total_jobs: 1, total_tracks: 1, completed_tracks: 1, overall_progress: 100, is_paused: false },
   }))
-  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.fulfill({ json: [job] }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
+    return route.fulfill({ json: [job] })
+  })
   await page.route(/\/downloads\/job-preview\/tracks$/, (route) => route.fulfill({
     json: { job_id: jobId, is_backfill: false, target_album_path: 'Artist/Release', tracks: [currentTrack] },
   }))
@@ -894,7 +899,7 @@ test('track source picker ignores stale search results and recovers preview and 
     return route.fulfill({ json: { success: true, track_id: 'track-1' } })
   })
 
-  await page.goto('/downloads?job=' + jobId)
+  await page.goto('/app/downloads?job=' + jobId)
   await expect(page.getByRole('button', { name: 'Слушать трек: Song' })).toBeVisible()
   await page.getByRole('button', { name: 'Слушать трек: Song' }).click()
   await expect(page.getByRole('alert').filter({ hasText: /Ошибка потокового воспроизведения файла|Не удалось воспроизвести скачанный файл/ })).toBeVisible()
@@ -921,4 +926,49 @@ test('track source picker ignores stale search results and recovers preview and 
 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Сменить источник: Song' })).toBeVisible()
+})
+
+test('manual backfill source stays bound to its selected position after reload', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  const jobId = 'job-backfill-source'
+  const chosenUrl = 'https://soundcloud.com/artist/second'
+  let bound: { trackId: string; jobId: string; targetUrl: string } | null = null
+  const tracks = [
+    { track_id: 'track-first', title: 'First', artist: 'Artist', track_number: 1, disc_number: 1, duration: 180, status: 'waiting_source', audio_source_url: '' },
+    { track_id: 'track-second', title: 'Second', artist: 'Artist', track_number: 2, disc_number: 1, duration: 180, status: 'waiting_source', audio_source_url: '' },
+  ]
+  const job = () => ({
+    id: jobId, status: 'WAITING_SOURCE', progress: 0, album_title: 'Release', artist_name: 'Artist',
+    total_tracks: 2, completed_tracks: 0, is_backfill: true, is_redownload: false,
+    target_album_path: 'Artist/Release', tracks,
+  })
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({ json: {
+    active_jobs: 0, queued_jobs: 1, completed_jobs: 0, error_jobs: 0, total_jobs: 1,
+    total_tracks: 2, completed_tracks: 0, overall_progress: 0, is_paused: false,
+  } }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
+    return route.fulfill({ json: [job()] })
+  })
+  await page.route(new RegExp(`/downloads/${jobId}$`), (route) => route.fulfill({ json: job() }))
+  await page.route(/\/api\/downloads\/candidates/, (route) => route.fulfill({ json: { candidates: [] } }))
+  await page.route(/\/api\/downloads\/tracks\/track-second\/switch-version$/, (route) => {
+    const body = route.request().postDataJSON() as { job_id: string; target_url: string }
+    bound = { trackId: 'track-second', jobId: body.job_id, targetUrl: body.target_url }
+    tracks[1] = { ...tracks[1], audio_source_url: chosenUrl, status: 'queued' }
+    return route.fulfill({ json: { success: true, track_id: 'track-second' } })
+  })
+
+  await page.goto('/app/downloads?job=' + jobId)
+  await page.getByRole('button', { name: 'Выбрать источник: Second' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
+  await dialog.getByRole('tab', { name: 'Прямая ссылка' }).click()
+  await dialog.getByLabel('Прямая ссылка на трек (YouTube, YouTube Music, SoundCloud или Bandcamp)').fill(chosenUrl)
+  await dialog.getByRole('button', { name: 'Привязать и скачать' }).click()
+  await expect(dialog).toBeHidden()
+  expect(bound).toEqual({ trackId: 'track-second', jobId, targetUrl: chosenUrl })
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Сменить источник: Second' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выбрать источник: First' })).toBeVisible()
 })

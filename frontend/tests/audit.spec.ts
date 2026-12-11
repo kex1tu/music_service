@@ -937,7 +937,7 @@ test('backfill resumes a partial import by audio identity without moving process
   let moved3 = { ...staged3, path: moved3Path, title: 'Original 3' }
   let stagedTracks = [staged2, staged3]
   let importCalls = 0
-  let importPaths: string[][] = []
+  const importPaths: string[][] = []
   let saveCalls = 0
   let finishCalls = 0
   const job = {

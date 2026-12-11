@@ -148,7 +148,7 @@ function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetPar
     editorQuery.data.data.job_ids?.includes(jobId),
   )
   const available = hasEditorData && !fetching
-  const stagedTracks = stagedQuery.data?.ok ? stagedQuery.data.data.tracks ?? [] : []
+  const stagedTracks = useMemo(() => stagedQuery.data?.ok ? stagedQuery.data.data.tracks ?? [] : [], [stagedQuery.data])
 
   const rows = useMemo(() => {
     if (!available || !editorQuery.data?.ok) return []
