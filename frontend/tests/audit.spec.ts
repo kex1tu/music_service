@@ -462,11 +462,10 @@ test('paths show loading and partial errors, update global count, and require co
   const actions: unknown[] = []
   let releaseList = () => {}
   const gate = new Promise<void>((resolve) => { releaseList = resolve })
-  let first = true
   await page.route('**/api/audit/summary', (route) =>
     route.fulfill({ json: { ...summary, invalid_paths_count: paths.length } }))
   await page.route('**/api/audit/invalid-paths', async (route) => {
-    if (first) { first = false; await gate }
+    await gate
     return route.fulfill({ json: paths.map((path) => ({ path, reason: 'Название', suggested_path: 'Fixed/' + path })) })
   })
   await page.route('**/api/audit/fix-path', (route) => {

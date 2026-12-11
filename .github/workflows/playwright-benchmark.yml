@@ -8,6 +8,7 @@ on:
       - scripts/ci_playwright_benchmark.py
       - scripts/test_ci_playwright_benchmark.py
       - frontend/playwright-benchmark.config.ts
+      - frontend/tests/**
   workflow_dispatch:
 
 permissions:
