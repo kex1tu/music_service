@@ -94,7 +94,7 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     '1',
   )
   await page.getByRole('link', { name: /Дубликаты/ }).click()
-  await expect(page).toHaveURL(/\/app\/audit\/duplicates$/)
+  await expect(page).toHaveURL(/\/audit\/duplicates$/)
   await expect(page.getByText('Artist — Track')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
@@ -602,10 +602,10 @@ for (const kind of ['lyrics', 'covers'] as const) {
     await expect(page.getByText(/Повторяем запрос/)).toBeVisible()
     await expect(button).toBeDisabled()
     await page.getByRole('link', { name: 'Медиатека', exact: true }).first().click()
-    await expect(page).toHaveURL(/\/app\/library$/)
+    await expect(page).toHaveURL(/\/library$/)
     await expect.poll(() => completed, { timeout: 10000 }).toBe(true)
     await page.getByRole('link', { name: 'Аудит', exact: true }).first().click()
-    await expect(page).toHaveURL(/\/app\/audit$/)
+    await expect(page).toHaveURL(/\/audit$/)
     await expect(page.getByRole('link', { name: isLyrics ? /Без текстов/ : /Без обложек/ }).locator('strong')).toHaveText('0', { timeout: 10000 })
     await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption(kind)
     await expect(page.locator('.audit-progress progress')).toHaveCount(0)
@@ -643,7 +643,7 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
   const categoryFilter = page.getByRole('combobox', { name: 'Категория', exact: true })
   await expect(categoryFilter).toHaveCount(1)
   await categoryFilter.selectOption('maintenance')
-  await expect(page).toHaveURL(/\/app\/audit\/maintenance$/)
+  await expect(page).toHaveURL(/\/audit\/maintenance$/)
   for (const name of ['Реорганизовать', 'Нормализовать']) {
     const button = page.getByRole('button', { name, exact: true })
     const before = actions.length

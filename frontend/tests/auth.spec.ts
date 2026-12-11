@@ -135,7 +135,7 @@ test('does not trigger login redirect on 5xx, network, or decode errors and show
     route.fulfill({ status: 503, headers: { 'Content-Type': 'text/plain' }, body: 'unavailable' }),
   )
   await page.route('**/downloads', (route) =>
-    route.fulfill({ status: 500, headers: { 'Content-Type': 'application/json' }, body: '{"error":"boom"}' }),
+    route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ status: 500, headers: { 'Content-Type': 'application/json' }, body: '{"error":"boom"}' }),
   )
   await page.route('**/files', (route) => route.abort('failed'))
   await page.route('**/api/health', (route) =>

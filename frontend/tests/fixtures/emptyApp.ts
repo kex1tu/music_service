@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 export async function mockEmptyApp(page: Page) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
-  await page.route(/^https?:\/\/[^/]+\/downloads(?:\?|$)/, (route) => route.fulfill({ json: [] }))
+  await page.route(/^https?:\/\/[^/]+\/downloads(?:\?|$)/, (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }))
   await page.route('**/api/audit/summary', (route) => route.fulfill({ json: {
     total_tracks: 0, total_albums: 0, missing_lyrics_count: 0, missing_covers_count: 0,
     duplicates_count: 0, incomplete_albums_count: 0, invalid_paths_count: 0,

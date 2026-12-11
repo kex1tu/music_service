@@ -19,6 +19,7 @@ async function mockRadar(page: Page) {
     savedArtistId: 0, detailCalls: [] as number[], queued: [] as { id: string; url: string; status: string; is_backfill: boolean }[] }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
   await page.route('**/downloads', (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: state.queued })
     const request = route.request().postDataJSON()
     const row = state.releases.find((item) => item.id === request.radar_release_id)

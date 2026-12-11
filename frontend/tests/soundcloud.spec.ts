@@ -21,6 +21,7 @@ test('searches, loads pages, opens details, keeps results on return, and queues 
     } })
   })
   await page.route((url) => url.pathname === '/downloads', (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: queued ? [{
       id: 'job-one', url: permalink, status: 'QUEUED', source: 'soundcloud', progress: 0,
       current_step: 'В очереди', total_tracks: 1, completed_tracks: 0, is_backfill: false,
@@ -56,7 +57,7 @@ test('searches, loads pages, opens details, keeps results on return, and queues 
   await expect(page.getByText('Second Track')).toBeVisible()
   const callsBeforeDetails = searchCalls
   await page.getByRole('link', { name: /First Track Artist/ }).click()
-  await expect(page).toHaveURL(/\/app\/soundcloud\/details/)
+  await expect(page).toHaveURL(/\/soundcloud\/details/)
   await expect(page.getByRole('heading', { name: 'First Track' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Добавить в очередь' })).toBeEnabled()
   await page.setViewportSize({ width: 390, height: 900 })
@@ -97,7 +98,7 @@ test('asks for login instead of leaving SoundCloud search loading', async ({ pag
 
 test('opens an existing queued result while SoundCloud preflight is unavailable', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: [{
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [{
     id: 'existing', url: permalink, status: 'READY', source: 'soundcloud', progress: 100,
     current_step: 'Готово', total_tracks: 1, completed_tracks: 1, is_backfill: false,
     created_at: '2026-12-03T12:00:00Z', tracks: [],
@@ -111,6 +112,7 @@ test('opens an existing queued result while SoundCloud preflight is unavailable'
 test('refreshes an expired preflight before retrying the selected download', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
   await page.route((url) => url.pathname === '/downloads', (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: [] })
     const body = route.request().postDataJSON() as { preflight_id?: string }
     if (body.preflight_id === 'pf-1') return route.fulfill({ status: 409, json: { error: 'Срок проверки истёк' } })

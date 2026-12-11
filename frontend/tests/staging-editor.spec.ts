@@ -30,7 +30,7 @@ async function mockStaging(page: Page) {
   const finished: string[] = []
   let failPath = ''
   let relocated = false
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: jobs.filter((job) => !deleted.has(job.id)) }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: jobs.filter((job) => !deleted.has(job.id)) }))
   await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
     active_jobs: 1, queued_jobs: 0, completed_jobs: 3, error_jobs: 0, total_tracks: 6, completed_tracks: 4, overall_progress: 80, is_paused: false,
   } }))
@@ -70,7 +70,7 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   const mock = await mockStaging(page)
   await page.goto('/downloads')
   await page.getByRole('link', { name: 'В теги всё (3)' }).first().click()
-  await expect(page).toHaveURL(/\/app\/library\/staging\?all=1$/)
+  await expect(page).toHaveURL(/\/library\/staging\?all=1$/)
   await expect(page.getByRole('heading', { name: 'Редактор скачанных релизов' })).toBeVisible()
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
   await expect(group.getByRole('heading')).toHaveText('Artist — Alpha · 2')

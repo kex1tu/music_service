@@ -84,6 +84,7 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
   await page.route(
     (url) => url.pathname === '/downloads',
     async (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     const method = route.request().method()
     if (method === 'GET') {
       return route.fulfill({ json: importedCalled ? [] : jobs })
@@ -204,7 +205,7 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
   await expect(preflightDialog.getByRole('button', { name: 'Скачать выбранные (1)' })).toBeVisible()
 
   await preflightDialog.getByRole('button', { name: 'Скачать выбранные (1)' }).click()
-  await expect(page).toHaveURL(/\/app\/downloads\?job=job-ready-1/)
+  await expect(page).toHaveURL(/\/downloads\?job=job-ready-1/)
 
   await expect(page.getByText('OPUS · 160 кбит/с · Rolloff 18,5 кГц')).toBeVisible({ timeout: 5000 })
   await expect(page.getByRole('link', { name: 'Открыть в редакторе тегов' })).toHaveAttribute(
@@ -270,7 +271,7 @@ test('supports artist discography selection, track/release source picking, and q
       },
     }),
   )
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: jobs }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: jobs }))
   await page.route('**/downloads/pause', (route) => {
     isPaused = true
     return route.fulfill({ json: { status: 'paused', is_paused: true } })
@@ -523,7 +524,7 @@ test('redirects 401 from protected queue endpoint to /account', async ({ page })
   await page.route(
     (url) => url.pathname === '/downloads',
     (route) =>
-      route.fulfill({
+      route.request().resourceType() === 'document' ? route.continue() : route.fulfill({
         status: 401,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         body: '{"error":"unauthorized"}',
@@ -554,7 +555,7 @@ for (const width of VIEWPORT_WIDTHS) {
     await page.route(
       (url) => url.pathname === '/downloads',
       (route) =>
-        route.fulfill({
+        route.request().resourceType() === 'document' ? route.continue() : route.fulfill({
           json: [
             {
               id: 'job-view-1',
@@ -612,7 +613,7 @@ test('respects prefers-reduced-motion on downloader controls', async ({ page }) 
   await page.route(
     (url) => url.pathname === '/downloads',
     (route) =>
-      route.fulfill({
+      route.request().resourceType() === 'document' ? route.continue() : route.fulfill({
         json: [
           {
             id: 'job-rm-1',
@@ -663,7 +664,7 @@ test('respects prefers-reduced-motion on downloader controls', async ({ page }) 
 
 test('populated preflight remains operable in zoom-equivalent viewports and enlarged text', async ({ page }) => {
   await mockAuthenticatedSession(page)
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: [] }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }))
   await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
     active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0,
     total_tracks: 0, completed_tracks: 0, overall_progress: 0, is_paused: false,
@@ -717,7 +718,7 @@ test('invalid batch shows rejection without clearing input or adding a job', asy
   await mockAuthenticatedSession(page)
   let calls = 0
   await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0, total_tracks: 0, completed_tracks: 0, overall_progress: 0, is_paused: false } }))
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: [] }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }))
   await page.route('**/downloads/batch', (route) => {
     calls++
     expect(route.request().postDataJSON()).toMatchObject({ urls: ['https://www.youtube.com/watch?v=video111111', 'https://example.invalid/not-allowed'] })

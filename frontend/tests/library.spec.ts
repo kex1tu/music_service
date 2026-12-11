@@ -434,7 +434,7 @@ test('directory search pages preserve literal empty folder navigation and browse
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveCount(0)
 
   await page.goBack()
-  await expect(page).toHaveURL(/\/app\/library$/)
+  await expect(page).toHaveURL(/\/library$/)
   await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toHaveCount(0)
   await page.goForward()
   await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
