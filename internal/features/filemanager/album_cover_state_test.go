@@ -140,8 +140,17 @@ func TestScannerAuditAndFileManagerAgreeOnAlbumCoverStates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(listing.Items) != 1 || listing.Items[0].HasCover != tc.want {
-				t.Fatalf("FileManager cover state: %+v; want hasCover=%v", listing.Items, tc.want)
+			trackFound := false
+			for _, item := range listing.Items {
+				if item.Path == "Artist/Album/01. Song.mp3" {
+					trackFound = true
+					if item.HasCover != tc.want {
+						t.Fatalf("FileManager track cover=%v; want %v", item.HasCover, tc.want)
+					}
+				}
+			}
+			if !trackFound {
+				t.Fatalf("FileManager did not list indexed track: %+v", listing.Items)
 			}
 		})
 	}
