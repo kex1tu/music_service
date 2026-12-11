@@ -101,19 +101,38 @@ YAML
 docker tag "$IMAGE" "music-service:$SMOKE_IMAGE_TAG"
 compose config --quiet
 
-# Test-only bcrypt fixture for a disposable admin. The hash is passed only to
-# the one-off bootstrap container, never stored in .env.docker or runtime env.
-BOOTSTRAP_HASH='$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+# Generate a disposable admin hash with the repository's own tool so the
+# plaintext/hash pair cannot drift. Prefer host Go; fall back to the pinned
+# builder image if the runner has no Go executable.
+ADMIN_TEST_PASSWORD="kex41-smoke-admin-password"
+if command -v go >/dev/null 2>&1; then
+  BOOTSTRAP_HASH="$(printf '%s\n' "$ADMIN_TEST_PASSWORD" | GOTOOLCHAIN=auto GOFLAGS=-mod=readonly go run ./cmd/passwordhash)"
+else
+  BOOTSTRAP_HASH="$(printf '%s\n' "$ADMIN_TEST_PASSWORD" | docker run --rm -i \
+    -e GOFLAGS=-mod=readonly \
+    -v "$ROOT_DIR:/src:ro" -w /src \
+    golang:1.26.0-bookworm go run ./cmd/passwordhash)"
+fi
+if [[ ${#BOOTSTRAP_HASH} -ne 60 ]]; then
+  echo "cmd/passwordhash did not return a valid bcrypt hash." >&2
+  exit 1
+fi
 compose run --rm --no-deps \
   -e "ADMIN_PASSWORD_HASH=$BOOTSTRAP_HASH" \
   --entrypoint /usr/local/bin/music-manager \
   music-service bootstrap-admin --email admin@kex41.test
+unset BOOTSTRAP_HASH
 
 compose up -d --no-build music-service
 CONTAINER_ID="$(compose ps -q music-service)"
 if [[ -z "$CONTAINER_ID" ]]; then
   echo "Compose did not create the music-service container." >&2
   compose logs --no-color music-service >&2 || true
+  exit 1
+fi
+RUNTIME_ENV="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_ID")"
+if grep -q '^ADMIN_PASSWORD_HASH=' <<<"$RUNTIME_ENV"; then
+  echo "Bootstrap password hash leaked into the long-running service environment." >&2
   exit 1
 fi
 
@@ -183,15 +202,14 @@ curl -fsS -H 'Accept: text/html' "$BASE_URL/downloads" -o "$SMOKE_TMP_DIR/downlo
 grep -Fq "$JS_ASSET" "$SMOKE_TMP_DIR/downloads.html"
 printf 'PASS embedded React assets and deep links\n'
 
-ANONYMOUS_STATUS="$(curl -sS -o "$SMOKE_TMP_DIR/anonymous.json" -w '%{http_code}' "$BASE_URL/api/auth/me")"
-[[ "$ANONYMOUS_STATUS" == "200" ]]
+curl -fsS "$BASE_URL/api/auth/me" -o "$SMOKE_TMP_DIR/anonymous.json"
 assert_json_field "$SMOKE_TMP_DIR/anonymous.json" authenticated false
 
 ADMIN_COOKIE_JAR="$SMOKE_TMP_DIR/admin.cookies"
 USER_COOKIE_JAR="$SMOKE_TMP_DIR/user.cookies"
 curl -fsS -c "$ADMIN_COOKIE_JAR" \
   -H 'Content-Type: application/json' \
-  --data '{"email":"admin@kex41.test","password":"password"}' \
+  --data '{"email":"admin@kex41.test","password":"$ADMIN_TEST_PASSWORD"}' \
   "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/admin-login.json"
 assert_json_field "$SMOKE_TMP_DIR/admin-login.json" user.role admin
 
@@ -304,9 +322,10 @@ curl -fsS -c "$SMOKE_TMP_DIR/user-after-recreate.cookies" \
 assert_json_field "$SMOKE_TMP_DIR/user-after-recreate-login.json" user.role user
 curl -fsS -c "$SMOKE_TMP_DIR/admin-after-recreate.cookies" \
   -H 'Content-Type: application/json' \
-  --data '{"email":"admin@kex41.test","password":"password"}' \
+  --data '{"email":"admin@kex41.test","password":"$ADMIN_TEST_PASSWORD"}' \
   "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/admin-after-recreate-login.json"
 assert_json_field "$SMOKE_TMP_DIR/admin-after-recreate-login.json" user.role admin
+unset ADMIN_TEST_PASSWORD
 
 test -s "$SMOKE_TMP_DIR/music/kex41-smoke-renamed.mp3"
 test -s "$SMOKE_TMP_DIR/staging/kex41-staging-marker"
