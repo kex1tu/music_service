@@ -44,6 +44,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777
+      - /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777
     security_opt:
       - no-new-privileges:true
     cap_drop:
