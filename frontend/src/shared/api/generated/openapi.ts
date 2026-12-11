@@ -15455,7 +15455,7 @@ export interface components {
             /** @enum {string} */
             role?: "user" | "admin";
             /** @example true */
-            authenticated?: boolean;
+            authenticated: boolean;
             user?: components["schemas"]["AccountUser"];
         };
         AccountUser: {
