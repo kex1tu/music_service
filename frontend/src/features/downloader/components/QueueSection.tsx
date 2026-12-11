@@ -24,6 +24,7 @@ import {
 import { TrackItemView } from './TrackItemView'
 
 type QueueSectionProps = {
+  isAdmin: boolean
   summary: QueueSummary | undefined
   jobs: DownloadJob[]
   selectedJobId: string | null
@@ -59,6 +60,7 @@ type QueueSectionProps = {
 }
 
 export function QueueSection({
+  isAdmin,
   summary,
   jobs,
   selectedJobId,
@@ -125,16 +127,16 @@ export function QueueSection({
         </div>
 
         <div className="dl-action-row">
-          <Button
+          {isAdmin && <Button
             size="compact"
             loading={isTogglingPause}
             onClick={isPaused ? onResumeQueue : onPauseQueue}
           >
             {isPaused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
             <span>{isPaused ? 'Возобновить' : 'Пауза'}</span>
-          </Button>
+          </Button>}
 
-          {errorCount > 0 && (
+          {isAdmin && errorCount > 0 && (
             <Button size="compact" loading={isRetryingFailed} onClick={onRetryAllFailed}>
               <RefreshCw size={14} aria-hidden="true" />
               <span>Ошибки ({errorCount})</span>
@@ -154,10 +156,10 @@ export function QueueSection({
             </>
           )}
 
-          <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted}>
+          {isAdmin && <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted}>
             <Trash2 size={14} aria-hidden="true" />
             <span>Очистить завершённые</span>
-          </Button>
+          </Button>}
         </div>
       </div>
 
