@@ -118,6 +118,8 @@ func (s *Service) safeCoverClient(host string, ips []net.IPAddr) (*http.Client, 
 	// Do not inherit environment proxies: the request must connect directly to
 	// the IP addresses validated above, not to an untrusted proxy target.
 	transport.Proxy = nil
+	transport.DialTLS = nil
+	transport.DialTLSContext = nil
 	transport.DisableKeepAlives = true
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
