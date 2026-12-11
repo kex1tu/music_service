@@ -4,17 +4,21 @@
 set -euo pipefail
 usage() {
   cat <<'HELP'
-Usage: bash scripts/verify.sh MODE [--base REF]
+Usage: bash scripts/verify.sh MODE [--base REF] [--group GROUP]
   quick     Frontend typecheck, lint, Vitest, API types (dependencies installed)
   docs      Documentation / OpenAPI and diff whitespace checks
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
-  full      baseline + required audit, radar and axe accessibility tests
+  full      baseline + required audit, radar and axe accessibility test files
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
+Optional --group after --base: static, backend, race (Sandbox/SafeFS), race_shards (Go Race), build, api, browser, legacy.
+A group is partial verification, never baseline/full acceptance.
+Browser/API groups require installed frontend dependencies; legacy also requires
+a production binary built from the same checkout.
 Use a fresh isolated checkout with no real media, database or credentials.
 Install the pinned frontend toolchain, Go, FFmpeg, Playwright browser and
 Gitleaks >= 8.19 separately. The production build installs frontend packages.
 New untracked files must be staged before baseline/full secret scanning.
-Baseline/full reject skipped or empty Playwright runs; full also checks discovery.
+Baseline/full reject failed, skipped, flaky or empty Playwright runs; full also checks discovery.
 Acceptance still requires review of coverage.
 HELP
 }
@@ -22,9 +26,15 @@ mode=${1:-}; if [[ "$mode" == -h || "$mode" == --help ]]; then usage; exit 0; fi
 case "$mode" in quick|docs|baseline|full) ;; *) usage >&2; exit 2;; esac
 shift
 base_ref=''
+group=all
 if (( $# )); then
-  if [[ $# != 2 || $1 != --base || -z $2 ]]; then usage >&2; exit 2; fi
+  if [[ $# -lt 2 || $1 != --base || -z $2 ]]; then usage >&2; exit 2; fi
   base_ref=$2
+  shift 2
+fi
+if (( $# )); then
+  if [[ $# != 2 || $1 != --group || ( "$mode" != baseline && "$mode" != full ) ]]; then usage >&2; exit 2; fi
+  case "$2" in static|backend|race|race_shards|build|api|browser|legacy) group=$2;; *) usage >&2; exit 2;; esac
 fi
 if [[ "$mode" == baseline || "$mode" == full ]] && [[ -z "$base_ref" ]]; then
   echo 'ERROR: baseline/full requires --base REF' >&2; exit 2
@@ -41,22 +51,83 @@ fi
 logs=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/music-verify.XXXXXXXX")
 printf 'Logs: %s\n' "$logs"
 passed=0; failed=0
+metrics_file=${VERIFY_METRICS_FILE:-}
+if [[ -n "$metrics_file" ]]; then
+  command -v python3 >/dev/null || { echo 'Metrics require python3' >&2; exit 2; }
+  [[ ! -e "$metrics_file" ]] || { echo 'Metrics output already exists; choose a fresh path' >&2; exit 2; }
+  (umask 077; : >"$logs/stages.tsv")
+fi
+# GNU date is available on GitHub's Ubuntu runners; avoid spawning Python for every stage.
+metric_now() { date +%s%N; }
+metric_record() {
+  [[ -n "$metrics_file" ]] || return 0
+  local name=$1 status=$2 start=$3 end
+  end=$(metric_now) || return
+  printf '%s\t%s\t%s\n' "$name" "$status" "$((end - start))" >>"$logs/stages.tsv"
+}
+# JSON mode is opt-in. Preserve flags, exit status, and old text diagnostics.
+measured_go() {
+  local name=$1; shift
+  if [[ -z "$metrics_file" ]]; then go test "$@"; return; fi
+  local event_file="$logs/$name.jsonl" rc=0 decode_rc=0
+  local -a list_flags=()
+  if [[ "$name" == go-race ]]; then list_flags=(-race); fi
+  (umask 077; : >"$event_file") || return
+  go test -json "$@" >"$event_file" || rc=$?
+  python3 scripts/ci_metrics.py decode "$event_file" || decode_rc=$?
+  # List the same package scope after the run, without executing tests again.
+  (umask 077; go list "${list_flags[@]}" ./... >"$logs/$name.packages") || decode_rc=1
+  if (( rc != 0 )); then return "$rc"; fi
+  return "$decode_rc"
+}
+playwright_check() {
+  local report="$logs/playwright.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
+  # Only the numeric counters are published; the JSON report remains private.
+  (umask 077; : >"$report"; : >"$stats") || return
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$report" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json || rc=$?
+  node - "$report" >"$stats" <<'JS' || stats_rc=$?
+const fs = require('node:fs');
+try {
+  const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  const keys = ['expected', 'unexpected', 'skipped', 'flaky'];
+  if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
+    throw new Error('invalid counters');
+  }
+  const { expected, unexpected, skipped, flaky } = stats;
+  console.log(`Playwright: passed=${expected}, failed=${unexpected}, skipped=${skipped}, flaky=${flaky}`);
+  if (expected === 0 || skipped !== 0 || unexpected !== 0 || flaky !== 0) {
+    process.exitCode = 1;
+  }
+} catch {
+  console.log('Playwright: missing or invalid execution report');
+  process.exitCode = 1;
+}
+JS
+  cat "$stats"
+  if (( rc != 0 )); then return "$rc"; fi
+  return "$stats_rc"
+}
+
 summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; fi
 }
-summary "## Verification: $mode"
+verification_label=$mode
+if [[ "$group" != all ]]; then verification_label="$mode group=$group (partial)"; fi
+summary "## Verification: $verification_label"
 summary '| Check | Result |'
 summary '| --- | --- |'
 run() {
   local name=$1; shift
-  local file="$logs/$name.log" rc
+  local file="$logs/$name.log" rc start=0 status
+  if [[ -n "$metrics_file" ]]; then start=$(metric_now); fi
   # Keep logs private without changing the umask inherited by tests/builds.
   (umask 077; : >"$file")
   if "$@" >"$file" 2>&1; then
+    status=PASS
     printf 'PASS  %s\n' "$name"; passed=$((passed + 1))
     summary "| $name | PASS |"
   else
-    rc=$?; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
+    rc=$?; status=FAIL; printf 'FAIL  %s (exit %s; %s)\n' "$name" "$rc" "$file"; failed=$((failed + 1))
     summary "| $name | FAIL ($rc) |"
     # Scanner logs are redacted; never echo their content automatically.
     case "$name" in
@@ -81,8 +152,9 @@ run() {
       *) tail -n 25 "$file" ;;
     esac
   fi
+  metric_record "$name" "$status" "$start"
 }
-blocked() { printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
+blocked() { if [[ -n "$metrics_file" ]]; then printf '%s\tBLOCK\t0\n' "$1" >>"$logs/stages.tsv"; fi; printf 'BLOCK %s: %s\n' "$1" "$2"; failed=$((failed + 1)); summary "| $1 | BLOCK |"; }
 need() { command -v "$1" >/dev/null 2>&1; }
 diff_check() {
   git diff --check && git diff --cached --check || return
@@ -143,38 +215,62 @@ require_full_specs() {
   done
   return "$result"
 }
-# Validate the actual execution report, not just discovery or the runner's exit
-# code: Playwright can exit zero even when tests were skipped or marked fixme.
-playwright_check() {
-  local report="$logs/playwright.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
-  # Only the numeric counters are published; the JSON report remains private.
-  (umask 077; : >"$report"; : >"$stats") || return
-  PLAYWRIGHT_JSON_OUTPUT_FILE="$report" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json || rc=$?
-  node - "$report" >"$stats" <<'JS' || stats_rc=$?
-const fs = require('node:fs');
-try {
-  const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-  const keys = ['expected', 'unexpected', 'skipped', 'flaky'];
-  if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
-    throw new Error('invalid counters');
-  }
-  const { expected, unexpected, skipped, flaky } = stats;
-  console.log(`Playwright: passed=${expected}, failed=${unexpected}, skipped=${skipped}, flaky=${flaky}`);
-  if (expected + unexpected + flaky === 0 || skipped !== 0 || unexpected !== 0) {
-    process.exitCode = 1;
-  }
-} catch {
-  console.log('Playwright: missing or invalid execution report');
-  process.exitCode = 1;
+# Single canonical inventory, shared by local full verification and CI groups.
+# Keep the original sequential order for local baseline/full.
+stage_group() {
+  case "$1" in
+    diff-check|secrets|go-vet|doccheck) echo static;;
+    go-tests) echo backend;;
+    sandbox-tests) echo race;;
+    go-race) echo race_shards;;
+    production-build) echo build;;
+    api-types) echo api;;
+    full-test-prerequisites|existing-browser-prerequisites|playwright) echo browser;;
+    legacy-duplicates) echo legacy;;
+    *) return 2;;
+  esac
 }
-JS
-  cat "$stats"
-  if (( rc != 0 )); then return "$rc"; fi
-  return "$stats_rc"
+run_full_stage() {
+  local name=$1
+  case "$name" in
+    diff-check) run "$name" diff_check;;
+    secrets) if need gitleaks; then run "$name" secret_scan; else blocked "$name" 'Gitleaks >= 8.19 is not installed'; fi;;
+    go-tests|go-vet|sandbox-tests|go-race|doccheck)
+      if ! need go; then blocked "$name" 'Go is not installed'; return; fi
+      case "$name" in
+        go-tests) run "$name" measured_go go-tests -v ./...;;
+        go-vet) run "$name" go vet ./...;;
+        sandbox-tests) run "$name" go test -race -v ./internal/core/sandbox ./internal/core/safefs;;
+        go-race) run "$name" measured_go go-race -race -count=1 ./...;;
+        doccheck) run "$name" doccheck;;
+      esac;;
+    production-build|legacy-duplicates)
+      if ! need go || ! need pnpm; then blocked "$name" 'Go and pnpm are required'; return; fi
+      if [[ "$name" == production-build ]]; then
+        # Includes typecheck, lint, Vitest, Vite, asset/route checks and Go build.
+        run "$name" bash scripts/build-production.sh
+      else
+        run "$name" bash scripts/test-legacy-duplicates.sh
+      fi;;
+    api-types|full-test-prerequisites|existing-browser-prerequisites|playwright)
+      if ! need pnpm; then blocked "$name" 'pnpm is not installed'; return; fi
+      case "$name" in
+        api-types) run "$name" api_types;;
+        full-test-prerequisites) run "$name" require_full_specs;;
+        existing-browser-prerequisites) run "$name" bash -c 'test -f frontend/tests/navigation.spec.ts && test -f frontend/tests/library.spec.ts && test -f frontend/tests/components.spec.ts';;
+        playwright)
+          run "$name" playwright_check
+          if [[ -s "$logs/playwright.stats" ]]; then
+            cat "$logs/playwright.stats"
+            summary "| Playwright counts | $(cat "$logs/playwright.stats") |"
+          fi;;
+      esac;;
+    *) echo "Unknown verification stage: $name" >&2; exit 2;;
+  esac
 }
-run diff-check diff_check
 case "$mode" in
   quick)
+    run diff-check diff_check
     if need pnpm; then
       run typecheck pnpm --dir frontend typecheck
       run lint pnpm --dir frontend lint
@@ -183,36 +279,27 @@ case "$mode" in
     else blocked frontend 'pnpm is not installed'; fi
     ;;
   docs)
+    run diff-check diff_check
     if need go; then run doccheck doccheck; else blocked doccheck 'Go is not installed'; fi
     ;;
   baseline|full)
-    if need gitleaks; then run secrets secret_scan; else blocked secrets 'Gitleaks >= 8.19 is not installed'; fi
-    if need go; then
-      run go-tests go test -v ./...
-      run go-vet go vet ./...
-      run sandbox-tests go test -race -v ./internal/core/sandbox ./internal/core/safefs
-      run go-race go test -race -count=1 ./...
-      run doccheck doccheck
-    else blocked go 'Go is not installed'; fi
-    if need go && need pnpm; then
-      # This existing script handles typecheck, ESLint, Vitest, Vite, asset
-      # verification, production route tests and the tagged static Go build.
-      run production-build bash scripts/build-production.sh
-      run api-types api_types
-      if [[ "$mode" == full ]]; then run full-test-prerequisites require_full_specs; fi
-      run existing-browser-prerequisites bash -c 'test -f frontend/tests/navigation.spec.ts && test -f frontend/tests/library.spec.ts && test -f frontend/tests/components.spec.ts'
-      # Entire existing suite includes the 11-width tests. No test filter that
-      # could silently omit audit/radar once those suites have been added.
-      run playwright playwright_check
-      if [[ -s "$logs/playwright.stats" ]]; then
-        cat "$logs/playwright.stats"
-        summary "| Playwright counts | $(cat "$logs/playwright.stats") |"
+    stages=(diff-check secrets go-tests go-vet sandbox-tests go-race doccheck production-build api-types)
+    if [[ "$mode" == full ]]; then stages+=(full-test-prerequisites); fi
+    stages+=(existing-browser-prerequisites playwright legacy-duplicates)
+    selected=0
+    for stage in "${stages[@]}"; do
+      owner=$(stage_group "$stage") || exit 2
+      if [[ "$group" == all || "$group" == "$owner" ]]; then
+        selected=$((selected + 1))
+        run_full_stage "$stage"
       fi
-      run legacy-duplicates bash scripts/test-legacy-duplicates.sh
-    else blocked frontend 'Go and pnpm are required'; fi
+    done
+    if (( selected == 0 || passed + failed != selected )); then
+      echo 'ERROR: verification stage inventory mismatch' >&2; exit 2
+    fi
     ;;
 esac
-printf 'RESULT %s: %d passed, %d failed/blocked\n' "$mode" "$passed" "$failed"
+printf 'RESULT %s: %d passed, %d failed/blocked\n' "$verification_label" "$passed" "$failed"
 summary ""
 summary "Result: $passed passed, $failed failed/blocked."
 if [[ "$mode" == baseline ]]; then
@@ -220,4 +307,16 @@ if [[ "$mode" == baseline ]]; then
   summary 'Baseline is not full coverage: audit/radar/axe prerequisites are enforced only in full mode.'
 fi
 if [[ "$mode" == full || "$mode" == baseline ]]; then echo 'go vet is general static analysis, not a proof of PathSandbox coverage; review remains mandatory.'; fi
+if [[ -n "$metrics_file" ]]; then
+  metrics_rc=0
+  python3 scripts/ci_metrics.py report --stages "$logs/stages.tsv" --logs "$logs" \
+    --out "$metrics_file" --commit "$(git rev-parse HEAD)" --mode "$mode" --group "$group" \
+    --go-cache "${VERIFY_GO_CACHE_HIT:-unknown}" --pnpm-cache "${VERIFY_PNPM_CACHE_HIT:-unknown}" \
+    >"$logs/metrics-summary.md" || metrics_rc=$?
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$logs/metrics-summary.md" >>"$GITHUB_STEP_SUMMARY"; fi
+  if (( metrics_rc != 0 )); then
+    echo 'FAIL  metrics (diagnostics incomplete)' >&2
+    exit 1
+  fi
+fi
 (( failed == 0 ))

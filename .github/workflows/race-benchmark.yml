@@ -1,0 +1,131 @@
+name: KEX-35 Race benchmark (experimental)
+
+# One-off branch experiment. Never a required check or a deploy dependency.
+on:
+  workflow_dispatch:
+  push:
+    branches: [chore/ci-parallelization]
+    paths:
+      - 'scripts/race-benchmark-weights.json'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kex35-race-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare race inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+        with:
+          go: 'true'
+      - name: Test planner and aggregator
+        run: python3 -B scripts/test_ci_race_benchmark.py
+      - name: Freeze package inventory and all partitions
+        run: python3 -B scripts/ci_race_benchmark.py plan scripts/race-benchmark-weights.json "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: race-benchmark-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  race:
+    name: Race ${{ matrix.count }}/${{ matrix.index }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {count: 2, index: 0}
+          - {count: 2, index: 1}
+          - {count: 3, index: 0}
+          - {count: 3, index: 1}
+          - {count: 3, index: 2}
+          - {count: 4, index: 0}
+          - {count: 4, index: 1}
+          - {count: 4, index: 2}
+          - {count: 4, index: 3}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+        id: setup
+        with:
+          go: 'true'
+          ffmpeg: 'true'
+          chrome: 'true'
+      - uses: actions/download-artifact@v7
+        with:
+          name: race-benchmark-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-plan
+      - name: Run exact assigned packages
+        env:
+          SHARD_COUNT: ${{ matrix.count }}
+          SHARD_INDEX: ${{ matrix.index }}
+          VERIFY_GO_CACHE_HIT: ${{ steps.setup.outputs.go-cache-hit }}
+        run: |
+          python3 -B scripts/ci_race_benchmark.py run "$RUNNER_TEMP/benchmark-plan/plan.json" "$SHARD_COUNT" "$SHARD_INDEX" "$RUNNER_TEMP/report.json"
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() && (success() || failure()) }}
+        with:
+          name: race-benchmark-report-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.count }}-${{ matrix.index }}
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+
+  summarize:
+    name: Validate experiment and measure timings
+    needs: [prepare, race]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require successful complete matrix
+        env:
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          RACE_RESULT: ${{ needs.race.result }}
+        run: |
+          test "$PREPARE_RESULT" = success
+          test "$RACE_RESULT" = success
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: race-benchmark-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-plan
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: race-benchmark-report-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/benchmark-reports
+      - name: Fetch this attempt's job timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" | jq '{jobs: [.[].jobs[]]}' > "$RUNNER_TEMP/jobs.json"
+      - name: Validate identities, coverage, outcomes and timings
+        run: |
+          python3 -B scripts/ci_race_benchmark.py aggregate "$RUNNER_TEMP/benchmark-plan/plan.json" "$RUNNER_TEMP/benchmark-reports" "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/benchmark-summary.json"
+          cat "$RUNNER_TEMP/benchmark-summary.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: race-benchmark-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-summary.json
+          if-no-files-found: error
+          retention-days: 7

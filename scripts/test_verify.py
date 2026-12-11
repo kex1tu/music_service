@@ -22,6 +22,7 @@ class VerifySmoke(unittest.TestCase):
         self.log_dir.mkdir()
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', TMPDIR=str(self.log_dir))
         self.env.pop('GITHUB_STEP_SUMMARY', None)
+        self.env.pop('VERIFY_METRICS_FILE', None)
         self.put('scripts/verify.sh', SCRIPT.read_text())
         self.put('scripts/build-production.sh', '#!/usr/bin/env bash\nexit "${MOCK_BUILD_RC:-0}"\n')
         self.put('scripts/test-legacy-duplicates.sh', '#!/usr/bin/env bash\nexit "${MOCK_LEGACY_RC:-0}"\n')
@@ -166,10 +167,11 @@ class VerifySmoke(unittest.TestCase):
         rc, out = self.baseline(MOCK_E2E_NO_REPORT='1', MOCK_E2E_RC='9')
         self.assertNotEqual(rc, 0, out)
         self.assertIn('FAIL  playwright (exit 9', out)
-    def test_e2e_reports_flaky(self):
+    def test_e2e_rejects_flaky(self):
         report = '{"stats":{"expected":2,"unexpected":0,"skipped":0,"flaky":1}}'
         rc, out = self.baseline(MOCK_E2E_REPORT=report)
-        self.assertEqual(rc, 0, out)
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('FAIL  playwright (exit 1', out)
         self.assertIn('flaky=1', out)
     def test_summary_does_not_expose_secret(self):
         summary = self.log_dir / 'summary.md'
@@ -181,6 +183,13 @@ class VerifySmoke(unittest.TestCase):
         self.assertIn('| go-tests | PASS |', content)
         self.assertIn('failed/blocked', content)
         self.assertNotIn('SYNTHETIC_TEST_MARKER', content)
+    def test_browser_group_rejects_skipped_and_flaky(self):
+        for counters in ('"skipped":1,"flaky":0', '"skipped":0,"flaky":1'):
+            report = '{"stats":{"expected":2,"unexpected":0,' + counters + '}}'
+            rc, out = self.verify('baseline', '--base', self.base, '--group', 'browser', MOCK_E2E_REPORT=report)
+            self.assertNotEqual(rc, 0, out)
+            self.assertIn('FAIL  playwright', out)
+            self.assertNotIn('PASS  go-tests', out)
     def test_base_required(self):
         rc, out = self.verify('baseline'); self.assertEqual(rc, 2, out)
     def test_invalid_base(self):
