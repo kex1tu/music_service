@@ -142,58 +142,7 @@ runs:
             printf 'Unresolved runtime dependency for %s:\n%s\n' "$binary" "$dynamic_info" >&2
             exit 1
           fi
-          unexpected_deps=$(awk '{print $1}' <<< "$dynamic_info" | sed 's#.*/##' | grep -Ev '^(linux-vdso\.so\.1|libm\.so\.6|libdl\.so\.2|librt\.so\.1|libpthread\.so\.0|libmvec\.so\.1|libc\.so\.6|ld-linux-x86-64\.so\.2|libgcc_s\.so\.1)
-
-        smoke_dir="$RUNNER_TEMP/ffmpeg-smoke"
-        mkdir -p "$smoke_dir"
-        smoke_mp3="$smoke_dir/smoke.mp3"
-        "$ffmpeg_bin" -nostdin -hide_banner -loglevel error \
-          -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" \
-          -codec:a libmp3lame -b:a 320k -ar 44100 -y "$smoke_mp3"
-
-        probe_output=$("$ffprobe_bin" -v error -select_streams a:0 \
-          -show_entries stream=codec_name,sample_rate \
-          -of default=noprint_wrappers=1 "$smoke_mp3")
-        grep -Fxq 'codec_name=mp3' <<< "$probe_output"
-        grep -Fxq 'sample_rate=44100' <<< "$probe_output"
-
-        "$ffmpeg_bin" -nostdin -hide_banner -loglevel error \
-          -f lavfi -i 'aevalsrc=0|0.2*sin(2*PI*3500*t):s=44100:d=0.5' \
-          -f null -
-
-        stats_log="$smoke_dir/aspectralstats.log"
-        "$ffmpeg_bin" -nostdin -hide_banner -loglevel info \
-          -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" \
-          -af "aspectralstats=measure=rolloff,ametadata=print:file=-" \
-          -f null - > "$stats_log" 2>&1
-        grep -Fq 'lavfi.aspectralstats' "$stats_log"
-
-        export PATH="$ffmpeg_dir:$PATH"
-        command -v ffmpeg
-        command -v ffprobe
-        printf '%s\n' "$ffmpeg_dir" >> "$GITHUB_PATH"
-
-        if [[ "$FFMPEG_CACHE_HIT" == "true" ]]; then
-          cache_state=hit
-        else
-          cache_state=miss
-        fi
-        {
-          echo '### FFmpeg toolchain'
-          printf -- '- Build: %s\n' "$FFMPEG_BUILD_ID"
-          printf -- '- Archive cache: %s\n' "$cache_state"
-          printf -- '- Archive SHA-256: %s\n' "$FFMPEG_ARCHIVE_SHA256"
-          echo '- Verified: bundled FFmpeg dependencies, base glibc runtime only, LGPL notice, libmp3lame, lavfi, aevalsrc, aspectralstats, MP3 encode and ffprobe.'
-        } >> "$GITHUB_STEP_SUMMARY"
-
-    - name: Locate Chrome
-      if: inputs.chrome == 'true'
-      shell: bash
-      run: |
-        chrome_path=$(command -v google-chrome)
-        test -x "$chrome_path"
-        printf 'PLAYWRIGHT_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
- || true)
+          unexpected_deps=$(awk '{print $1}' <<< "$dynamic_info" | sed 's#.*/##' | grep -Ev '^(linux-vdso\.so\.1|libm\.so\.6|libdl\.so\.2|librt\.so\.1|libpthread\.so\.0|libmvec\.so\.1|libc\.so\.6|ld-linux-x86-64\.so\.2|libgcc_s\.so\.1)$' || true)
           if [[ -n "$unexpected_deps" ]]; then
             printf 'Unexpected non-system runtime dependencies for %s:\n%s\n' "$binary" "$unexpected_deps" >&2
             exit 1
@@ -240,7 +189,7 @@ runs:
           printf -- '- Build: %s\n' "$FFMPEG_BUILD_ID"
           printf -- '- Archive cache: %s\n' "$cache_state"
           printf -- '- Archive SHA-256: %s\n' "$FFMPEG_ARCHIVE_SHA256"
-          echo '- Verified: static ffmpeg/ffprobe, LGPL notice, libmp3lame, lavfi, aevalsrc, aspectralstats, MP3 encode and ffprobe.'
+          echo '- Verified: bundled FFmpeg dependencies, base glibc runtime only, LGPL notice, libmp3lame, lavfi, aevalsrc, aspectralstats, MP3 encode and ffprobe.'
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Locate Chrome
