@@ -493,6 +493,9 @@ func TestTagEditor_CoverArt_Extraction(t *testing.T) {
 	if resp.Header.Get("Content-Type") != "image/jpeg" {
 		t.Errorf("expected Content-Type image/jpeg, got %q", resp.Header.Get("Content-Type"))
 	}
+	if got := resp.Header.Get("Cache-Control"); got != "private, no-store" {
+		t.Errorf("expected private no-store cover response, got %q", got)
+	}
 	body := env.ReadBody(resp)
 	if !bytes.Equal(body, dummyCoverBytes) {
 		t.Errorf("extracted cover data does not match embedded APIC")
