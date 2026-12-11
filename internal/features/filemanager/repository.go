@@ -3,6 +3,7 @@ package filemanager
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 
 	"music-manager/internal/db"
@@ -66,7 +67,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksMetadataCache: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -89,7 +90,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 			&durVal, &bit, &cov, &lyrStatus, &genre,
 			&dzID, &pinnedURL, &albDzID,
 		); err != nil {
-			continue
+			return nil, fmt.Errorf("GetTracksMetadataCache: scan: %w", err)
 		}
 		if !fPath.Valid || fPath.String == "" {
 			continue
@@ -142,6 +143,9 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 		cache[cleanPath] = it
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksMetadataCache: iterate: %w", err)
+	}
 	return cache, nil
 }
 

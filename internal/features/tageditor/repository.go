@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -178,7 +179,10 @@ func (r *Repository) GetTrackByPath(ctx context.Context, relPath string) (*Track
 		return nil, err
 	}
 
-	genres, _ := r.GetTrackGenres(ctx, tr.ID)
+	genres, err := r.GetTrackGenres(ctx, tr.ID)
+	if err != nil {
+		return nil, fmt.Errorf("GetTrackByPath: %w", err)
+	}
 	tr.Genres = genres
 	return tr, nil
 }
@@ -202,7 +206,7 @@ func (r *Repository) GetTracksByAlbumID(ctx context.Context, albumID int64) ([]T
 	`
 	rows, err := r.db.QueryContext(ctx, query, albumID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksByAlbumID: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -210,11 +214,22 @@ func (r *Repository) GetTracksByAlbumID(ctx context.Context, albumID int64) ([]T
 	for rows.Next() {
 		tr, err := scanTrackRecord(rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetTracksByAlbumID: scan: %w", err)
 		}
-		genres, _ := r.GetTrackGenres(ctx, tr.ID)
-		tr.Genres = genres
 		list = append(list, *tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksByAlbumID: iterate: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("GetTracksByAlbumID: close: %w", err)
+	}
+	for i := range list {
+		genres, err := r.GetTrackGenres(ctx, list[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("GetTracksByAlbumID: %w", err)
+		}
+		list[i].Genres = genres
 	}
 	return list, nil
 }
@@ -239,7 +254,7 @@ func (r *Repository) GetTracksByFolderPath(ctx context.Context, folderPath strin
 	`
 	rows, err := r.db.QueryContext(ctx, query, folderPath, cleanPath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksByFolderPath: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -247,11 +262,22 @@ func (r *Repository) GetTracksByFolderPath(ctx context.Context, folderPath strin
 	for rows.Next() {
 		tr, err := scanTrackRecord(rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetTracksByFolderPath: scan: %w", err)
 		}
-		genres, _ := r.GetTrackGenres(ctx, tr.ID)
-		tr.Genres = genres
 		list = append(list, *tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksByFolderPath: iterate: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("GetTracksByFolderPath: close: %w", err)
+	}
+	for i := range list {
+		genres, err := r.GetTrackGenres(ctx, list[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("GetTracksByFolderPath: %w", err)
+		}
+		list[i].Genres = genres
 	}
 	return list, nil
 }
@@ -305,16 +331,22 @@ func (r *Repository) GetTrackGenres(ctx context.Context, trackID int64) ([]strin
 	`
 	rows, err := r.db.QueryContext(ctx, query, trackID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTrackGenres: query: %w", err)
 	}
 	defer rows.Close()
 
 	var genres []string
 	for rows.Next() {
 		var g string
-		if err := rows.Scan(&g); err == nil && g != "" {
+		if err := rows.Scan(&g); err != nil {
+			return nil, fmt.Errorf("GetTrackGenres: scan: %w", err)
+		}
+		if g != "" {
 			genres = append(genres, g)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTrackGenres: iterate: %w", err)
 	}
 	return genres, nil
 }
