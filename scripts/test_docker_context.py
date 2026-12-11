@@ -46,6 +46,7 @@ required_dockerfile = [
     "yt-dlp --version",
     "deno --version",
     "USER @@{APP_UID}:@@{APP_GID}",
+    "ARG DOCKER_CONTEXT_SMOKE_NONCE=none",
     "STOPSIGNAL SIGTERM",
     "HEALTHCHECK",
     "/api/health",

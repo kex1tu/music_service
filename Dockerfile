@@ -25,7 +25,9 @@ COPY . .
 
 # These fixtures are created only by the Docker CI job. Their absence here
 # proves that .dockerignore filtered secrets and local/user data from context.
-RUN test ! -e /src/.env \
+ARG DOCKER_CONTEXT_SMOKE_NONCE=none
+RUN test -n "$DOCKER_CONTEXT_SMOKE_NONCE" \
+    && test ! -e /src/.env \
     && test ! -e /src/.env.docker \
     && test ! -e /src/.env.kex41-smoke \
     && test ! -e /src/cookies.txt \

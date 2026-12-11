@@ -443,11 +443,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
-      report_name: ${ steps.report.outputs.name }
+      report_name: ${{ steps.report.outputs.name }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${ github.sha }
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -484,12 +484,14 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          tags: music-service-ci:${ github.sha }
+          tags: music-service-ci:${{ github.sha }}
           build-args: |
             VERSION=ci
-            VCS_REF=${ github.sha }
+            VCS_REF=${{ github.sha }}
             APP_UID=10001
             APP_GID=10001
+            DOCKER_CONTEXT_SMOKE_NONCE=${{ github.run_id }}-${{ github.run_attempt }}
+          provenance: false
           cache-from: type=gha,scope=music-service-docker
           cache-to: type=gha,scope=music-service-docker,mode=max
 
@@ -500,16 +502,16 @@ jobs:
           bash scripts/smoke-docker.sh "music-service-ci:$GITHUB_SHA" "$GITHUB_SHA" "$RUNNER_TEMP/verification-metrics.json"
 
       - name: Upload normalized Docker metrics
-        if: ${ success() }
+        if: ${{ success() }}
         uses: actions/upload-artifact@v6
         with:
-          name: ${ steps.report.outputs.name }
-          path: ${ runner.temp }/verification-metrics.json
+          name: ${{ steps.report.outputs.name }}
+          path: ${{ runner.temp }}/verification-metrics.json
           if-no-files-found: error
           retention-days: 7
 
       - name: Remove isolated Docker build-context sentinels
-        if: ${ always() }
+        if: ${{ always() }}
         run: |
           rm -f .env .env.docker .env.kex41-smoke cookies.txt secrets/yt-dlp-cookies.txt
           rm -f data/kex41-smoke.sqlite music_library/kex41-smoke.mp3 tmp_downloads/kex41-smoke.tmp
