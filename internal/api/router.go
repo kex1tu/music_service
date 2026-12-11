@@ -55,38 +55,8 @@ func NewRouter(p RouterParams) http.Handler {
 	}
 	primaryReact := app != nil && p.Config.FrontendPrimary != "legacy"
 
-	// /downloads is both the React page and the existing JSON queue endpoint.
-	// Browser document requests negotiate HTML; fetch/API requests keep the JSON contract.
-	r.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-				(r.URL.Path == "/downloads" || r.URL.Path == "/downloads/") {
-				w.Header().Add("Vary", "Accept")
-				if primaryReact && isDownloadsDocumentRequest(r) {
-					app.ServeHTTP(w, r)
-					return
-				}
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-
-	// Health check endpoint
-	healthHandler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","app":"music-manager","version":"1.0.0"}`))
-	}
-	r.Get("/api/health", healthHandler)
-	r.Head("/api/health", healthHandler)
-
-	// Legacy assets remain isolated from Vite's /assets directory.
-	staticFS, err := fs.Sub(web.Assets, "static")
-	if err == nil {
-		r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
-	}
-
 	legacyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Keep the historical root MusicBrainz callback working in both modes.
+		// Preserve the historical root MusicBrainz callback.
 		if r.URL.Query().Get("code") != "" {
 			if p.TagEditorModule != nil {
 				p.TagEditorModule.MusicBrainzCallback(w, r)
@@ -112,11 +82,60 @@ func NewRouter(p RouterParams) http.Handler {
 		}
 		_, _ = w.Write(indexHTML)
 	})
+	legacyRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		target := "/legacy/"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusPermanentRedirect)
+	})
+
+	// Legacy HTML is a frontend route, not an API operation. Dispatch it before
+	// Chi's API route table so the OpenAPI contract remains API-only.
+	// /downloads is both the React page and the existing JSON queue endpoint.
+	// Browser document requests negotiate HTML; fetch/API requests keep JSON.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				if r.URL.Path == "/legacy" {
+					legacyRedirect.ServeHTTP(w, r)
+					return
+				}
+				if r.URL.Path == "/legacy/" || strings.HasPrefix(r.URL.Path, "/legacy/") {
+					legacyHandler.ServeHTTP(w, r)
+					return
+				}
+				if r.URL.Path == "/downloads" || r.URL.Path == "/downloads/" {
+					w.Header().Add("Vary", "Accept")
+					if primaryReact && isDownloadsDocumentRequest(r) {
+						app.ServeHTTP(w, r)
+						return
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+
+	// Health check endpoint
+	healthHandler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","app":"music-manager","version":"1.0.0"}`))
+	}
+	r.Get("/api/health", healthHandler)
+	r.Head("/api/health", healthHandler)
+
+	// Legacy assets remain isolated from Vite's /assets directory.
+	staticFS, err := fs.Sub(web.Assets, "static")
+	if err == nil {
+		r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
+	}
 
 	rootHandler := http.Handler(legacyHandler)
 	if primaryReact {
 		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			query := r.URL.Query()
+			// The tag editor is still a Legacy handoff until its migration is complete.
 			if query.Get("code") != "" || query.Get("tagEditorJob") != "" {
 				legacyHandler.ServeHTTP(w, r)
 				return
@@ -126,21 +145,6 @@ func NewRouter(p RouterParams) http.Handler {
 	}
 	r.Get("/", rootHandler.ServeHTTP)
 	r.Head("/", rootHandler.ServeHTTP)
-
-	// Legacy stays available while React is primary and is also the runtime rollback target.
-	legacyRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		target := "/legacy/"
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, target, http.StatusPermanentRedirect)
-	})
-	r.Get("/legacy", legacyRedirect.ServeHTTP)
-	r.Head("/legacy", legacyRedirect.ServeHTTP)
-	r.Get("/legacy/", legacyHandler.ServeHTTP)
-	r.Head("/legacy/", legacyHandler.ServeHTTP)
-	r.Get("/legacy/*", legacyHandler.ServeHTTP)
-	r.Head("/legacy/*", legacyHandler.ServeHTTP)
 
 	// Keep the former React mount as a compatibility alias. The application
 	// detects this basename at startup; Vite assets themselves live at /assets.
