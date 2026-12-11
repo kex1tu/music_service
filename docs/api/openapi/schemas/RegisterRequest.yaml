@@ -1,0 +1,16 @@
+type: object
+required:
+  - email
+  - password
+properties:
+  email:
+    type: string
+    format: email
+    example: listener@example.test
+  password:
+    type: string
+    format: password
+    minLength: 12
+    maxLength: 72
+    writeOnly: true
+    description: Не менее 12 Unicode-символов и не более 72 байт (ограничение bcrypt).
