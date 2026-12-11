@@ -6,7 +6,8 @@ import { App } from './app/App'
 import './styles.css'
 
 const queryClient = new QueryClient()
-const router = createBrowserRouter([{ path: '*', element: <App /> }], { basename: '/app' })
+const basename = window.location.pathname === '/app' || window.location.pathname.startsWith('/app/') ? '/app' : '/'
+const router = createBrowserRouter([{ path: '*', element: <App /> }], { basename })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

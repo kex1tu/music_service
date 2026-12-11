@@ -7,7 +7,7 @@ import (
 
 func TestValidateAppAssets(t *testing.T) {
 	assets := fstest.MapFS{
-		"index.html":           &fstest.MapFile{Data: []byte(`<div id="root"></div><script src="/app/assets/app-abc123.js"></script>`)},
+		"index.html":           &fstest.MapFile{Data: []byte(`<div id="root"></div><script src="/assets/app-abc123.js"></script>`)},
 		".vite/manifest.json":  &fstest.MapFile{Data: []byte(`{"index.html":{"file":"assets/app-abc123.js"}}`)},
 		"assets/app-abc123.js": &fstest.MapFile{Data: []byte("valid")},
 	}

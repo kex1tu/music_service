@@ -115,7 +115,7 @@ test('logs out, keeps /api/auth/me at 200 authenticated:false, and redirects pro
   await expect(page).toHaveURL('/app/radar')
 
   await page.evaluate(async () => {
-    const client = await import('/app/src/shared/api/client.ts')
+    const client = await import('/src/shared/api/client.ts')
     await client.getJson('/files')
   })
 
@@ -146,7 +146,7 @@ test('does not trigger login redirect on 5xx, network, or decode errors and show
   await expect(page.getByRole('status', { name: 'Статус аккаунта недоступен' })).toBeVisible()
 
   await page.evaluate(async () => {
-    const client = await import('/app/src/shared/api/client.ts')
+    const client = await import('/src/shared/api/client.ts')
     await client.getJson('/downloads')
     await client.getJson('/files')
     await client.getJson('/api/health')

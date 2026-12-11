@@ -5,16 +5,16 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('opens the shell and reloads a section route', async ({ page }) => {
-  await page.goto('/app/')
-  await expect(page).toHaveURL('/app/downloads')
+  await page.goto('/')
+  await expect(page).toHaveURL('/downloads')
   await expect(page.getByRole('heading', { name: 'Загрузки' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' }).click()
-  await expect(page).toHaveURL('/app/library')
+  await expect(page).toHaveURL('/library')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Медиатека' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' })).toHaveAttribute('aria-current', 'page')
   await page.goBack()
-  await expect(page).toHaveURL('/app/downloads')
+  await expect(page).toHaveURL('/downloads')
 })
 
 test('shows confirmed account state and opens account page', async ({ page }) => {

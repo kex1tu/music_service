@@ -48,6 +48,25 @@ func NewRouter(p RouterParams) http.Handler {
 	// Parse HTML templates (supports both modular components/modals and single index.html)
 	tmpl, _ := template.ParseFS(web.Assets, "templates/*.html", "templates/components/*.html", "templates/modals/*.html")
 
+	appAssets := web.AppAssets()
+	var app http.Handler
+	if appAssets != nil {
+		app = appHandler(appAssets)
+	}
+	primaryReact := app != nil && p.Config.FrontendPrimary != "legacy"
+
+	// /downloads is both the React page and the existing JSON queue endpoint.
+	// Browser document requests negotiate HTML; fetch/API requests keep the JSON contract.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if primaryReact && isDownloadsDocumentRequest(r) {
+				app.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+
 	// Health check endpoint
 	healthHandler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -56,15 +75,14 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Get("/api/health", healthHandler)
 	r.Head("/api/health", healthHandler)
 
-	// Static assets from embedded filesystem
+	// Legacy assets remain isolated from Vite's /assets directory.
 	staticFS, err := fs.Sub(web.Assets, "static")
 	if err == nil {
 		r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
 	}
 
-	// Main Web UI page
-	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		// Автоматическая обработка callback, если в настройках MusicBrainz указан корневой URL
+	legacyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Keep the historical root MusicBrainz callback working in both modes.
 		if r.URL.Query().Get("code") != "" {
 			if p.TagEditorModule != nil {
 				p.TagEditorModule.MusicBrainzCallback(w, r)
@@ -74,25 +92,56 @@ func NewRouter(p RouterParams) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
 		if tmpl != nil && tmpl.Lookup("index.html") != nil {
 			if err := tmpl.ExecuteTemplate(w, "index.html", nil); err == nil {
 				return
 			}
 		}
-		// Fallback to reading file directly
 		indexHTML, err := web.Assets.ReadFile("templates/index.html")
 		if err != nil {
 			http.Error(w, "failed to read index.html", http.StatusInternalServerError)
 			return
 		}
-		_, _ = w.Write(indexHTML)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(indexHTML)
+		}
 	})
 
-	if appAssets := web.AppAssets(); appAssets != nil {
-		app := appHandler(appAssets)
-		r.Get("/app", http.RedirectHandler("/app/", http.StatusPermanentRedirect).ServeHTTP)
+	rootHandler := http.Handler(legacyHandler)
+	if primaryReact {
+		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("code") != "" {
+				legacyHandler.ServeHTTP(w, r)
+				return
+			}
+			app.ServeHTTP(w, r)
+		})
+	}
+	r.Get("/", rootHandler.ServeHTTP)
+	r.Head("/", rootHandler.ServeHTTP)
+
+	// Legacy stays available while React is primary and is also the runtime rollback target.
+	legacyRedirect := http.RedirectHandler("/legacy/", http.StatusPermanentRedirect)
+	r.Get("/legacy", legacyRedirect.ServeHTTP)
+	r.Head("/legacy", legacyRedirect.ServeHTTP)
+	r.Get("/legacy/", legacyHandler.ServeHTTP)
+	r.Head("/legacy/", legacyHandler.ServeHTTP)
+	r.Get("/legacy/*", legacyHandler.ServeHTTP)
+	r.Head("/legacy/*", legacyHandler.ServeHTTP)
+
+	// Keep the former React mount as a compatibility alias. The application
+	// detects this basename at startup; Vite assets themselves live at /assets.
+	if app != nil {
+		r.Get("/assets/*", app.ServeHTTP)
+		r.Head("/assets/*", app.ServeHTTP)
+		appRedirect := http.RedirectHandler("/app/", http.StatusPermanentRedirect)
+		r.Get("/app", appRedirect.ServeHTTP)
+		r.Head("/app", appRedirect.ServeHTTP)
 		r.Get("/app/", app.ServeHTTP)
+		r.Head("/app/", app.ServeHTTP)
 		r.Get("/app/*", app.ServeHTTP)
+		r.Head("/app/*", app.ServeHTTP)
 	}
 
 	// Public Auth Endpoints & Aliases
@@ -286,14 +335,52 @@ func NewRouter(p RouterParams) http.Handler {
 		})
 	}
 
+	if primaryReact {
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			if (r.Method != http.MethodGet && r.Method != http.MethodHead) || isReservedBackendPath(r.URL.Path) {
+				http.NotFound(w, r)
+				return
+			}
+			app.ServeHTTP(w, r)
+		})
+	}
+
 	return r
+}
+
+func isDownloadsDocumentRequest(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if r.URL.Path != "/downloads" && r.URL.Path != "/downloads/" {
+		return false
+	}
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	return strings.Contains(accept, "text/html") || strings.Contains(accept, "application/xhtml+xml")
+}
+
+func isReservedBackendPath(requestPath string) bool {
+	for _, prefix := range []string{"/api", "/downloads", "/files", "/tags", "/lyrics", "/auth", "/login", "/logout", "/static", "/legacy", "/app"} {
+		if requestPath == prefix || strings.HasPrefix(requestPath, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func appHandler(assets fs.FS) http.Handler {
 	files := http.FileServer(http.FS(assets))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(r.URL.Path, "/app/")
-		if name == "" || (!strings.HasPrefix(name, "assets/") && !strings.Contains(path.Base(name), ".")) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		prefix := "/"
+		if strings.HasPrefix(name, "app/") {
+			name = strings.TrimPrefix(name, "app/")
+			prefix = "/app/"
+		} else if name == "app" {
+			name = ""
+		}
+
+		if name == "" || (name != "assets" && !strings.HasPrefix(name, "assets/") && !strings.Contains(path.Base(name), ".")) {
 			index, err := fs.ReadFile(assets, "index.html")
 			if err != nil {
 				http.Error(w, "frontend unavailable", http.StatusInternalServerError)
@@ -301,10 +388,12 @@ func appHandler(assets fs.FS) http.Handler {
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
-			_, _ = w.Write(index)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write(index)
+			}
 			return
 		}
-		if !strings.HasPrefix(name, "assets/") || !fs.ValidPath(name) {
+		if name == "assets" || !strings.HasPrefix(name, "assets/") || !fs.ValidPath(name) {
 			http.NotFound(w, r)
 			return
 		}
@@ -313,6 +402,6 @@ func appHandler(assets fs.FS) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		http.StripPrefix("/app/", files).ServeHTTP(w, r)
+		http.StripPrefix(prefix, files).ServeHTTP(w, r)
 	})
 }

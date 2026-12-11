@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
-  base: '/app/',
+  base: '/',
   plugins: [tailwindcss()],
   build: {
     outDir: fileURLToPath(new URL('../web/dist', import.meta.url)),
