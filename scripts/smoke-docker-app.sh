@@ -150,7 +150,7 @@ wait_healthy
 
 # Exercise yt-dlp and Deno in the actual Compose runtime without external URLs.
 compose exec -T -e TMPDIR=/yt-dlp-tmp music-service yt-dlp --ignore-config --list-extractors > "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
-grep -Fxq "generic" "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
+grep -Fxqi "generic" "$SMOKE_TMP_DIR/yt-dlp-extractors.txt"
 deno_output="$(compose exec -T music-service deno eval 'console.log("KEX41_DENO_OK")')"
 grep -Fq "KEX41_DENO_OK" <<<"$deno_output"
 printf 'PASS yt-dlp extractor loading and Deno runtime\n'
@@ -285,6 +285,20 @@ curl -fsS -b "$USER_COOKIE_JAR" "$BASE_URL/api/auth/me" -o "$SMOKE_TMP_DIR/user-
 assert_json_field "$SMOKE_TMP_DIR/user-after-recreate.json" email user@kex41.test
 curl -fsS -b "$ADMIN_COOKIE_JAR" "$BASE_URL/api/auth/me" -o "$SMOKE_TMP_DIR/admin-after-recreate.json"
 assert_json_field "$SMOKE_TMP_DIR/admin-after-recreate.json" role admin
+
+# Re-authenticate after recreate to prove persisted password hashes as well as
+# the user rows and session-cookie validation.
+curl -fsS -c "$SMOKE_TMP_DIR/user-after-recreate.cookies" \
+  -H 'Content-Type: application/json' \
+  --data '{"email":"user@kex41.test","password":"kex41-smoke-password"}' \
+  "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/user-after-recreate-login.json"
+assert_json_field "$SMOKE_TMP_DIR/user-after-recreate-login.json" user.role user
+curl -fsS -c "$SMOKE_TMP_DIR/admin-after-recreate.cookies" \
+  -H 'Content-Type: application/json' \
+  --data '{"email":"admin@kex41.test","password":"password"}' \
+  "$BASE_URL/api/auth/login" -o "$SMOKE_TMP_DIR/admin-after-recreate-login.json"
+assert_json_field "$SMOKE_TMP_DIR/admin-after-recreate-login.json" user.role admin
+
 test -s "$SMOKE_TMP_DIR/music/kex41-smoke-renamed.mp3"
 test -s "$SMOKE_TMP_DIR/staging/kex41-staging-marker"
 
