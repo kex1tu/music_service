@@ -82,11 +82,11 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 	// 2. Современные RESTful маршруты /api/files
 	r.Route("/api/files", func(r chi.Router) {
 		r.Get("/", m.ListFiles)
-		r.Delete("/", m.DeleteFile)
-		r.Delete("/directory", m.DeleteDirectory)
-		r.Post("/rename", m.RenameFile)
-		r.Post("/redownload", m.Redownload)
-		r.Post("/redownload/{jobID}/confirm", m.ConfirmRedownload)
+		r.With(auth.RequireRole("admin")).Delete("/", m.DeleteFile)
+		r.With(auth.RequireRole("admin")).Delete("/directory", m.DeleteDirectory)
+		r.With(auth.RequireRole("admin")).Post("/rename", m.RenameFile)
+		r.With(auth.RequireRole("admin")).Post("/redownload", m.Redownload)
+		r.With(auth.RequireRole("admin")).Post("/redownload/{jobID}/confirm", m.ConfirmRedownload)
 	})
 
 	// Общий потоковый endpoint нужен React для предпрослушивания.

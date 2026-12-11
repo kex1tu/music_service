@@ -136,11 +136,11 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 	// 5. Puddletag Workstation и переименование файлов по шаблону (5 эндпоинтов)
 	r.With(auth.RequireRole("admin")).Post("/files/rename-pattern", m.RenamePattern)
 	r.Route("/puddletag", func(r chi.Router) {
-		r.Post("/rename-pattern", m.RenamePattern)
+		r.With(auth.RequireRole("admin")).Post("/rename-pattern", m.RenamePattern)
 		r.Post("/batch", m.BatchSaveTags)
 	})
 	r.Route("/api/puddletag", func(r chi.Router) {
-		r.Post("/rename-pattern", m.RenamePattern)
+		r.With(auth.RequireRole("admin")).Post("/rename-pattern", m.RenamePattern)
 		r.Post("/batch", m.BatchSaveTags)
 	})
 }
