@@ -77,7 +77,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		want int
 	}{
 		{"{bad", http.StatusBadRequest},
-		{`{"login":"admin","password":"wrong"}`, http.StatusUnauthorized},
+		{`{"email":"admin@example.test","password":"wrong"}`, http.StatusUnauthorized},
 	} {
 		r := env.doReq(t, http.MethodPost, "/api/auth/login", []byte(tc.body), nil)
 		ct := r.Header.Get("Content-Type")
@@ -87,7 +87,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"login":"admin","password":"contract_pass"}`), nil)
+	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"email":"admin@example.test","password":"testkit-admin-password"}`), nil)
 	var loginRes struct {
 		Success bool   `json:"success"`
 		Message string `json:"message"`
@@ -105,7 +105,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 	resp = env.doReq(t, http.MethodGet, "/api/auth/me", nil, cookies[0])
 	_ = json.NewDecoder(resp.Body).Decode(&me)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin" {
+	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin@example.test" {
 		t.Fatalf("auth /api/auth/me = %d %+v", resp.StatusCode, me)
 	}
 

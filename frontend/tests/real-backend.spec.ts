@@ -5,10 +5,10 @@ import { test, type RealApp } from './integration/realServer'
 
 async function login(page: import('@playwright/test').Page, app: RealApp) {
   await page.goto(`${app.url}/app/account`)
-  await page.getByLabel('Логин').fill('admin')
+  await page.getByLabel('Логин').fill('admin@example.test')
   await page.getByLabel('Пароль').fill(app.password)
   await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('link', { name: 'Аккаунт: admin' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Аккаунт: admin@example.test' })).toBeVisible()
 }
 
 test('LIB-08/09: React renames a track with its sidecar through Go and then deletes the selected file', async ({ page, app }) => {
