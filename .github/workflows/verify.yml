@@ -293,7 +293,6 @@ jobs:
           go: 'true'
           node: 'true'
           pnpm: 'true'
-          ffmpeg: 'true'
           chrome: 'true'
 
       - name: Verify build group
@@ -407,7 +406,6 @@ jobs:
           node: 'true'
           pnpm: 'true'
           chrome: 'true'
-          ffmpeg: 'true'
 
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
