@@ -39,7 +39,7 @@ async function mockDownloads(page: Page) {
   )
 }
 
-test('registers with the current email contract and restores the account in the app shell', async ({ page }) => {
+test('registers with the current email contract and restores the session after reload', async ({ page }) => {
   let session = unauthenticated
   let submitted: unknown = null
 
@@ -68,6 +68,8 @@ test('registers with the current email contract and restores the account in the 
     password: 'a-long-enough-password',
   })
   await expect(page).toHaveURL(/\/downloads$/)
+  await expect(page.getByRole('link', { name: 'Аккаунт: ' + user.email })).toBeVisible()
+  await page.reload()
   await expect(page.getByRole('link', { name: 'Аккаунт: ' + user.email })).toBeVisible()
 })
 
