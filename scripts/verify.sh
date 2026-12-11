@@ -150,7 +150,7 @@ run() {
       go-tests|go-race|sandbox-tests|doccheck)
         # Go's verbose output may end with unrelated passing packages.
         # Keep failure markers and nearby diagnostics, with bounded output.
-        if ! grep -E -B 12 -A 8 '(^[[:space:]]*--- FAIL:|^FAIL[[:space:]]|^panic:|^fatal error:|^WARNING: DATA RACE)' "$file" |
+        if ! grep -aE -B 12 -A 8 '(^[[:space:]]*--- FAIL:|^FAIL[[:space:]]|^panic:|^fatal error:|^WARNING: DATA RACE)' "$file" |
           awk 'NR <= 200 {print} NR == 201 {print "[additional failure context omitted]"}'; then
           tail -n 25 "$file"
         fi
@@ -158,7 +158,7 @@ run() {
       playwright)
         # The line reporter prints failures before later successful tests.
         # Retain bounded diagnostic context without publishing the JSON report.
-        if ! grep -E -B 3 -A 35 '(^[[:space:]]*[0-9]+\) |Error:|TimeoutError:|Test timeout|AssertionError:)' "$file" |
+        if ! grep -aE -B 3 -A 35 '(^[[:space:]]*[0-9]+\) |Error:|TimeoutError:|Test timeout|AssertionError:)' "$file" |
           awk 'NR <= 240 {print} NR == 241 {print "[additional failure context omitted]"}'; then
           :
         fi
