@@ -16,10 +16,10 @@ func TestGetJobTrackPathsOnlyReturnsConvertedPathsFromReadyTracks(t *testing.T) 
 		Status: StatusPartialReady,
 		Tracks: []resolver.ResolvedTrack{
 			{TrackID: "ready", ConvertedPath: &validPath, Status: "ready"},
-			{TrackID: "failed", ConvertedPath: stringPointer("job-ready/converted/2.mp3"), Status: "error"},
-			{TrackID: "raw", ConvertedPath: stringPointer("job-ready/raw/3.mp3"), Status: "ready"},
-			{TrackID: "other-job", ConvertedPath: stringPointer("job-other/converted/4.mp3"), Status: "ready"},
-			{TrackID: "traversal", ConvertedPath: stringPointer("job-ready/converted/../../other/5.mp3"), Status: "ready"},
+			{TrackID: "failed", ConvertedPath: queueTestStringPointer("job-ready/converted/2.mp3"), Status: "error"},
+			{TrackID: "raw", ConvertedPath: queueTestStringPointer("job-ready/raw/3.mp3"), Status: "ready"},
+			{TrackID: "other-job", ConvertedPath: queueTestStringPointer("job-other/converted/4.mp3"), Status: "ready"},
+			{TrackID: "traversal", ConvertedPath: queueTestStringPointer("job-ready/converted/../../other/5.mp3"), Status: "ready"},
 		},
 	}
 	service.AddJob(job)
@@ -51,6 +51,6 @@ func TestGetJobTrackPathsRejectsNonReadyJobs(t *testing.T) {
 	}
 }
 
-func stringPointer(value string) *string {
+func queueTestStringPointer(value string) *string {
 	return &value
 }
