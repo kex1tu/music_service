@@ -16358,11 +16358,12 @@ export interface components {
             album: {
                 [key: string]: unknown;
             };
-            tracks: {
+            tracks: ({
                 /** @description SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation. */
                 audio_identity?: string;
+            } & {
                 [key: string]: unknown;
-            }[] | null;
+            })[] | null;
             source_dir: string;
             cover_path: string;
             has_cover: boolean;
