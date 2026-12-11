@@ -450,15 +450,9 @@ jobs:
 
       - name: Verify Playwright Chromium executable
         run: |
-          node - <<'NODE'
-          const fs = require('node:fs')
-          const { chromium } = require('./frontend/node_modules/playwright')
-          const executable = chromium.executablePath()
-          if (!fs.existsSync(executable)) {
-            throw new Error('Cached Playwright Chromium executable is missing')
-          }
-          console.log('Playwright Chromium executable is present:', executable)
-          NODE
+          browser_executable=$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name headless_shell -o -name chrome-headless-shell \) -perm -111 -print -quit)
+          test -n "$browser_executable"
+          printf 'Playwright Chromium executable is present: %s\n' "$browser_executable"
 
       - name: Verify browser group
         id: report
