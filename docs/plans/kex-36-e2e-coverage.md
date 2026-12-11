@@ -2,7 +2,7 @@
 
 Статус: active. Уровень M по [Linear KEX-36](https://linear.app/kex1tu/issue/KEX-36/povtornyj-audit-playwright-pokrytiya-i-zakrytie-e2e-probelov). База аудита: `origin/develop` `18cec8c` от 11.12.2026. Сверено с [требованиями](../requirements/README.md), [матрицей эквивалентности](frontend-redesign/equivalence-matrix.md) и [KEX-15](frontend-redesign/kex-15-frontend-acceptance.md). `FR-*` ниже — ID сценария миграции, родитель в скобках — ID принятого требования. Здесь оценивается **автоматическая защита сценария**, а не факт переноса UI.
 
-Последний baseline на базе: [full CI 48760298546](https://github.com/kex1tu/music_service/actions/runs/48760298546), 12/12 jobs PASS, Playwright 149/0/0/0. Итоговый CI KEX-36: **ожидается на HEAD PR**; не считать этот baseline результатом данной ветки.
+Baseline на базе: [full CI 48760298546](https://github.com/kex1tu/music_service/actions/runs/48760298546), 12/12 jobs PASS, Playwright 149/0/0/0. Первый [полный PR CI 48774833276](https://github.com/kex1tu/music_service/actions/runs/48774833276) на кодовом HEAD `caf5519`: 12/12 jobs PASS, Playwright 153/0/0/0, Go Race 3/3 shard PASS и агрегирующий gate PASS.
 
 ## Метод оценки
 
@@ -76,4 +76,6 @@
 
 [verify.sh](../../scripts/verify.sh) всегда собирает оба бинарника из текущего checkout и запускает mock и real-backend Playwright отдельно. Оба JSON отчёта обязаны содержать ненулевое число исполненных тестов; сумма FAIL/SKIP/FLAKY должна быть нулём. Новый набор входит в существующий обязательный `browser` job [verify.yml](../../.github/workflows/verify.yml), Go setup добавлен только в этот job; агрегирующий gate KEX-35 не изменён. Отдельный job и retry не добавлены.
 
-Локальная полная проверка `verify.sh full --base origin/develop`: **13/13 этапов PASS**, Playwright **153 PASS / 0 FAIL / 0 SKIP / 0 FLAKY**, включая 4 новых реальных сценария. Go tests, Go Race, production build, Vitest, doccheck и legacy duplicates прошли. Отдельный integration-набор: 4 PASS при `--workers=4` за 4,3 с; два одновременных запуска — 4/4 каждый, без оставшихся процессов и `music-kex36-*` каталогов. Итоговый PR CI на опубликованном HEAD указать после исполнения. KEX-36 не блокирует KEX-15/KEX-16; merge и deploy вне scope.
+Локальная полная проверка `verify.sh full --base origin/develop`: **13/13 этапов PASS**, Playwright **153 PASS / 0 FAIL / 0 SKIP / 0 FLAKY**, включая 4 новых реальных сценария. Go tests, Go Race, production build, Vitest, doccheck и legacy duplicates прошли. Отдельный integration-набор: 4 PASS при `--workers=4` за 4,3 с; два одновременных запуска — 4/4 каждый, без оставшихся процессов и `music-kex36-*` каталогов.
+
+Первый полный PR CI на `caf5519`: [запуск 48774833276](https://github.com/kex1tu/music_service/actions/runs/48774833276), **12/12 jobs PASS**; Playwright **153 PASS / 0 FAIL / 0 SKIP / 0 FLAKY** по артефакту `verification-metrics-browser`; Go Race 3/3 shard и финальный gate PASS. Wall time 378 с против 317 с у baseline; сумма времени jobs 22,83 против 20,93 runner-min (+1,90). Browser job 172 против 117 с, Playwright stage 111,8 против 76,9 с. Это сопоставление двух запусков, а не гарантированная стоимость каждого будущего запуска. KEX-36 не блокирует KEX-15/KEX-16; merge и deploy вне scope.
