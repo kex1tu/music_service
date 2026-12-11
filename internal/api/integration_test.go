@@ -323,9 +323,9 @@ func TestIntegration_PathTraversalBlocked(t *testing.T) {
 	}
 }
 
-// TestIntegration_ScanAndSearch:
-// Scan MUSIC_DIR → GET /files/search?q=... → нашлись все треки
-func TestIntegration_ScanAndSearch(t *testing.T) {
+// TestIntegration_ScanAndList:
+// Scan MUSIC_DIR → GET /files?path=... → нашлись все треки
+func TestIntegration_ScanAndList(t *testing.T) {
 	it := setupIntegrationServer(t)
 	cookie := loginForCookie(t, it.server.URL)
 
@@ -352,9 +352,9 @@ func TestIntegration_ScanAndSearch(t *testing.T) {
 		t.Fatalf("scanner.ScanAll failed: %v", err)
 	}
 
-	// Search library via HTTP API
+	// List indexed directory via HTTP API
 	client := it.server.Client()
-	req, _ := http.NewRequest("GET", it.server.URL+"/files/search?q=Anthem", nil)
+	req, _ := http.NewRequest("GET", it.server.URL+"/files?path=Integration%20Band%2FFirst%20Album", nil)
 	req.AddCookie(cookie)
 	resp, err := client.Do(req)
 	if err != nil {
@@ -366,28 +366,26 @@ func TestIntegration_ScanAndSearch(t *testing.T) {
 		t.Fatalf("expected 200 for search, got %d", resp.StatusCode)
 	}
 
-	var searchResults struct {
-		Tracks  []map[string]any `json:"tracks"`
-		Albums  []map[string]any `json:"albums"`
-		Artists []map[string]any `json:"artists"`
+	var listing struct {
+		Items []map[string]any `json:"items"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&searchResults); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(&listing); err != nil {
 		t.Fatalf("failed to decode search JSON: %v", err)
 	}
 
-	if len(searchResults.Tracks) == 0 {
+	if len(listing.Items) == 0 {
 		t.Fatalf("expected search results to find 'Integration Anthem', got 0 tracks")
 	}
 
 	found := false
-	for _, res := range searchResults.Tracks {
+	for _, res := range listing.Items {
 		if title, ok := res["title"].(string); ok && strings.Contains(title, "Anthem") {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Errorf("expected search results to contain 'Anthem', got %+v", searchResults.Tracks)
+		t.Errorf("expected search results to contain 'Anthem', got %+v", listing.Items)
 	}
 }
 
@@ -424,17 +422,10 @@ func TestIntegration_StreamRange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Query track ID from DB
-	var trackID int64
-	err = it.database.Conn().QueryRowContext(context.Background(), "SELECT id FROM tracks WHERE file_path = ?", relPath).Scan(&trackID)
-	if err != nil {
-		t.Fatalf("failed to get track ID: %v", err)
-	}
-
 	client := it.server.Client()
 
 	// 1. Full stream request without Range
-	fullReq, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/tracks/%d/stream", it.server.URL, trackID), nil)
+	fullReq, _ := http.NewRequest("GET", it.server.URL+"/api/stream?path=Stream+Test%2F01.+StreamTrack.mp3", nil)
 	fullReq.AddCookie(cookie)
 	fullResp, err := client.Do(fullReq)
 	if err != nil {
@@ -447,7 +438,7 @@ func TestIntegration_StreamRange(t *testing.T) {
 	etag := fullResp.Header.Get("ETag")
 
 	// 2. Range request: bytes=0-1023
-	rangeReq, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/tracks/%d/stream", it.server.URL, trackID), nil)
+	rangeReq, _ := http.NewRequest("GET", it.server.URL+"/api/stream?path=Stream+Test%2F01.+StreamTrack.mp3", nil)
 	rangeReq.AddCookie(cookie)
 	rangeReq.Header.Set("Range", "bytes=0-1023")
 	rangeResp, err := client.Do(rangeReq)

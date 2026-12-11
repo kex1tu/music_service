@@ -1,7 +1,6 @@
 export { DownloadsPage } from './components/DownloadsPage'
 export {
   buildDirectImportPayload,
-  buildLegacyTagEditorUrl,
   formatApiError,
   formatDelta,
   formatDuration,

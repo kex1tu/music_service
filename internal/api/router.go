@@ -1,9 +1,9 @@
 package api
 
 import (
-	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 
@@ -45,69 +45,20 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
 
-	// Parse HTML templates (supports both modular components/modals and single index.html)
-	tmpl, _ := template.ParseFS(web.Assets, "templates/*.html", "templates/components/*.html", "templates/modals/*.html")
-
 	appAssets := web.AppAssets()
 	var app http.Handler
 	if appAssets != nil {
 		app = appHandler(appAssets)
 	}
-	primaryReact := app != nil && p.Config.FrontendPrimary != "legacy"
-
-	legacyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Preserve the historical root MusicBrainz callback.
-		if r.URL.Query().Get("code") != "" {
-			if p.TagEditorModule != nil {
-				p.TagEditorModule.MusicBrainzCallback(w, r)
-			} else if p.TagHandler != nil {
-				p.TagHandler.MusicBrainzCallback(w, r)
-			}
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		if r.Method == http.MethodHead {
-			return
-		}
-		if tmpl != nil && tmpl.Lookup("index.html") != nil {
-			if err := tmpl.ExecuteTemplate(w, "index.html", nil); err == nil {
-				return
-			}
-		}
-		indexHTML, err := web.Assets.ReadFile("templates/index.html")
-		if err != nil {
-			http.Error(w, "failed to read index.html", http.StatusInternalServerError)
-			return
-		}
-		_, _ = w.Write(indexHTML)
-	})
-	legacyRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		target := "/legacy/"
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, target, http.StatusPermanentRedirect)
-	})
-
-	// Legacy HTML is a frontend route, not an API operation. Dispatch it before
-	// Chi's API route table so the OpenAPI contract remains API-only.
+	// /downloads is both the React page and the existing JSON queue endpoint.
 	// /downloads is both the React page and the existing JSON queue endpoint.
 	// Browser document requests negotiate HTML; fetch/API requests keep JSON.
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
-				if r.URL.Path == "/legacy" {
-					legacyRedirect.ServeHTTP(w, r)
-					return
-				}
-				if r.URL.Path == "/legacy/" || strings.HasPrefix(r.URL.Path, "/legacy/") {
-					legacyHandler.ServeHTTP(w, r)
-					return
-				}
 				if r.URL.Path == "/downloads" || r.URL.Path == "/downloads/" {
 					w.Header().Add("Vary", "Accept")
-					if primaryReact && isDownloadsDocumentRequest(r) {
+					if app != nil && isDownloadsDocumentRequest(r) {
 						app.ServeHTTP(w, r)
 						return
 					}
@@ -125,26 +76,34 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Get("/api/health", healthHandler)
 	r.Head("/api/health", healthHandler)
 
-	// Legacy assets remain isolated from Vite's /assets directory.
-	staticFS, err := fs.Sub(web.Assets, "static")
-	if err == nil {
-		r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
-	}
-
-	rootHandler := http.Handler(legacyHandler)
-	if primaryReact {
-		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			query := r.URL.Query()
-			// The tag editor is still a Legacy handoff until its migration is complete.
-			if query.Get("code") != "" || query.Get("tagEditorJob") != "" {
-				legacyHandler.ServeHTTP(w, r)
+	rootHandler := func(w http.ResponseWriter, r *http.Request) {
+		if target := r.URL.Query().Get("tagEditorJob"); target != "" {
+			if target == "all" {
+				http.Redirect(w, r, "/library/staging?all=1", http.StatusSeeOther)
+			} else {
+				http.Redirect(w, r, "/library/staging?job="+url.QueryEscape(target), http.StatusSeeOther)
+			}
+			return
+		}
+		// Existing MusicBrainz redirect URIs may still point to the root callback.
+		if r.URL.Query().Get("code") != "" {
+			if p.TagEditorModule != nil {
+				p.TagEditorModule.MusicBrainzCallback(w, r)
 				return
 			}
-			app.ServeHTTP(w, r)
-		})
+			if p.TagHandler != nil {
+				p.TagHandler.MusicBrainzCallback(w, r)
+				return
+			}
+		}
+		if app == nil {
+			http.NotFound(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
 	}
-	r.Get("/", rootHandler.ServeHTTP)
-	r.Head("/", rootHandler.ServeHTTP)
+	r.Get("/", rootHandler)
+	r.Head("/", rootHandler)
 
 	// Keep the former React mount as a compatibility alias. The application
 	// detects this basename at startup; Vite assets themselves live at /assets.
@@ -254,36 +213,17 @@ func NewRouter(p RouterParams) http.Handler {
 			p.FileManagerModule.RegisterRoutes(r)
 		})
 	} else if p.FileHandler != nil {
-		// Tracks API (Audio Streaming with Range, Metadata, Covers)
-		r.Route("/api/tracks", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/{id}/stream", p.FileHandler.StreamTrack)
-			r.Get("/{id}/metadata", p.FileHandler.GetTrackMetadata)
-			r.Get("/{id}/cover", p.FileHandler.GetTrackCover)
-		})
-
-		// Library API & VPN Obfuscation Alias (xHTTP chunks)
-		r.Route("/api/library", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/tracks", p.FileHandler.ListLibraryTracks)
-			r.Get("/stream/{id}/chunks", p.FileHandler.StreamTrack)
-			r.Get("/stream/{id}/chunks/*", p.FileHandler.StreamTrack)
-		})
-
 		// Files API & Library Audit
 		r.Route("/files", func(r chi.Router) {
 			r.Use(authMiddleware)
 			r.Get("/", p.FileHandler.ListFiles)
 			r.Delete("/", p.FileHandler.DeleteFile)
-			r.Get("/stream", p.FileHandler.StreamAudio)
-			r.Get("/search", p.FileHandler.SearchLibrary)
 			if p.TagEditorModule == nil {
 				r.Post("/rename-pattern", p.FileHandler.RenamePattern)
 			}
 
 			if p.AuditModule == nil {
 				r.Route("/audit", func(r chi.Router) {
-					r.Get("/search", p.FileHandler.SearchLibrary)
 					r.Get("/summary", p.FileHandler.AuditSummary)
 					r.Post("/refresh", p.FileHandler.RefreshAudit)
 					r.Get("/invalid-paths", p.FileHandler.InvalidPaths)
@@ -357,7 +297,7 @@ func NewRouter(p RouterParams) http.Handler {
 		})
 	}
 
-	if primaryReact {
+	if app != nil {
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			if (r.Method != http.MethodGet && r.Method != http.MethodHead) || isReservedBackendPath(r.URL.Path) {
 				http.NotFound(w, r)

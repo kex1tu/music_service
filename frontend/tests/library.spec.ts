@@ -342,6 +342,7 @@ test('populated editor tabs support keyboard reflow, error recovery and preserve
   const lyrics = page.getByRole('tab', { name: 'Текст' })
   const catalog = page.getByRole('tab', { name: 'Каталог' })
   await tags.click()
+  await expect(page.getByRole('button', { name: 'Редактировать Трек № 02.mp3' })).toHaveAccessibleName('Редактировать Трек № 02.mp3: 2')
   await page.keyboard.press('ArrowRight')
   await expect(cover).toBeFocused()
   await expect(cover).toHaveAttribute('aria-selected', 'true')

@@ -145,7 +145,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
               if (event.key === 'Enter') { event.preventDefault(); finishEditing(true) }
               if (event.key === 'Escape') { event.preventDefault(); cancelBlurRef.current = true; finishEditing(false) }
             }}/>
-          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}`} onClick={() => startEditing(trackPath, key, displayed)}>{displayed || '—'}</button>
+          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}: ${displayed || '—'}`} onClick={() => startEditing(trackPath, key, displayed)}>{displayed || '—'}</button>
       },
     })),
   ]

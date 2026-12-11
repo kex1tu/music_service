@@ -121,7 +121,6 @@ class VerifyIntegration(unittest.TestCase):
         for path in ('scripts/verify.sh', 'scripts/ci_metrics.py'):
             self.put(path, (SCRIPTS / Path(path).name).read_text())
         self.put('scripts/build-production.sh', 'exit 0\n')
-        self.put('scripts/test-legacy-duplicates.sh', 'exit 0\n')
         self.put('frontend/package.json', '{"devDependencies":{"@axe-core/playwright":"fixture"}}')
         self.put('frontend/src/shared/api/generated/openapi.ts', 'generated\n')
         for name in ('navigation', 'library', 'components', 'audit', 'radar', 'accessibility', 'real-backend'):
@@ -187,12 +186,12 @@ exit 94
         return subprocess.run(args, cwd=self.repo,
                               env=dict(self.env, **env), text=True, capture_output=True, timeout=30)
 
-    def test_baseline_metrics_all_12_checks_and_no_raw_output(self):
+    def test_baseline_metrics_all_11_checks_and_no_raw_output(self):
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-        self.assertIn('RESULT baseline: 12 passed, 0 failed/blocked', result.stdout)
+        self.assertIn('RESULT baseline: 11 passed, 0 failed/blocked', result.stdout)
         report = (self.root/'report.json').read_text(); data = json.loads(report)
-        self.assertEqual(len(data['stages']), 12)
+        self.assertEqual(len(data['stages']), 11)
         self.assertEqual(data['go']['go-race']['packages'][0]['package'], 'fixture/a')
         self.assertEqual(data['playwright']['expected'], 4)
         self.assertNotIn('PRIVATE_FIXTURE_DATA', report)
@@ -210,16 +209,16 @@ exit 94
     def test_uninstrumented_contract(self):
         result = self.verify(VERIFY_METRICS_FILE='')
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-        self.assertIn('RESULT baseline: 12 passed, 0 failed/blocked', result.stdout)
+        self.assertIn('RESULT baseline: 11 passed, 0 failed/blocked', result.stdout)
         self.assertFalse((self.root/'report.json').exists())
 
-    def test_full_fixture_13_checks(self):
+    def test_full_fixture_12_checks(self):
         if not shutil.which('node'):
             self.fail('node is required for full fixture')
         result = self.verify('full')
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-        self.assertIn('RESULT full: 13 passed, 0 failed/blocked', result.stdout)
-        self.assertEqual(len(json.loads((self.root/'report.json').read_text())['stages']), 13)
+        self.assertIn('RESULT full: 12 passed, 0 failed/blocked', result.stdout)
+        self.assertEqual(len(json.loads((self.root/'report.json').read_text())['stages']), 12)
 
     def test_groups_partition_canonical_inventory(self):
         groups = {
@@ -227,7 +226,6 @@ exit 94
             'backend': ['go-tests'], 'race': ['sandbox-tests'], 'race_shards': ['go-race'],
             'build': ['production-build'], 'api': ['api-types'],
             'browser': ['existing-browser-prerequisites', 'playwright'],
-            'legacy': ['legacy-duplicates'],
         }
         for mode in ('baseline', 'full'):
             with self.subTest(mode=mode):

@@ -45,6 +45,9 @@ export const libraryApi = {
   deleteFiles(paths: string[]): Promise<ApiResult<components['schemas']['DeleteFileResponse']>> {
     return request('/files', { method: 'DELETE', query: { library_files: true }, body: { paths } })
   },
+  deleteDirectory(path: string): Promise<ApiResult<components['schemas']['DeleteFileResponse']>> {
+    return request('/api/files/directory', { method: 'DELETE', body: { path, confirm_path: path } })
+  },
   cover(path: string, signal?: AbortSignal): Promise<ApiResult<BinaryResponse>> {
     return requestBinary('/tags/cover', { method: 'GET', query: { path }, signal })
   },

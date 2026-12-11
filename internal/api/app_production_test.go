@@ -12,7 +12,8 @@ import (
 )
 
 func TestProductionAppRoutes(t *testing.T) {
-	t.Setenv("FRONTEND_PRIMARY", "react")
+	// An old deployment environment value must not restore the retired UI.
+	t.Setenv("FRONTEND_PRIMARY", "legacy")
 	router, _ := setupTestRouter(t)
 
 	for _, route := range []string{
@@ -40,29 +41,22 @@ func TestProductionAppRoutes(t *testing.T) {
 		}
 	}
 
-	legacyHandoff := httptest.NewRecorder()
-	handoffRequest := httptest.NewRequest(http.MethodGet, "/?tagEditorJob=all", nil)
-	handoffRequest.Header.Set("Accept", "text/html")
-	router.ServeHTTP(legacyHandoff, handoffRequest)
-	if legacyHandoff.Code != http.StatusOK || !strings.Contains(legacyHandoff.Body.String(), "downloaderComponent()") {
-		t.Fatalf("legacy tag-editor handoff status=%d body=%q", legacyHandoff.Code, legacyHandoff.Body.String())
+	for _, route := range []string{"/legacy", "/legacy/", "/legacy/anything", "/static/js/player.js"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, route, nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("%s: status=%d, want 404", route, response.Code)
+		}
 	}
-
-	legacy := httptest.NewRecorder()
-	router.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/legacy/", nil))
-	if legacy.Code != http.StatusOK || !strings.Contains(legacy.Body.String(), "downloaderComponent()") {
-		t.Fatalf("legacy status=%d body=%q", legacy.Code, legacy.Body.String())
-	}
-
-	legacyRedirect := httptest.NewRecorder()
-	router.ServeHTTP(legacyRedirect, httptest.NewRequest(http.MethodGet, "/legacy", nil))
-	if legacyRedirect.Code != http.StatusPermanentRedirect || legacyRedirect.Header().Get("Location") != "/legacy/" {
-		t.Fatalf("legacy redirect status=%d location=%q", legacyRedirect.Code, legacyRedirect.Header().Get("Location"))
-	}
-	queryRedirect := httptest.NewRecorder()
-	router.ServeHTTP(queryRedirect, httptest.NewRequest(http.MethodGet, "/legacy?code=oauth-code", nil))
-	if queryRedirect.Code != http.StatusPermanentRedirect || queryRedirect.Header().Get("Location") != "/legacy/?code=oauth-code" {
-		t.Fatalf("legacy query redirect status=%d location=%q", queryRedirect.Code, queryRedirect.Header().Get("Location"))
+	for _, tc := range []struct{ query, target string }{
+		{"all", "/library/staging?all=1"},
+		{"job-42", "/library/staging?job=job-42"},
+	} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?tagEditorJob="+tc.query, nil))
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != tc.target {
+			t.Fatalf("handoff %q: status=%d target=%q", tc.query, response.Code, response.Header().Get("Location"))
+		}
 	}
 
 	for _, route := range []string{"/assets/missing.js", "/app/assets/missing.js"} {
@@ -100,34 +94,5 @@ func TestProductionAppRoutes(t *testing.T) {
 	}
 	if err := web.ValidateAppAssets(web.AppAssets()); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestProductionFrontendRollback(t *testing.T) {
-	t.Setenv("FRONTEND_PRIMARY", "legacy")
-	router, _ := setupTestRouter(t)
-
-	root := httptest.NewRecorder()
-	router.ServeHTTP(root, httptest.NewRequest(http.MethodGet, "/", nil))
-	if root.Code != http.StatusOK || !strings.Contains(root.Body.String(), "downloaderComponent()") {
-		t.Fatalf("rollback root status=%d body=%q", root.Code, root.Body.String())
-	}
-
-	legacy := httptest.NewRecorder()
-	router.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/legacy/", nil))
-	if legacy.Code != http.StatusOK || !strings.Contains(legacy.Body.String(), "downloaderComponent()") {
-		t.Fatalf("legacy route status=%d body=%q", legacy.Code, legacy.Body.String())
-	}
-
-	reactAlias := httptest.NewRecorder()
-	router.ServeHTTP(reactAlias, httptest.NewRequest(http.MethodGet, "/app/library", nil))
-	if reactAlias.Code != http.StatusOK || !strings.Contains(reactAlias.Body.String(), `id="root"`) {
-		t.Fatalf("React compatibility route status=%d body=%q", reactAlias.Code, reactAlias.Body.String())
-	}
-
-	health := httptest.NewRecorder()
-	router.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/api/health", nil))
-	if health.Code != http.StatusOK || health.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("health after rollback status=%d type=%q", health.Code, health.Header().Get("Content-Type"))
 	}
 }

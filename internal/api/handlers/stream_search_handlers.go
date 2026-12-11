@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -36,20 +35,4 @@ func (h *FileHandler) StreamAudio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Accept-Ranges", "bytes")
 	safefs.ServeFile(w, r, fullPath)
-}
-
-func (h *FileHandler) SearchLibrary(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if q == "" {
-		q = strings.TrimSpace(r.URL.Query().Get("query"))
-	}
-
-	result, err := h.database.SearchLibrary(r.Context(), q, 50)
-	if err != nil {
-		http.Error(w, `{"error":"search failed"}`, http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(result)
 }

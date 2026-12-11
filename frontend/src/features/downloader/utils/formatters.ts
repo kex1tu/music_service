@@ -537,10 +537,6 @@ export function buildRelocatedImportPayload(
   }
 }
 
-export function buildLegacyTagEditorUrl(target: string | 'all'): string {
-  return `/?tagEditorJob=${encodeURIComponent(target)}`
-}
-
 export function getUnconfirmedRedownloadTracks(job: DownloadJob | undefined | null): ResolvedTrack[] {
   if (!job || !job.is_redownload) {
     return []

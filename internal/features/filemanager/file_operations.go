@@ -4,17 +4,92 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"music-manager/internal/core/sandbox"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 )
 
-// DeleteFile удаляет файл или каталог, очищая сопутствующие файлы и записи SQLite.
+// DeleteFile удаляет только файл, очищая сопутствующие файлы и записи SQLite.
 func (s *Service) DeleteFile(ctx context.Context, relPath string) (*DeleteResponse, error) {
 	return s.deleteFile(ctx, relPath, false)
+}
+
+// DeleteDirectory removes exactly one physical directory from MUSIC_DIR. It
+// never resolves staging paths or reuses the MP3 deletion contract.
+func (s *Service) DeleteDirectory(ctx context.Context, relPath string) (*DeleteResponse, error) {
+	if s.musicSandbox == nil {
+		return nil, ErrSandboxViolation
+	}
+	if relPath == "" || relPath == "." || filepath.IsAbs(relPath) ||
+		!filepath.IsLocal(relPath) || filepath.Clean(relPath) != relPath || strings.ContainsAny(relPath, "\\\x00") {
+		return nil, ErrInvalidPath
+	}
+	for _, part := range strings.Split(filepath.ToSlash(relPath), "/") {
+		switch strings.ToLower(part) {
+		case "tmp", "temp", "temporary", "tmp_downloads", "staging":
+			return nil, ErrInvalidPath
+		}
+		if strings.HasPrefix(part, ".") {
+			return nil, ErrInvalidPath
+		}
+	}
+	fullPath, err := s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
+	if err != nil {
+		return nil, err
+	}
+	if s.tmpSandbox != nil {
+		tmpRoot := s.tmpSandbox.Root()
+		if tmpRel, err := filepath.Rel(s.musicSandbox.Root(), tmpRoot); err == nil &&
+			tmpRel != ".." && !strings.HasPrefix(tmpRel, ".."+string(filepath.Separator)) &&
+			(fullPath == tmpRoot || strings.HasPrefix(fullPath, tmpRoot+string(filepath.Separator)) ||
+				strings.HasPrefix(tmpRoot, fullPath+string(filepath.Separator))) {
+			return nil, ErrInvalidPath
+		}
+	}
+	initial, err := safefs.Lstat(fullPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrFileNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !initial.IsDir() || initial.Mode()&os.ModeSymlink != 0 {
+		return nil, ErrInvalidPath
+	}
+	if err := safefs.RejectRecoveryTree(fullPath); err != nil {
+		return nil, err
+	}
+	remove := func() error {
+		unlock := safefs.LockMediaMutation()
+		defer unlock()
+		// Resolve again after acquiring the mutation lock. os.Root backed safefs
+		// prevents a symlink swap from redirecting recursive removal outside it.
+		currentPath, err := s.musicSandbox.Resolve(relPath, false, sandbox.LiteralPath)
+		if err != nil || currentPath != fullPath {
+			return fmt.Errorf("directory changed before deletion: %w", ErrInvalidPath)
+		}
+		current, err := safefs.Lstat(currentPath)
+		if err != nil || !current.IsDir() || !os.SameFile(initial, current) {
+			return fmt.Errorf("directory changed before deletion: %w", ErrInvalidPath)
+		}
+		if err := safefs.RejectRecoveryTree(currentPath); err != nil {
+			return err
+		}
+		return safefs.RemoveAll(currentPath)
+	}
+	var deleted int64
+	if s.libraryIndex != nil {
+		deleted, err = s.libraryIndex.DeletePath(ctx, fullPath, true, remove)
+	} else if err = remove(); err == nil && s.repo != nil {
+		deleted, err = s.repo.DeleteDirectoryRecords(ctx, relPath)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("delete directory %q: %w", relPath, err)
+	}
+	return &DeleteResponse{Success: true, Path: relPath, DeletedPaths: []string{relPath}, DeletedTracks: int(deleted), Message: "Каталог успешно удален"}, nil
 }
 
 // libraryFiles is the explicit React mode: exact MUSIC_DIR MP3 paths, never
@@ -74,7 +149,7 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 		return nil, err
 	}
 
-	if libraryFiles && !st.Mode().IsRegular() {
+	if st.IsDir() || (libraryFiles && !st.Mode().IsRegular()) {
 		return nil, ErrInvalidPath
 	}
 
@@ -84,11 +159,7 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 		unlock := safefs.LockMediaMutation()
 		defer unlock()
 		if !isTmp {
-			if st.IsDir() {
-				if err := safefs.RejectRecoveryTree(fullPath); err != nil {
-					return err
-				}
-			} else if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
+			if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
 				return err
 			}
 		}
@@ -114,16 +185,21 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 					break
 				}
 			}
-			if shared { return safefs.Remove(fullPath) }
+			if shared {
+				return safefs.Remove(fullPath)
+			}
 			sidecars, err := s.collectTrackSidecars(relPath, stem)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			return removeLibraryTrackWithSidecars(fullPath, sidecars, safefs.Remove)
 		}
-		if st.IsDir() { return safefs.RemoveAll(fullPath) }
 		var sidecars []string
 		if ext == ".mp3" && !isTmp {
 			entries, err := safefs.ReadDir(filepath.Dir(fullPath))
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			name := filepath.Base(fullPath)
 			stem := strings.TrimSuffix(name, filepath.Ext(name))
 			shared := false
@@ -136,13 +212,19 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 			}
 			if !shared {
 				sidecars, err = s.collectTrackSidecars(relPath, stem)
-				if err != nil { return err }
+				if err != nil {
+					return err
+				}
 			}
 		}
-		if err := safefs.Remove(fullPath); err != nil { return err }
+		if err := safefs.Remove(fullPath); err != nil {
+			return err
+		}
 		var failures []error
 		for _, companion := range sidecars {
-			if err := safefs.Remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) { failures = append(failures, err) }
+			if err := safefs.Remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) {
+				failures = append(failures, err)
+			}
 		}
 		return errors.Join(failures...)
 	}
@@ -153,13 +235,11 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 			return nil, err
 		}
 	}
-	indexed := !isTmp && (st.IsDir() || ext == ".mp3")
+	indexed := !isTmp && ext == ".mp3"
 	if indexed && s.libraryIndex != nil {
-		deletedTracks, err = s.libraryIndex.DeletePath(ctx, fullPath, st.IsDir(), remove)
+		deletedTracks, err = s.libraryIndex.DeletePath(ctx, fullPath, false, remove)
 	} else if err = remove(); err == nil && !isTmp && s.repo != nil {
 		switch {
-		case st.IsDir():
-			deletedTracks, err = s.repo.DeleteDirectoryRecords(ctx, relPath)
 		case ext == ".mp3":
 			deletedTracks, err = s.repo.DeleteTrackByPath(ctx, relPath)
 		case ext == ".jpg" || ext == ".png":
@@ -171,17 +251,13 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 	}
 
 	response := &DeleteResponse{Success: true, DeletedTracks: int(deletedTracks), Path: relPath}
-	if st.IsDir() {
-		response.Message = "Каталог успешно удален"
-	} else {
-		s.cleanupEmptyParents(filepath.Dir(fullPath), isTmp)
-		response.Message = "Файл успешно удален"
-		response.DeletedPaths = []string{relPath}
-	}
+	s.cleanupEmptyParents(filepath.Dir(fullPath), isTmp)
+	response.Message = "Файл успешно удален"
+	response.DeletedPaths = []string{relPath}
 	return response, nil
 }
 
-// DeleteBatch выполняет пакетное удаление файлов или каталогов.
+// DeleteBatch выполняет пакетное удаление файлов.
 func (s *Service) DeleteBatch(ctx context.Context, relPaths []string) (*DeleteResponse, error) {
 	return s.deleteBatch(ctx, relPaths, false)
 }
@@ -308,9 +384,6 @@ func (s *Service) RenameFile(ctx context.Context, oldRel, newRel string) (*Renam
 		}
 	}
 
-	s.trackCache.Delete(oldRel)
-	s.trackCache.Store(newRel, newRel)
-
 	res := &RenameResponse{
 		Success:        renameErr == nil,
 		OldPath:        oldRel,
@@ -338,24 +411,33 @@ func fileExists(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-
 func (s *Service) collectTrackSidecars(relPath, stem string) ([]string, error) {
-	if s.musicSandbox == nil { return nil, ErrSandboxViolation }
+	if s.musicSandbox == nil {
+		return nil, ErrSandboxViolation
+	}
 	base := strings.TrimSuffix(relPath, filepath.Ext(relPath))
 	var sidecars []string
 	for _, suffix := range []string{".lrc", ".txt", ".jpg", ".jpeg", ".png", ".webp"} {
-		if isAlbumArtworkStem(stem) && isImageSidecar(suffix) { continue }
+		if isAlbumArtworkStem(stem) && isImageSidecar(suffix) {
+			continue
+		}
 		companion, err := s.musicSandbox.Resolve(base+suffix, false, sandbox.LiteralPath)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) { continue }
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return nil, err
 		}
 		info, err := safefs.Lstat(companion)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) { continue }
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return nil, err
 		}
-		if !info.Mode().IsRegular() { return nil, fmt.Errorf("track companion is not a regular file: %s", base+suffix) }
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("track companion is not a regular file: %s", base+suffix)
+		}
 		sidecars = append(sidecars, companion)
 	}
 	return sidecars, nil
@@ -373,7 +455,6 @@ func isImageSidecar(ext string) bool {
 		return false
 	}
 }
-
 
 // removeLibraryTrackWithSidecars keeps the indexed MP3 in place if any
 // companion cannot be removed. The caller's index reconciliation then sees

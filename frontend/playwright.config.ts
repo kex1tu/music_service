@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './tests',
   testIgnore: 'real-backend.spec.ts',
+  workers: 2,
   use: {
     baseURL: 'http://127.0.0.1:4174',
     launchOptions: process.env.PLAYWRIGHT_CHROME_PATH

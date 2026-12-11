@@ -92,6 +92,12 @@ type DeleteRequest struct {
 	Paths []string `json:"paths,omitempty"`
 }
 
+// DeleteDirectoryRequest requires the caller to repeat the exact directory path.
+type DeleteDirectoryRequest struct {
+	Path        string `json:"path"`
+	ConfirmPath string `json:"confirm_path"`
+}
+
 // DeleteResponse содержит результат удаления файла, каталога или пакета файлов.
 type DeleteResponse struct {
 	Success       bool     `json:"success"`
@@ -100,89 +106,6 @@ type DeleteResponse struct {
 	Path          string   `json:"path,omitempty"`
 	DeletedPaths  []string `json:"deleted_paths,omitempty"`
 	FailedPaths   []string `json:"failed_paths,omitempty"`
-}
-
-// TrackMetadataResponse представляет полную информацию о треке для веб-плеера и клиентов.
-type TrackMetadataResponse struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Artist      string `json:"artist"`
-	Album       string `json:"album"`
-	DurationSec int    `json:"duration_sec"`
-	BitrateKbps int    `json:"bitrate_kbps"`
-	SampleRate  int    `json:"sample_rate"`
-	TrackNumber int    `json:"track_number,omitempty"`
-	Year        int    `json:"year,omitempty"`
-	Genre       string `json:"genre,omitempty"`
-	Codec       string `json:"codec"`
-	FileSize    int64  `json:"file_size"`
-	HasCover    bool   `json:"has_cover"`
-	StreamURL   string `json:"stream_url"`
-	CoverURL    string `json:"cover_url"`
-	FilePath    string `json:"file_path,omitempty"`
-}
-
-// LibraryTrackItem описывает трек при выводе каталога медиатеки.
-type LibraryTrackItem struct {
-	ID        int64   `json:"id"`
-	FileHash  string  `json:"file_hash"`
-	Title     string  `json:"title"`
-	Artist    string  `json:"artist"`
-	Album     string  `json:"album"`
-	Duration  float64 `json:"duration"`
-	Bitrate   int     `json:"bitrate"`
-	FilePath  string  `json:"file_path"`
-	StreamURL string  `json:"stream_url"`
-	CoverURL  string  `json:"cover_url"`
-}
-
-// LibraryTracksResponse представляет пагинированный ответ списка треков медиатеки.
-type LibraryTracksResponse struct {
-	Tracks []LibraryTrackItem `json:"tracks"`
-	Total  int                `json:"total"`
-	Limit  int                `json:"limit"`
-	Offset int                `json:"offset"`
-}
-
-// SearchTrackItem описывает найденный трек в глобальном поиске.
-type SearchTrackItem struct {
-	ID           int64   `json:"id"`
-	Title        string  `json:"title"`
-	Artist       string  `json:"artist"`
-	Album        string  `json:"album"`
-	Duration     float64 `json:"duration"`
-	Bitrate      int     `json:"bitrate"`
-	FilePath     string  `json:"file_path"`
-	LyricsStatus string  `json:"lyrics_status"`
-	StreamURL    string  `json:"stream_url"`
-}
-
-// SearchAlbumItem описывает найденный альбом в глобальном поиске.
-type SearchAlbumItem struct {
-	ID          int64  `json:"id"`
-	Title       string `json:"title"`
-	Artist      string `json:"artist"`
-	AlbumArtist string `json:"album_artist,omitempty"`
-	Year        int    `json:"year,omitempty"`
-	FolderPath  string `json:"folder_path"`
-	TrackCount  int    `json:"track_count"`
-	HasCover    bool   `json:"has_cover"`
-}
-
-// SearchArtistItem описывает найденного исполнителя в глобальном поиске.
-type SearchArtistItem struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	TrackCount int    `json:"track_count"`
-	FolderPath string `json:"folder_path"`
-	FirstPath  string `json:"first_path"`
-}
-
-// SearchLibraryResult объединяет результаты поиска по трекам, альбомам и артистам.
-type SearchLibraryResult struct {
-	Tracks  []SearchTrackItem  `json:"tracks"`
-	Albums  []SearchAlbumItem  `json:"albums"`
-	Artists []SearchArtistItem `json:"artists"`
 }
 
 // ReorganizeResponse описывает результаты операции массовой реорганизации файлов.

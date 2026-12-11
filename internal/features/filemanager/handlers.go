@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 )
@@ -75,7 +73,7 @@ func (m *Module) ListFiles(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, resp)
 }
 
-// DeleteFile обрабатывает DELETE /files, DELETE /api/files (удаление файла, директории или пакета файлов).
+// DeleteFile обрабатывает DELETE /files, DELETE /api/files (удаление файла или пакета файлов).
 func (m *Module) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	mode := r.URL.Query().Get("library_files")
 	if mode != "" && mode != "true" && mode != "false" {
@@ -134,6 +132,30 @@ func (m *Module) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, res)
 }
 
+// DeleteDirectory handles an explicitly confirmed deletion inside MUSIC_DIR.
+func (m *Module) DeleteDirectory(w http.ResponseWriter, r *http.Request) {
+	var req DeleteDirectoryRequest
+	if err := httputil.DecodeJSON(r, &req); err != nil || req.Path == "" || req.Path != req.ConfirmPath {
+		httputil.RespondError(w, http.StatusBadRequest, "Укажите и подтвердите точный путь папки")
+		return
+	}
+	res, err := m.service.DeleteDirectory(r.Context(), req.Path)
+	if err != nil {
+		switch {
+		case errors.Is(err, sandbox.ErrPathTraversal), errors.Is(err, ErrSandboxViolation):
+			httputil.RespondError(w, http.StatusForbidden, "Доступ к папке запрещён")
+		case errors.Is(err, ErrInvalidPath):
+			httputil.RespondError(w, http.StatusBadRequest, "Недопустимый путь папки")
+		case errors.Is(err, ErrFileNotFound):
+			httputil.RespondError(w, http.StatusNotFound, "Папка не найдена")
+		default:
+			httputil.RespondError(w, http.StatusConflict, "Папка изменилась или недоступна для удаления")
+		}
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, res)
+}
+
 // RenameFile обрабатывает POST /files/rename, POST /api/files/rename.
 func (m *Module) RenameFile(w http.ResponseWriter, r *http.Request) {
 	var req RenameRequest
@@ -187,136 +209,6 @@ func (m *Module) StreamAudio(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m.service.StreamAudio(w, r, path)
-}
-
-// StreamTrack обрабатывает GET /api/tracks/{id}/stream и xHTTP чанки /api/library/stream/{id}/chunks.
-func (m *Module) StreamTrack(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		id = httputil.QueryString(r, "id", "")
-	}
-	if id == "" {
-		id = httputil.QueryString(r, "path", "")
-	}
-
-	if id == "" {
-		httputil.RespondError(w, http.StatusBadRequest, "Параметр 'id' обязателен")
-		return
-	}
-
-	m.service.StreamTrack(w, r, id)
-}
-
-// GetTrackMetadata обрабатывает GET /api/tracks/{id}/metadata.
-func (m *Module) GetTrackMetadata(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		id = httputil.QueryString(r, "id", "")
-	}
-
-	if id == "" {
-		httputil.RespondError(w, http.StatusBadRequest, "Параметр 'id' обязателен")
-		return
-	}
-
-	meta, err := m.service.GetTrackMetadata(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
-			httputil.RespondError(w, http.StatusForbidden, "Доступ запрещен")
-			return
-		}
-		if errors.Is(err, ErrTrackNotFound) || errors.Is(err, ErrFileNotFound) {
-			httputil.RespondError(w, http.StatusNotFound, "Трек не найден")
-			return
-		}
-		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	httputil.RespondJSON(w, http.StatusOK, meta)
-}
-
-// GetTrackCover обрабатывает GET /api/tracks/{id}/cover.
-func (m *Module) GetTrackCover(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		id = httputil.QueryString(r, "id", "")
-	}
-
-	if id == "" {
-		httputil.RespondError(w, http.StatusBadRequest, "Параметр 'id' обязателен")
-		return
-	}
-
-	data, mimeType, err := m.service.GetTrackCover(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
-			httputil.RespondError(w, http.StatusForbidden, "Доступ запрещен")
-			return
-		}
-		httputil.RespondError(w, http.StatusNotFound, "Обложка не найдена")
-		return
-	}
-
-	w.Header().Set("Content-Type", mimeType)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
-}
-
-// ListLibraryTracks обрабатывает GET /api/library/tracks.
-func (m *Module) ListLibraryTracks(w http.ResponseWriter, r *http.Request) {
-	q := httputil.QueryString(r, "q", "")
-	if q == "" {
-		q = httputil.QueryString(r, "query", "")
-	}
-	limit := httputil.QueryInt(r, "limit", 50)
-	offset := httputil.QueryInt(r, "offset", 0)
-
-	tracks, total, err := m.service.ListLibraryTracks(r.Context(), q, limit, offset)
-	if err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "Ошибка получения списка треков: "+err.Error())
-		return
-	}
-
-	if tracks == nil {
-		tracks = []LibraryTrackItem{}
-	}
-
-	resp := LibraryTracksResponse{
-		Tracks: tracks,
-		Total:  total,
-		Limit:  limit,
-		Offset: offset,
-	}
-
-	httputil.RespondJSON(w, http.StatusOK, resp)
-}
-
-// SearchLibrary обрабатывает GET /files/search, GET /api/files/search.
-func (m *Module) SearchLibrary(w http.ResponseWriter, r *http.Request) {
-	q := httputil.QueryString(r, "q", "")
-	if q == "" {
-		q = httputil.QueryString(r, "query", "")
-	}
-	limit := httputil.QueryInt(r, "limit", 50)
-
-	if strings.TrimSpace(q) == "" {
-		httputil.RespondJSON(w, http.StatusOK, SearchLibraryResult{
-			Tracks:  []SearchTrackItem{},
-			Albums:  []SearchAlbumItem{},
-			Artists: []SearchArtistItem{},
-		})
-		return
-	}
-
-	res, err := m.service.SearchLibrary(r.Context(), q, limit)
-	if err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "Ошибка поиска: "+err.Error())
-		return
-	}
-
-	httputil.RespondJSON(w, http.StatusOK, res)
 }
 
 // ReorganizeLibrary обрабатывает POST /files/reorganize.

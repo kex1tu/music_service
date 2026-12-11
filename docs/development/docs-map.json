@@ -121,7 +121,6 @@
       "scripts/verify.sh",
       "scripts/test_verify.py",
       "scripts/kex36-fixture/",
-      "scripts/test-legacy-duplicates.sh",
       "scripts/resolve-ci-base.sh",
       "scripts/test_ci_base.py",
       ".github/actions/ci-setup/action.yml",

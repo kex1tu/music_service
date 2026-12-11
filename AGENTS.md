@@ -6,7 +6,7 @@
 
 ## 1. О проекте
 
-Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом. Текущий frontend — **HTML5 + Tailwind CDN + Alpine.js CDN** (модульные шаблоны `web/templates/`). Целевой frontend — **React + TypeScript + Vite** (см. `docs/plans/frontend-redesign/target-architecture.md`). Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах, кэширование и полнотекстовый поиск — pure Go `modernc.org/sqlite` в WAL-режиме.
+Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом. Текущий frontend — **React + TypeScript + Vite** (см. `docs/plans/frontend-redesign/target-architecture.md`). Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах, кэширование и полнотекстовый поиск — pure Go `modernc.org/sqlite` в WAL-режиме.
 
 Начинай с [индекса документации](docs/README.md) и [карты областей](docs/development/docs-map.json). Для своей области сверяй [требования](docs/requirements/README.md), [архитектуру](docs/architecture/README.md) и [план задачи](docs/plans/README.md).
 
@@ -35,7 +35,6 @@
 | **Downloader Engine** | `internal/services/downloader/`, `internal/services/resolver/` | yt-dlp/ffmpeg-пайплайн, поиск источника, интеграция с Deezer API | Прямая запись в `MUSIC_DIR` — только через `tmp_downloads/{job_id}/` |
 | **Metadata & Storage** | `internal/id3/`, `internal/services/organizer/`, `internal/services/lyrics/`, `internal/services/scanner/`, `internal/db/` | ID3v2.4 парсер/генератор, LRCLIB, навигация по ФС, перемещение/переименование файлов, SQLite | Любой вызов файловых операций в обход `PathSandbox` |
 | **HTTP API & Handlers** | `internal/api/`, `internal/api/handlers/` | Chi роутер, обработчики HTTP-запросов, middleware | Бизнес-логика конвертации, обход `PathSandbox` |
-| **Frontend (legacy)** | `web/templates/`, `web/static/js/`, `web/static/css/`, `web/embed.go` | Модульные HTML-шаблоны, Downloader/File Manager tabs, Tag Editor, Lyrics modal, Alpine.js состояние | Добавление Node.js/npm зависимостей для legacy |
 | **Frontend (целевой)** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, Zustand, React Router, Tailwind, Radix UI, Motion, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
 | **DevOps / Deploy** | `music-manager.service`, `cmd/server/main.go` | systemd unit, бинарная сборка | Dockerfile, хардкод пользовательских путей |
 
@@ -75,15 +74,6 @@ go test -v ./...
 - Тексты песен — только `.lrc`/`.txt` рядом с треком, никогда в тег.
 - Любая операция с путём — сначала `PathSandbox.Resolve()`, потом файловая операция. Без исключений даже для «внутренних» вызовов.
 
-**Frontend (legacy)**
-- Целевой экран ПК — примерно **1920×1080 (Full HD / 1080p)**; физический экран телефона — примерно **2700×1200 (1.5K)**, в портретной ориентации **1200×2700**.
-- Адаптивность рассчитывать по фактическому viewport в **CSS-пикселях**, а не по физическому разрешению матрицы. Учитывать DPR, масштаб и панели браузера; не задавать мобильную ширину страницы равной 1200px.
-- При визуальной проверке учитывать ПК 1920×1080 при масштабе 100% (с поправкой на панели браузера), а для телефона — фактический CSS viewport устройства. До его уточнения проверять ширины 360, 390, 412 и 430 CSS px; это проверочные размеры, а не установленный DPR телефона пользователя.
-- Никаких сборщиков и `package.json`. Только `<script src="https://cdn...">`.
-- Общее состояние (текущий пользователь, кэш навигации, открытый модал) — в `Alpine.store('app', …)`, не размазывать по компонентам.
-- Ожидание загрузки — через polling `fetch('/downloads/{jobId}')`, не блокирующий UI.
-- Правила поддержки legacy frontend сохраняются до завершения миграции.
-
 **Frontend (целевой)**
 - Стек: React + TypeScript (strict mode), Vite, pnpm, Tailwind CSS, Radix UI Primitives, Motion, React Router, TanStack Query, Zustand, TanStack Table, TanStack Virtual, Lucide, Vitest, Playwright.
 - Сервер является источником истины. TanStack Query — загрузки, медиатека, метаданные, аудит, радар, поиск, мутации, кеширование, инвалидация, polling. React Router — разделы, папки, категории аудита, релизы, артисты и вложенная навигация. Zustand — только разделяемое UI-состояние и настройки интерфейса; URL и серверные данные в нём не дублировать.
@@ -95,7 +85,7 @@ go test -v ./...
 - Запрещено: SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design без отдельного обоснования и согласования.
 - Платформенная оболочка: Tauri 2 (после завершения Web frontend).
 
-**Tests (legacy)**
+**Tests (Go)**
 - Все внешние HTTP-вызовы (Deezer, LRCLIB, Genius, YouTube) в тестах — замоканы, реальных сетевых запросов быть не должно.
 - Обязательны тесты `PathSandbox` на `../../`, null-byte инъекции, обход через симлинки.
 
@@ -191,5 +181,5 @@ go test -v ./...
 - Обход PathSandbox при файловых операциях, включая `os.Open`, `os.Create`, `os.Remove`, `os.RemoveAll`, `os.Rename`, `os.ReadDir`.
 - Деструктивные shell-команды (`rm -rf` вне временных подкаталогов проекта, работа с блочными устройствами).
 - Реальные секреты, токены, пароли и хэши в репозитории; только плейсхолдеры в `.env.example`.
-- Docker/Compose; npm/yarn/pnpm и сборщики для legacy frontend или на production-сервере. Для разработки, тестов, CI и статической сборки целевого frontend действует разрешение раздела 2.
+- Docker/Compose; npm/yarn/pnpm и сборщики на production-сервере. Для разработки, тестов, CI и статической сборки React frontend действует разрешение раздела 2.
 - Несогласованные действия с production, обход штатного deploy-скрипта, обход обязательных проверок и ограничений Git.

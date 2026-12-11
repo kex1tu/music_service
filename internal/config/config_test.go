@@ -16,7 +16,6 @@ func TestLoadConfig(t *testing.T) {
 	t.Setenv("SECRET_KEY", strings.Repeat("x", 32))
 	t.Setenv("ADMIN_PASSWORD_HASH", hash)
 	t.Setenv("DATABASE_PATH", t.TempDir()+"/test.db")
-	t.Setenv("FRONTEND_PRIMARY", "")
 
 	tempMusic, err := os.MkdirTemp("", "cfg_music_*")
 	if err != nil {
@@ -39,9 +38,6 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatalf("failed to load config: %v", err)
 	}
 
-	if cfg.FrontendPrimary != "react" {
-		t.Errorf("expected React frontend as default, got %q", cfg.FrontendPrimary)
-	}
 	if cfg.Port != 9999 {
 		t.Errorf("expected port 9999, got %d", cfg.Port)
 	}
@@ -61,13 +57,5 @@ func TestMissingSecretsFailBeforeStorageAccess(t *testing.T) {
 		if _, err := os.Stat(os.Getenv("MUSIC_DIR")); !os.IsNotExist(err) {
 			t.Fatal("touched storage before validating secrets")
 		}
-	}
-}
-
-func TestInvalidFrontendPrimaryFailsFast(t *testing.T) {
-	t.Setenv("FRONTEND_PRIMARY", "both")
-
-	if _, err := loadEnvironment(); err == nil || !strings.Contains(err.Error(), "FRONTEND_PRIMARY") {
-		t.Fatalf("expected invalid FRONTEND_PRIMARY error, got %v", err)
 	}
 }

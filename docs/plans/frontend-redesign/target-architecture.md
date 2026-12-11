@@ -55,7 +55,7 @@ Production deployment не должен требовать:
 
 ## 4. Техническая реализация встраивания и primary routing
 
-Существующий `web/embed.go` встраивает Legacy `templates` и `static`; production build с явным tag также встраивает Vite output из `web/dist/`. Каталог `web/dist/` не коммитится.
+После KEX-38 production build с tag `production` встраивает только Vite output из `web/dist/`. Каталог `web/dist/` не коммитится.
 
 ### Промежуточная схема Task #5
 
@@ -68,14 +68,13 @@ Production deployment не должен требовать:
 - Production по умолчанию отдаёт React на `GET /`; Vite использует `base: '/'`, React Router — `basename: '/'`.
 - `/assets/*` обслуживает только существующие Vite-файлы. HTML index имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`.
 - React Router сохраняет поддержку прежнего basename `/app`; `/app/*` остаётся compatibility alias, а его старые ссылки продолжают работать.
-- Legacy остаётся доступен по `/legacy/` и `/legacy/*`; `/static/*` остаётся его отдельным пространством ресурсов.
-- `FRONTEND_PRIMARY=legacy` переключает `GET /` на Legacy без пересборки бинарника; React остаётся доступен по `/app/*`, если assets встроены.
-- Root query `/?tagEditorJob=<id|all>` остаётся Legacy handoff для старого tag editor; `/?code=...` сохраняет MusicBrainz callback. Эти два query-маршрута — явные исключения из React root.
+- `/legacy/`, `/legacy/*` и `/static/*` удалены. Переключателя `FRONTEND_PRIMARY` нет.
+- Root query `/?tagEditorJob=<id|all>` обрабатывает React handoff; `/?code=...` сохраняет совместимый MusicBrainz callback.
 - SPA fallback действует только для пользовательских GET/HEAD путей. Backend prefixes (`/api`, `/downloads`, `/files`, `/tags`, `/lyrics`, `/auth`, `/login`, `/logout`) не получают React index.
 - `GET /downloads` имеет два существующих назначения: browser navigation с `Accept: text/html` получает React page, fetch/API с `Accept: application/json` или `*/*` сохраняет JSON endpoint Go. Backend API contract не меняется.
-- Production build остаётся последовательным: pnpm install → typecheck/lint/Vitest → Playwright → Vite build → проверка index/manifest/assets → production Go build → запуск бинарника. Smoke проверяет primary root, deep links, reload, assets/404, API/health, Legacy и runtime rollback.
+- Production build остаётся последовательным: pnpm install → typecheck/lint/Vitest → Playwright → Vite build → проверка index/manifest/assets → production Go build → запуск бинарника. Smoke проверяет primary root, deep links, reload, assets/404, API/health, удалённые Legacy-маршруты и откат бинарника.
 
-Обычная Go-сборка без embedded `dist` продолжает обслуживать Legacy; это сохраняет работу локальных Go-тестов и не требует Node.js. Production-binary с Vite assets по умолчанию использует React. Удаление Legacy не входит в KEX-16 и остаётся отдельной задачей KEX-38.
+Обычная Go-сборка без embedded `dist` сохраняет API для локальных Go-тестов, но не обслуживает frontend. Production-бинарник с Vite assets использует React. KEX-38 удаляет Legacy runtime.
 
 ## 5. Платформенная архитектура
 

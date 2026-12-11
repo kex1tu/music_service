@@ -43,13 +43,13 @@ Node.js разрешается только для:
 
 Production deployment не должен требовать Node.js, pnpm/npm, node_modules или отдельного frontend-сервера.
 
-Целевой production-артефакт — существующий Go-бинарник `bin/music-manager` со встроенным собранным frontend через `go:embed` (`web/embed.go`).
+Целевой production-артефакт — существующий Go-бинарник `bin/music-manager` со встроенным собранным frontend через `go:embed` (`web/app_assets_production.go`).
 
-Веб-интерфейс React + TypeScript + Vite является primary в production и отдаётся на `GET /` из встроенного Go-бинарника. Legacy (Alpine.js + Tailwind CDN + Go-шаблоны) сохраняется на `/legacy/` и `/legacy/*` до отдельной KEX-38; его ресурсы продолжают работать через `/static/*`. Runtime rollback на Legacy выполняется параметром `FRONTEND_PRIMARY=legacy` с перезапуском сервиса, без пересборки. Прежний React mount `/app/*` остаётся compatibility alias. Для среды развёртывания Legacy требуется доступ браузера к используемым CDN.
+Веб-интерфейс React + TypeScript + Vite является primary в production и отдаётся на `GET /` из встроенного Go-бинарника. KEX-38 удаляет Legacy runtime, маршруты `/legacy/*` и `/static/*`, а также `FRONTEND_PRIMARY`. Прежний React mount `/app/*` остаётся compatibility alias.
 
 **Приёмка**
 
-1. Legacy приложение отдаёт Go-шаблоны и ресурсы без сборщика; запуск загрузки не блокирует навигацию, её прогресс отображается.
+1. Production-бинарник обслуживает React и не предоставляет Legacy-маршруты; запуск загрузки не блокирует навигацию, её прогресс отображается.
 2. Production бинарник запускается без Node.js, pnpm, npm и node_modules.
 
 Источник: [исходные требования](https://github.com/kex1tu/music_service/blob/f99429aee15d69a6ad43ba4098b2922dc7ffdab5/REQUIREMENTS.md).

@@ -33,8 +33,7 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/", m.ListFiles)
 		r.Get("/directories", m.SearchDirectories)
 		r.Delete("/", m.DeleteFile)
-		r.Get("/stream", m.StreamAudio)
-		r.Get("/search", m.SearchLibrary)
+		r.Delete("/directory", m.DeleteDirectory)
 		r.Post("/rename", m.RenameFile)
 		r.Post("/reorganize", m.ReorganizeLibrary)
 		r.Post("/redownload", m.Redownload)
@@ -45,26 +44,12 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 	r.Route("/api/files", func(r chi.Router) {
 		r.Get("/", m.ListFiles)
 		r.Delete("/", m.DeleteFile)
+		r.Delete("/directory", m.DeleteDirectory)
 		r.Post("/rename", m.RenameFile)
 		r.Post("/redownload", m.Redownload)
 		r.Post("/redownload/{jobID}/confirm", m.ConfirmRedownload)
-		r.Get("/search", m.SearchLibrary)
 	})
 
-	// 3. Стриминг и метаданные треков /api/tracks
-	r.Route("/api/tracks", func(r chi.Router) {
-		r.Get("/{id}/stream", m.StreamTrack)
-		r.Get("/{id}/metadata", m.GetTrackMetadata)
-		r.Get("/{id}/cover", m.GetTrackCover)
-	})
-
-	// 4. Каталог библиотеки и VPN-обфускация (xHTTP chunks) /api/library
-	r.Route("/api/library", func(r chi.Router) {
-		r.Get("/tracks", m.ListLibraryTracks)
-		r.Get("/stream/{id}/chunks", m.StreamTrack)
-		r.Get("/stream/{id}/chunks/*", m.StreamTrack)
-	})
-
-	// 5. Прямой потоковый стриминг по относительному пути /api/stream
+	// Общий потоковый endpoint нужен React для предпрослушивания.
 	r.Get("/api/stream", m.StreamAudio)
 }

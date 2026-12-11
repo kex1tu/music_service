@@ -6,9 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"sync"
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
@@ -52,7 +50,6 @@ type Service struct {
 	scanner             Scanner
 	redownloadQueue     RedownloadQueue
 	redownloadOrganizer RedownloadOrganizer
-	trackCache          sync.Map
 }
 
 // NewService создает новый экземпляр Service.
@@ -122,58 +119,6 @@ func (s *Service) resolvePath(relPath string, literal bool) (fullPath string, is
 		return "", false, fmt.Errorf("%w: %v", ErrSandboxViolation, err)
 	}
 	return full, false, nil
-}
-
-// ResolveTrack находит физический путь к треку по числовому ID, хэшу или прямому относительному пути.
-func (s *Service) ResolveTrack(ctx context.Context, idOrHash string) (fullPath string, relPath string, track *TrackMetadataResponse, isTmp bool, err error) {
-	idOrHash = strings.TrimSpace(idOrHash)
-	if idOrHash == "" {
-		return "", "", nil, false, ErrTrackNotFound
-	}
-
-	// Indexed IDs must follow a move even when an earlier request cached the
-	// old path and another file has since appeared there.
-	if s.repo != nil {
-		t, dbErr := s.repo.GetTrackByIDOrHash(ctx, idOrHash)
-		if dbErr == nil && t != nil {
-			full, err := s.musicSandbox.Resolve(t.FilePath, false, sandbox.LiteralPath)
-			if err != nil || !fileExists(full) {
-				return "", "", nil, false, ErrTrackNotFound
-			}
-			return full, t.FilePath, t, false, nil
-		}
-	}
-
-	if _, err := strconv.ParseInt(idOrHash, 10, 64); err != nil {
-		if val, ok := s.trackCache.Load(idOrHash); ok {
-			relPath = val.(string)
-		}
-	}
-
-	// 3. Fallback: прямой относительный путь
-	if relPath == "" {
-		if testFull, testErr := s.musicSandbox.Resolve(idOrHash, false); testErr == nil && fileExists(testFull) {
-			relPath = idOrHash
-		} else if s.tmpSandbox != nil {
-			cleanRel := strings.TrimPrefix(idOrHash, "tmp_downloads/")
-			cleanRel = strings.TrimPrefix(cleanRel, "tmp/")
-			if testTmp, tmpErr := s.tmpSandbox.Resolve(cleanRel, false); tmpErr == nil && fileExists(testTmp) {
-				relPath = idOrHash
-			}
-		}
-	}
-
-	if relPath == "" {
-		return "", "", nil, false, ErrTrackNotFound
-	}
-
-	// 4. Обязательная валидация через PathSandbox
-	fullPath, isTmp, err = s.ResolvePath(relPath)
-	if err != nil || !fileExists(fullPath) {
-		return "", "", nil, false, ErrTrackNotFound
-	}
-
-	return fullPath, relPath, track, isTmp, nil
 }
 
 // TrackHash генерирует детерминированный 16-hex хэш относительного пути.
