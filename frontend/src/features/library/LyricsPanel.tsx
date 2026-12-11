@@ -5,14 +5,18 @@ import { libraryApi, type TrackTags } from '../../shared/api'
 export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackTags | null; onMessage: (message: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const path = track?.path ?? ''
   const activePathRef = useRef(path)
-  activePathRef.current = path
+  const draftRevision = useRef(0)
+  useEffect(() => {
+    activePathRef.current = path
+    return () => { activePathRef.current = '' }
+  }, [path])
   const client = useQueryClient()
   const [content, setContent] = useState('')
   const [kind, setKind] = useState<'lrc' | 'txt'>('txt')
   const [dirty, setDirty] = useState(false)
   const lyrics = useQuery({ queryKey: ['library', 'lyrics', path], queryFn: ({ signal }) => libraryApi.lyrics(path, signal), enabled: Boolean(path), retry: false })
   const search = useMutation({ mutationFn: () => libraryApi.searchLyrics(track?.artist ?? '', track?.title ?? '', track?.album ?? '', Math.round(track?.duration ?? 0)) })
-  const save = useMutation({ mutationFn: () => libraryApi.saveLyrics(path, content, kind) })
+  const save = useMutation({ mutationFn: (draft: { path: string; content: string; kind: 'lrc' | 'txt' }) => libraryApi.saveLyrics(draft.path, draft.content, draft.kind) })
   const remove = useMutation({ mutationFn: () => libraryApi.deleteLyrics(path) })
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   useEffect(() => {
@@ -23,11 +27,16 @@ export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackT
   }, [lyrics.data, path, dirty])
 
   async function saveLyrics() {
-    const result = await save.mutateAsync()
-    if (!result.ok) { onMessage(`Текст не сохранён: ${result.error.message}`); return }
-    setDirty(false)
+    const revision = draftRevision.current
+    const result = await save.mutateAsync({ path, content, kind })
+    if (!result.ok) {
+      if (activePathRef.current === path) onMessage(`Текст не сохранён: ${result.error.message}`)
+      return
+    }
+    // Preserve a newer draft if the user continued editing while POST was in flight.
+    if (activePathRef.current === path && draftRevision.current === revision) setDirty(false)
     await client.invalidateQueries({ queryKey: ['library', 'lyrics', path] })
-    onMessage('Текст сохранён рядом с MP3.')
+    if (activePathRef.current === path) onMessage('Текст сохранён рядом с MP3.')
   }
 
   async function deleteLyrics() {
@@ -43,9 +52,9 @@ export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackT
     {track && <>
       {lyrics.isPending && <p>Читаем текст…</p>}
       {lyrics.data && !lyrics.data.ok && <p role="alert">{lyrics.data.error.message}</p>}
-      <label>Формат <select value={kind} disabled={!lyrics.data?.ok} onChange={(event) => { setKind(event.target.value as 'lrc' | 'txt'); setDirty(true) }}><option value="txt">Обычный .txt</option><option value="lrc">Синхронный .lrc</option></select></label>
-      <label>Текст <textarea rows={9} value={content} disabled={!lyrics.data?.ok} onChange={(event) => { setContent(event.target.value); setDirty(true) }} placeholder="Вставьте текст или найдите в каталоге"/></label>
-      <div className="tag-panel-actions"><button type="button" onClick={() => { const requestedPath = path; void search.mutateAsync().then((result) => { if (activePathRef.current !== requestedPath) return; if (!result.ok) { onMessage(result.error.message); return } const found = result.data.content ?? result.data.lyrics ?? ''; if (!found) { onMessage('Текст не найден.'); return } setContent(found); setKind(result.data.synced ? 'lrc' : 'txt'); setDirty(true) }) }} disabled={!lyrics.data?.ok || search.isPending}>Найти текст</button><button type="button" onClick={() => void saveLyrics()} disabled={!lyrics.data?.ok || !dirty || save.isPending}>Сохранить текст</button><button type="button" onClick={() => void deleteLyrics()} disabled={remove.isPending || !lyrics.data?.ok || lyrics.data.data.kind === 'none'}>Удалить текст</button></div>
+      <label>Формат <select value={kind} disabled={!lyrics.data?.ok} onChange={(event) => { draftRevision.current++; setKind(event.target.value as 'lrc' | 'txt'); setDirty(true) }}><option value="txt">Обычный .txt</option><option value="lrc">Синхронный .lrc</option></select></label>
+      <label>Текст <textarea rows={9} value={content} disabled={!lyrics.data?.ok} onChange={(event) => { draftRevision.current++; setContent(event.target.value); setDirty(true) }} placeholder="Вставьте текст или найдите в каталоге"/></label>
+      <div className="tag-panel-actions"><button type="button" onClick={() => { const requestedPath = path; const revision = draftRevision.current; void search.mutateAsync().then((result) => { if (activePathRef.current !== requestedPath || draftRevision.current !== revision) return; if (!result.ok) { onMessage(result.error.message); return } const found = result.data.content ?? result.data.lyrics ?? ''; if (!found) { onMessage('Текст не найден.'); return } draftRevision.current++; setContent(found); setKind(result.data.synced ? 'lrc' : 'txt'); setDirty(true) }) }} disabled={!lyrics.data?.ok || search.isPending}>Найти текст</button><button type="button" onClick={() => void saveLyrics()} disabled={!lyrics.data?.ok || !dirty || save.isPending}>Сохранить текст</button><button type="button" onClick={() => void deleteLyrics()} disabled={remove.isPending || !lyrics.data?.ok || lyrics.data.data.kind === 'none'}>Удалить текст</button></div>
     </>}
   </section>
 }

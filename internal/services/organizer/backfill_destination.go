@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"music-manager/internal/core/safefs"
+	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 )
 
@@ -24,7 +25,7 @@ func (s *Service) MoveAlbumInto(target, fallbackAlbum, fallbackAlbumArtist strin
 }
 
 func (s *Service) MoveAlbumIntoContext(ctx context.Context, target, fallbackAlbum, fallbackAlbumArtist string, tracks []TrackTags, coverBase64 string) (*OrganizerResult, error) {
-	full, err := s.musicSandbox.Resolve(target, true)
+	full, err := s.musicSandbox.Resolve(target, true, sandbox.LiteralPath)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +54,7 @@ func (s *Service) MoveAlbumIntoContext(ctx context.Context, target, fallbackAlbu
 		if strings.HasPrefix(track.Path, "tmp_downloads/") || strings.HasPrefix(track.Path, "tmp/") {
 			continue
 		}
-		fullPath, err := s.musicSandbox.Resolve(track.Path, false)
+		fullPath, err := s.musicSandbox.Resolve(track.Path, false, sandbox.LiteralPath)
 		if err != nil {
 			return nil, err
 		}

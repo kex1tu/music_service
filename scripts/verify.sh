@@ -18,7 +18,8 @@ Use a fresh isolated checkout with no real media, database or credentials.
 Install the pinned frontend toolchain, Go, FFmpeg, Playwright browser and
 Gitleaks >= 8.19 separately. The production build installs frontend packages.
 New untracked files must be staged before baseline/full secret scanning.
-Full mode checks test prerequisites, not the completeness of test coverage.
+Baseline/full reject failed, skipped, flaky or empty Playwright runs; full also checks discovery.
+Acceptance still requires review of coverage.
 HELP
 }
 mode=${1:-}; if [[ "$mode" == -h || "$mode" == --help ]]; then usage; exit 0; fi
@@ -79,11 +80,34 @@ measured_go() {
   if (( rc != 0 )); then return "$rc"; fi
   return "$decode_rc"
 }
-measured_playwright() {
-  if [[ -z "$metrics_file" ]]; then pnpm --dir frontend test:e2e --forbid-only; return; fi
-  (umask 077; : >"$logs/playwright.json") || return
-  PLAYWRIGHT_JSON_OUTPUT_FILE="$logs/playwright.json" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json
+playwright_check() {
+  local report="$logs/playwright.json" stats="$logs/playwright.stats" rc=0 stats_rc=0
+  # Only the numeric counters are published; the JSON report remains private.
+  (umask 077; : >"$report"; : >"$stats") || return
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$report" pnpm --dir frontend test:e2e --forbid-only --reporter=line,json || rc=$?
+  node - "$report" >"$stats" <<'JS' || stats_rc=$?
+const fs = require('node:fs');
+try {
+  const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  const keys = ['expected', 'unexpected', 'skipped', 'flaky'];
+  if (!stats || !keys.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0)) {
+    throw new Error('invalid counters');
+  }
+  const { expected, unexpected, skipped, flaky } = stats;
+  console.log(`Playwright: passed=${expected}, failed=${unexpected}, skipped=${skipped}, flaky=${flaky}`);
+  if (expected === 0 || skipped !== 0 || unexpected !== 0 || flaky !== 0) {
+    process.exitCode = 1;
+  }
+} catch {
+  console.log('Playwright: missing or invalid execution report');
+  process.exitCode = 1;
 }
+JS
+  cat "$stats"
+  if (( rc != 0 )); then return "$rc"; fi
+  return "$stats_rc"
+}
+
 summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; fi
 }
@@ -116,6 +140,15 @@ run() {
           tail -n 25 "$file"
         fi
         ;;
+      playwright)
+        # The line reporter prints failures before later successful tests.
+        # Retain bounded diagnostic context without publishing the JSON report.
+        if ! grep -E -B 3 -A 35 '(^[[:space:]]*[0-9]+\) |Error:|TimeoutError:|Test timeout|AssertionError:)' "$file" |
+          awk 'NR <= 240 {print} NR == 241 {print "[additional failure context omitted]"}'; then
+          :
+        fi
+        tail -n 25 "$file"
+        ;;
       *) tail -n 25 "$file" ;;
     esac
   fi
@@ -142,6 +175,8 @@ api_types() {
   pnpm --dir frontend exec openapi-typescript ../docs/api/openapi/openapi.yaml -o "$output" || return
   if ! cmp -s "$tracked" "$output"; then
     printf 'Generated types differ; run pnpm --dir frontend generate:api and review the diff.\n'
+    # Bound diagnostics, retaining the nonzero gate even when diff/head exits nonzero.
+    diff -u --label "$tracked" --label generated "$tracked" "$output" | head -n 160 || true
     return 1
   fi
 }
@@ -161,13 +196,23 @@ secret_scan() {
 }
 require_spec() { [[ -f "$1" ]] || { printf 'Missing required test: %s\n' "$1"; return 1; }; }
 require_full_specs() {
-  local result=0
+  local result=0 listed spec
   require_spec frontend/tests/audit.spec.ts || result=1
   require_spec frontend/tests/radar.spec.ts || result=1
   require_spec frontend/tests/accessibility.spec.ts || result=1
-  if ! node -e 'const p=require("./frontend/package.json"); if(!p.devDependencies?.["@axe-core/playwright"] && !p.dependencies?.["@axe-core/playwright"]) process.exit(1)'; then
+  if ! node -e 'const p=require("./frontend/package.json"); if(!p.devDependencies?.["@axe-core/playwright"]) process.exit(1)'; then
     echo "Missing required dependency: @axe-core/playwright"; result=1
   fi
+  if (( result != 0 )); then return "$result"; fi
+  if ! listed=$(pnpm --dir frontend exec playwright test --list); then
+    echo 'Could not list Playwright tests'; return 1
+  fi
+  for spec in audit radar accessibility; do
+    if ! grep -Eq "(^|[[:space:]])${spec}\\.spec\\.ts:[0-9]+" <<<"$listed"; then
+      printf 'Required test is not discovered by Playwright: %s.spec.ts\n' "$spec"
+      result=1
+    fi
+  done
   return "$result"
 }
 # Single canonical inventory, shared by local full verification and CI groups.
@@ -213,7 +258,12 @@ run_full_stage() {
         api-types) run "$name" api_types;;
         full-test-prerequisites) run "$name" require_full_specs;;
         existing-browser-prerequisites) run "$name" bash -c 'test -f frontend/tests/navigation.spec.ts && test -f frontend/tests/library.spec.ts && test -f frontend/tests/components.spec.ts';;
-        playwright) run "$name" measured_playwright;;
+        playwright)
+          run "$name" playwright_check
+          if [[ -s "$logs/playwright.stats" ]]; then
+            cat "$logs/playwright.stats"
+            summary "| Playwright counts | $(cat "$logs/playwright.stats") |"
+          fi;;
       esac;;
     *) echo "Unknown verification stage: $name" >&2; exit 2;;
   esac

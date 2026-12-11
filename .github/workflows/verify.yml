@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 env:
-  # Keep baseline until KEX-15 full acceptance is integrated and approved.
-  VERIFY_MODE: baseline
+  # KEX-15 full prerequisites are mandatory after integration.
+  VERIFY_MODE: full
 
 jobs:
   prepare:
@@ -112,6 +112,7 @@ jobs:
           python3 -B scripts/test_ci_metrics.py
           python3 -B scripts/test_ci_gate.py
           python3 -B scripts/test_ci_race_benchmark.py
+          python3 -B scripts/test_ci_playwright_benchmark.py
 
       - name: Verify static group
         id: report
@@ -405,10 +406,12 @@ jobs:
         with:
           node: 'true'
           pnpm: 'true'
-          chrome: 'true'
 
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
+
+      - name: Install pinned Playwright Chromium
+        run: pnpm --dir frontend exec playwright install --with-deps chromium
 
       - name: Verify browser group
         id: report
@@ -455,10 +458,12 @@ jobs:
           go: 'true'
           node: 'true'
           pnpm: 'true'
-          chrome: 'true'
 
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
+
+      - name: Install pinned Playwright Chromium
+        run: pnpm --dir frontend exec playwright install --with-deps chromium
 
       - name: Download candidate from production build
         uses: actions/download-artifact@v7

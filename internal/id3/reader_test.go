@@ -246,3 +246,68 @@ func TestWriteTagsPreservesAudioAtTagBoundary(t *testing.T) {
 		})
 	}
 }
+
+
+func writeID3V24Fixture(t *testing.T, path string, frames []RawFrame, flags byte, audio []byte) {
+	t.Helper()
+	var body bytes.Buffer
+	for _, frame := range frames { writeRawFrame(&body, frame) }
+	body.Write(make([]byte, 32))
+	header := []byte{'I','D','3',4,0,flags,0,0,0,0}
+	encodeSynchsafe(body.Len(), header[6:10])
+	content := append(append(header, body.Bytes()...), audio...)
+	if err := os.WriteFile(path, content, 0600); err != nil { t.Fatal(err) }
+}
+
+func TestWriteTagsFailsClosedOnMalformedExistingFrames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "malformed.mp3")
+	header := []byte{'I','D','3',4,0,0,0,0,0,0}
+	body := []byte("bad!000000000000")
+	encodeSynchsafe(len(body), header[6:10])
+	before := append(append(header, body...), []byte("original-audio-payload")...)
+	if err := os.WriteFile(path, before, 0600); err != nil { t.Fatal(err) }
+	if err := WriteTags(path, TrackTags{Title:"Must not overwrite"}, nil); err == nil { t.Fatal("expected malformed ID3 frame to fail closed") }
+	after, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	if !bytes.Equal(before, after) { t.Fatal("malformed ID3 file was modified") }
+}
+
+func TestWriteTagsFailsClosedOnUnsupportedHeaderFlags(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unsupported-flags.mp3")
+	writeID3V24Fixture(t, path, nil, 0x80, []byte("original-audio-payload"))
+	before, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	if err := WriteTags(path, TrackTags{Title:"Must not overwrite"}, nil); err == nil { t.Fatal("expected unsupported ID3 header flags to fail closed") }
+	after, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	if !bytes.Equal(before, after) { t.Fatal("unsupported ID3 file was modified") }
+}
+
+func TestRemoveCoverPreservesNonAPICFramesAndAudio(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "remove-cover.mp3")
+	audio := []byte("original-audio-payload")
+	writeID3V24Fixture(t, path, []RawFrame{
+		{ID:"TIT2",Data:[]byte{3,'T','i','t','l','e'}},
+		{ID:"APIC",Data:[]byte{0,'i','m','a','g','e'}},
+		{ID:"TCOP",Data:[]byte{3,'L','a','b','e','l'}},
+	},0,audio)
+	before, err := ReadRawFrames(path); if err != nil { t.Fatal(err) }
+	if err := RemoveCover(path); err != nil { t.Fatal(err) }
+	after, err := ReadRawFrames(path); if err != nil { t.Fatal(err) }
+	seen := map[string][]byte{}; for _, frame := range after { seen[frame.ID]=frame.Data }
+	if _, ok := seen["APIC"]; ok { t.Fatal("APIC frame was not removed") }
+	for _, id := range []string{"TIT2","TCOP"} {
+		var original []byte
+		for _, frame := range before { if frame.ID==id { original=frame.Data } }
+		if !bytes.Equal(original,seen[id]) { t.Fatalf("%s frame changed",id) }
+	}
+	data, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	audioOffset := 10+decodeSynchsafe(data[6:10])
+	if audioOffset>len(data) || !bytes.Equal(data[audioOffset:],audio) { t.Fatal("removing APIC changed audio payload") }
+}
+
+func TestRemoveCoverFailsClosedOnUnsupportedHeaderFlags(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "remove-cover-unsupported.mp3")
+	writeID3V24Fixture(t,path,[]RawFrame{{ID:"APIC",Data:[]byte{0,'i','m','g'}}},0x80,[]byte("audio"))
+	before, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	if err := RemoveCover(path); err == nil { t.Fatal("expected unsupported ID3 flags to fail closed") }
+	after, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+	if !bytes.Equal(before,after) { t.Fatal("RemoveCover modified unsupported ID3 file") }
+}

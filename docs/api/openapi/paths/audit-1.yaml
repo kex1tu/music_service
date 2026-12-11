@@ -197,8 +197,10 @@ x-path-items:
                   maxLength: 4000
                 expected_audio_hash:
                   type: string
+                  description: Обязателен и должен совпадать с текущим аудиохэшем для непустого decision.
                 expected_reference_hash:
                   type: string
+                  description: Для непустого decision должен совпадать с хэшем эталона; если эталона нет, пустая строка.
       responses:
         '200':
           description: Решение сохранено; MP3 и теги не изменены

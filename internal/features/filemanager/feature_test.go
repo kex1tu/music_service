@@ -706,3 +706,47 @@ func TestFileManager_Redownload_PathTraversalSecurity(t *testing.T) {
 		t.Errorf("expected 403 Forbidden for path traversal, got %d", resp.StatusCode)
 	}
 }
+
+
+func TestFileManagerDeleteLibraryTrackRemovesSupportedSidecarsAndPreservesNeighbors(t *testing.T) {
+	env, _ := setupFileManagerEnv(t)
+	selected := env.CreateDummyMP3("Album/01.mp3", "Selected", "Artist", "Album")
+	neighbor := env.CreateDummyMP3("Album/02.mp3", "Neighbor", "Artist", "Album")
+	extensions := []string{".lrc", ".txt", ".jpg", ".jpeg", ".png", ".webp"}
+	for _, ext := range extensions {
+		if err := os.WriteFile(strings.TrimSuffix(selected, ".mp3")+ext, []byte("selected"+ext), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(strings.TrimSuffix(neighbor, ".mp3")+ext, []byte("neighbor"+ext), 0600); err != nil { t.Fatal(err) }
+	}
+	for name, content := range map[string]string{"cover.jpg":"shared-cover","folder.jpg":"folder-cover","front.png":"front-cover"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(selected), name), []byte(content), 0600); err != nil { t.Fatal(err) }
+	}
+	resp := env.Do(env.NewRequest(http.MethodDelete, "/files?library_files=true", map[string]any{"paths": []string{"Album/01.mp3"}}))
+	if resp.StatusCode != http.StatusOK { t.Fatalf("delete status=%d body=%s", resp.StatusCode, env.ReadBody(resp)) }
+	body := env.ReadBody(resp)
+	if !strings.Contains(string(body), "Album/01.mp3") { t.Fatalf("delete response did not confirm selected path: %s", body) }
+	if _, err := os.Stat(selected); !os.IsNotExist(err) { t.Fatalf("selected MP3 still exists: %v", err) }
+	for _, ext := range extensions {
+		if _, err := os.Stat(strings.TrimSuffix(selected, ".mp3")+ext); !os.IsNotExist(err) { t.Fatalf("selected sidecar %s still exists: %v", ext, err) }
+		if _, err := os.Stat(strings.TrimSuffix(neighbor, ".mp3")+ext); err != nil { t.Fatalf("neighbor sidecar %s was changed: %v", ext, err) }
+	}
+	if _, err := os.Stat(neighbor); err != nil { t.Fatalf("neighbor MP3 was changed: %v", err) }
+	for name := range map[string]string{"cover.jpg":"","folder.jpg":"","front.png":""} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(selected), name)); err != nil { t.Fatalf("shared album artwork %s was removed: %v", name, err) }
+	}
+}
+
+func TestFileManagerDeletePreflightsSidecarsBeforeRemovingMP3(t *testing.T) {
+	env, _ := setupFileManagerEnv(t)
+	selected := env.CreateDummyMP3("Album/03.mp3", "Selected", "Artist", "Album")
+	base := strings.TrimSuffix(selected, ".mp3")
+	for _, ext := range []string{".lrc", ".png"} {
+		if err := os.WriteFile(base+ext, []byte("keep-"+ext), 0600); err != nil { t.Fatal(err) }
+	}
+	if err := os.Mkdir(base+".webp", 0700); err != nil { t.Fatal(err) }
+	resp := env.Do(env.NewRequest(http.MethodDelete, "/files?library_files=true", map[string]any{"paths": []string{"Album/03.mp3"}}))
+	_ = env.ReadBody(resp)
+	if _, err := os.Stat(selected); err != nil { t.Fatalf("MP3 was removed before sidecar preflight completed: %v", err) }
+	for _, ext := range []string{".lrc", ".png"} {
+		if _, err := os.Stat(base+ext); err != nil { t.Fatalf("sidecar %s was removed before preflight completed: %v", ext, err) }
+	}
+}

@@ -72,9 +72,10 @@ export function useAudioPreview() {
       const audio = new Audio(objectUrl)
       audioRef.current = audio
       audio.onended = () => {
-        stopPreview()
+        if (audioRef.current === audio && !controller.signal.aborted) stopPreview()
       }
       audio.onerror = () => {
+        if (audioRef.current !== audio || controller.signal.aborted) return
         setPreviewError('Ошибка воспроизведения фрагмента')
         stopPreview()
       }
@@ -84,6 +85,7 @@ export function useAudioPreview() {
       try {
         await audio.play()
       } catch {
+        if (audioRef.current !== audio || controller.signal.aborted) return
         setPreviewError('Браузер заблокировал воспроизведение или формат не поддерживается')
         stopPreview()
       }

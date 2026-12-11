@@ -23,6 +23,23 @@ import (
 	"music-manager/internal/testkit"
 )
 
+func TestDownloadProgressRemainsMonotonicAcrossTrackUpdates(t *testing.T) {
+	job := &downloader.Job{Status: downloader.StatusDownloading}
+	job.SetMetadata(resolver.ReleaseMetadata{}, []resolver.ResolvedTrack{{Title: "First"}, {Title: "Second"}})
+	last := job.Snapshot().Progress
+	for _, update := range []struct {
+		index int
+		pct   float64
+	}{{0, 40}, {0, 20}, {1, 25}, {0, 100}, {1, 10}, {1, 100}} {
+		job.UpdateTrackProgress(update.index, update.pct, "Downloading")
+		current := job.Snapshot().Progress
+		if current < last {
+			t.Fatalf("progress decreased from %.1f to %.1f after track %d update", last, current, update.index)
+		}
+		last = current
+	}
+}
+
 // setupTestModule инициализирует изолированное тестовое окружение и возвращает TestEnv с примонтированным Chi роутером.
 func setupTestModule(t *testing.T) (*testkit.TestEnv, *downloader.Module) {
 	t.Helper()
@@ -985,5 +1002,26 @@ func TestDownloader_FinishImportRetainsUnselectedTracks(t *testing.T) {
 	}
 	if job, err := repo.GetJob(t.Context(), "job"); err != nil || job != nil {
 		t.Fatalf("finished job still in SQLite: %+v, %v", job, err)
+	}
+}
+
+func TestDownloader_InvalidBatchDoesNotCreatePartialJobs(t *testing.T) {
+	env, mod := setupTestModule(t)
+	mod.Service().PauseQueue()
+	req := downloader.CreateBatchJobRequest{
+		URLs: []string{"https://www.youtube.com/watch?v=video111111", "https://example.invalid/not-allowed"},
+		Source: "auto",
+	}
+	resp := env.PostJSON("/downloads/batch", req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid batch: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	if len(mod.Service().GetAllJobs()) != 0 {
+		t.Fatal("invalid batch partially enqueued")
+	}
+	var count int
+	if err := env.DB.Conn().QueryRow("SELECT count(*) FROM download_jobs").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("invalid batch persisted jobs: %d %v", count, err)
 	}
 }

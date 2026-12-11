@@ -38,6 +38,8 @@ export type CensorshipRuns = {
 }
 
 export const auditApi = {
+  backfillEditor: (path: string, job_id: string, signal?: AbortSignal) =>
+    getJson<Schemas['BackfillEditorDataResponse']>('/api/audit/incomplete-albums/editor-data', { query: { path, job_id }, signal }),
   summary: (signal?: AbortSignal) =>
     getJson<AuditSummary>('/api/audit/summary', { signal }),
   search: (q: string, signal?: AbortSignal) =>

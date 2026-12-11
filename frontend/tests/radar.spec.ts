@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectDialogFocusTrap, expectNoAutomatedViolations } from './fixtures/accessibility'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 
 const release = (id: number, status = 'new') => ({
   id, title: 'Release ' + id, artist_name: 'Artist / % 1', clean_artist_name: 'artist', clean_title: 'release ' + id,
@@ -134,6 +136,7 @@ test('pagination, detail API, absent tracklist and errors', async ({ page }) => 
   await expect(page.locator('.radar-tracklist li')).toHaveCount(0)
   await page.goto('/app/radar/releases/999')
   await expect(page.getByRole('alert')).toContainText('Релиз не найден')
+  await expectNoAutomatedViolations(page)
 })
 
 test('atomic download transaction failure leaves release available, then hide and restore', async ({ page }) => {
@@ -142,6 +145,7 @@ test('atomic download transaction failure leaves release available, then hide an
   await page.goto('/app/radar')
   await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
   await expect(card(page, 1).getByRole('alert')).toContainText('Транзакция отменена')
+  await expectNoAutomatedViolations(page)
   expect(state.downloads).toBe(0)
   await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
   await expect(card(page, 1)).toHaveCount(0)
@@ -174,14 +178,20 @@ test('artist links are saved on server and artist scan uses existing contract', 
   const state = await mockRadar(page)
   await page.goto('/app/radar')
   await page.getByRole('button', { name: 'Артисты', exact: true }).click()
-  await page.getByRole('button', { name: 'Дискография' }).click()
+  const discographyTrigger = page.getByRole('button', { name: 'Дискография' })
+  await discographyTrigger.click()
   const modal = page.getByRole('dialog')
   await modal.getByLabel('Псевдоним').fill('New alias')
+  await expectNoAutomatedViolations(page)
+  await expectDialogFocusTrap(page, modal)
   await modal.getByRole('button', { name: 'Сохранить ссылки' }).click()
   await expect(modal.getByRole('status')).toContainText('Ссылки сохранены')
+  await expectNoAutomatedViolations(page)
   expect(state.savedArtistId).toBe(17)
   await modal.getByRole('button', { name: 'Закрыть' }).click()
-  await page.getByRole('button', { name: 'Дискография' }).click()
+  await expect(modal).toHaveCount(0)
+  await expect(discographyTrigger).toBeFocused()
+  await discographyTrigger.click()
   await expect(modal.getByLabel('Псевдоним')).toHaveValue('New alias')
   await modal.getByRole('button', { name: 'Сканировать артиста' }).click()
   await expect(modal.getByRole('status')).toContainText('Сканирование артиста завершено')
@@ -241,6 +251,10 @@ for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {
       }))
       expect(overflow.document).toBeLessThanOrEqual(1)
       expect(overflow.containers.every((x) => x <= 1)).toBe(true)
+      const dialog = page.getByRole('dialog')
+      const scope = await dialog.isVisible() ? dialog : page.locator('.radar-page')
+      await expectControlsFit(scope, 'radar ' + width)
+      await expectActionReachable(scope.locator('button:visible:enabled').first())
     }
     await assertWidth()
     await page.getByRole('button', { name: 'Список', exact: true }).click()
@@ -288,13 +302,18 @@ test('lost response and removed job do not authorize a new download after reload
   await expect(page.getByRole('alert')).toContainText('Предыдущая задача отсутствует')
   expect(state.downloads).toBe(1)
   expect(state.releases[0]?.status).toBe('new')
-  await page.getByRole('button', { name: 'Скачать повторно' }).click()
+  const retryTrigger = page.getByRole('button', { name: 'Скачать повторно' })
+  await retryTrigger.click()
   const dialog = page.getByRole('dialog', { name: 'Подтвердить повторную загрузку' })
   await expect(dialog).toBeVisible()
+  await expectNoAutomatedViolations(page)
+  await expectDialogFocusTrap(page, dialog)
   expect(state.downloads).toBe(1)
   await dialog.getByRole('button', { name: 'Отмена' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(retryTrigger).toBeFocused()
   expect(state.downloads).toBe(1)
-  await page.getByRole('button', { name: 'Скачать повторно' }).click()
+  await retryTrigger.click()
   await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Восстановить' })).toBeVisible()
   expect(state.downloads).toBe(2)

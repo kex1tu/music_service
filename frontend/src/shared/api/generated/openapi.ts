@@ -394,7 +394,9 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        /** @description Обязателен и должен совпадать с текущим аудиохэшем для непустого decision. */
                         expected_audio_hash?: string;
+                        /** @description Для непустого decision должен совпадать с хэшем эталона; если эталона нет, пустая строка. */
                         expected_reference_hash?: string;
                     };
                 };
@@ -1290,7 +1292,17 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["DownloadMissingRequest"];
+                    "application/json": {
+                        positions: {
+                            track_number?: number;
+                            disc_number?: number;
+                            deezer_id?: string;
+                        }[];
+                        path: string;
+                        deezer_album_id: string;
+                        track_urls?: string[];
+                        track_numbers?: number[];
+                    };
                 };
             };
             responses: {
@@ -1303,7 +1315,7 @@ export interface paths {
                         "application/json": components["schemas"]["BackfillJobInfo"][];
                     };
                 };
-                /** @description Некорректный JSON или не указаны path/deezer_album_id */
+                /** @description Некорректный JSON или отсутствуют path/positions */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1321,7 +1333,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Каталог, отсутствующие позиции или активная задача изменились */
+                /** @description Нет подтверждённого deezer_album_id или изменились каталог, позиции либо активная задача */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4684,6 +4696,8 @@ export interface paths {
                     path?: string;
                     /** @description Резервный параметр пути для одиночного удаления */
                     file?: string;
+                    /** @description Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging. */
+                    library_files?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -9932,6 +9946,8 @@ export interface paths {
                     path?: string;
                     /** @description Резервный параметр пути для одиночного удаления */
                     file?: string;
+                    /** @description Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging. */
+                    library_files?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -10613,7 +10629,9 @@ export interface paths {
                         /** @enum {string} */
                         decision?: "" | "confirmed_censored" | "cleared" | "uncertain";
                         note?: string;
+                        /** @description Обязателен и должен совпадать с текущим аудиохэшем для непустого decision. */
                         expected_audio_hash?: string;
+                        /** @description Для непустого decision должен совпадать с хэшем эталона; если эталона нет, пустая строка. */
                         expected_reference_hash?: string;
                     };
                 };
@@ -16328,17 +16346,6 @@ export interface components {
             completeness: "complete" | "incomplete" | "unknown";
             deezer_album_id?: string;
         };
-        DownloadMissingRequest: {
-            positions?: {
-                track_number?: number;
-                disc_number?: number;
-                deezer_id?: string;
-            }[];
-            path?: string;
-            deezer_album_id?: string | null;
-            track_urls?: string[];
-            track_numbers?: number[];
-        };
         BackfillJobInfo: {
             id: string;
             status: string;
@@ -16351,9 +16358,12 @@ export interface components {
             album: {
                 [key: string]: unknown;
             };
-            tracks: {
+            tracks: ({
+                /** @description SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation. */
+                audio_identity?: string;
+            } & {
                 [key: string]: unknown;
-            }[] | null;
+            })[] | null;
             source_dir: string;
             cover_path: string;
             has_cover: boolean;
@@ -17259,13 +17269,15 @@ export interface components {
         BatchEditTagsRequest: {
             /** @description Полные теги только выбранных MP3. path — буквальный относительный путь MUSIC_DIR; дубликаты запрещены. */
             tracks: components["schemas"]["TrackTags"][];
-            /** @description Опциональная новая обложка. Ровно одно из base64 или url. */
+            /** @description Опциональная операция с обложкой. Для замены ровно одно из base64 или url; remove=true удаляет обложку без записи тегов и без источника. */
             cover?: {
                 /**
                  * @description tracks — APIC и sidecar выбранных дорожек; release — APIC, sidecar и общий cover.jpg при выборе всех MP3 одной папки.
                  * @enum {string}
                  */
                 scope: "tracks" | "release";
+                /** @description Удалить APIC и sidecar; общий cover сохраняется при scope tracks. */
+                remove?: boolean;
                 /** @description JPEG/PNG в base64, исходный файл до 5 MiB */
                 base64?: string;
                 /**
@@ -17378,6 +17390,17 @@ export interface components {
             stream_url: string;
             cover_url: string;
             file_path?: string;
+        };
+        DownloadMissingRequest: {
+            positions?: {
+                track_number?: number;
+                disc_number?: number;
+                deezer_id?: string;
+            }[];
+            path?: string;
+            deezer_album_id?: string | null;
+            track_urls?: string[];
+            track_numbers?: number[];
         };
         BatchJobResponse: {
             job_ids: string[];

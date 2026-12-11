@@ -159,3 +159,66 @@ func TestRedownloadSourceBelongsToFile(t *testing.T) {
 		t.Fatalf("ambiguous track inherited a title-only pin: pin=%q err=%v", pin, err)
 	}
 }
+
+func TestDeleteLibraryFilesNeverFallsBackToDecodedOrStagedNeighbor(t *testing.T) {
+	env := testkit.NewEnv(t)
+	ctx := t.Context()
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	svc := NewService(ServiceConfig{
+		MusicSandbox: env.MusicSandbox,
+		TmpSandbox:   env.TmpSandbox,
+		Repo:         NewRepository(env.DB.Conn()),
+		LibraryIndex: index,
+	})
+	const literal = "Album/100%25.mp3"
+	const neighbor = "Album/100%.mp3"
+	for _, path := range []string{literal, neighbor, "Album/shared.MP3", "Album/shared.mp3", "Album/100%25.lrc", "Album/100%.lrc", "Album/shared.lrc", "Album/cover.jpg"} {
+		full, err := env.MusicSandbox.Resolve(path, false, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(path), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staged, err := env.TmpSandbox.Resolve(literal, false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(staged), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staged, []byte("staged"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := index.ScanAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.deleteBatch(ctx, []string{literal, "Album/shared.MP3"}, true)
+	if err != nil || len(result.DeletedPaths) != 2 || len(result.FailedPaths) != 0 {
+		t.Fatalf("delete: %+v %v", result, err)
+	}
+	for _, path := range []string{literal, "Album/100%25.lrc", "Album/shared.MP3"} {
+		full, _ := env.MusicSandbox.Resolve(path, false, sandbox.LiteralPath)
+		if _, err := os.Stat(full); !os.IsNotExist(err) {
+			t.Fatalf("selected object still exists: %q %v", path, err)
+		}
+	}
+	for _, path := range []string{literal, "Album", "Album/cover.jpg"} {
+		if _, err := svc.deleteFile(ctx, path, true); err == nil {
+			t.Fatalf("unsafe delete accepted: %q", path)
+		}
+	}
+	for _, path := range []string{neighbor, "Album/100%.lrc", "Album/shared.mp3", "Album/shared.lrc", "Album/cover.jpg"} {
+		full, _ := env.MusicSandbox.Resolve(path, false, sandbox.LiteralPath)
+		if data, err := os.ReadFile(full); err != nil || string(data) != path {
+			t.Fatalf("unselected object changed: %q %v", path, err)
+		}
+	}
+	if data, err := os.ReadFile(staged); err != nil || string(data) != "staged" {
+		t.Fatalf("staged identity changed: %v", err)
+	}
+}

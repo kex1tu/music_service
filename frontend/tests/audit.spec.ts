@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { expectNoAutomatedViolations } from './fixtures/accessibility'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 
 const summary = {
   total_tracks: 20,
@@ -98,6 +100,7 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
   ).toBeDisabled()
   await page.getByRole('radio').first().check()
+  await expectNoAutomatedViolations(page)
   page.once('dialog', (dialog) => void dialog.dismiss())
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
   expect(resolution).toBeNull()
@@ -208,6 +211,7 @@ test('incomplete album queues only confirmed missing positions', async ({
 test('censorship shows evidence and saves decision through separate endpoint', async ({
   page,
 }) => {
+  test.setTimeout(90_000)
   let decision: unknown = null
   let storedDecision = 'cleared'
   let storedNote = ''
@@ -303,6 +307,7 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByLabel('Эталон Artist/Track.mp3')).toHaveAttribute('src', '/api/audit/censorship-items/12/audio?reference=true&expected_audio_hash=reference-hash')
   const targetAudio = page.getByLabel('Фрагмент Artist/Track.mp3')
   const referenceAudio = page.getByLabel('Эталон Artist/Track.mp3')
+  await expectNoAutomatedViolations(page)
   // Capture the first actual playing event, not an arbitrary polling sample.
   for (const player of [targetAudio, referenceAudio]) {
     expect(await player.evaluate((audio) => audio.readyState)).toBe(0)
@@ -341,6 +346,8 @@ test('censorship shows evidence and saves decision through separate endpoint', a
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'censorship width ' + width).toBe(0)
     await expect(referenceAudio).toBeVisible()
+    await expectControlsFit(page.locator('main'), 'censorship ' + width)
+    await expectActionReachable(page.getByRole('button', { name: 'Слушать фрагмент 1' }))
   }
   await page
     .getByRole('combobox', { name: 'Решение' })
@@ -357,6 +364,8 @@ test('censorship shows evidence and saves decision through separate endpoint', a
   await expect(page.getByRole('combobox', { name: 'Решение' })).toHaveValue('uncertain')
   await page.getByLabel('Фрагмент Artist/Track.mp3').evaluate((audio) => audio.dispatchEvent(new Event('error')))
   await expect(page.getByRole('button', { name: 'Сохранить решение' })).toBeDisabled()
+  await expect(page.getByRole('alert').filter({ hasText: 'Проверенная аудиозапись недоступна' })).toBeVisible()
+  await expectNoAutomatedViolations(page)
   await page.getByRole('combobox', { name: 'Решение' }).selectOption('')
   await page.getByRole('button', { name: 'Сохранить решение' }).click()
   await expect.poll(() => decision).toMatchObject({ decision: '', note: 'Слушал фрагмент' })
@@ -462,9 +471,13 @@ test('paths show loading and partial errors, update global count, and require co
   const actions: unknown[] = []
   let releaseList = () => {}
   const gate = new Promise<void>((resolve) => { releaseList = resolve })
+  let listRequests = 0
   await page.route('**/api/audit/summary', (route) =>
     route.fulfill({ json: { ...summary, invalid_paths_count: paths.length } }))
   await page.route('**/api/audit/invalid-paths', async (route) => {
+    listRequests++
+    // A remount or refetch can replace the initial request. Keep every
+    // response gated until the pending UI has actually been observed.
     await gate
     return route.fulfill({ json: paths.map((path) => ({ path, reason: 'Название', suggested_path: 'Fixed/' + path })) })
   })
@@ -477,9 +490,15 @@ test('paths show loading and partial errors, update global count, and require co
     actions.push('batch')
     return route.fulfill({ json: { success: false, fixed_count: 0, errors: ['Конфликт пути'] } })
   })
-  await page.goto('/app/audit/paths')
-  await expect(page.getByText('Загружаем список проблем…')).toBeVisible()
-  releaseList()
+  try {
+    await page.goto('/app/audit/paths')
+    await expect.poll(() => listRequests).toBeGreaterThan(0)
+    await expect(page.locator('.audit-category')).toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByText('Загружаем список проблем…')).toBeVisible()
+  } finally {
+    releaseList()
+  }
+  await expect(page.locator('.audit-category')).toHaveAttribute('aria-busy', 'false')
   await expect(page.getByRole('link', { name: /Некорректные пути/ })).toContainText('2')
   await page.getByRole('button', { name: 'Исправить', exact: true }).first().click()
   expect(actions).toEqual([])
@@ -490,8 +509,28 @@ test('paths show loading and partial errors, update global count, and require co
   await expect(page.getByText('Artist/one.mp3', { exact: true })).toHaveCount(0)
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить все' }).click()
-  await expect(page.getByText(/частично выполнено.*Конфликт пути/)).toBeVisible()
-  expect(actions).toHaveLength(2)
+  const category = page.locator('.audit-category')
+  await expect(category).toHaveAttribute('aria-busy', 'false')
+  const result = category.locator('.audit-message')
+  await expect(result).toHaveAttribute('role', 'status')
+  await expect(result).toContainText(/частично выполнено.*Конфликт пути/)
+  await expectNoAutomatedViolations(page)
+  expect(actions).toEqual([{ path: 'Artist/one.mp3', overwrite: false }, 'batch'])
+})
+
+test('audit list exposes HTTP 500 as an alert and recovers after reload', async ({ page }) => {
+  let failing = true
+  await page.route('**/api/audit/invalid-paths', (route) => failing
+    ? route.fulfill({ status: 500, json: { error: 'Ошибка чтения путей' } })
+    : route.fulfill({ json: [{ path: 'Artist/Track.mp3', reason: 'Название', suggested_path: 'Fixed/Track.mp3' }] }))
+  await page.goto('/app/audit/paths')
+  await expect(page.getByRole('alert').filter({ hasText: 'Ошибка чтения путей' })).toBeVisible()
+  await expectNoAutomatedViolations(page)
+  failing = false
+  await page.reload()
+  await expect(page.getByText('Artist/Track.mp3', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Ошибка чтения путей' })).toHaveCount(0)
+  await expectNoAutomatedViolations(page)
 })
 
 test('individual genre mutation targets one assignment and rejects stale selections', async ({ page }) => {
@@ -519,7 +558,8 @@ test('individual genre mutation targets one assignment and rejects stale selecti
   stale = true
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
-  await expect(page.getByText(/Запись жанра изменилась/)).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /Запись жанра изменилась/ })).toBeVisible()
+  await expectNoAutomatedViolations(page)
   expect(requests).toHaveLength(2)
 })
 
@@ -555,7 +595,8 @@ for (const kind of ['lyrics', 'covers'] as const) {
     await expect(button).toBeEnabled()
     page.once('dialog', (dialog) => void dialog.accept())
     await button.click()
-    await expect(page.locator('.audit-progress progress')).toBeVisible()
+    await expect(page.locator('.audit-progress').getByRole('progressbar')).toHaveAccessibleName(/.+/)
+    await expect(page.locator('.audit-progress').getByRole('progressbar')).toBeVisible()
     await expect(button).toBeDisabled()
     await expect(page.getByText('Временная ошибка', { exact: true })).toBeVisible({ timeout: 10000 })
     await expect(page.getByText(/Повторяем запрос/)).toBeVisible()
@@ -697,8 +738,8 @@ const categoryFixtures = [
     json: [{ path: longAuditPath, current_genre: 'Рок', canonical_genre: 'Rock' }], heading: 'Неанглийские жанры' },
   { id: 'tags', endpoint: '**/api/audit/tag-issues?*',
     json: { issues: [{ id: 1, file_path: longAuditPath, title: 'Track', artist: 'Artist', album: 'Album',
-      issues: ['Проверка'], severity: 'info', proposed: { title: 'Track', artist: 'Artist', album: 'Album' } }],
-      total_count: 1 }, heading: 'Проблемы тегов' },
+      issues: ['Проверка'], severity: 'safe_autofix', tag_version: 'fixture-version', proposed: { title: 'Track', artist: 'Artist', album: 'Album' } }],
+      total_count: 1, safe_count: 1 }, heading: 'Проблемы тегов' },
   { id: 'artists', endpoint: '**/files/audit/artist-conflicts',
     json: [{ path: longAuditPath, name: 'Artist', album_artist: false,
       choices: [{ id: 1, name: 'Artist' + 'LongName'.repeat(15) }] }], heading: 'Конфликты исполнителей' },
@@ -707,6 +748,7 @@ const categoryFixtures = [
 
 for (const fixture of categoryFixtures) {
   test('audit category ' + fixture.id + ' fits all target widths', async ({ page }) => {
+    test.setTimeout(90_000)
     if (fixture.endpoint) await page.route(fixture.endpoint, (route) => route.fulfill({ json: fixture.json }))
     for (const kind of ['lyrics', 'covers']) {
       await page.route('**/api/audit/missing-' + kind + '/progress', (route) =>
@@ -715,6 +757,9 @@ for (const fixture of categoryFixtures) {
     await page.goto('/app/audit/' + fixture.id)
     await expect(page.getByRole('heading', { name: fixture.heading, exact: true })).toBeVisible()
     if (fixture.id !== 'maintenance') await expect(page.locator('.audit-row').first()).toBeVisible()
+    const category = page.locator('.audit-category')
+    // These destructive actions must stay disabled until a choice is made.
+    // Exercise that prerequisite at each viewport, not a permanently disabled button.
     for (const width of auditWidths) {
       await page.setViewportSize({ width, height: 900 })
       const overflow = await page.evaluate(() => {
@@ -723,6 +768,25 @@ for (const fixture of categoryFixtures) {
           category ? category.scrollWidth - category.clientWidth : 0]
       })
       expect(overflow, fixture.id + ' width ' + width).toEqual([0, 0])
+      await expectControlsFit(category, fixture.id + ' ' + width)
+      if (fixture.id === 'duplicates') {
+        const action = category.getByRole('button', { name: 'Удалить выбранные дубликаты' })
+        const choices = category.getByRole('radio')
+        if (width === auditWidths[0]) await expect(action).toBeDisabled()
+        await choices.nth(auditWidths.indexOf(width) % 2).check()
+        await expectControlsFit(category, fixture.id + ' selected ' + width)
+        await expectActionReachable(action)
+      } else if (fixture.id === 'artists') {
+        const action = category.getByRole('button', { name: 'Применить', exact: true })
+        const choice = category.getByRole('combobox')
+        await choice.selectOption('')
+        await expect(action).toBeDisabled()
+        await choice.selectOption('1')
+        await expectControlsFit(category, fixture.id + ' selected ' + width)
+        await expectActionReachable(action)
+      } else {
+        await expectActionReachable(category.locator('button:visible:enabled').first())
+      }
     }
   })
 }
@@ -803,4 +867,180 @@ test('global safe tag count enables correction beyond first page', async ({ page
   page.once('dialog', (dialog) => void dialog.accept())
   await button.click()
   await expect.poll(() => called).toBe(true)
+})
+
+test('censorship run controls recover across category navigation and reload', async ({ page }) => {
+  let state = 'queued'
+  const controls: string[] = []
+  const active = () => ['queued', 'running', 'paused', 'waiting'].includes(state)
+  await page.route(/\/api\/audit\/censorship(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      runs: [{ id: 'lifecycle-run', state, total: 3, done: 1, errors: 1, created_at: '2026-12-10' }],
+      providers: ['local'], daily_audio_seconds: 0, quota: [], active: active(), next_cursor: '',
+    },
+  }))
+  await page.route('**/api/audit/censorship/lifecycle-run/items?*', (route) =>
+    route.fulfill({ json: { items: [] } }))
+  await page.route(/\/api\/audit\/censorship\/lifecycle-run\/(pause|resume|cancel|retry)$/, (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop()!
+    controls.push(action)
+    const transitions: Record<string, string> = { pause: 'paused', resume: 'running', cancel: 'cancelled', retry: 'queued' }
+    state = transitions[action]!
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/app/audit/censorship')
+  const pause = page.getByRole('button', { name: 'Пауза', exact: true })
+  const resume = page.getByRole('button', { name: 'Продолжить', exact: true })
+  const cancel = page.getByRole('button', { name: 'Отменить', exact: true })
+  const retry = page.getByRole('button', { name: 'Повторить ошибки', exact: true })
+  const run = page.getByRole('combobox', { name: 'Запуск' })
+  await expect(run).toHaveValue('lifecycle-run')
+  await expect(pause).toBeEnabled()
+  await pause.click()
+  await expect(resume).toBeEnabled()
+  await expect(page.getByRole('status').filter({ hasText: 'Пауза: выполнено' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption('lyrics')
+  await page.getByRole('combobox', { name: 'Категория', exact: true }).selectOption('censorship')
+  await expect(resume).toBeEnabled()
+  await page.reload()
+  await expect(run).toHaveValue('lifecycle-run')
+  await expect(resume).toBeEnabled()
+  await resume.click()
+  await expect(pause).toBeEnabled()
+  page.once('dialog', (dialog) => void dialog.dismiss())
+  await cancel.click()
+  expect(controls).toEqual(['pause', 'resume'])
+  page.once('dialog', (dialog) => void dialog.accept())
+  await cancel.click()
+  await expect(retry).toBeEnabled()
+  await expect(cancel).toHaveCount(0)
+  await retry.click()
+  await expect(pause).toBeEnabled()
+  await expect(cancel).toBeEnabled()
+  await expect(retry).toHaveCount(0)
+  expect(controls).toEqual(['pause', 'resume', 'cancel', 'retry'])
+})
+
+test('backfill resumes a partial import by audio identity without moving processed files twice', async ({ page }) => {
+  const jobId = 'backfill-recovery'
+  const album = 'Artist/Release'
+  const identity2 = 'audio-sha256-v1:' + '2'.repeat(64)
+  const identity3 = 'audio-sha256-v1:' + '3'.repeat(64)
+  const local = { path: album + '/01.mp3', title: 'Local', artist: 'Artist', album: 'Release', disc_number: 1, track_number: 1, audio_identity: 'audio-sha256-v1:' + '1'.repeat(64) }
+  const staged2Path = 'tmp_downloads/' + jobId + '/converted/02.mp3'
+  const staged3Path = 'tmp_downloads/' + jobId + '/converted/03.mp3'
+  const moved2Path = album + '/02.mp3'
+  const moved3Path = album + '/03.mp3'
+  const staged2 = { path: staged2Path, title: 'Downloaded 2', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 2, audio_identity: identity2 }
+  const staged3 = { path: staged3Path, title: 'Downloaded 3', artist: 'Artist', album: 'Release', album_artist: 'Artist', disc_number: 1, track_number: 3, audio_identity: identity3 }
+  let moved2 = { ...staged2, path: moved2Path, title: 'Original 2' }
+  let moved3 = { ...staged3, path: moved3Path, title: 'Original 3' }
+  let stagedTracks = [staged2, staged3]
+  let importCalls = 0
+  const importPaths: string[][] = []
+  let saveCalls = 0
+  let finishCalls = 0
+  const job = {
+    id: jobId,
+    status: 'PARTIAL_READY',
+    is_backfill: true,
+    target_album_path: album,
+    tracks: [
+      { track_id: 'track-2', title: 'Downloaded 2', track_number: 2, disc_number: 1, converted_path: staged2Path, status: 'ready' },
+      { track_id: 'track-3', title: 'Downloaded 3', track_number: 3, disc_number: 1, converted_path: staged3Path, status: 'ready' },
+    ],
+  }
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/downloads/' + jobId, (route) => route.fulfill({ json: job }))
+  await page.route('**/downloads/' + jobId + '/tracks', (route) => route.fulfill({
+    json: { job_id: jobId, is_backfill: true, target_album_path: album, album: 'Release', album_artist: 'Artist',
+      tracks: stagedTracks.map((track) => ({ ...track, track_id: track.track_number === 2 ? 'track-2' : 'track-3', converted_path: track.path, status: 'ready' })) },
+  }))
+  await page.route('**/api/audit/incomplete-albums/editor-data?*', (route) => route.fulfill({
+    json: {
+      album: {},
+      tracks: [local, ...stagedTracks, ...(moved2.path === moved2Path && !stagedTracks.some((track) => track.audio_identity === identity2) ? [moved2] : []),
+        ...(moved3.path === moved3Path && !stagedTracks.some((track) => track.audio_identity === identity3) ? [moved3] : [])],
+      source_dir: album, job_ids: [jobId], cover_path: '', has_cover: false, missing_count: 2, backfilled_count: 0,
+    },
+  }))
+  await page.route('**/tags/batch', async (route) => {
+    importCalls++
+    const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
+    const paths = body.tracks.map((track) => track.path)
+    importPaths.push(paths)
+    if (importCalls === 1) {
+      expect(paths).toEqual([staged2Path])
+      expect(body.tracks).toMatchObject([{ title: 'Edited 2' }])
+      moved2 = { ...staged2, path: moved2Path, title: 'Original 2' }
+      stagedTracks = [staged3]
+      // The first file was moved successfully, but its HTTP response was lost.
+      await route.abort('failed')
+      return
+    }
+    expect(paths).toEqual([staged3Path])
+    moved3 = { ...staged3, path: moved3Path, title: 'Original 3' }
+    stagedTracks = []
+    return route.fulfill({
+      json: { success: true, track_results: [{ source_path: staged3Path, destination_path: moved3Path, status: 'moved' }] },
+    })
+  })
+  await page.route('**/tags/batch-edit', async (route) => {
+    saveCalls++
+    const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
+    expect(body.tracks).toMatchObject([{ path: moved2Path, title: 'Edited 2' }])
+    moved2 = { ...moved2, title: 'Edited 2' }
+    return route.fulfill({ json: { success: true, track_results: [{ path: moved2Path, status: 'saved' }] } })
+  })
+  await page.route(new RegExp(`/downloads/${jobId}\\?imported=true$`), (route) => {
+    finishCalls++
+    return route.fulfill({ json: { status: 'deleted', job_id: jobId } })
+  })
+
+  await page.goto('/app/library/backfill?job=' + jobId)
+  await expect(page.getByRole('heading', { name: 'Редактор полного релиза' })).toBeVisible()
+  const staged2Row = page.locator('details').filter({ hasText: staged2Path })
+  await staged2Row.locator('summary').click()
+  await staged2Row.getByRole('checkbox').check()
+  await staged2Row.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited 2')
+  await page.waitForFunction(({ jobId, identity }) => {
+    const raw = localStorage.getItem('music-service:backfill-recovery:v1:' + jobId)
+    if (!raw) return false
+    const state = JSON.parse(raw)
+    return state.identities?.includes(identity) && state.drafts?.[identity]?.title === 'Edited 2'
+  }, { jobId, identity: identity2 })
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Импорт не завершён' })).toBeVisible()
+  expect(importCalls).toBe(1)
+  expect(finishCalls).toBe(0)
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.reload()
+  const moved2Row = page.locator('details').filter({ hasText: moved2Path })
+  const staged3Row = page.locator('details').filter({ hasText: staged3Path })
+  await expect(moved2Row).toBeVisible()
+  await expect(staged3Row).toBeVisible()
+  await moved2Row.locator('summary').click()
+  await expect(moved2Row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toHaveCount(0)
+
+  await staged3Row.locator('summary').click()
+  await staged3Row.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сначала сохраните изменения уже перемещённых локальных дорожек' })).toBeVisible()
+  expect(importCalls).toBe(1)
+
+  await moved2Row.getByRole('checkbox').check()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Сохранить выбранные локальные (1)' }).click()
+  await expect.poll(() => saveCalls).toBe(1)
+  await expect(moved2Row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await expect.poll(() => importCalls).toBe(2)
+  await expect.poll(() => finishCalls).toBe(1)
+  expect(importPaths).toEqual([[staged2Path], [staged3Path]])
+  await expect(page.getByRole('button', { name: 'Завершить дозагрузку' })).toHaveCount(0)
 })

@@ -18,17 +18,13 @@ func (s *Service) GetSummary(ctx context.Context) (*AuditSummary, error) {
 	}
 	summary.DuplicatesCount = duplicates.TotalDuplicateFiles
 
-	// Compute real-time tag issues count
-	tracks, err := s.repo.GetTracksForTagAudit(ctx)
+	// Use the same live classification as the tag-issues list, without
+	// probing audio or materializing visible proposals for the summary.
+	tagIssues, err := s.collectTagIssues(ctx, "all", 0, false)
 	if err != nil {
 		return nil, err
 	}
-	for _, track := range tracks {
-		if analyzeTrackIssues(track.ID, track.FilePath, track.Title, track.Artist, track.Album, track.Year,
-			track.TrackNumber, track.Duration, track.AlbumArtist) != nil {
-			summary.TagIssuesCount++
-		}
-	}
+	summary.TagIssuesCount = tagIssues.TotalCount
 
 	return summary, nil
 }

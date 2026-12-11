@@ -3,6 +3,7 @@ package id3
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -13,9 +14,128 @@ import (
 
 // WriteTags записывает канонические теги стандарта ID3v2.4 в MP3-файл.
 func WriteTags(filePath string, tags TrackTags, cover *CoverInfo) error {
-	// Считываем существующие фреймы для сохранения нетипизированных тегов (COMM, TCOP, ISRC и др.)
-	existingFrames, _ := ReadRawFrames(filePath)
+	// Считываем существующие фреймы для сохранения нетипизированных тегов (COMM, TCOP, ISRC и др.).
+	// При неизвестной структуре отказываемся от записи, чтобы не потерять фреймы.
+	existingFrames, err := ReadRawFrames(filePath)
+	if err != nil { return fmt.Errorf("cannot safely preserve existing ID3 frames: %w", err) }
 	return writeTags(filePath, tags, cover, existingFrames, tags.SourceURL != "")
+}
+
+// RemoveCover removes only picture frames from ordinary ID3v2.3/v2.4 tags.
+// Keeping the original tag size and all other encoded frames avoids rewriting
+// unrelated metadata or shifting the audio. Unsupported flag combinations
+// (unsynchronization, extended headers and footers) fail closed.
+// Callers serialize this operation with the other media writers.
+func RemoveCover(filePath string) error {
+	file, err := safefs.Open(filePath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	var header [10]byte
+	n, err := io.ReadFull(file, header[:])
+	if n < 3 || string(header[:3]) != "ID3" {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("invalid ID3 header: %w", err)
+	}
+	version := header[3]
+	if (version != 3 && version != 4) || header[5] != 0 {
+		return fmt.Errorf("unsupported ID3 version or flags for cover-only removal")
+	}
+	for _, sizeByte := range header[6:10] {
+		if sizeByte&0x80 != 0 {
+			return fmt.Errorf("invalid ID3 size")
+		}
+	}
+	size := decodeSynchsafe(header[6:10])
+	if size > 64*1024*1024 {
+		return fmt.Errorf("ID3 tag too large")
+	}
+	tag := make([]byte, size)
+	if _, err := io.ReadFull(file, tag); err != nil {
+		return fmt.Errorf("invalid ID3 body: %w", err)
+	}
+	kept := make([]byte, 0, size)
+	removed := false
+	for offset := 0; offset < size; {
+		if tag[offset] == 0 {
+			for _, padding := range tag[offset:] {
+				if padding != 0 {
+					return fmt.Errorf("invalid ID3 padding")
+				}
+			}
+			break
+		}
+		if size-offset < 10 {
+			return fmt.Errorf("truncated ID3 frame")
+		}
+		frame := tag[offset : offset+10]
+		id := string(frame[:4])
+		if !isValidFrameID(id) {
+			return fmt.Errorf("invalid ID3 frame")
+		}
+		var length int
+		if version == 4 {
+			for _, sizeByte := range frame[4:8] {
+				if sizeByte&0x80 != 0 {
+					return fmt.Errorf("invalid ID3v2.4 frame size")
+				}
+			}
+			length = decodeSynchsafe(frame[4:8])
+		} else {
+			length = int(binary.BigEndian.Uint32(frame[4:8]))
+		}
+		if length <= 0 || length > size-offset-10 {
+			return fmt.Errorf("invalid ID3 frame length")
+		}
+		next := offset + 10 + length
+		if id == "APIC" {
+			removed = true
+		} else {
+			kept = append(kept, tag[offset:next]...)
+		}
+		offset = next
+	}
+	if !removed {
+		return nil
+	}
+	kept = append(kept, make([]byte, size-len(kept))...)
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	tmp, err := safefs.CreateTemp(filepath.Dir(filePath), "cover_remove_*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer safefs.Remove(name)
+	defer tmp.Close()
+	if _, err := tmp.Write(header[:]); err != nil {
+		return err
+	}
+	if _, err := tmp.Write(kept); err != nil {
+		return err
+	}
+	if _, err := io.Copy(tmp, file); err != nil {
+		return err
+	}
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return safefs.Rename(name, filePath)
 }
 
 // ReplaceAudioTags keeps the original file's metadata frames on newly downloaded audio.
