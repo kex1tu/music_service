@@ -55,7 +55,7 @@ stage_runtime_dependencies() {
       ffmpeg -hide_banner -version
       ffprobe -version
       ffmpeg -hide_banner -encoders 2>&1 | grep -q libmp3lame
-      test "$(yt-dlp --version)" = "2026.12.06"
+      TMPDIR=/yt-dlp-tmp test "$(TMPDIR=/yt-dlp-tmp yt-dlp --version)" = "2026.12.06"
       deno --version | grep -Eq "^deno 2\\.9\\.9([[:space:]]|$)"
       test "$(od -An -tx1 -N4 /usr/local/bin/yt-dlp | tr -d " \\n")" = "7f454c46"
       command -v music-manager >/dev/null
