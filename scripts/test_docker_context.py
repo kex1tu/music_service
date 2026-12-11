@@ -33,10 +33,15 @@ if missing:
 
 dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 required_dockerfile = [
-    "FROM node:24.24.0-bookworm-slim AS frontend-build",
-    "FROM golang:1.26.0-bookworm AS backend-build",
-    "FROM debian:trixie-slim AS runtime",
-    "pnpm@11.25.0",
+    "# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
+    "ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8",
+    "ARG GO_IMAGE=golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c",
+    "ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+    "FROM ${NODE_IMAGE} AS frontend-build",
+    "FROM ${GO_IMAGE} AS backend-build",
+    "FROM ${DEBIAN_IMAGE} AS runtime-tools",
+    "FROM ${DEBIAN_IMAGE} AS runtime",
+                "pnpm@11.25.0",
     "COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/",
     "WORKDIR /src/frontend",
     "pnpm install --frozen-lockfile",
@@ -101,6 +106,7 @@ for required in (
     "bootstrap-admin", "/api/health", "/api/auth/register", "/api/auth/login",
     "/api/auth/me", "/api/files/rename", "library_files=true",
     "--prepare-sqlite-snapshot", "--force-recreate", "Server stopped.", "TMPDIR=/yt-dlp-tmp", "cmd/passwordhash", "authenticated false", "ADMIN_PASSWORD_HASH=", "ADMIN_TEST_PASSWORD", "sudo -n rm -rf",
+    "--enable-file-urls", "kex41-ytdlp-download.mp3", "golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c",
 ):
     if required not in app_smoke:
         fail(f"application runtime smoke is missing required acceptance: {required}")
@@ -110,5 +116,15 @@ if "$2a$" in app_smoke:
     fail("application smoke must generate its bcrypt fixture, not hard-code a hash")
 if app_smoke.count(r'password\":\"$ADMIN_TEST_PASSWORD\"') < 2:
     fail("admin login must expand the generated smoke password in both login requests")
+if '-v "$ROOT_DIR:/src:ro"' in app_smoke:
+    fail("password hash helper must not mount the full repository and expose env/cookies to its container")
+for mount in (
+    '-v "$ROOT_DIR/go.mod:/src/go.mod:ro"',
+    '-v "$ROOT_DIR/go.sum:/src/go.sum:ro"',
+    '-v "$ROOT_DIR/cmd/passwordhash:/src/cmd/passwordhash:ro"',
+    '-v "$ROOT_DIR/internal/core/auth:/src/internal/core/auth:ro"',
+):
+    if mount not in app_smoke:
+        fail(f"password hash helper is missing its minimal read-only source mount: {mount}")
 
 print("Docker context and static deployment contract: PASS")

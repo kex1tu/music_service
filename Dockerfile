@@ -1,6 +1,11 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
-FROM node:24.24.0-bookworm-slim AS frontend-build
+# Pin base images to immutable manifests; update the version tag and digest together.
+ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+ARG GO_IMAGE=golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c
+ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+FROM ${NODE_IMAGE} AS frontend-build
 WORKDIR /src
 RUN npm install --global pnpm@11.25.0
 
@@ -15,7 +20,7 @@ COPY frontend/ ./
 RUN pnpm build
 
 
-FROM golang:1.26.0-bookworm AS backend-build
+FROM ${GO_IMAGE} AS backend-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 WORKDIR /src
 
@@ -54,7 +59,7 @@ RUN --mount=type=cache,id=music-service-go-mod,target=/go/pkg/mod \
 
 
 # Download and verify the standalone runtime binaries in a throwaway stage.
-FROM debian:trixie-slim AS runtime-tools
+FROM ${DEBIAN_IMAGE} AS runtime-tools
 ARG DENO_VERSION=2.9.9
 ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
 ARG YTDLP_VERSION=2026.12.06
@@ -79,7 +84,7 @@ RUN set -eux; \
     deno --version | grep -E "^deno $DENO_VERSION([[:space:]]|$)"
 
 
-FROM debian:trixie-slim AS runtime
+FROM ${DEBIAN_IMAGE} AS runtime
 ARG VERSION=dev
 ARG VCS_REF=unknown
 ARG APP_UID=10001

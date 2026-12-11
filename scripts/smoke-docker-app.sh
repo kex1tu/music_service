@@ -110,8 +110,12 @@ if command -v go >/dev/null 2>&1; then
 else
   BOOTSTRAP_HASH="$(printf '%s\n' "$ADMIN_TEST_PASSWORD" | docker run --rm -i \
     -e GOFLAGS=-mod=readonly \
-    -v "$ROOT_DIR:/src:ro" -w /src \
-    golang:1.26.0-bookworm go run ./cmd/passwordhash)"
+    -v "$ROOT_DIR/go.mod:/src/go.mod:ro" \
+    -v "$ROOT_DIR/go.sum:/src/go.sum:ro" \
+    -v "$ROOT_DIR/cmd/passwordhash:/src/cmd/passwordhash:ro" \
+    -v "$ROOT_DIR/internal/core/auth:/src/internal/core/auth:ro" \
+    -w /src \
+    golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c go run ./cmd/passwordhash)"
 fi
 if [[ ${#BOOTSTRAP_HASH} -ne 60 ]]; then
   echo "cmd/passwordhash did not return a valid bcrypt hash." >&2
@@ -253,6 +257,27 @@ PROBE="$(compose exec -T music-service ffprobe -v error \
   /music/kex41-smoke-original.mp3)"
 grep -Fq 'sample_rate=44100' <<<"$PROBE"
 grep -Fq 'bit_rate=320000' <<<"$PROBE"
+
+# Perform a deterministic local-file transfer through yt-dlp. This exercises
+# the real binary, executable PyInstaller temp mount and staging cleanup without
+# depending on an external provider or user media.
+YTDLP_OUTPUT="/tmp_downloads/kex41-ytdlp-download.%(ext)s"
+compose exec -T -e TMPDIR=/yt-dlp-tmp music-service \
+  yt-dlp --ignore-config --no-cache-dir --enable-file-urls --no-progress \
+  -o "$YTDLP_OUTPUT" "file:///music/kex41-smoke-original.mp3" \
+  > "$SMOKE_TMP_DIR/yt-dlp-download.log" 2>&1
+test -s "$SMOKE_TMP_DIR/staging/kex41-ytdlp-download.mp3"
+YTDLP_PROBE="$(compose exec -T music-service ffprobe -v error \
+  -show_entries stream=sample_rate -of default=noprint_wrappers=1 \
+  /tmp_downloads/kex41-ytdlp-download.mp3)"
+grep -Fq 'sample_rate=44100' <<<"$YTDLP_PROBE"
+compose exec -T music-service sh -ec '
+  test -z "$(find /yt-dlp-tmp -mindepth 1 -maxdepth 1 -print -quit)"
+  test -z "$(find /tmp_downloads -maxdepth 1 \( -name "*.part" -o -name "*.ytdl" \) -print -quit)"
+  rm -f /tmp_downloads/kex41-ytdlp-download.mp3
+'
+printf 'PASS yt-dlp local file download, staging output and temporary cleanup\n'
+
 curl -fsS -b "$ADMIN_COOKIE_JAR" "$BASE_URL/api/files" -o "$SMOKE_TMP_DIR/library-before-rename.json"
 grep -Fq 'kex41-smoke-original.mp3' "$SMOKE_TMP_DIR/library-before-rename.json"
 
