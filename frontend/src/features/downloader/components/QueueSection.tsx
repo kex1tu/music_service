@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useState } from 'react'
 import {
   CheckCheck,
@@ -15,7 +16,6 @@ import {
 import type { DownloadJob, QueueSummary, ResolvedTrack } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
 import {
-  buildLegacyTagEditorUrl,
   getHumanStatus,
   getStatusTone,
   getUnconfirmedRedownloadTracks,
@@ -147,10 +147,10 @@ export function QueueSection({
                 <CheckCheck size={14} aria-hidden="true" />
                 <span>Принять все ({readyJobs.length})</span>
               </Button>
-              <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl('all')}>
+              <Link className="ui-button ui-button--compact dl-link-button" to="/library/staging?all=1">
                 <ExternalLink size={14} aria-hidden="true" />
                 <span>В теги всё ({readyJobs.length})</span>
-              </a>
+              </Link>
             </>
           )}
 
@@ -267,10 +267,13 @@ export function QueueSection({
                           <FolderInput size={13} aria-hidden="true" />
                           <span>Принять</span>
                         </Button>
-                        <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl(job.id)}>
+                        {job.is_backfill ? <Link className="ui-button ui-button--compact dl-link-button" to={`/library/backfill?job=${encodeURIComponent(job.id)}`}>
                           <ExternalLink size={13} aria-hidden="true" />
                           <span>В теги</span>
-                        </a>
+                        </Link> : <Link className="ui-button ui-button--compact dl-link-button" to={`/library/staging?job=${encodeURIComponent(job.id)}`}>
+                          <ExternalLink size={13} aria-hidden="true" />
+                          <span>В теги</span>
+                        </Link>}
                       </>
                     )}
 

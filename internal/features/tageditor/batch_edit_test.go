@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -311,5 +312,229 @@ func TestBatchEditTags_CoverArtArchiveRedirect(t *testing.T) {
 	resp.Body.Close()
 	if got, err := id3.ReadCover(abs); err != nil || got == nil {
 		t.Fatalf("CAA cover missing: %v", err)
+	}
+}
+
+func TestBatchEditTags_ConditionalCoverAndPartialAliasContract(t *testing.T) {
+	for _, endpoint := range []string{"/tags/batch-edit", "/api/tags/batch-edit"} {
+		t.Run(endpoint, func(t *testing.T) {
+			env, _ := setupTagEditorTest(t)
+			const a = "Album/01.mp3"
+			const b = "Album/02.mp3"
+			absA := env.CreateDummyMP3(a, "First", "Artist", "Album")
+			absB := env.CreateDummyMP3(b, "Second", "Artist", "Album")
+			read := func(path string) []byte {
+				t.Helper()
+				data, err := safefs.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return data
+			}
+			beforeA, beforeB := read(absA), read(absB)
+			encoded := base64.StdEncoding.EncodeToString(testCover(t))
+			tracks := []id3.TrackTags{{Path: a, Title: "Edited", Artist: "Artist", Album: "Album"}, {Path: b, Title: "Edited 2", Artist: "Artist", Album: "Album"}}
+			for _, invalid := range []*tageditor.BatchEditCover{
+				{Scope: "tracks"},
+				{Scope: "tracks", Base64: encoded, URL: "https://cdn-images.dzcdn.net/images/cover/fixture"},
+				{Scope: "", Base64: encoded},
+				{Scope: "invalid", Base64: encoded},
+			} {
+				resp := env.PostJSON(endpoint, tageditor.BatchEditRequest{Tracks: tracks, Cover: invalid})
+				if resp.StatusCode != http.StatusBadRequest {
+					t.Fatalf("conditional cover validation: %d %s", resp.StatusCode, env.ReadBody(resp))
+				}
+				var body map[string]any
+				env.DecodeJSON(resp, &body)
+				if msg, ok := body["error"].(string); !ok || msg == "" {
+					t.Fatalf("required error missing: %+v", body)
+				}
+				if !bytes.Equal(beforeA, read(absA)) || !bytes.Equal(beforeB, read(absB)) {
+					t.Fatal("invalid request changed audio or tags")
+				}
+			}
+			// Failure of only the release sidecar: all selected tags and APICs
+			// were saved, but the operation must not report overall success.
+			if err := safefs.MkdirAll(filepath.Join(filepath.Dir(absA), "cover.jpg"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			resp := env.PostJSON(endpoint, tageditor.BatchEditRequest{
+				Tracks: tracks, Cover: &tageditor.BatchEditCover{Scope: "release", Base64: encoded},
+			})
+			if resp.StatusCode != http.StatusMultiStatus {
+				t.Fatalf("partial shared cover: %d %s", resp.StatusCode, env.ReadBody(resp))
+			}
+			var raw map[string]any
+			env.DecodeJSON(resp, &raw)
+			if success, ok := raw["success"].(bool); !ok || success || raw["cover_status"] != "failed" {
+				t.Fatalf("partial response incorrectly reported success: %+v", raw)
+			}
+			if msg, ok := raw["cover_error"].(string); !ok || msg == "" {
+				t.Fatalf("missing conditional cover error: %+v", raw)
+			}
+			results, ok := raw["track_results"].([]any)
+			if !ok || len(results) != len(tracks) {
+				t.Fatalf("required track_results missing: %+v", raw)
+			}
+			for i, item := range results {
+				row, ok := item.(map[string]any)
+				if !ok || row["path"] != tracks[i].Path || row["status"] != "saved" {
+					t.Fatalf("unexpected per-track result: %+v", item)
+				}
+				abs, err := env.MusicSandbox.Resolve(tracks[i].Path, false, sandbox.LiteralPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := id3.ReadTags(abs, tracks[i].Path)
+				if err != nil || got.Title != tracks[i].Title {
+					t.Fatalf("saved tags: %+v %v", got, err)
+				}
+				if cover, err := id3.ReadCover(abs); err != nil || cover == nil || len(cover.Data) == 0 {
+					t.Fatalf("saved APIC missing: %v", err)
+				}
+			}
+			if info, err := safefs.Stat(filepath.Join(filepath.Dir(absA), "cover.jpg")); err != nil || !info.IsDir() {
+				t.Fatalf("shared sidecar conflict was overwritten: %v", err)
+			}
+		})
+	}
+}
+
+func TestBatchEditTags_RemoveCoverPreservesLiveMetadataAndUnselectedMedia(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	const first = "Album/01.mp3"
+	const second = "Album/02.mp3"
+	art := &id3.CoverInfo{MimeType: "image/jpeg", Data: testCover(t)}
+	a := env.CreateDummyMP3WithTags(first, id3.TrackTags{Title: "Fresh title", Artist: "Artist", Album: "Album"}, art)
+	b := env.CreateDummyMP3WithTags(second, id3.TrackTags{Title: "Other", Artist: "Artist", Album: "Album"}, art)
+	for _, name := range []string{"01.jpg", "02.jpg", "cover.jpg", "01.lrc"} {
+		if err := safefs.WriteFile(filepath.Join(filepath.Dir(a), name), []byte(name), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectedBefore, err := safefs.ReadFile(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	framesBefore, err := id3.ReadRawFrames(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expectedFrames []id3.RawFrame
+	for _, frame := range framesBefore {
+		if frame.ID != "APIC" {
+			expectedFrames = append(expectedFrames, frame)
+		}
+	}
+	before, err := safefs.ReadFile(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := tageditor.BatchEditRequest{
+		Tracks: []id3.TrackTags{{Path: first, Title: "Stale title"}},
+		Cover: &tageditor.BatchEditCover{Scope: "tracks", Remove: true},
+	}
+	resp := env.PostJSON("/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("remove track cover: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	if got, err := id3.ReadCover(a); err == nil && got != nil {
+		t.Fatal("selected APIC remains")
+	}
+	framesAfter, err := id3.ReadRawFrames(a)
+	if err != nil || !reflect.DeepEqual(framesAfter, expectedFrames) {
+		t.Fatalf("non-cover ID3 frames changed: %v", err)
+	}
+	selectedAfter, err := safefs.ReadFile(a)
+	if err != nil || len(selectedBefore) != len(selectedAfter) ||
+		!bytes.Equal(selectedBefore[len(selectedBefore)-128:], selectedAfter[len(selectedAfter)-128:]) {
+		t.Fatalf("selected MP3 audio or tag size changed: %v", err)
+	}
+	if tags, err := id3.ReadTags(a, first); err != nil || tags.Title != "Fresh title" {
+		t.Fatalf("live metadata changed: %+v %v", tags, err)
+	}
+	if _, err := safefs.Stat(filepath.Join(filepath.Dir(a), "01.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("selected sidecar remains: %v", err)
+	}
+	if got, err := safefs.ReadFile(b); err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("unselected audio changed: %v", err)
+	}
+	for _, name := range []string{"02.jpg", "cover.jpg", "01.lrc"} {
+		if got, err := safefs.ReadFile(filepath.Join(filepath.Dir(a), name)); err != nil || string(got) != name {
+			t.Fatalf("unselected or non-cover sidecar changed: %q %v", name, err)
+		}
+	}
+	req.Cover.Scope = "release"
+	resp = env.PostJSON("/api/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("incomplete release removal: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	req.Tracks = append(req.Tracks, id3.TrackTags{Path: second})
+	resp = env.PostJSON("/api/tags/batch-edit", req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("remove release covers: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp.Body.Close()
+	for _, name := range []string{"02.jpg", "cover.jpg"} {
+		if _, err := safefs.Stat(filepath.Join(filepath.Dir(a), name)); !os.IsNotExist(err) {
+			t.Fatalf("release sidecar remains %q: %v", name, err)
+		}
+	}
+	if got, err := id3.ReadCover(b); err == nil && got != nil {
+		t.Fatal("second APIC remains")
+	}
+	if got, err := safefs.ReadFile(filepath.Join(filepath.Dir(a), "01.lrc")); err != nil || string(got) != "01.lrc" {
+		t.Fatalf("lyrics changed: %v", err)
+	}
+}
+
+
+func TestBatchEditTags_CoverSidecarPermissions(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	first := "Album/01.mp3"
+	second := "Album/02.mp3"
+	firstAbs := env.CreateDummyMP3(first, "First", "Artist", "Album")
+	env.CreateDummyMP3(second, "Second", "Artist", "Album")
+	if n, err := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox).ScanAll(t.Context()); err != nil || n != 2 {
+		t.Fatalf("initial scan: count=%d err=%v", n, err)
+	}
+
+	firstSidecar := filepath.Join(filepath.Dir(firstAbs), "01.jpg")
+	if err := safefs.WriteFile(firstSidecar, testCover(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := safefs.Chmod(firstSidecar, 0640); err != nil {
+		t.Fatal(err)
+	}
+
+	request := tageditor.BatchEditRequest{
+		Tracks: []id3.TrackTags{
+			{Path: first, Title: "First", Artist: "Artist", Album: "Album"},
+			{Path: second, Title: "Second", Artist: "Artist", Album: "Album"},
+		},
+		Cover: &tageditor.BatchEditCover{
+			Scope:  "tracks",
+			Base64: base64.StdEncoding.EncodeToString(testCover(t)),
+		},
+	}
+	response := env.PostJSON("/tags/batch-edit", request)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("cover update expected 200, got %d: %s", response.StatusCode, env.ReadBody(response))
+	}
+	response.Body.Close()
+
+	for path, want := range map[string]os.FileMode{
+		firstSidecar: 0640, // replacement preserves the existing access mode
+		filepath.Join(filepath.Dir(firstAbs), "02.jpg"): 0644, // new sidecar matches organizer defaults
+	} {
+		info, err := safefs.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s mode = %04o, want %04o", path, got, want)
+		}
 	}
 }

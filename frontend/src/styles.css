@@ -67,6 +67,7 @@
 .tag-grid-row input:not([type="checkbox"]) { min-height: 36px !important; }
 .tag-editor-tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid var(--border); padding-bottom: 7px; }
 .tag-editor-tabs button[aria-selected="true"] { background: #303942; border-color: #59697a; }
+.tag-tab-panel:not([hidden]) { display: grid; min-width: 0; gap: 14px; }
 .tag-editor-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; min-width: 0; }
 .tag-inspector, .tag-bulk, .tag-side-panel, .tag-diff { display: grid; align-content: start; gap: 11px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #0c0c0c; }
 .tag-inspector-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -283,8 +284,10 @@ a { color: inherit; }
 .ui-button:hover, .ui-icon-button:hover { background: #222; }
 .ui-button:active:not(:disabled) { transform: scale(.97); }
 .ui-button:disabled { border-color: #303030; background: #242424; color: #858585; cursor: default; }
-.ui-button--primary { border-color: var(--primary); background: var(--primary); color: #101010; font-weight: 650; }
-.ui-button--primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+/* Primary flips foreground polarity when disabled; change the background
+   in the same frame so enabling never exposes dark text on a dark fill. */
+.ui-button--primary { border-color: var(--primary); background: var(--primary); color: #101010; font-weight: 650; transition: transform var(--button-time) var(--button-ease), border-color var(--motion-fast); }
+.ui-button--primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .ui-button--ghost { border-color: transparent; background: transparent; }
 .ui-button--danger { color: var(--error); }
 .ui-button--compact { min-height: 32px; padding: 5px 9px; }
@@ -606,3 +609,7 @@ a { color: inherit; }
 .audit-row audio { width: min(100%, 500px); }
 @media (max-width: 800px) { .audit-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .audit-censorship-form, .audit-decision { grid-template-columns: minmax(0, 1fr); } .audit-maintenance { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) { .audit-page { padding: 22px max(16px, env(safe-area-inset-right)) 60px max(16px, env(safe-area-inset-left)); } .audit-page button, .audit-page select, .audit-page input:not([type="radio"]) { min-height: 44px; } .audit-metric { min-height: 112px; padding: 11px; } .audit-intro, .audit-category { padding: 13px; } }
+
+/* Literal staging paths must wrap even on narrow viewports. */
+.staging-editor summary, .staging-editor h2, .staging-editor p { overflow-wrap: anywhere; min-width: 0; }
+.staging-editor fieldset { min-width: 0; }

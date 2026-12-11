@@ -77,6 +77,12 @@ func (m *Module) ListFiles(w http.ResponseWriter, r *http.Request) {
 
 // DeleteFile обрабатывает DELETE /files, DELETE /api/files (удаление файла, директории или пакета файлов).
 func (m *Module) DeleteFile(w http.ResponseWriter, r *http.Request) {
+	mode := r.URL.Query().Get("library_files")
+	if mode != "" && mode != "true" && mode != "false" {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid library_files")
+		return
+	}
+	libraryFiles := mode == "true"
 	relPath := httputil.QueryString(r, "path", "")
 	if relPath == "" {
 		relPath = httputil.QueryString(r, "file", "")
@@ -92,7 +98,7 @@ func (m *Module) DeleteFile(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Пакетное удаление путей
 	if len(req.Paths) > 0 {
-		res, err := m.service.DeleteBatch(r.Context(), req.Paths)
+		res, err := m.service.deleteBatch(r.Context(), req.Paths, libraryFiles)
 		if err != nil {
 			httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -107,10 +113,14 @@ func (m *Module) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := m.service.DeleteFile(r.Context(), relPath)
+	res, err := m.service.deleteFile(r.Context(), relPath, libraryFiles)
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "Доступ запрещен (path traversal)")
+			return
+		}
+		if errors.Is(err, ErrInvalidPath) {
+			httputil.RespondError(w, http.StatusBadRequest, "Недопустимый путь удаления")
 			return
 		}
 		if errors.Is(err, ErrFileNotFound) {

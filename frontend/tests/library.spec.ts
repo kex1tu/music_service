@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { expectControlsFit, expectActionReachable } from './fixtures/layout'
+import { expectNoAutomatedViolations } from './fixtures/accessibility'
 
 const folder = 'Artist %25/Album %2f'
 const track1 = `${folder}/01.mp3`
@@ -83,6 +85,7 @@ test('external lyrics stay a separate draft and use a literal path', async ({ pa
 })
 
 test('library and tag grid have no horizontal overflow on target widths', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
   await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '2')
   for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
@@ -93,6 +96,8 @@ test('library and tag grid have no horizontal overflow on target widths', async 
       grid: document.querySelector<HTMLElement>('.tag-grid-scroll')!.scrollWidth - document.querySelector<HTMLElement>('.tag-grid-scroll')!.clientWidth,
     }))
     expect(overflow, `width ${width}`).toEqual({ page: 0, library: 0, grid: 0 })
+    await expectControlsFit(page.locator('.library-page'), 'library ' + width)
+    await expectActionReachable(page.getByRole('button', { name: 'Редактировать Название 01.mp3' }))
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`library-${width}.png`), fullPage: true })
   }
 })
@@ -171,4 +176,465 @@ test('filtering keeps the active track identity explicit', async ({ page }) => {
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '1')
   await expect(page.getByRole('status')).toContainText('Активная дорожка скрыта фильтром')
   await expect(page.getByRole('status')).toContainText('01.mp3')
+})
+
+test('late tag save acknowledges only the submitted draft and reload reads saved tags', async ({ page }) => {
+  let persisted = tracks.map((track) => ({ ...track }))
+  const titles: string[] = []
+  let releaseFirst!: () => void
+  const gate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: {
+    album: {}, tracks: persisted, source_dir: folder, cover_path: null, has_cover: false,
+  } }))
+  await page.route('**/tags/batch-edit', async (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    titles.push(body.tracks[0].title)
+    if (titles.length === 1) await gate
+    persisted = persisted.map((track) => body.tracks.find((item) => item.path === track.path) ?? track)
+    await route.fulfill({ json: { success: true, track_results: body.tracks.map((track) => ({ path: track.path, status: 'saved' })) } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  const cell = page.getByRole('button', { name: 'Редактировать Название 01.mp3' })
+  const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+  async function edit(title: string) {
+    await cell.click()
+    await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  await edit('Submitted')
+  await save.click()
+  try {
+    await expect.poll(() => titles).toEqual(['Submitted'])
+    await edit('Newer draft')
+    await expect(cell).toContainText('Newer draft')
+    await expect(page.getByRole('button', { name: 'Сохраняем…' })).toBeDisabled()
+  } finally { releaseFirst() }
+  await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
+  await expect(cell).toContainText('Newer draft')
+  await expect(save).toBeEnabled()
+  expect(titles).toEqual(['Submitted'])
+  await save.click()
+  await expect.poll(() => titles).toEqual(['Submitted', 'Newer draft'])
+  await expect(save).toBeDisabled()
+  await expect(cell).toContainText('Newer draft')
+  await page.reload()
+  await expect(cell).toContainText('Newer draft')
+  expect(new URL(page.url()).searchParams.get('path')).toBe(folder)
+  expect(titles).toEqual(['Submitted', 'Newer draft'])
+})
+
+test('late lyrics save and search cannot overwrite a newer draft', async ({ page }) => {
+  let persisted = ''
+  const writes: string[] = []
+  let releaseFirst!: () => void
+  const saveGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  let releaseSearch!: () => void
+  const searchGate = new Promise<void>((resolve) => { releaseSearch = resolve })
+  let searchStarted = false
+  await page.route(/\/lyrics(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { content: string; track_path: string; kind: string }
+      expect(body.track_path).toBe(track1)
+      writes.push(body.content)
+      if (writes.length === 1) await saveGate
+      persisted = body.content
+      return route.fulfill({ json: { success: true } })
+    }
+    return route.fulfill({ json: { track_path: track1, content: persisted, lyrics: persisted, kind: persisted ? 'lrc' : 'none', synced: Boolean(persisted) } })
+  })
+  await page.route('**/lyrics/search?*', async (route) => {
+    searchStarted = true
+    await searchGate
+    return route.fulfill({ json: { content: 'Old search result', synced: true } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('tab', { name: 'Текст' }).click()
+  const text = page.getByRole('textbox', { name: 'Текст' })
+  const save = page.getByRole('button', { name: 'Сохранить текст' })
+  const search = page.getByRole('button', { name: 'Найти текст' })
+  await page.getByRole('combobox', { name: 'Формат' }).selectOption('lrc')
+  await text.fill('Submitted lyrics')
+  await save.click()
+  try {
+    await expect.poll(() => writes).toEqual(['Submitted lyrics'])
+    await text.fill('New lyrics draft')
+    await expect(save).toBeDisabled()
+  } finally { releaseFirst() }
+  await expect(page.getByRole('status')).toContainText('Текст сохранён')
+  await expect(text).toHaveValue('New lyrics draft')
+  await expect(save).toBeEnabled()
+  await search.click()
+  try {
+    await expect.poll(() => searchStarted).toBe(true)
+    await text.fill('Latest typed lyrics')
+  } finally { releaseSearch() }
+  await expect(search).toBeEnabled()
+  await expect(text).toHaveValue('Latest typed lyrics')
+  await page.getByRole('tab', { name: 'Правка' }).click()
+  await page.getByRole('tab', { name: 'Текст' }).click()
+  await expect(text).toHaveValue('Latest typed lyrics')
+  await save.click()
+  await expect.poll(() => writes).toEqual(['Submitted lyrics', 'Latest typed lyrics'])
+  await expect(save).toBeDisabled()
+  await expect(text).toHaveValue('Latest typed lyrics')
+})
+
+for (const failure of [404, 409, 500, 'network'] as const) {
+  test(`library tag draft survives ${failure} and explicit retry writes once`, async ({ page }) => {
+    let calls = 0
+    const requests: unknown[] = []
+    const message = failure === 'network' ? 'Сервер недоступен' : `fixture ${failure}`
+    let persisted = tracks.map((track) => ({ ...track }))
+    await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: {
+      album: {}, tracks: persisted, source_dir: folder, cover_path: null, has_cover: false,
+    } }))
+    await page.route('**/tags/batch-edit', async (route) => {
+      const body = route.request().postDataJSON() as { tracks: typeof tracks }
+      requests.push(body)
+      calls++
+      if (calls === 1) {
+        if (failure === 'network') return route.abort('failed')
+        return route.fulfill({ status: failure, json: { error: message } })
+      }
+      persisted = persisted.map((track) => body.tracks.find((item) => item.path === track.path) ?? track)
+      return route.fulfill({ json: { success: true, track_results: body.tracks.map((track) => ({ path: track.path, status: 'saved' })) } })
+    })
+    await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+    const selected = page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })
+    const cell = page.getByRole('button', { name: 'Редактировать Название 01.mp3' })
+    const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+    await selected.check()
+    await cell.click()
+    await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill('Retained draft')
+    await page.keyboard.press('Enter')
+    await save.click()
+    await expect(page.getByRole('status')).toContainText('Сохранено: 0. Ошибки: ' + message)
+    await expect(save).toBeEnabled()
+    await expect(cell).toContainText('Retained draft')
+    await page.getByRole('tab', { name: 'Текст' }).click()
+    await page.getByRole('tab', { name: 'Правка' }).click()
+    await expect(cell).toContainText('Retained draft')
+    await expect(selected).toBeChecked()
+    expect(calls).toBe(1)
+    await save.click()
+    await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
+    expect(calls).toBe(2)
+    expect(requests[0]).toEqual(requests[1])
+    await expect(save).toBeDisabled()
+  })
+}
+
+test('populated editor tabs support keyboard reflow, error recovery and preserve lyrics draft', async ({ page }) => {
+  test.setTimeout(90_000)
+  let attempts = 0
+  await page.route(/\/lyrics(?:\?|$)/, (route) => {
+    if (route.request().method() === 'POST') {
+      attempts++
+      return route.fulfill({ status: 500, json: { error: 'lyrics fixture failure' } })
+    }
+    return route.fulfill({ json: { track_path: track1, content: '', lyrics: '', kind: 'none', synced: false } })
+  })
+  await page.route('**/tags/cover?*', (route) => route.fulfill({ status: 404, json: { error: 'cover missing' } }))
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  const tags = page.getByRole('tab', { name: 'Правка' })
+  const cover = page.getByRole('tab', { name: 'Обложка' })
+  const lyrics = page.getByRole('tab', { name: 'Текст' })
+  const catalog = page.getByRole('tab', { name: 'Каталог' })
+  await tags.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(cover).toBeFocused()
+  await expect(cover).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: 'Обложка' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(lyrics).toBeFocused()
+  await expect(lyrics).toHaveAttribute('tabindex', '0')
+  await expect(tags).toHaveAttribute('tabindex', '-1')
+  const panel = page.getByRole('tabpanel', { name: 'Текст' })
+  const content = panel.getByRole('textbox', { name: 'Текст' })
+  const save = panel.getByRole('button', { name: 'Сохранить текст' })
+  await content.fill('Длинный черновик текста песни для проверки переполнения и сохранения')
+  await save.click()
+  await expect(page.getByRole('status')).toContainText('lyrics fixture failure')
+  await expect(save).toBeEnabled()
+  for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width === 630 ? 320 : 420 })
+    await expectControlsFit(panel, 'populated lyrics panel ' + width)
+    await expectActionReachable(save)
+    await expect(content).toHaveValue('Длинный черновик текста песни для проверки переполнения и сохранения')
+  }
+  await page.setViewportSize({ width: 390, height: 420 })
+  await expectNoAutomatedViolations(page)
+  await lyrics.click()
+  await page.keyboard.press('End')
+  await expect(catalog).toBeFocused()
+  await expect(catalog).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Home')
+  await expect(tags).toBeFocused()
+  await expect(tags).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(lyrics).toBeFocused()
+  await expect(content).toHaveValue('Длинный черновик текста песни для проверки переполнения и сохранения')
+  expect(attempts).toBe(1)
+})
+
+test('directory search pages preserve literal empty folder navigation and browser history', async ({ page }) => {
+  const emptyFolder = 'Artist %25/Empty %2f'
+  const firstFolder = 'Artist %25/First'
+  const queries: Array<{ query: string | null; offset: number; limit: number }> = []
+  await page.route('**/files/directories?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const query = params.get('query')
+    const offset = Number(params.get('offset') ?? '0')
+    const limit = Number(params.get('limit'))
+    queries.push({ query, offset, limit })
+    const items = query === 'Empty'
+      ? [{ name: 'Empty %2f', path: emptyFolder }]
+      : offset === 0
+        ? [{ name: 'First', path: firstFolder }]
+        : [{ name: 'Empty %2f', path: emptyFolder }]
+    return route.fulfill({ json: { items, total: query === 'Empty' ? 1 : 51, limit, offset } })
+  })
+  await page.route(/\/files(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+    return route.fulfill({ json: {
+      current_path: path, parent_path: path ? '' : null,
+      breadcrumbs: path ? [{ name: 'Корень', path: '' }, { name: path, path }] : [{ name: 'Корень', path: '' }],
+      items: [], total_directories: 0, total_files: 0,
+    } })
+  })
+  await page.goto('/app/library')
+  const search = page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' })
+  const submit = page.getByRole('button', { name: 'Найти папки' })
+  await search.fill('Artist %25')
+  await submit.click()
+  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
+  expect(queries).toContainEqual({ query: 'Artist %25', offset: 50, limit: 50 })
+  await page.getByRole('button', { name: 'Назад', exact: true }).click()
+  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+
+  // A different query must reset the offset, not retain the last page.
+  await search.fill('Empty')
+  await submit.click()
+  await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
+  expect(queries).toContainEqual({ query: 'Empty', offset: 0, limit: 50 })
+  await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: emptyFolder, exact: true }).click()
+  const crumbs = page.getByRole('navigation', { name: 'Путь в медиатеке' })
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
+  await expect(page.getByText('В этой папке пока нет файлов.')).toBeVisible()
+  await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\/app\/library$/)
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toHaveCount(0)
+  await page.goForward()
+  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
+})
+
+test('delete requires exact selected paths and never retries a lost response', async ({ page }) => {
+  const calls: unknown[] = []
+  let current = [...tracks]
+  await page.route(/\/files(?:\?|$)/, async (route) => {
+    const url = new URL(route.request().url())
+    if (route.request().method() === 'DELETE') {
+      expect(url.searchParams.get('library_files')).toBe('true')
+      const body = route.request().postDataJSON()
+      calls.push(body)
+      expect(body).toEqual({ paths: [track1] })
+      current = current.filter((track) => track.path !== track1)
+      return route.abort('failed')
+    }
+    const path = url.searchParams.get('path') ?? ''
+    return route.fulfill({ json: {
+      current_path: path, parent_path: '', breadcrumbs: [{ name: path, path }],
+      items: current.map((track) => ({ name: track.path.split('/').pop(), path: track.path, type: 'file', is_dir: false, size: 3200000, title: track.title, artist: track.artist })),
+      total_directories: 0, total_files: current.length,
+    } })
+  })
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  const remove = page.getByRole('button', { name: 'Удалить выбранные файлы' })
+  await expect(remove).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain(track1)
+    expect(dialog.message()).not.toContain(track2)
+    await dialog.dismiss()
+  })
+  await remove.click()
+  expect(calls).toHaveLength(0)
+  page.once('dialog', (dialog) => dialog.accept())
+  await remove.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Удаление не подтверждено' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
+  await expect(remove).toBeDisabled()
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
+  expect(calls).toEqual([{ paths: [track1] }])
+})
+
+test('cover removal is a confirmed draft with explicit scope and refetch', async ({ page }) => {
+  const calls: unknown[] = []
+  let removed = false
+  await page.route('**/tags/cover?*', (route) => route.fulfill(removed ? { status: 404, json: { error: 'cover missing' } } : { contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=', 'base64') }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON()
+    calls.push(body)
+    expect(body).toMatchObject({ tracks: [{ path: track1 }], cover: { scope: 'tracks', remove: true } })
+    removed = true
+    return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }], cover_status: 'saved' } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await page.getByRole('tab', { name: 'Обложка' }).click()
+  await page.getByRole('button', { name: 'Удалить обложку', exact: true }).click()
+  expect(calls).toHaveLength(0)
+  const save = page.getByRole('button', { name: 'Сохранить выбранные' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await save.click()
+  expect(calls).toHaveLength(0)
+  page.once('dialog', (dialog) => dialog.accept())
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  await expect(page.getByText('У выбранной дорожки нет обложки.')).toBeVisible()
+  expect(calls).toHaveLength(1)
+})
+
+test('multiple release folders preserve independent selection and partial save drafts', async ({ page }) => {
+  const otherFolder = 'Artist %25/Other %2f'
+  const otherTrack = `${otherFolder}/01.mp3`
+  const first = { ...tracks[0], path: track1 }
+  const second = { ...tracks[1], path: otherTrack, album: 'Other', track_number: 1 }
+  const calls: string[][] = []
+  let firstSaved = false
+  await page.route('**/files/directories?*', (route) => route.fulfill({ json: { items: [{ name: 'Album', path: folder }, { name: 'Other', path: otherFolder }], total: 2, limit: 50, offset: 0 } }))
+  await page.route(/\/files(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+    const item = path === folder ? first : path === otherFolder ? second : null
+    return route.fulfill({ json: {
+      current_path: path, parent_path: '', breadcrumbs: [{ name: path || 'Корень', path }],
+      items: item ? [{ name: '01.mp3', path: item.path, type: 'file', is_dir: false, size: 3200000, title: item.title, artist: item.artist }] : [],
+      total_directories: 0, total_files: item ? 1 : 0,
+    } })
+  })
+  await page.route(/\/tags(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path')
+    return route.fulfill({ json: { album: {}, tracks: path === folder ? [{ ...first, title: firstSaved ? 'Saved A' : first.title }] : [second], source_dir: path, has_cover: false } })
+  })
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: { path: string; title: string }[] }
+    calls.push(body.tracks.map((track) => track.path))
+    if (body.tracks[0].path === track1) {
+      expect(body.tracks).toMatchObject([{ path: track1, title: 'Saved A' }])
+      firstSaved = true
+      return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }] } })
+    }
+    expect(body.tracks).toMatchObject([{ path: otherTrack, title: 'Draft B' }])
+    return route.fulfill({ status: 207, json: { success: false, track_results: [{ path: otherTrack, status: 'failed', error: 'write failed B' }] } })
+  })
+  await page.goto('/app/library')
+  await page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' }).fill('Artist')
+  await page.getByRole('button', { name: 'Найти папки' }).click()
+  await page.getByText('Выбор релизов для совместного редактирования', { exact: false }).click()
+  await page.getByRole('checkbox', { name: folder, exact: true }).check()
+  await page.getByRole('checkbox', { name: otherFolder, exact: true }).check()
+  await page.getByRole('button', { name: 'Открыть редактор нескольких релизов' }).click()
+  await expect(page.getByRole('heading', { name: 'Многорелизный редактор' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.getAll('release')).toEqual([folder, otherFolder])
+  const a = page.getByRole('region', { name: 'Релиз ' + folder, exact: true })
+  const b = page.getByRole('region', { name: 'Релиз ' + otherFolder, exact: true })
+  for (const [region, title] of [[a, 'Saved A'], [b, 'Draft B']] as const) {
+    await region.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+    await region.getByRole('button', { name: 'Редактировать Название 01.mp3' }).click()
+    await region.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  await a.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  await expect(b.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Draft B')
+  await b.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'write failed B' })).toBeVisible()
+  expect(calls).toEqual([[track1], [otherTrack]])
+  await expect(b.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Draft B')
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await page.getByRole('button', { name: 'Вернуться к папкам' }).click()
+  await expect(page.getByRole('heading', { name: 'Многорелизный редактор' })).toBeVisible()
+})
+
+test('regex transformation previews and saves only the explicitly selected track', async ({ page }) => {
+  let current = tracks.map((track) => ({ ...track }))
+  const writes: unknown[] = []
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    writes.push(body)
+    expect(body.tracks).toHaveLength(1)
+    expect(body.tracks[0]).toMatchObject({ path: track1, title: 'Edited Second' })
+    current = current.map((track) => track.path === track1 ? { ...track, ...body.tracks[0] } : track)
+    return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }] } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  const bulk = page.locator('.tag-bulk')
+  await bulk.getByLabel('Поле', { exact: true }).selectOption('title')
+  await bulk.getByLabel('Найти', { exact: true }).fill('^(Second)$')
+  await bulk.getByLabel('Заменить', { exact: true }).fill('Edited $1')
+  await bulk.getByRole('checkbox', { name: 'Regex' }).check()
+  await bulk.getByRole('button', { name: 'Предпросмотр замены' }).click()
+  const diff = page.locator('.tag-diff')
+  await expect(diff).toContainText('Second → Edited Second')
+  await expect(diff).not.toContainText('02.mp3')
+  expect(writes).toHaveLength(0)
+  await page.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  expect(writes).toHaveLength(1)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toHaveText('Edited Second')
+  await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
+})
+
+test('manual catalog mapping changes only the chosen local row and survives reload', async ({ page }) => {
+  let current = tracks.map((track) => ({ ...track }))
+  const writes: unknown[] = []
+  const release = { id: 'release-42', source: 'deezer', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 2 }
+  await page.route('**/api/auth/musicbrainz/status', (route) => route.fulfill({ json: { configured: false, connected: false } }))
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] }, shazam: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-42', (route) => route.fulfill({ json: { ...release, genre: 'Electronic', tracks: [{ title: 'Wrong catalog row', artist: 'Catalog artist', track_number: 1, disc_number: 1 }, { title: 'Manual catalog row', artist: 'Catalog artist', track_number: 2, disc_number: 2 }] } }))
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    writes.push(body)
+    expect(body.tracks).toHaveLength(1)
+    expect(body.tracks[0]).toMatchObject({ path: track1, title: 'Manual catalog row', artist: 'Catalog artist', album: 'Catalog release', track_number: 2, disc_number: 2 })
+    current = current.map((track) => track.path === track1 ? { ...track, ...body.tracks[0] } : track)
+    return route.fulfill({ json: { success: true, track_results: [{ path: track1, status: 'saved' }] } })
+  })
+  await page.goto(`/app/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await page.getByRole('tab', { name: 'Каталог' }).click()
+  const catalog = page.getByRole('region', { name: 'Сверка каталогов' })
+  await catalog.getByLabel('Артист и релиз').fill('Catalog')
+  await catalog.getByRole('button', { name: 'Искать', exact: true }).click()
+  await catalog.getByRole('button', { name: /Catalog release/ }).click()
+  await catalog.getByLabel('Сопоставить дорожку').selectOption('1')
+  await catalog.getByRole('button', { name: 'Применить к черновику' }).click()
+  expect(writes).toHaveLength(0)
+  await expect(page.locator('.tag-diff')).toContainText('Manual catalog row')
+  await page.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
+  expect(writes).toHaveLength(1)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toHaveText('Manual catalog row')
+  await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
 })

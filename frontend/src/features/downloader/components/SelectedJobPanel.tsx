@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import {
   Check,
   Disc,
@@ -11,7 +12,6 @@ import {
 import type { DownloadJob, DownloadTracksResponse, ResolvedTrack } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
 import {
-  buildLegacyTagEditorUrl,
   getHumanError,
   getHumanStatus,
   getPipelineStepState,
@@ -205,15 +205,18 @@ export function SelectedJobPanel({
               <FolderInput size={14} aria-hidden="true" />
               <span>Принять в медиатеку</span>
             </Button>
-            <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl(job.id)}>
+            {job.is_backfill ? <Link className="ui-button ui-button--compact dl-link-button" to={`/library/backfill?job=${encodeURIComponent(job.id)}`}>
               <ExternalLink size={14} aria-hidden="true" />
               <span>Открыть в редакторе тегов</span>
-            </a>
+            </Link> : <Link className="ui-button ui-button--compact dl-link-button" to={`/library/staging?job=${encodeURIComponent(job.id)}`}>
+              <ExternalLink size={14} aria-hidden="true" />
+              <span>Открыть в редакторе тегов</span>
+            </Link>}
             {readyCount > 1 && (
-              <a className="ui-button ui-button--compact dl-link-button" href={buildLegacyTagEditorUrl('all')}>
+              <Link className="ui-button ui-button--compact dl-link-button" to="/library/staging?all=1">
                 <ExternalLink size={14} aria-hidden="true" />
                 <span>В теги всё ({readyCount})</span>
-              </a>
+              </Link>
             )}
           </>
         )}

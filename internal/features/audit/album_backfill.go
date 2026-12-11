@@ -19,6 +19,17 @@ import (
 	"music-manager/internal/services/resolver"
 )
 
+type backfillEditorTrack struct {
+	id3.TrackTags
+	AudioIdentity string `json:"audio_identity"`
+}
+
+func backfillAudioIdentity(path string) string {
+	identity, err := id3.AudioIdentity(path)
+	if err != nil { return "" }
+	return identity
+}
+
 func (s *Service) GetIncompleteAlbums(ctx context.Context) (*IncompleteAlbumsResponse, error) {
 	return s.GetIncompleteAlbumsPage(ctx, 100, 0)
 }
@@ -219,8 +230,8 @@ func (s *Service) enrichCatalogArtists(ctx context.Context, catalog []db.Catalog
 }
 
 func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID string) (*BackfillEditorDataResponse, error) {
-	var localTracks []id3.TrackTags
-	var backfillTracks []id3.TrackTags
+	var localTracks []backfillEditorTrack
+	var backfillTracks []backfillEditorTrack
 
 	if albumPath != "" && s.musicSandbox != nil {
 		if _, err := s.musicSandbox.Resolve(albumPath, true, sandbox.LiteralPath); err != nil {
@@ -274,7 +285,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 				}
 				if track, err := id3.ReadTags(item, rel); err == nil {
 					track.DiscNumber = db.LocalDiscNumber(filepath.ToSlash(dir), track.DiscNumber)
-					localTracks = append(localTracks, *track)
+					localTracks = append(localTracks, backfillEditorTrack{TrackTags: *track, AudioIdentity: backfillAudioIdentity(item)})
 				}
 			}
 		}
@@ -313,7 +324,7 @@ func (s *Service) GetBackfillEditorData(ctx context.Context, albumPath, jobID st
 					itemRel := filepath.Join("tmp_downloads", jobID, "converted", e.Name())
 					itemFull := filepath.Join(fullJobDir, e.Name())
 					if t, err := id3.ReadTags(itemFull, itemRel); err == nil {
-						backfillTracks = append(backfillTracks, *t)
+						backfillTracks = append(backfillTracks, backfillEditorTrack{TrackTags: *t, AudioIdentity: backfillAudioIdentity(itemFull)})
 					}
 				}
 			}

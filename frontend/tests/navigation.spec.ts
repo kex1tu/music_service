@@ -56,11 +56,21 @@ test('all sidebar sections remain reachable in a short landscape viewport', asyn
   await expect(navigation.getByRole('link', { name: 'Аудит' })).toBeInViewport()
 })
 
-test('keyboard users can skip the navigation', async ({ page }) => {
-  await page.goto('/app/downloads')
-  await page.keyboard.press('Tab')
-  const skipLink = page.getByRole('link', { name: 'К содержимому' })
-  await expect(skipLink).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('#main-content')).toBeFocused()
-})
+for (const width of [390, 1280]) {
+  test(`keyboard users can skip the navigation at ${width} CSS px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/app/downloads')
+    const skipLink = page.getByRole('link', { name: 'К содержимому' })
+    const main = page.getByRole('main')
+    // Navigation completion alone does not guarantee that React has committed
+    // the shell. Wait for the real keyboard target before sending the first Tab.
+    await expect(skipLink).toBeAttached()
+    await expect(main.getByRole('heading', { name: 'Загрузки', exact: true })).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(skipLink).toBeFocused()
+    await expect(skipLink).toBeInViewport()
+    await page.keyboard.press('Enter')
+    await expect(main).toHaveAttribute('id', 'main-content')
+    await expect(main).toBeFocused()
+  })
+}

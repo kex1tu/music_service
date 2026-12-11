@@ -264,7 +264,21 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 		result.SourcePath = tr.Path
 		result.Status = "failed"
 
-		srcFullPath, sourceSandbox, err := s.resolveTrackSource(sourceDir, tr.Path)
+		var srcFullPath string
+		var sourceSandbox *sandbox.PathSandbox
+		var err error
+		if backfill != nil {
+			// The selected edition and its track paths are filesystem identities,
+			// not URL-encoded inputs or ambiguous bare staging paths.
+			if strings.HasPrefix(tr.Path, "tmp_downloads/") || strings.HasPrefix(tr.Path, "tmp/") {
+				cleanPath := strings.TrimPrefix(strings.TrimPrefix(tr.Path, "tmp_downloads/"), "tmp/")
+				srcFullPath, sourceSandbox, err = regularTrackPath(s.tmpSandbox, cleanPath, sandbox.LiteralPath)
+			} else {
+				srcFullPath, sourceSandbox, err = regularTrackPath(s.musicSandbox, tr.Path, sandbox.LiteralPath)
+			}
+		} else {
+			srcFullPath, sourceSandbox, err = s.resolveTrackSource(sourceDir, tr.Path)
+		}
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				result.Status = "missing"
@@ -308,7 +322,7 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 			albumDir = backfill.root
 			existing, _ := s.musicSandbox.ToRelative(srcFullPath)
 			targetRel = backfill.trackPath(existing, tr.DiscNumber, filepath.Base(targetRel))
-			dir, err := s.musicSandbox.Resolve(filepath.Dir(targetRel), true)
+			dir, err := s.musicSandbox.Resolve(filepath.Dir(targetRel), true, sandbox.LiteralPath)
 			if err != nil {
 				return nil, err
 			}
@@ -317,7 +331,7 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 			}
 		}
 
-		destFullPath, err := s.musicSandbox.Resolve(targetRel, false)
+		destFullPath, err := s.musicSandbox.Resolve(targetRel, false, sandbox.LiteralPath)
 		if err != nil {
 			result.Error = err.Error()
 			continue
@@ -385,7 +399,14 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 		copyCoverFromSources(info.sourceDirs, info.fullDir)
 
 		// Fallback to top-level sourceDir cover
-		s.moveSourceCover(sourceDir, info.fullDir)
+		if backfill != nil {
+			// sourceDir is the selected local edition, not a staging directory.
+			if root, err := s.musicSandbox.Resolve(backfill.root, true, sandbox.LiteralPath); err == nil {
+				copyCoverFromSources(map[string]bool{root: true}, info.fullDir)
+			}
+		} else {
+			s.moveSourceCover(sourceDir, info.fullDir)
+		}
 
 		// Fallback to extracting embedded APIC cover from moved tracks if no directory cover exists
 		if !hasCoverInDir(info.fullDir) {

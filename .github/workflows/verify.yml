@@ -77,9 +77,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffprobe -version
-          chrome_path=$(command -v google-chrome)
-          test -x "$chrome_path"
-          printf 'PLAYWRIGHT_CHROME_PATH=%s\n' "$chrome_path" >> "$GITHUB_ENV"
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend exec playwright install --with-deps chromium
 
       - name: Install pinned CI tools
         run: |
@@ -100,7 +99,7 @@ jobs:
       - name: Verify code and build production binary
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
-        run: bash scripts/verify.sh baseline --base "$BASE_SHA"
+        run: bash scripts/verify.sh full --base "$BASE_SHA"
 
       - name: Identify verified artifact
         id: artifact

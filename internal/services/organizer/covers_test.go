@@ -188,3 +188,34 @@ func TestMoveAlbum_Single_EmbeddedCoverExtraction(t *testing.T) {
 		t.Errorf("expected extracted 01. Embedded Track.jpg to exist at %s", destTrackCover)
 	}
 }
+
+
+func TestMoveAlbumPreservesNearestSharedCoverDuringCanonicalReorganization(t *testing.T) {
+	tempDir := t.TempDir()
+	musicDir := filepath.Join(tempDir, "music")
+	tmpDir := filepath.Join(tempDir, "tmp")
+	if err := os.MkdirAll(filepath.Join(musicDir, "Unsorted", "Album"), 0755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(tmpDir, 0755); err != nil { t.Fatal(err) }
+	musicSandbox, err := sandbox.NewPathSandbox(musicDir)
+	if err != nil { t.Fatal(err) }
+	tmpSandbox, err := sandbox.NewPathSandbox(tmpDir)
+	if err != nil { t.Fatal(err) }
+	service := NewService(musicSandbox, tmpSandbox)
+	sourceTrack := filepath.Join(musicDir, "Unsorted", "Album", "01.mp3")
+	if err := os.WriteFile(sourceTrack, []byte("audio-payload"), 0600); err != nil { t.Fatal(err) }
+	albumCover := filepath.Join(musicDir, "Unsorted", "Album", "cover.jpg")
+	artistCover := filepath.Join(musicDir, "Unsorted", "cover.jpg")
+	if err := os.WriteFile(albumCover, []byte("album-cover"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(artistCover, []byte("artist-cover"), 0600); err != nil { t.Fatal(err) }
+	tracks := []id3.TrackTags{{Path:"Unsorted/Album/01.mp3",Title:"Song",Artist:"Artist",Album:"Canonical Release",AlbumArtist:"Artist",TrackNumber:1}}
+	result, err := service.MoveAlbum("Unsorted/Album", "Canonical Release", "Artist", tracks, "")
+	if err != nil { t.Fatal(err) }
+	targetCover := filepath.Join(musicDir, result.DestinationDir, "cover.jpg")
+	data, err := os.ReadFile(targetCover)
+	if err != nil { t.Fatalf("canonical folder did not receive a shared cover: %v", err) }
+	if string(data) != "album-cover" { t.Fatalf("nearest album cover was not preferred: %q", data) }
+	for path, want := range map[string]string{albumCover:"album-cover",artistCover:"artist-cover"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want { t.Fatalf("source shared cover %s was lost or changed: %q %v", path, got, err) }
+	}
+}

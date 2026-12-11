@@ -517,9 +517,27 @@ func (s *Service) fetchCatalogCover(ctx context.Context, coverURL string) (*id3.
 	if coverURL == "" {
 		return nil, nil
 	}
-	data, mime, err := downloadImageWithMime(ctx, s.httpClient, coverURL)
+	data, _, err := downloadImageWithMime(ctx, s.httpClient, coverURL)
 	if err != nil {
 		return nil, fmt.Errorf("download catalog cover: %w", err)
+	}
+	// The response header is not proof of an image. Reject invalid or
+	// unembeddable data before any tag write: WriteTags replaces APIC when
+	// supplied a non-empty cover, even if its optimizer cannot decode it.
+	_, format, err := id3.ValidateCoverImage(data)
+	if err != nil {
+		return nil, fmt.Errorf("invalid catalog cover: %w", err)
+	}
+	mime := "image/jpeg"
+	switch format {
+	case "jpeg":
+	case "png":
+		mime = "image/png"
+	default:
+		return nil, fmt.Errorf("unsupported catalog cover format: %s", format)
+	}
+	if optimized, _ := id3.OptimizeCoverForID3(data, id3.DefaultCoverMaxDimension, id3.DefaultCoverQuality); len(optimized) == 0 {
+		return nil, fmt.Errorf("catalog cover cannot be embedded")
 	}
 	return &id3.CoverInfo{Data: data, MimeType: mime}, nil
 }

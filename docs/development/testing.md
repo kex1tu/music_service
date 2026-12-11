@@ -39,7 +39,7 @@ python3 scripts/test_ci_base.py
 
 Baseline включает проверку diff и секретов (Gitleaks), Go suite/vet, race для Sandbox/SafeFS и полный `go test -race -count=1 ./...`, Doccheck, генерацию и сравнение OpenAPI-типов, штатный production build с typecheck/ESLint/Vitest и полный существующий Playwright. В CI дополнительно обязательны actionlint и автономные тесты скриптов. Gitleaks и actionlint устанавливаются в runner зафиксированными версиями; локально установить их отдельно. Для базового режима требуется корректная база сравнения; незакоммиченные новые файлы нужно добавить в индекс перед сканированием. Режимы не отменяют проверки по матрице для конкретной задачи.
 
-Full дополнительно требует тесты аудита, радара и доступности (axe); наличие файлов не доказывает полноту покрытия. Включение full как обязательного режима — после KEX-15 и отдельного согласования. Нельзя выдавать baseline за завершённую миграцию.
+Baseline и full проверяют JSON-отчёт фактического запуска Playwright: неожиданный skipped, отсутствие выполненных тестов, отсутствующий или некорректный отчёт и unexpected failure блокируют проверку. Счётчики passed/failed/skipped/flaky выводятся в консоль и Job Summary, исходный ненулевой exit code сохраняется, подробный отчёт остаётся в приватном каталоге логов. Full дополнительно требует обнаруживаемые Playwright-тесты аудита, радара и доступности (axe); наличие файлов не доказывает полноту покрытия. По утверждённому KEX-15 общий reusable CI запускает `full`, включая проверку перед ручным деплоем. Браузер Chromium устанавливается по версии Playwright из `frontend/pnpm-lock.yaml`; локальная проверка использовала соответствующий Chrome for Testing 159.0.8154.6. Эталонные изображения и snapshot-сравнение не применяются. Ручная приёмка внешнего вида, screen reader и физических мобильных устройств остаётся отдельной.
 
 При PR проверяется merge-коммит относительно SHA базовой ветки из события, при push — относительно предыдущего SHA события. При ручном CI рабочей ветки по умолчанию используется merge-base с origin/develop, для develop/main — первый родитель; можно явно передать полный ancestor SHA. Нулевой, отсутствующий, не являющийся предком или равный HEAD SHA блокирует автоматическую проверку вместо тихого пропуска diff. Сохраняется DOCS_CHANGED_PATHS.
 
@@ -61,3 +61,28 @@ KEX-34: тесты имитируют конкурентные Save/Delete Lyric
 Baseline теперь дополнительно запускает `bash scripts/test-legacy-duplicates.sh`: отдельный реальный браузер на локальном production-бинарнике, временная SQLite и два синтетических MP3-набора от FFmpeg. Проверяются отказ для разных записей, успешное слияние одинаковых и перенос уникального LRC; API не подменяется. Временная конфигурация не наследует production-секреты. Legacy UI использует существующие CDN-ресурсы, доступ к ним требуется для браузерного теста.
 
 Legacy E2E проверяет доступность кнопки подтверждения перед кликом (без force) для обеих групп. Vitest отдельно проверяет начальное состояние общего флага подтверждения, защиту от повторного запроса и возможность повторить операцию после сетевой ошибки.
+
+KEX-15: `TestBatchCoversCancelKeepsWorkerReservedUntilExit` использует реальную временную SQLite и управляемый mock iTunes provider. Отмена HTTP-запроса не останавливает worker; явная отмена блокирует новый запуск до выхода старого worker, даже если provider ещё не вернулся. Сценарий использует каналы и ограниченное ожидание выхода, а не случайные задержки.
+
+KEX-15: `TestBatchCoversSelectsAll1001MissingAlbums` проверяет реальную SQLite-выборку и полный размер очереди, не выполняя 1001 сетевой запрос. `TestBatchCoversReportsSidecarWriteFailure` проверяет частичный отказ записи в каталог вместо JPEG, сохранение успешного sidecar и исходных тегов, отсутствие публикации общей обложки и failed в состоянии worker.
+
+KEX-15: общий axe helper используется не только на пустых страницах, но и в сценариях с выбранным дубликатом, цензурой/аудиоошибкой, частичным результатом, 401/404/409/500, восстановлением списка и реальными формами/подтверждениями радара. Поведенческие проверки ловушки фокуса идут в обе стороны; закрытие управляемых диалогов радара возвращает фокус на исходную кнопку, если она ещё существует и доступна. Native confirm и screen reader требуют отдельной ручной оценки.
+
+При падении Playwright runner выводит ограниченный контекст ошибок line reporter и финальную сводку, даже если после ошибки прошло много успешных сценариев. JSON-отчёт остаётся приватным; исходный exit code и запрет пропусков сохраняются. Регрессия `test_e2e_failure_context_survives_later_progress` проверяет сохранение диагностики после 100 строк прогресса.
+
+KEX-15: регрессия `radar primary action keeps contrast when progress enables it with normal motion` удерживает ответ progress до явного освобождения, проверяет disabled/hover, отсутствие интерполяции фона primary при смене контрастной палитры и axe с обычной анимацией до и после разблокировки. Проверка не отключает правила WCAG и не использует искусственные паузы.
+
+
+### Проверка конкурентных регрессий KEX-15
+
+Профильные проверки выполняются на временной SQLite и синтетических MP3, с mock HTTP, без реальной медиатеки. Для гонок используйте канальные барьеры у границы операции (а не задержки для имитации порядка). Для отказа cleanup — детерминированный SQLite trigger. Пример профильного прогона перед `full`:
+
+```bash
+go test -race ./internal/features/downloader ./internal/features/audit ./internal/api ./internal/services/organizer ./internal/features/tageditor \
+  -run 'TestBackfillReservation|TestNavidromeCoverAndEditor|TestCatalogCover|TestBackfillCoverUsesLiteral|TestCensorshipReevaluation|TestContract_AuditVersionedWrites|TestMoveAlbumIntoLiteralEditionAndTrackPaths|TestBatchEditTags_ConditionalCoverAndPartialAliasContract'
+bash scripts/verify.sh full --base origin/develop
+```
+
+Команды являются инструкцией, а не заявлением об их успешном запуске. Уменьшенный CSS viewport и увеличенный resolved font-size в Playwright проверяют reflow и увеличение текста, но не реальный zoom браузера, системную клавиатуру, физическое устройство, safe-area или screen reader. В отчёте различайте исторический зелёный SHA, новые ожидающие CI тесты и ручные NOT VERIFIED.
+
+Реальный backfill importer проверяйте `TestBackfillReservationThroughRealImport`: только внешний каталог засевается SQL, локальное presence обновляется production scanner после organizer move. Проверяются READY/PARTIAL_READY, частичный отказ, bytes аудио, LRC, сохранение reservation при ошибке cleanup, индекс и повторная admission. `TestMoveAlbumIntoLiteralEditionAndTrackPaths` проверяет буквальные имена с %25/%2F/%2e и отсутствие подмены локального файла staging-двойником. `TestBatchEditTags_ConditionalCoverAndPartialAliasContract` проверяет оба alias, отсутствие изменений при 400 и HTTP 207 при отказе общей обложки. В `frontend/tests/library.spec.ts` поздние save/search ответы удерживаются управляемым Promise-барьером, ошибки 404/409/500/network сохраняют draft, а заполненная панель lyrics проверяется на 11 ширинах и axe с keyboard tabs. Это перечень тестов, не заявление об исполнении на любом HEAD. Актуальная [матрица FR, 31 замечания и 12 критериев](../plans/frontend-redesign/kex-15-frontend-acceptance.md) содержит SHA/CI и ручные ограничения.

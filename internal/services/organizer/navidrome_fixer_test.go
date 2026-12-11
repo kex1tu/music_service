@@ -80,6 +80,65 @@ func TestNormalizeNavidromeLibrary_RewritesOnlyLegacySeparators(t *testing.T) {
 	}
 }
 
+func TestNormalizeNavidromeLibraryPreservesLiteralPercentPath(t *testing.T) {
+	root := t.TempDir()
+	sb, err := sandbox.NewPathSandbox(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Close()
+	seed, err := testkit.CreateDummyMP3WithTags(sb, "seed.mp3", id3.TrackTags{
+		Title: "Song", Artist: id3.FormatMultiValue([]string{"Lead", "Guest"}), Album: "Album", TrackNumber: 1,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := os.ReadFile(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := bytes.ReplaceAll(canonical, []byte("Lead\x00Guest"), []byte("Lead\\Guest"))
+	if bytes.Equal(legacy, canonical) {
+		t.Fatal("fixture did not contain a canonical multi-value frame")
+	}
+	if err := os.WriteFile(seed, legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	rel := "Artist %25/Album %2f/01.mp3"
+	dir, err := sb.Resolve("Artist %25/Album %2f", true, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	target, err := sb.Resolve(rel, false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(seed, target); err != nil {
+		t.Fatal(err)
+	}
+	var normalized []string
+	report, err := NewService(sb, sb).NormalizeNavidromeLibrary(t.Context(), func(path string) {
+		normalized = append(normalized, path)
+	})
+	if err != nil || report.TagsNormalized != 1 || len(normalized) != 1 || normalized[0] != rel {
+		t.Fatalf("literal path was not normalized: report=%+v paths=%v err=%v", report, normalized, err)
+	}
+	got, err := id3.ReadTags(target, rel)
+	if err != nil || got.Artist != id3.FormatMultiValue([]string{"Lead", "Guest"}) {
+		t.Fatalf("literal file tags changed incorrectly: %+v %v", got, err)
+	}
+	actual, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(actual, []byte("Lead\x00Guest")) || bytes.Contains(actual, []byte("Lead\\Guest")) {
+		t.Fatal("literal file did not regain canonical multi-value frame")
+	}
+}
+
 func TestFixLibraryPermissions(t *testing.T) {
 	tempDir := t.TempDir()
 

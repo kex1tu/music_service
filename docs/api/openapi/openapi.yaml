@@ -100,7 +100,7 @@ paths:
   /api/audit/incomplete-albums/catalog-match:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-catalog-match
   /api/audit/incomplete-albums/download-missing:
-    $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-download-missing
+    $ref: paths/audit-4.yaml#/x-path-items/api-audit-incomplete-albums-download-missing
   /api/audit/incomplete-albums/editor-data:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-incomplete-albums-editor-data
   /api/audit/invalid-paths:

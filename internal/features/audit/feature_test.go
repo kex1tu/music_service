@@ -610,3 +610,152 @@ func TestAuditExplicitBackfillRequiresFreshCatalog(t *testing.T) {
 		t.Fatalf("stale catalog queued: status=%d calls=%v", resp.StatusCode, starter.calls)
 	}
 }
+
+func TestAuditSearchReturnsOnlyMatchingIndexedMedia(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	const wanted = "Index Album/01. Quartz Meridian.mp3"
+	const other = "Other Album/01. Amber Dune.mp3"
+	env.CreateDummyMP3(wanted, "Quartz Meridian", "Index Artist", "Index Album")
+	env.CreateDummyMP3(other, "Amber Dune", "Other Artist", "Other Album")
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	if _, err := index.ScanAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/audit/search", "/files/audit/search"} {
+		resp := env.Get(endpoint + "?q=" + url.QueryEscape("Quartz Meridian") + "&limit=50")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("search: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var result struct {
+			Tracks []struct {
+				Path  string `json:"path"`
+				Title string `json:"title"`
+			} `json:"tracks"`
+		}
+		env.DecodeJSON(resp, &result)
+		if len(result.Tracks) != 1 || result.Tracks[0].Path != wanted || result.Tracks[0].Title != "Quartz Meridian" {
+			t.Fatalf("unexpected indexed matches: %+v", result.Tracks)
+		}
+		resp = env.Get(endpoint + "?q=NonexistentFixtureZebra&limit=50")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("negative search: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		env.DecodeJSON(resp, &result)
+		if len(result.Tracks) != 0 {
+			t.Fatalf("nonexistent query matched indexed tracks: %+v", result.Tracks)
+		}
+	}
+}
+
+func TestAuditReorganizeMovesRealTracksAndCompanionsAndReconcilesIndex(t *testing.T) {
+	env := testkit.NewEnv(t)
+	ctx := t.Context()
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
+	org := organizer.NewService(env.MusicSandbox, env.TmpSandbox)
+	org.SetTrackChanger(index)
+	svc := audit.NewService(audit.ServiceConfig{MusicSandbox: env.MusicSandbox, TmpSandbox: env.TmpSandbox,
+		Repo: audit.NewRepository(env.DB.Conn()), DB: env.DB.Conn(), Organizer: org, Scanner: index, TrackIndex: index})
+	for _, fixture := range []struct {
+		source, title string
+		number        int
+	}{
+		{"Unsorted/first.mp3", "First", 1},
+		{"Unsorted/second.mp3", "Second", 2},
+	} {
+		tags := id3.TrackTags{Title: fixture.title, Artist: "Artist", AlbumArtist: "Artist", Album: "Release", TrackNumber: fixture.number, TrackTotal: 2, DiscNumber: 1}
+		full := env.CreateDummyMP3WithTags(fixture.source, tags, nil)
+		base := strings.TrimSuffix(full, ".mp3")
+		for _, ext := range []string{".lrc", ".jpg"} {
+			if err := os.WriteFile(base+ext, []byte(fixture.title+ext), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := index.IndexFile(full, fixture.source); err != nil {
+			t.Fatal(err)
+		}
+		_, target := org.ComputeTargetPath("Artist", "Release", fixture.number, fixture.title, filepath.Base(fixture.source))
+		if _, err := env.DB.Conn().ExecContext(ctx, "UPDATE tracks SET is_path_valid=0,suggested_path=?,path_violation_reason='non_canonical' WHERE file_path=?", target, fixture.source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := svc.Reorganize(ctx)
+	if err != nil || !result.Success || result.MovedTracks != 2 {
+		t.Fatalf("reorganize: %+v %v", result, err)
+	}
+	for i, title := range []string{"First", "Second"} {
+		source := "Unsorted/" + strings.ToLower(title) + ".mp3"
+		_, target := org.ComputeTargetPath("Artist", "Release", i+1, title, filepath.Base(source))
+		old, err := env.MusicSandbox.Resolve(source, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(old); !os.IsNotExist(err) {
+			t.Fatalf("old path still exists: %q %v", source, err)
+		}
+		dest, err := env.MusicSandbox.Resolve(target, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := id3.ReadTags(dest, target)
+		if err != nil || got.Title != title || got.TrackNumber != i+1 {
+			t.Fatalf("destination metadata: %+v %v", got, err)
+		}
+		for _, ext := range []string{".lrc", ".jpg"} {
+			data, err := os.ReadFile(strings.TrimSuffix(dest, ".mp3") + ext)
+			if err != nil || string(data) != title+ext {
+				t.Fatalf("companion %q: %q %v", target, data, err)
+			}
+			if _, err := os.Stat(strings.TrimSuffix(old, ".mp3") + ext); !os.IsNotExist(err) {
+				t.Fatalf("old companion still exists: %v", err)
+			}
+		}
+		var oldCount, newCount int
+		if err := env.DB.Conn().QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE file_path=?", source).Scan(&oldCount); err != nil || oldCount != 0 {
+			t.Fatalf("old index entry: %d %v", oldCount, err)
+		}
+		if err := env.DB.Conn().QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE file_path=?", target).Scan(&newCount); err != nil || newCount != 1 {
+			t.Fatalf("new index entry: %d %v", newCount, err)
+		}
+	}
+}
+
+
+func TestBackfillEditorAudioIdentitySurvivesRelocationAndRetag(t *testing.T) {
+	env, _, _ := setupAuditTest(t)
+	albumRel := "Artist/Release"
+	jobID := "backfill-job-12345"
+	env.CreateDummyMP3WithTags(albumRel+"/01.mp3", id3.TrackTags{Title:"Existing",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:1}, nil)
+	stageRel := jobID + "/converted/02.mp3"
+	stageFull := env.CreateDummyFile(env.TmpSandbox, stageRel, []byte("audio-payload-for-backfill-track"))
+	if err := id3.WriteTags(stageFull, id3.TrackTags{Title:"Downloaded",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:2}, nil); err != nil { t.Fatal(err) }
+	expectedIdentity, err := id3.AudioIdentity(stageFull)
+	if err != nil { t.Fatal(err) }
+	readEditorData := func() []struct {
+		Path string `json:"path"`
+		AudioIdentity string `json:"audio_identity"`
+	} {
+		t.Helper()
+		resp := env.Get("/api/audit/incomplete-albums/editor-data?path=" + url.QueryEscape(albumRel) + "&job_id=" + url.QueryEscape(jobID))
+		if resp.StatusCode != http.StatusOK { t.Fatalf("editor data status=%d body=%s",resp.StatusCode,env.ReadBody(resp)) }
+		var payload struct { Tracks []struct {
+			Path string `json:"path"`
+			AudioIdentity string `json:"audio_identity"`
+		} `json:"tracks"` }
+		env.DecodeJSON(resp,&payload)
+		return payload.Tracks
+	}
+	stagedPath := "tmp_downloads/" + jobID + "/converted/02.mp3"
+	firstTracks := readEditorData()
+	var stagedIdentity string
+	for _, track := range firstTracks { if track.Path==stagedPath { stagedIdentity=track.AudioIdentity } }
+	if stagedIdentity=="" || stagedIdentity!=expectedIdentity { t.Fatalf("staged track identity mismatch: got=%q want=%q",stagedIdentity,expectedIdentity) }
+	destinationRel := albumRel + "/02.mp3"
+	destinationFull, err := env.MusicSandbox.Resolve(destinationRel,false)
+	if err != nil { t.Fatal(err) }
+	if err := os.Rename(stageFull,destinationFull); err != nil { t.Fatal(err) }
+	if err := id3.WriteTags(destinationFull,id3.TrackTags{Title:"Retagged after move",Artist:"Artist",Album:"Release",AlbumArtist:"Artist",TrackNumber:2},nil); err != nil { t.Fatal(err) }
+	secondTracks := readEditorData()
+	var relocatedIdentity string
+	for _, track := range secondTracks { if track.Path==destinationRel { relocatedIdentity=track.AudioIdentity } }
+	if relocatedIdentity!=expectedIdentity { t.Fatalf("relocated track identity mismatch: got=%q want=%q",relocatedIdentity,expectedIdentity) }
+}

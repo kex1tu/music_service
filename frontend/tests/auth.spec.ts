@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectNoAutomatedViolations } from './fixtures/accessibility'
 
 test('logs in from /app/account, sets strict httpOnly cookie, and returns to original route', async ({ page, context }) => {
   let authenticated = false
@@ -64,6 +65,7 @@ test('shows 401 invalid credentials in login form without redirecting', async ({
 
   await expect(page).toHaveURL('/app/account')
   await expect(page.getByRole('alert')).toContainText('Неверный логин или пароль')
+  await expectNoAutomatedViolations(page)
 })
 
 test('logs out, keeps /api/auth/me at 200 authenticated:false, and redirects protected 401 back to route', async ({ page }) => {
@@ -154,6 +156,7 @@ test('does not trigger login redirect on 5xx, network, or decode errors and show
   await page.goto('/app/account')
   await expect(page.getByRole('heading', { name: 'Не удалось проверить статус сессии' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible()
+  await expectNoAutomatedViolations(page)
 })
 
 for (const width of [320, 390, 1920]) {

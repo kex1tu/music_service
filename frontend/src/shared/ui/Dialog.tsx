@@ -34,6 +34,7 @@ type ModalProps = {
   description?: string
   size?: 'default' | 'large'
   preventClose?: boolean
+  onCloseAutoFocus?: (event: Event) => void
   children: ReactNode
 }
 
@@ -44,6 +45,7 @@ export function Modal({
   description,
   size = 'default',
   preventClose = false,
+  onCloseAutoFocus,
   children,
 }: ModalProps) {
   return (
@@ -52,6 +54,7 @@ export function Modal({
         <DialogPrimitive.Overlay className="ui-dialog-overlay" />
         <DialogPrimitive.Content
           className={`ui-dialog-content ${size === 'large' ? 'ui-dialog-content--large' : ''}`}
+          onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={preventClose ? (event) => event.preventDefault() : undefined}
           onPointerDownOutside={preventClose ? (event) => event.preventDefault() : undefined}
         >

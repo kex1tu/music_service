@@ -577,6 +577,10 @@ x-schemas:
         nullable: true
         items:
           type: object
+          properties:
+            audio_identity:
+              type: string
+              description: SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation.
           additionalProperties: true
       source_dir:
         type: string

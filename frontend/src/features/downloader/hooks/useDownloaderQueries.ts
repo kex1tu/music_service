@@ -24,6 +24,7 @@ import {
   type SwitchReleaseSourceResult,
   type SwitchVersionRequest,
   type SwitchVersionResult,
+  type TrackTags,
 } from '../../../shared/api'
 import {
   buildDirectImportPayload,
@@ -341,11 +342,33 @@ export type DirectImportOutcome =
   | { ok: true; status: 'deleted' | 'pending'; movedCount: number }
   | { ok: false; message: string }
 
+export type BackfillEditorImport = {
+  jobId: string
+  targetAlbumPath: string
+  selected: TrackTags[]
+
+}
+
+export function getRelocatedImportPaths(queryClient: QueryClient, jobId: string): string[] {
+  return [...(getPartialImportMap(queryClient).get(jobId)?.relocated.values() ?? [])].map((item) => item.destinationPath)
+}
+
 export function useDirectImportMutation() {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateQueue()
   return useMutation({
-    mutationFn: async (jobId: string): Promise<DirectImportOutcome> => {
+    mutationFn: async (request: string | BackfillEditorImport): Promise<DirectImportOutcome> => {
+      const jobId = typeof request === 'string' ? request : request.jobId
+      const editor = typeof request === 'string' ? null : request
+      if (editor) {
+        const job = await downloadsApi.getJob(jobId)
+        if (!job.ok) return { ok: false, message: job.error.message }
+        if (!job.data.is_backfill || job.data.is_redownload || job.data.cleanup_pending ||
+            (job.data.status !== 'READY' && job.data.status !== 'PARTIAL_READY') ||
+            job.data.target_album_path !== editor.targetAlbumPath) {
+          return { ok: false, message: 'Задача или целевой релиз изменились. Обновите редактор.' }
+        }
+      }
       const tracksRes = await downloadsApi.getJobTracks(jobId)
       if (!tracksRes.ok) {
         return { ok: false, message: tracksRes.error.message }
@@ -356,7 +379,26 @@ export function useDirectImportMutation() {
       const isBackfill = Boolean(tracksRes.data.is_backfill && tracksRes.data.target_album_path)
 
       const rawTracks = tracksRes.data.tracks ?? []
-      const readyTracks = rawTracks.filter(isTrackReadyForImport)
+      const allReady = rawTracks.filter(isTrackReadyForImport)
+      const editorDrafts = new Map<string, TrackTags>()
+      if (editor) {
+        if (!isBackfill || tracksRes.data.target_album_path !== editor.targetAlbumPath) {
+          return { ok: false, message: 'Целевой релиз изменился. Обновите редактор.' }
+        }
+        for (const draft of editor.selected) {
+          if (!draft.path || editorDrafts.has(draft.path)) return { ok: false, message: 'Некорректный выбор дорожек' }
+          const match = allReady.find((track) => track.converted_path &&
+            normalizeStagedTrackPath(track.converted_path, jobId, track.track_number) === draft.path)
+          if (!match || match.track_number !== draft.track_number || match.disc_number !== draft.disc_number) {
+            return { ok: false, message: 'Выбранная дорожка или позиция изменились. Обновите редактор.' }
+          }
+          editorDrafts.set(draft.path, draft)
+        }
+        if (!editorDrafts.size) return { ok: false, message: 'Выберите скачанные дорожки' }
+      }
+      const readyTracks = editor
+        ? allReady.filter((track) => track.converted_path && editorDrafts.has(normalizeStagedTrackPath(track.converted_path, jobId, track.track_number)))
+        : allReady
       if (readyTracks.length === 0 && !jobProgress) {
         return { ok: false, message: 'Нет готовых треков для перемещения в медиатеку' }
       }
@@ -401,7 +443,7 @@ export function useDirectImportMutation() {
         }
       }
       for (const [key, info] of currentProgress.relocated) {
-        if (!tracksByKey.has(key)) {
+        if (!tracksByKey.has(key) && !editor) {
           relocatedEntries.push({
             track: info.track,
             stagedKey: key,
@@ -443,7 +485,7 @@ export function useDirectImportMutation() {
             const track = tracksByKey.get(origKey) ?? currentProgress.relocated.get(origKey)?.track
             if (track) {
               currentProgress.pending.delete(origKey)
-              currentProgress.relocated.set(origKey, {
+              if (!isBackfill) currentProgress.relocated.set(origKey, {
                 destinationPath: tr.destination_path,
                 destinationDir: destinationDir ?? '',
                 track,
@@ -478,6 +520,13 @@ export function useDirectImportMutation() {
           }
         }
 
+        if (editor) {
+          built.payload.tracks = (built.payload.tracks ?? []).map((track) => {
+            const draft = editorDrafts.get(track.path ?? '')
+            // Paths and disc/track positions always come from the current job.
+            return draft ? { ...track, ...draft, path: track.path, disc_number: track.disc_number, track_number: track.track_number } : track
+          })
+        }
         const stagedRes = await downloadsApi.batchSaveTags(built.payload)
         if (!stagedRes.ok) {
           await invalidate(jobId)
@@ -550,11 +599,16 @@ export function useDirectImportMutation() {
         return { ok: false, message: batchErrors[0]! }
       }
 
-      if (currentProgress.pending.size > 0 || currentProgress.relocated.size > 0) {
+      if (currentProgress.pending.size > 0 || (!isBackfill && currentProgress.relocated.size > 0)) {
         await invalidate(jobId)
         return { ok: false, message: 'Не все дорожки перенесены. Повторите импорт или проверьте файлы в медиатеке.' }
       }
 
+      if (editor && allReady.some((track) => !track.converted_path ||
+          !editorDrafts.has(normalizeStagedTrackPath(track.converted_path, jobId, track.track_number)))) {
+        await invalidate(jobId)
+        return { ok: true, status: 'pending', movedCount: movedInThisSession }
+      }
       const finishRes = await downloadsApi.finishImport(jobId)
       if (!finishRes.ok) {
         await invalidate(jobId)

@@ -369,6 +369,12 @@ x-path-items:
         description: Резервный параметр пути для одиночного удаления
         schema:
           type: string
+      - name: library_files
+        in: query
+        required: false
+        description: Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging.
+        schema:
+          type: boolean
       requestBody:
         required: false
         content:
