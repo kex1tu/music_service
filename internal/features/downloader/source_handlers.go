@@ -257,14 +257,18 @@ func (m *Module) BindBackfillSource(w http.ResponseWriter, r *http.Request) {
 	if req.Path != "" && position.TrackNumber > 0 {
 		backfill = []db.BackfillSelection{{TrackPosition: position, DeezerID: req.DeezerID}}
 	}
-	selection, err := m.service.SwitchReleaseSource(r.Context(), SwitchReleaseSourceRequest{
+	ownerID := ""
+	if principal, ok := auth.PrincipalFromContext(r.Context()); ok {
+		ownerID = principal.ID
+	}
+	selection, err := m.service.SwitchReleaseSourceForOwner(r.Context(), SwitchReleaseSourceRequest{
 		SourceURL: req.TargetURL, TargetPath: req.Path, VersionPolicy: req.VersionPolicy, Backfill: backfill,
 		TrackMapping: map[int]string{0: req.TargetURL},
 		TargetTracks: []resolver.ResolvedTrack{{
 			Title: title, Artist: req.ArtistName, Album: req.AlbumTitle,
 			TrackNumber: position.TrackNumber, DiscNumber: position.DiscNumber, Duration: req.Duration, ISRC: req.ISRC,
 		}},
-	})
+	}, ownerID)
 	if err != nil {
 		if errors.Is(err, errQueueStorage) {
 			respondQueueChangeError(w, err)

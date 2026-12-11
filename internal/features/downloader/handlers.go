@@ -58,9 +58,9 @@ func (m *Module) CreateJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.RadarRetryJobID != "" {
-			job, err = m.service.RetryRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL, req.RadarRetryJobID)
+			job, err = m.service.RetryRadarReleaseJobForOwner(r.Context(), *req.RadarReleaseID, req.URL, req.RadarRetryJobID, principal.ID)
 		} else {
-			job, err = m.service.CreateRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL)
+			job, err = m.service.CreateRadarReleaseJobForOwner(r.Context(), *req.RadarReleaseID, req.URL, principal.ID)
 		}
 	} else {
 		if req.RadarRetryJobID != "" {

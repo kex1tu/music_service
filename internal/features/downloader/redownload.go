@@ -22,12 +22,22 @@ type RedownloadTarget struct {
 }
 
 func (s *Service) PrepareRedownload(ctx context.Context, folder string, tracks []resolver.ResolvedTrack, targets []RedownloadTarget, run bool) (*Job, error) {
+	return s.prepareRedownload(ctx, "", folder, tracks, targets, run)
+}
+
+// PrepareRedownloadForOwner assigns a request-created redownload job to the
+// authenticated administrator instead of leaving it ownerless.
+func (s *Service) PrepareRedownloadForOwner(ctx context.Context, ownerID, folder string, tracks []resolver.ResolvedTrack, targets []RedownloadTarget, run bool) (*Job, error) {
+	return s.prepareRedownload(ctx, ownerID, folder, tracks, targets, run)
+}
+
+func (s *Service) prepareRedownload(ctx context.Context, ownerID, folder string, tracks []resolver.ResolvedTrack, targets []RedownloadTarget, run bool) (*Job, error) {
 	if len(tracks) == 0 || len(tracks) != len(targets) {
 		return nil, errors.New("нет дорожек для повторной загрузки")
 	}
 	now := time.Now().UTC()
 	job := &Job{
-		ID: generateUUID(), Source: "redownload", Status: StatusWaitingSource, CurrentStep: "Выберите источник",
+		ID: generateUUID(), OwnerUserID: ownerID, Source: "redownload", Status: StatusWaitingSource, CurrentStep: "Выберите источник",
 		CreatedAt: now.Format(time.RFC3339Nano), UpdatedAt: now, IsRedownload: true,
 		Tracks: tracks, TotalTracks: len(tracks), RedownloadTargets: targets,
 		AlbumTitle: &tracks[0].Album, ArtistName: &tracks[0].AlbumArtist,

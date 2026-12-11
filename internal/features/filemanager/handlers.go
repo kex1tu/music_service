@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 )
@@ -243,7 +244,12 @@ func (m *Module) Redownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := m.service.Redownload(r.Context(), req)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	res, err := m.service.RedownloadForOwner(r.Context(), req, principal.ID)
 	if err != nil {
 		if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "Файл или альбом не найден")

@@ -22,6 +22,10 @@ type RedownloadQueue interface {
 	ConfirmRedownload(context.Context, string, func(*downloader.Job, func() error) error) error
 }
 
+type ownerAwareRedownloadQueue interface {
+	PrepareRedownloadForOwner(context.Context, string, string, []resolver.ResolvedTrack, []downloader.RedownloadTarget, bool) (*downloader.Job, error)
+}
+
 type RedownloadOrganizer interface {
 	ApplyRedownload(context.Context, organizer.RedownloadImport, func() error, func(string, string) error) (string, error)
 }
@@ -32,7 +36,7 @@ type redownloadLibrary interface {
 	verifyRedownloadAlbum(context.Context, string, int64, int64) error
 }
 
-func (s *Service) prepareRedownload(ctx context.Context, req RedownloadRequest) (*RedownloadResponse, error) {
+func (s *Service) prepareRedownload(ctx context.Context, req RedownloadRequest, ownerID string) (*RedownloadResponse, error) {
 	if strings.TrimSpace(req.Path) == "" || req.Path == "." {
 		return nil, ErrInvalidPath
 	}
@@ -103,7 +107,16 @@ func (s *Service) prepareRedownload(ctx context.Context, req RedownloadRequest) 
 		return nil, errors.New("нет дорожек для повторной загрузки")
 	}
 	run := kind == "track" && !req.ChooseSource && tracks[0].AudioSourceURL != ""
-	job, err := s.redownloadQueue.PrepareRedownload(ctx, folder, tracks, targets, run)
+	var job *downloader.Job
+	if ownerID == "" {
+		job, err = s.redownloadQueue.PrepareRedownload(ctx, folder, tracks, targets, run)
+	} else {
+		ownerQueue, ok := s.redownloadQueue.(ownerAwareRedownloadQueue)
+		if !ok {
+			return nil, errors.New("очередь загрузчика не поддерживает назначение владельца")
+		}
+		job, err = ownerQueue.PrepareRedownloadForOwner(ctx, ownerID, folder, tracks, targets, run)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -267,3 +267,35 @@ func TestRedownloadIncludesUnnumberedTracksAndProtectsOccupiedCatalogSlots(t *te
 		t.Fatalf("catalog gap would overwrite a different track at the same position: %+v, %v", targets, err)
 	}
 }
+
+
+func TestRedownloadForOwnerPersistsOwner(t *testing.T) {
+	env := testkit.NewEnv(t)
+	ctx := t.Context()
+	queueRepo := downloader.NewRepository(env.DB.Conn())
+	queue := downloader.NewService(downloader.ServiceConfig{
+		Repo: queueRepo, MusicSandbox: env.MusicSandbox, TmpSandbox: env.TmpSandbox,
+	})
+	t.Cleanup(func() { _ = queue.Close() })
+	svc := NewService(ServiceConfig{
+		MusicSandbox: env.MusicSandbox, Repo: NewRepository(env.DB.Conn()), RedownloadQueue: queue,
+	})
+	env.CreateDummyMP3WithTags("Album/01. Song.mp3", id3.TrackTags{
+		Title: "Song", Artist: "Artist", Album: "Album", AlbumArtist: "Artist",
+	}, nil)
+
+	response, err := svc.RedownloadForOwner(ctx, RedownloadRequest{
+		Path: "Album/01. Song.mp3", Type: "track", ChooseSource: true,
+	}, env.AdminUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, ok := queue.GetJob(response.JobID)
+	if !ok || job.OwnerUserID != env.AdminUserID {
+		t.Fatalf("redownload owner was not set: %+v", job)
+	}
+	persisted, err := queueRepo.GetJob(ctx, response.JobID)
+	if err != nil || persisted == nil || persisted.OwnerUserID != env.AdminUserID {
+		t.Fatalf("redownload owner was not persisted: %+v, %v", persisted, err)
+	}
+}
