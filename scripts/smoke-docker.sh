@@ -47,6 +47,7 @@ stage_compose_config() {
 stage_runtime_dependencies() {
   docker run --rm --read-only \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+    --tmpfs /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777 \
     --entrypoint /bin/sh "$IMAGE" -ec '
       set -eu
       test "$(id -u)" -ne 0
@@ -55,7 +56,7 @@ stage_runtime_dependencies() {
       ffmpeg -hide_banner -version
       ffprobe -version
       ffmpeg -hide_banner -encoders 2>&1 | grep -q libmp3lame
-      TMPDIR=/yt-dlp-tmp test "$(TMPDIR=/yt-dlp-tmp yt-dlp --version)" = "2026.12.06"
+      test "$(TMPDIR=/yt-dlp-tmp yt-dlp --version)" = "2026.12.06"
       deno --version | grep -Eq "^deno 2\\.9\\.9([[:space:]]|$)"
       test "$(od -An -tx1 -N4 /usr/local/bin/yt-dlp | tr -d " \\n")" = "7f454c46"
       command -v music-manager >/dev/null
@@ -75,6 +76,7 @@ stage_runtime_dependencies() {
 stage_non_root_readonly() {
   docker run --rm --read-only \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+    --tmpfs /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777 \
     --entrypoint /bin/sh "$IMAGE" -ec '
       set -eu
       test "$(id -u)" -ne 0
@@ -101,6 +103,7 @@ stage_persistent_mounts() {
 
   docker run --rm --read-only \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+    --tmpfs /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777 \
     --user "$uid:$gid" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/data,dst=/data" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/music,dst=/music" \
@@ -123,6 +126,7 @@ PY
 
   docker run --rm --read-only \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m \
+    --tmpfs /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777 \
     --user "$uid:$gid" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/data,dst=/data" \
     --mount "type=bind,src=$SMOKE_TMP_DIR/music,dst=/music" \
