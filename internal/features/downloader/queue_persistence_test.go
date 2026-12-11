@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
@@ -191,15 +192,19 @@ func TestQueueReturnsInsertFailureToHTTP(t *testing.T) {
 	service := NewService(ServiceConfig{Repo: repo})
 	module := NewModule(service)
 	rec := httptest.NewRecorder()
-	module.CreateJob(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads",
-		strings.NewReader(`{"url":"https://www.deezer.com/album/123","source":"deezer"}`)))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads",
+		strings.NewReader(`{"url":"https://www.deezer.com/album/123","source":"deezer"}`))
+	request = request.WithContext(auth.WithPrincipal(request.Context(), &auth.Principal{ID: "test-admin", Email: "admin@example.test", Role: "admin"}))
+	module.CreateJob(rec, request)
 	if rec.Code != http.StatusInternalServerError || len(service.GetAllJobs()) != 0 || len(service.wake) != 0 {
 		t.Fatalf("HTTP confirmed a failed insert: %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
-	module.CreateBatch(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads/batch",
-		strings.NewReader(`{"urls":["https://www.deezer.com/album/456","https://www.deezer.com/album/123"],"source":"deezer"}`)))
+	request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/downloads/batch",
+		strings.NewReader(`{"urls":["https://www.deezer.com/album/456","https://www.deezer.com/album/123"],"source":"deezer"}`))
+	request = request.WithContext(auth.WithPrincipal(request.Context(), &auth.Principal{ID: "test-admin", Email: "admin@example.test", Role: "admin"}))
+	module.CreateBatch(rec, request)
 	saved, err := repo.GetAllJobs(t.Context())
 	if err != nil || rec.Code != http.StatusInternalServerError || len(saved) != 0 || len(service.GetAllJobs()) != 0 {
 		t.Fatalf("failed batch partially queued: HTTP %d, saved %d, err %v", rec.Code, len(saved), err)
