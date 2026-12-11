@@ -30,8 +30,27 @@ class VerifySmoke(unittest.TestCase):
         self.put('frontend/src/shared/api/generated/openapi.ts', 'generated\n')
         for name in ('navigation', 'library', 'components'):
             self.put(f'frontend/tests/{name}.spec.ts', '// fixture\n')
+        self.put('frontend/tests/real-backend.spec.ts', '// fixture\n')
         self.mock('go', '#!/usr/bin/env bash\nif [[ ${1:-} == test && ${2:-} == -v && ${3:-} == ./... ]]; then exit "${MOCK_GO_RC:-0}"; fi\nexit 0\n')
-        self.mock('pnpm', '#!/usr/bin/env bash\nif [[ ${3:-} == exec && ${4:-} == playwright ]]; then\n  if [[ ${6:-} == --list ]]; then printf "%s\\n" "${MOCK_PLAYWRIGHT_LIST:-  audit.spec.ts:1:1 test\\n  radar.spec.ts:1:1 test\\n  accessibility.spec.ts:1:1 test}"; fi\n  exit 0\nfi\nif [[ ${3:-} == exec ]]; then printf "%s\\n" "${MOCK_API:-generated}" > "${@: -1}"; fi\nif [[ ${3:-} == test:e2e ]]; then\n  [[ $* == *--forbid-only* && $* == *--reporter=line,json* && -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]] || exit 3\n  if [[ ${MOCK_E2E_NO_REPORT:-0} != 1 ]]; then\n    if [[ -n ${MOCK_E2E_REPORT+x} ]]; then printf "%s" "$MOCK_E2E_REPORT"; else printf "%s" \'{"stats":{"expected":3,"unexpected":0,"skipped":0,"flaky":0}}\'; fi > "$PLAYWRIGHT_JSON_OUTPUT_FILE"\n  fi\n  exit "${MOCK_E2E_RC:-0}"\nfi\nexit 0\n')
+        self.mock('pnpm', r'''#!/usr/bin/env bash
+if [[ ${3:-} == exec && ${4:-} == playwright ]]; then
+  if [[ $* == *--list* ]]; then printf "%s\n" "${MOCK_PLAYWRIGHT_LIST:-  audit.spec.ts:1:1 test\n  radar.spec.ts:1:1 test\n  accessibility.spec.ts:1:1 test}"; exit 0; fi
+  [[ $* == *--forbid-only* && $* == *--reporter=line,json* && -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]] || exit 3
+  if [[ ${MOCK_INTEGRATION_NO_REPORT:-0} != 1 ]]; then
+    if [[ -n ${MOCK_INTEGRATION_REPORT+x} ]]; then printf "%s" "$MOCK_INTEGRATION_REPORT"; else printf "%s" '{"stats":{"expected":2,"unexpected":0,"skipped":0,"flaky":0}}'; fi > "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+  fi
+  exit "${MOCK_INTEGRATION_RC:-0}"
+fi
+if [[ ${3:-} == exec ]]; then printf "%s\n" "${MOCK_API:-generated}" > "${@: -1}"; fi
+if [[ ${3:-} == test:e2e ]]; then
+  [[ $* == *--forbid-only* && $* == *--reporter=line,json* && -n ${PLAYWRIGHT_JSON_OUTPUT_FILE:-} ]] || exit 3
+  if [[ ${MOCK_E2E_NO_REPORT:-0} != 1 ]]; then
+    if [[ -n ${MOCK_E2E_REPORT+x} ]]; then printf "%s" "$MOCK_E2E_REPORT"; else printf "%s" '{"stats":{"expected":3,"unexpected":0,"skipped":0,"flaky":0}}'; fi > "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+  fi
+  exit "${MOCK_E2E_RC:-0}"
+fi
+exit 0
+''')
         self.mock('gitleaks', '#!/usr/bin/env bash\n[[ $* == *--redact=100* ]] || exit 3\nif grep -q "SYNTHETIC_TEST_MARKER"; then exit 1; fi\nexit 0\n')
         self.git('init', '-q'); self.git('config', 'user.email', 'fixture@example.invalid'); self.git('config', 'user.name', 'Fixture')
         self.git('add', '.'); self.git('commit', '-qm', 'fixture')
@@ -99,7 +118,7 @@ class VerifySmoke(unittest.TestCase):
         self.assertEqual(len(dirs), 2)
         for directory in dirs:
             self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-            for name in ('go-tests.log', 'secrets.log', 'playwright.json', 'playwright.stats'):
+            for name in ('go-tests.log', 'secrets.log', 'playwright.json', 'playwright-integration.json', 'playwright.stats'):
                 self.assertEqual(stat.S_IMODE((directory / name).stat().st_mode), 0o600)
     def test_go_failure_context_not_lost_after_passing_tests(self):
         self.mock('go', '#!/usr/bin/env bash\nif [[ $* == "test -v ./..." ]]; then\n  echo "    fixture_test.go:42: expected 0644, got 0600"\n  echo "--- FAIL: TestFixturePermissions (0.00s)"\n  for i in {1..100}; do echo "--- PASS: TestOther (0.00s)"; done\n  exit 7\nfi\n')
@@ -134,7 +153,7 @@ class VerifySmoke(unittest.TestCase):
         summary = self.log_dir / 'summary.md'
         rc, out = self.baseline(GITHUB_STEP_SUMMARY=str(summary))
         self.assertEqual(rc, 0, out)
-        counts = 'Playwright: passed=3, failed=0, skipped=0, flaky=0'
+        counts = 'Playwright: passed=5, failed=0, skipped=0, flaky=0'
         self.assertIn(counts, out)
         self.assertIn(counts, summary.read_text())
     def test_e2e_rejects_skipped_on_success(self):
@@ -146,6 +165,11 @@ class VerifySmoke(unittest.TestCase):
     def test_e2e_rejects_zero_tests(self):
         report = '{"stats":{"expected":0,"unexpected":0,"skipped":0,"flaky":0}}'
         rc, out = self.baseline(MOCK_E2E_REPORT=report)
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('FAIL  playwright (exit 1', out)
+    def test_integration_rejects_zero_tests(self):
+        report = '{"stats":{"expected":0,"unexpected":0,"skipped":0,"flaky":0}}'
+        rc, out = self.baseline(MOCK_INTEGRATION_REPORT=report)
         self.assertNotEqual(rc, 0, out)
         self.assertIn('FAIL  playwright (exit 1', out)
     def test_e2e_rejects_unexpected_failure_on_success(self):
@@ -161,6 +185,10 @@ class VerifySmoke(unittest.TestCase):
                 self.assertIn('missing or invalid execution report', out)
     def test_e2e_rejects_missing_report(self):
         rc, out = self.baseline(MOCK_E2E_NO_REPORT='1')
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn('missing or invalid execution report', out)
+    def test_integration_rejects_missing_report(self):
+        rc, out = self.baseline(MOCK_INTEGRATION_NO_REPORT='1')
         self.assertNotEqual(rc, 0, out)
         self.assertIn('missing or invalid execution report', out)
     def test_e2e_preserves_exit_code_without_report(self):

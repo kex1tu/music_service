@@ -8,8 +8,23 @@ import { canEditStaging, readStagedJob, stagedPath, validJobId, type StagedJob, 
 
 type Draft = { row: StagedRow; tags: TrackTags }
 type GroupDefaults = { label: string; album: string | undefined; album_artist: string | undefined }
+type StoredImportFailure = { message: string; paths: string[] }
 const groupFields = ['album', 'album_artist', 'year', 'genre', 'disc_total'] as const
 const urlForJob = (id: string) => '/library/backfill?job=' + encodeURIComponent(id)
+const failureKey = (jobId: string) => 'staging-import-failure:' + jobId
+
+function readImportFailure(jobId: string): StoredImportFailure | null {
+  if (!validJobId(jobId)) return null
+  try {
+    const raw = window.sessionStorage.getItem(failureKey(jobId))
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && 'message' in parsed && 'paths' in parsed &&
+      typeof parsed.message === 'string' && Array.isArray(parsed.paths) &&
+      parsed.paths.every((path: unknown) => typeof path === 'string')) return parsed as StoredImportFailure
+  } catch { /* Session storage may be unavailable; the live error remains visible. */ }
+  return null
+}
 
 export function StagingEditor() {
   const [params] = useSearchParams()
@@ -26,6 +41,7 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const [covers, setCovers] = useState<Record<string, CoverChoice | null>>({})
   const [blocked, setBlocked] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
+  const [storedFailure, setStoredFailure] = useState<StoredImportFailure | null>(() => all ? null : readImportFailure(jobId))
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const valid = all || validJobId(jobId)
@@ -54,6 +70,13 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   })
   const jobs = query.data?.results ?? []
   const rows = jobs.flatMap((job) => job.rows)
+  useEffect(() => {
+    if (all || !query.data || !storedFailure) return
+    const currentPaths = new Set(query.data.results.flatMap((job) => job.rows.map((row) => row.path)))
+    if (storedFailure.paths.some((path) => currentPaths.has(path))) return
+    setStoredFailure(null)
+    try { window.sessionStorage.removeItem(failureKey(jobId)) } catch { /* Storage is optional. */ }
+  }, [all, jobId, query.data, storedFailure])
   const groups = new Map<string, StagedRow[]>()
   for (const row of rows) groups.set(row.group, [...(groups.get(row.group) ?? []), row])
   // Match legacy release grouping: one spelling of album/album artist per
@@ -193,7 +216,21 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
       setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => !saved.has(path))))
       setChosen((current) => Object.fromEntries(Object.entries(current).filter(([path]) => !saved.has(path))))
       setCovers((current) => Object.fromEntries(Object.entries(current).filter(([group]) => rows.some((row) => row.group === group && !saved.has(row.path)))))
-      setMessage('Импортировано: ' + saved.size + (failed.length ? '. Не завершено: ' + failed.join('; ') : ''))
+      const nextMessage = 'Импортировано: ' + saved.size + (failed.length ? '. Не завершено: ' + failed.join('; ') : '')
+      setMessage(nextMessage)
+      if (!all) {
+        const pendingPaths = failed.length
+          ? submitted.filter(({ row }) => !saved.has(row.path)).map(({ row }) => row.path)
+          : (storedFailure?.paths ?? []).filter((path) => !saved.has(path))
+        const failure = pendingPaths.length
+          ? failed.length ? { message: nextMessage, paths: pendingPaths } : storedFailure
+          : null
+        setStoredFailure(failure)
+        try {
+          if (failure) window.sessionStorage.setItem(failureKey(jobId), JSON.stringify(failure))
+          else window.sessionStorage.removeItem(failureKey(jobId))
+        } catch { /* Storage is optional. */ }
+      }
       try { await refresh() } finally { busyRef.current = false; setBusy(false) }
     }
   }
@@ -229,6 +266,6 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     })}
     {Object.entries(blocked).map(([id, reason]) => <p role="alert" key={id}>{id}: {reason}</p>)}
     {Object.values(drafts).filter(({ row }) => !rows.some((actual) => actual.path === row.path)).map(({ row, tags }) => <details key={row.path} className="tag-side-panel"><summary>Неподтверждённый черновик: {row.path}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(tags, null, 2)}</pre></details>)}
-    {message && <p role="status" className="library-message">{message}</p>}
+    {(message || storedFailure?.message) && <p role="status" className="library-message">{message || storedFailure?.message}</p>}
   </section>
 }

@@ -87,7 +87,8 @@
       "docs/requirements/interface.md",
       "docs/requirements/constraints.md",
       "docs/architecture/frontend.md",
-      "docs/plans/frontend-redesign/migration-plan.md"
+      "docs/plans/frontend-redesign/migration-plan.md",
+      "docs/plans/kex-36-e2e-coverage.md"
     ]
   },
   {
@@ -119,6 +120,7 @@
       ".github/workflows/verify.yml",
       "scripts/verify.sh",
       "scripts/test_verify.py",
+      "scripts/kex36-fixture/",
       "scripts/test-legacy-duplicates.sh",
       "scripts/resolve-ci-base.sh",
       "scripts/test_ci_base.py",
@@ -131,7 +133,8 @@
     "documents": [
       "docs/development/testing.md",
       "docs/development/contributing.md",
-      "docs/operations/deployment.md"
+      "docs/operations/deployment.md",
+      "docs/plans/kex-36-e2e-coverage.md"
     ]
   }
 ]
