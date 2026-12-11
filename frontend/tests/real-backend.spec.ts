@@ -310,7 +310,7 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     await userAPage.getByLabel('Email').fill('listener-a@example.test')
     await userAPage.getByLabel('Пароль').fill('listener-a-password-123')
     await userAPage.getByRole('button', { name: 'Зарегистрироваться' }).click()
-    await expect(userAPage.getByText('Вы вошли как listener-a@example.test')).toBeVisible()
+    await expect(userAPage.getByRole('link', { name: 'Аккаунт: listener-a@example.test' })).toBeVisible()
 
     const registerB = await userBContext.request.post(`${app.url}/api/auth/register`, {
       data: { email: 'listener-b@example.test', password: 'listener-b-password-123' },
