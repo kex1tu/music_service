@@ -18,7 +18,7 @@ const statuses: Record<RadarRelease['status'], string> = {
 }
 function useSignedIn() {
   const session = useSessionQuery()
-  return { signedIn: Boolean(session.data?.ok && session.data.data.authenticated), pending: session.isPending }
+  return { signedIn: Boolean(session.data?.ok && session.data.data.authenticated), isAdmin: Boolean(session.data?.ok && session.data.data.role === 'admin'), pending: session.isPending }
 }
 export function RadarMonitor() {
   const { pathname } = useLocation()
@@ -66,12 +66,13 @@ function Cover({ release }: { release: RadarRelease }) {
     ? <img className="radar-cover" src={release.cover_url} alt="" loading="lazy" onError={() => setFailedUrl(release.cover_url)} />
     : <span className="radar-cover radar-cover-empty" aria-hidden="true">♫</span>
 }
-function ReleaseActions({ release, writes, allowRestore = false }: { release: RadarRelease; writes: Writes; allowRestore?: boolean }) {
+function ReleaseActions({ release, writes, isAdmin, allowRestore = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; allowRestore?: boolean }) {
   const feedback = useActionFeedback()
   const [retry, setRetry] = useState<{ jobID: string; url: string } | null>(null)
   const retryTrigger = useRef<HTMLButtonElement>(null)
   const [conflict, setConflict] = useState(false)
   const available = ['new', 'missing', 'version_exists'].includes(release.status)
+  if (!isAdmin) return null
   const prepareRetry = () => feedback.run(async () => {
     const current = await unwrap(radarApi.detail(release.id))
     if (current.source_url !== release.source_url || !current.download_receipt_job_id) {
@@ -119,7 +120,7 @@ function ReleaseActions({ release, writes, allowRestore = false }: { release: Ra
     {!retry && feedback.message}
   </div>
 }
-function ReleaseCard({ release, writes, list = false }: { release: RadarRelease; writes: Writes; list?: boolean }) {
+function ReleaseCard({ release, writes, isAdmin, list = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; list?: boolean }) {
   return <article className={'radar-card' + (list ? ' radar-card-list' : '')} data-testid="radar-release">
     <Link className="radar-card-link" to={'/radar/releases/' + release.id}>
       <Cover release={release} />
@@ -127,7 +128,7 @@ function ReleaseCard({ release, writes, list = false }: { release: RadarRelease;
         <p>{release.release_date || release.year || 'Дата неизвестна'} · {release.release_type}</p>
         <span className="radar-status">{statuses[release.status]}</span></div>
     </Link>
-    <ReleaseActions release={release} writes={writes} />
+    <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} />
   </article>
 }
 function Feed({ writes }: { writes: Writes }) {
