@@ -53,27 +53,28 @@ Production deployment не должен требовать:
 
 **Целевой production-артефакт** — `bin/music-manager`: Go-бинарник со встроенными legacy-ресурсами и проверенным результатом Vite build из `web/dist/`.
 
-## 4. Техническая реализация встраивания (оценка)
+## 4. Техническая реализация встраивания и primary routing
 
-Существующий `web/embed.go` уже встраивает `templates` и `static`:
-```go
-//go:embed templates static
-var Assets embed.FS
-```
+Существующий `web/embed.go` встраивает Legacy `templates` и `static`; production build с явным tag также встраивает Vite output из `web/dist/`. Каталог `web/dist/` не коммитится.
 
-Роутер (`internal/api/router.go`) отдаёт:
-- `GET /` — главная страница (HTML шаблон)
-- `/static/*` — статические ресурсы
+### Промежуточная схема Task #5
 
-Единственная схема для Task #5:
-- Исходники и lockfile — `frontend/`; Vite `base: '/app/'`, React Router `basename="/app"`. Вывод Vite направлен в `web/dist/`; каталог игнорируется Git и не коммитится. Файлы `web/static/` не смешиваются с результатом Vite.
-- Legacy остаётся на `/` и `/static/*`. Новый `index.html` отдаётся на `/app/` и известных маршрутах `/app/*`; `/app/assets/*` обслуживает только существующие файлы и возвращает 404 при отсутствии. Неизвестные URL с расширением и отсутствующие ресурсы не получают HTML fallback. API и health остаются на прежних путях.
-- HTML SPA отдаётся с `Cache-Control: no-cache`; хешированные ресурсы — `public, max-age=31536000, immutable`. Переход на вложенный URL и reload должны открывать тот же экран. Путь `/app/` не становится префиксом API.
-- Go unit tests и обычная Go-сборка могут работать без Vite build: `web/embed.go` сохраняет обязательное встраивание `templates static`; файл с `//go:embed dist` включается только через явный build tag production. Поэтому отсутствие `web/dist/` не ломает обычный `go test ./...` и не требует Node.js. В production-режиме отсутствие `dist/index.html` вызывает ошибку сборки; отдельная проверка также проверяет asset manifest и ссылки на ресурсы, чтобы не выпустить пустой или неполный бинарник. Детали build tag и обработчика согласуются в Task #5, не меняя backend сейчас.
-- Полная сборка: `pnpm install --frozen-lockfile` → typecheck/lint/Vitest → Playwright на изолированной медиатеке → удалить прежний `web/dist/` → Vite build → проверить `index.html` и ресурсы → `CGO_ENABLED=0 go build` с production tag → запустить бинарник и проверить `/app/`, вложенный маршрут, asset/404, API/health и legacy `/`. Версии инструментов фиксируются вместе с lockfile; CI собирает один и тот же артефакт, который передаёт `scripts/deploy.sh`. На сервере Node.js и `node_modules` не нужны.
-- Откат — предыдущий проверенный бинарник через штатный `scripts/deploy.sh`, без ручной замены файлов. До отдельного решения legacy остаётся доступным; переключение `/` на SPA относится к Task #14 и требует проверки обоих направлений маршрутизации.
+- Исходники и lockfile находятся в `frontend/`; Vite использовал `base: '/app/'`, React Router — `basename="/app"`.
+- Legacy обслуживал `GET /` и `/static/*`; React был доступен на `/app/*`.
+- Production Go build с tag `production` включал Vite assets; обычный `go test ./...` мог выполняться без `dist` и Node.js.
 
-Разрешения на изменение `web/embed.go` и `router.go` для SPA fallback — отдельная задача (Task #5+), не часть текущей документационной задачи.
+### Целевая схема после Task #14 (KEX-16)
+
+- Production по умолчанию отдаёт React на `GET /`; Vite использует `base: '/'`, React Router — `basename: '/'`.
+- `/assets/*` обслуживает только существующие Vite-файлы. HTML index имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`.
+- React Router сохраняет поддержку прежнего basename `/app`; `/app/*` остаётся compatibility alias, а его старые ссылки продолжают работать.
+- Legacy остаётся доступен по `/legacy/` и `/legacy/*`; `/static/*` остаётся его отдельным пространством ресурсов.
+- `FRONTEND_PRIMARY=legacy` переключает `GET /` на Legacy без пересборки бинарника; React остаётся доступен по `/app/*`, если assets встроены.
+- SPA fallback действует только для пользовательских GET/HEAD путей. Backend prefixes (`/api`, `/downloads`, `/files`, `/tags`, `/lyrics`, `/auth`, `/login`, `/logout`) не получают React index.
+- `GET /downloads` имеет два существующих назначения: browser navigation с `Accept: text/html` получает React page, fetch/API с `Accept: application/json` или `*/*` сохраняет JSON endpoint Go. Backend API contract не меняется.
+- Production build остаётся последовательным: pnpm install → typecheck/lint/Vitest → Playwright → Vite build → проверка index/manifest/assets → production Go build → запуск бинарника. Smoke проверяет primary root, deep links, reload, assets/404, API/health, Legacy и runtime rollback.
+
+Обычная Go-сборка без embedded `dist` продолжает обслуживать Legacy; это сохраняет работу локальных Go-тестов и не требует Node.js. Production-binary с Vite assets по умолчанию использует React. Удаление Legacy не входит в KEX-16 и остаётся отдельной задачей KEX-38.
 
 ## 5. Платформенная архитектура
 

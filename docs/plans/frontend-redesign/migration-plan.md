@@ -1,24 +1,29 @@
 # Стратегия миграции frontend — Task #3
 
-Статус: проект. Новый frontend существует параллельно со старым до завершения миграции.
+Статус: архитектурный план. Переключение primary frontend выполняется в KEX-16; полное удаление Legacy — отдельная KEX-38.
 
 ## 1. Стратегия сосуществования
 
-- Старый frontend (Alpine.js + Go шаблоны + Tailwind CDN) остаётся доступным на `GET /`.
-- Новый frontend (React + Vite) доступен на `/app/`.
-- Статические ресурсы не конфликтуют: production Vite build только в `web/dist/`, исходники и lockfile в `frontend/`.
-- Маршруты нового frontend не перехватывают API, health endpoints и статику старого frontend.
-- API endpoints, авторизация, cookies остаются общими (same-origin, cookie HMAC-SHA256).
-- Production-сборка старого и нового frontend не пересекается.
+Целевая схема после KEX-16:
 
-## 2. SPA fallback
+- React + TypeScript обслуживает основной web frontend: `GET /` и пользовательские маршруты (`/downloads`, `/library/*`, `/audit/*`, `/radar/*`, `/soundcloud/*`, `/account`).
+- Legacy (Alpine.js + Go templates) сохраняется на `/legacy/` и `/legacy/*`; его ресурсы продолжают обслуживаться через `/static/*`.
+- `FRONTEND_PRIMARY=react` — значение по умолчанию для production-бинарника со встроенным React build. `FRONTEND_PRIMARY=legacy` возвращает Legacy на `GET /` без пересборки.
+- Прежний React mount `/app/*` остаётся совместимым alias; React Router выбирает basename по текущему URL.
+- Vite assets размещаются в `/assets/*`, Legacy assets — в `/static/*`; production Vite build находится только в `web/dist/`, исходники и lockfile — в `frontend/`.
+- API, авторизация, session cookies и same-origin остаются общими. Backend API-контракты не меняются.
+- Legacy не удаляется в KEX-16: его удаление относится к KEX-38.
+
+## 2. SPA fallback и приоритет API
 
 Роутер Go (`internal/api/router.go`) должен:
-- Оставлять `GET /` для старого frontend (Alpine шаблон).
-- Обслуживать новый frontend по `/app/` с Vite `base: '/app/'` и React Router `basename="/app"`.
-- SPA fallback на `/app/*` возвращает `index.html` нового frontend.
-- `/api/*`, `/downloads/*`, `/files/*`, `/tags/*`, `/lyrics/*`, `/auth/*`, `/static/*`, `/api/health` — не перехватываются SPA fallback.
-- Отсутствующие ресурсы возвращают 404, не перенаправляются на `index.html`.
+
+- Отдавать React index на `GET /`, когда production assets встроены и `FRONTEND_PRIMARY=react`; в режиме rollback основной маршрут обслуживает Legacy.
+- Обслуживать `/legacy/` как Legacy entry point и `/app/*` как совместимый React alias.
+- Возвращать React index для неизвестных пользовательских GET/HEAD маршрутов, но не для API, health endpoints, Legacy и статических путей.
+- Не перехватывать `/api/*`, `/downloads/*`, `/files/*`, `/tags/*`, `/lyrics/*`, `/auth/*`, `/login`, `/logout`, `/static/*`, `/legacy/*`.
+- Разделять конфликтующий `GET /downloads`: навигация документа с `Accept: text/html` получает React; fetch/API-запрос с `Accept: application/json` или `*/*` получает прежний JSON endpoint Go.
+- Отдавать Vite assets через `/assets/*`; отсутствующие assets и неизвестные API endpoints должны возвращать 404, а не `index.html`.
 
 ## 3. План сборки (production-артефакт)
 
@@ -27,9 +32,9 @@
 3. Тестирование (Vitest + Playwright).
 4. Удаление прежнего игнорируемого `web/dist/`, затем Vite build прямо в `web/dist/` (не копировать в `web/static/`). Включить Vite manifest и проверить `index.html` и ссылки на хешированные файлы.
 5. Production Go build с явным build tag и `CGO_ENABLED=0`; отсутствие `web/dist/index.html` или ресурсов — ошибка, выпуск запрещён. Обычный `go test ./...` и обычная Go-сборка остаются возможными без `dist` и Node.js.
-6. Smoke-тест именно полученного бинарника: `/`, `/app/`, reload вложенного `/app/*`, ресурсы, 404 отсутствующего asset, `/api/health`, авторизованный API.
+6. Smoke-тест именно полученного бинарника: `/`, прямое открытие и reload `/library/staging`, `/radar/releases/:id`, `/account`, `/assets/*`, `/legacy/`, `/app/*` compatibility alias, `/api/health` и авторизованный API. Для `/downloads` отдельно проверить browser `Accept: text/html` и API `Accept: application/json`.
 
-Воспроизводимость: версии инструментов и зависимости фиксированы, lockfile в Git, `web/dist/` в `.gitignore`; CI сначала строит frontend и затем один production-бинарник для штатного `scripts/deploy.sh`. `index.html` получает `no-cache`, хешированные assets — `immutable`. Откат — предыдущий проверенный бинарник через deploy-скрипт. Детали — `target-architecture.md` §4.
+Воспроизводимость: версии инструментов и зависимости фиксированы, lockfile в Git, `web/dist/` в `.gitignore`; CI сначала строит frontend и затем один production-бинарник для штатного `scripts/deploy.sh`. `index.html` получает `no-cache`, хешированные assets — `immutable`. Runtime rollback — `FRONTEND_PRIMARY=legacy` и restart сервиса; предыдущий проверенный бинарник остаётся дополнительным вариантом отката. Детали — `target-architecture.md` §4.
 
 ## 4. Этапы реализации (Tasks #4–#15)
 
@@ -69,7 +74,7 @@
 
 ## 7. Откат
 
-При проблемах с новой сборкой Vite + go:embed сохранить legacy шаблоны и JS и восстановить предыдущий проверенный бинарник штатным `scripts/deploy.sh`. До Task #14 legacy остаётся на `/`; после переключения его маршрут и сценарий возврата должны быть проверены до выпуска. Отсутствие `dist` в production-сборке блокирует выпуск.
+При проблемах с React primary переключить `FRONTEND_PRIMARY=legacy` в service environment и перезапустить сервис: `GET /` снова отдаёт Legacy без пересборки бинарника. Проверить `/legacy/`, `/api/health`, авторизованный API и загрузку Legacy `/static/*`. React остаётся доступен на `/app/*` для диагностики, пока production assets встроены. Если конфигурационный rollback невозможен, восстановить предыдущий проверенный бинарник через `scripts/deploy.sh`. Отсутствие `dist` в production-сборке блокирует выпуск.
 
 ## 8. Тестирование
 
