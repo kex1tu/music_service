@@ -28,13 +28,7 @@ func CommandContext(ctx context.Context, name string, args ...string) *Cmd {
 		// PyInstaller's standalone yt-dlp extracts shared libraries before exec.
 		// Keep that executable extraction isolated from the hardened noexec /tmp.
 		if dir := strings.TrimSpace(os.Getenv("YTDLP_TMP_DIR")); dir != "" {
-			env := os.Environ()[:0]
-			for _, entry := range os.Environ() {
-				if !strings.HasPrefix(entry, "TMPDIR=") {
-					env = append(env, entry)
-				}
-			}
-			c.Env = append(env, "TMPDIR="+dir)
+			c.Env = setEnv(os.Environ(), "TMPDIR", dir)
 		}
 	}
 	if c.Err != nil {
@@ -116,3 +110,16 @@ func (c *Cmd) Wait() error                     { defer c.Close(); return c.Cmd.W
 func (c *Cmd) Run() error                      { defer c.Close(); return c.Cmd.Run() }
 func (c *Cmd) Output() ([]byte, error)         { defer c.Close(); return c.Cmd.Output() }
 func (c *Cmd) CombinedOutput() ([]byte, error) { defer c.Close(); return c.Cmd.CombinedOutput() }
+
+
+// setEnv returns an environment with exactly one value for key.
+func setEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	result := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, prefix) {
+			result = append(result, entry)
+		}
+	}
+	return append(result, prefix+value)
+}
