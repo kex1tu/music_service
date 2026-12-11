@@ -45,6 +45,18 @@
   },
   {
     "paths": [
+      "internal/features/accounts/"
+    ],
+    "documents": [
+      "docs/requirements/accounts.md",
+      "docs/architecture/accounts.md",
+      "docs/user/accounts.md",
+      "docs/operations/configuration.md",
+      "docs/plans/kex-40-multiplayer-access.md"
+    ]
+  },
+  {
+    "paths": [
       "internal/db/"
     ],
     "documents": [
