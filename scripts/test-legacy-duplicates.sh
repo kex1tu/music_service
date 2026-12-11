@@ -11,15 +11,13 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/music/Equal" "$work/music/Different" "$work/staging"
-make_track() {
-  ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=$2:duration=1" -c:a libmp3lame \
-    -metadata artist="Fixture Artist" -metadata album="$3" -metadata title="$4" "$1"
-}
-make_track "$work/music/Equal/one.mp3" 440 Equal "Equal fixture"
+fixture="$repo/scripts/fixtures/legacy-duplicates"
+(cd "$fixture" && sha256sum --check --strict SHA256SUMS)
+cp "$fixture/equal-440.mp3" "$work/music/Equal/one.mp3"
 cp "$work/music/Equal/one.mp3" "$work/music/Equal/two.mp3"
 printf '[00:00.00]unique fixture lyrics\n' > "$work/music/Equal/two.lrc"
-make_track "$work/music/Different/one.mp3" 440 Different "Different fixture"
-make_track "$work/music/Different/two.mp3" 660 Different "Different fixture"
+cp "$fixture/different-440.mp3" "$work/music/Different/one.mp3"
+cp "$fixture/different-660.mp3" "$work/music/Different/two.mp3"
 printf '[00:00.00]different recording lyrics\n' > "$work/music/Different/two.lrc"
 password=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
 key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')

@@ -104,7 +104,7 @@ jobs:
       - name: Check workflow and runner syntax
         run: |
           actionlint
-          for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh; do
+          for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh scripts/test-legacy-duplicates.sh; do
             bash -n "$script"
           done
           python3 scripts/test_verify.py
@@ -455,7 +455,6 @@ jobs:
           go: 'true'
           node: 'true'
           pnpm: 'true'
-          ffmpeg: 'true'
           chrome: 'true'
 
       - name: Install frontend dependencies
