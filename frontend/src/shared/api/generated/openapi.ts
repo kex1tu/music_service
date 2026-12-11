@@ -15433,11 +15433,18 @@ export interface components {
             version?: string;
         };
         LoginRequest: {
-            /** @example admin@example.test */
+            /**
+             * Format: email
+             * @example admin@example.test
+             */
             email: string;
-            /** @description Совместимый алиас email для старых клиентов входа */
+            /**
+             * @deprecated
+             * @description Совместимый алиас email для старых клиентов входа.
+             * @example admin@example.test
+             */
             login?: string;
-            /** @example password123 */
+            /** Format: password */
             password: string;
         };
         LoginResponse: {
