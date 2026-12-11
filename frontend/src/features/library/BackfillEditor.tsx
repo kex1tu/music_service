@@ -3,6 +3,7 @@ import { Link, useBlocker, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { auditApi, downloadsApi, libraryApi, type TrackTags } from '../../shared/api'
 import { useDirectImportMutation } from '../downloader/hooks/useDownloaderQueries'
+import { useSessionQuery } from '../auth'
 import { isTrackReadyForImport, normalizeStagedTrackPath } from '../downloader/utils/formatters'
 import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, trackChanged, type EditField } from './model'
 
@@ -96,9 +97,14 @@ function withDraft(row: Row, drafts: Record<string, Draft>): Track {
 }
 
 export function BackfillEditor() {
+  const sessionQuery = useSessionQuery()
   const [searchParams] = useSearchParams()
   const jobId = searchParams.get('job') ?? ''
   const targetParam = searchParams.get('path')
+  if (sessionQuery.isPending) return <p role="status">Проверяем права доступа…</p>
+  if (!sessionQuery.data?.ok || sessionQuery.data.data.role !== 'admin') {
+    return <section className="dl-page"><h1>Дозагрузка</h1><p role="alert">Редактор дозагрузки доступен только администратору.</p></section>
+  }
   return <BackfillEditorForJob key={jobId} jobId={jobId} targetParam={targetParam}/>
 }
 

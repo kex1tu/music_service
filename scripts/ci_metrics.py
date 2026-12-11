@@ -119,17 +119,6 @@ def collect_playwright(path):
     return counts
 
 
-def collect_playwright_reports(*paths):
-    keys = ('expected', 'unexpected', 'skipped', 'flaky')
-    total = {key: 0 for key in keys}
-    for path in paths:
-        counts = collect_playwright(path)
-        if counts['expected'] == 0:
-            raise ValueError('empty Playwright suite')
-        for key in keys:
-            total[key] += counts[key]
-    return total
-
 
 def collect_stages(path):
     rows, seen = [], set()
@@ -166,12 +155,13 @@ def report(args):
         except (ValueError, OSError):
             # Never include parser errors or source lines in a published artifact.
             data['errors'].append(name + ': incomplete or inconsistent metrics')
-    if any(row['name'] == 'playwright' for row in data['stages']):
+    playwright_stage = next((row for row in data['stages'] if row['name'] == 'playwright'), None)
+    if playwright_stage:
         try:
-            data['playwright'] = collect_playwright_reports(
-                Path(args.logs) / 'playwright.json',
-                Path(args.logs) / 'playwright-integration.json',
-            )
+            counts = collect_playwright(Path(args.logs) / 'playwright.json')
+            if playwright_stage['status'] == 'PASS' and any(counts[key] for key in ('unexpected', 'skipped', 'flaky')):
+                raise ValueError('success contradicts Playwright JSON')
+            data['playwright'] = counts
         except (ValueError, KeyError, TypeError, OSError):
             data['errors'].append('playwright: incomplete or invalid metrics')
     target = Path(args.out)

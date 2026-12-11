@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/services/resolver"
 )
 
@@ -86,12 +87,12 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Post("/torrent", m.UploadTorrent)
 		r.Get("/", m.ListJobs)
 		r.Get("/queue/summary", m.GetQueueSummary)
-		r.Post("/queue/clear", m.ClearQueue)
-		r.Delete("/completed", m.ClearCompleted)
-		r.Post("/clear-completed", m.ClearCompleted)
-		r.Post("/retry-failed", m.RetryAllFailed)
-		r.Post("/pause", m.PauseQueue)
-		r.Post("/resume", m.ResumeQueue)
+		r.With(auth.RequireRole("admin")).Post("/queue/clear", m.ClearQueue)
+		r.With(auth.RequireRole("admin")).Delete("/completed", m.ClearCompleted)
+		r.With(auth.RequireRole("admin")).Post("/clear-completed", m.ClearCompleted)
+		r.With(auth.RequireRole("admin")).Post("/retry-failed", m.RetryAllFailed)
+		r.With(auth.RequireRole("admin")).Post("/pause", m.PauseQueue)
+		r.With(auth.RequireRole("admin")).Post("/resume", m.ResumeQueue)
 		r.Get("/{id}", m.GetJob)
 		r.Delete("/{id}", m.DeleteJob)
 		r.Post("/{id}/retry", m.RetryJob)
@@ -102,9 +103,9 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/soundcloud/search", m.SearchSoundCloud)
 		r.Get("/release-candidates", m.GetReleaseCandidates)
 		r.Post("/release-candidates/parse-url", m.ParseReleaseURL)
-		r.Post("/releases/switch-source", m.SwitchReleaseSource)
+		r.With(auth.RequireRole("admin")).Post("/releases/switch-source", m.SwitchReleaseSource)
 		r.Get("/preview", m.PreviewAudio)
-		r.Post("/backfill/bind-source", m.BindBackfillSource)
+		r.With(auth.RequireRole("admin")).Post("/backfill/bind-source", m.BindBackfillSource)
 	})
 
 	// Совместимые алиасы под префиксом /api/downloads
@@ -116,8 +117,8 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/soundcloud/search", m.SearchSoundCloud)
 		r.Get("/release-candidates", m.GetReleaseCandidates)
 		r.Post("/release-candidates/parse-url", m.ParseReleaseURL)
-		r.Post("/releases/switch-source", m.SwitchReleaseSource)
+		r.With(auth.RequireRole("admin")).Post("/releases/switch-source", m.SwitchReleaseSource)
 		r.Get("/preview", m.PreviewAudio)
-		r.Post("/backfill/bind-source", m.BindBackfillSource)
+		r.With(auth.RequireRole("admin")).Post("/backfill/bind-source", m.BindBackfillSource)
 	})
 }

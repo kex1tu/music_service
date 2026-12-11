@@ -68,7 +68,7 @@ func TestCensorshipReevaluationKeepsDecisionHistoricalAndStreamsReference(t *tes
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/censorship-items/%d/decision", item.ID), strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		router.ServeHTTP(rec, req)
+		withCensorshipAdmin(router).ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Fatalf("decision status=%d want=%d: %s", rec.Code, want, rec.Body)
 		}
@@ -78,7 +78,7 @@ func TestCensorshipReevaluationKeepsDecisionHistoricalAndStreamsReference(t *tes
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/censorship-items/%d/audio?reference=%t&expected_audio_hash=%s", item.ID, ref, expected), nil)
 		req.Header.Set("Range", "bytes=128-255")
-		router.ServeHTTP(rec, req)
+		withCensorshipAdmin(router).ServeHTTP(rec, req)
 		if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Type") != "audio/mpeg" ||
 			rec.Header().Get("Content-Range") != fmt.Sprintf("bytes 128-255/%d", len(data)) ||
 			!bytes.Equal(rec.Body.Bytes(), data[128:256]) {

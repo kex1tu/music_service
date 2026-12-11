@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
-	"golang.org/x/crypto/bcrypt"
 
 	"music-manager/internal/core/safefs"
 )
@@ -133,12 +132,11 @@ func loadEnvironment() (*Config, error) {
 		RadarScanIntervalHours:      radarIntervalHours,
 	}
 
-	if len(cfg.SecretKey) < 32 || strings.HasPrefix(cfg.SecretKey, "change_me") || cfg.AdminPasswordHash == "" {
-		return nil, fmt.Errorf("SECRET_KEY (at least 32 characters) and ADMIN_PASSWORD_HASH are required")
+	if len(cfg.SecretKey) < 32 || strings.HasPrefix(cfg.SecretKey, "change_me") {
+		return nil, fmt.Errorf("SECRET_KEY (at least 32 characters) is required")
 	}
-	if _, err := bcrypt.Cost([]byte(cfg.AdminPasswordHash)); err != nil {
-		return nil, fmt.Errorf("invalid ADMIN_PASSWORD_HASH: %w", err)
-	}
+	// Legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH are intentionally ignored by the
+	// runtime. ADMIN_PASSWORD_HASH is validated only by bootstrap-admin.
 	if cfg.SessionTTL <= 0 {
 		return nil, fmt.Errorf("SESSION_TTL must be positive")
 	}

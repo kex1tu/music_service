@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/features/tageditor"
 	"music-manager/internal/id3"
 	"music-manager/internal/services/organizer"
@@ -212,6 +213,7 @@ func TestTagEditorMissingIndexPreservesFiles(t *testing.T) {
 	for _, editorIndex := range []bool{false, true} {
 		t.Run(fmt.Sprint(editorIndex), func(t *testing.T) {
 			env := testkit.NewEnv(t)
+			env.SetAuthUser("admin")
 			full := env.CreateDummyMP3("song.mp3", "Original", "Artist", "Album")
 			before, err := os.ReadFile(full)
 			if err != nil {
@@ -224,6 +226,7 @@ func TestTagEditorMissingIndexPreservesFiles(t *testing.T) {
 			}
 			svc := tageditor.NewService(cfg)
 			r := chi.NewRouter()
+			r.Use(auth.DatabaseMiddleware(env.SecretKey, env.Accounts))
 			tageditor.NewModule(svc).RegisterRoutes(r)
 			env.Mount(r)
 			if !editorIndex {

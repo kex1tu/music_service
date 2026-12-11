@@ -649,6 +649,11 @@ func TestAdversarial_GoldenSnapshots(t *testing.T) {
 
 	// 5. Golden snapshot для удаления задачи
 	t.Run("Snapshot_DeleteResponse", func(t *testing.T) {
+		job := &downloader.Job{ID: "job-golden-test-delete", OwnerUserID: env.AdminUserID, Status: downloader.StatusReady, Source: "deezer", URL: "https://www.deezer.com/album/1"}
+		if err := downloader.NewRepository(env.DB.Conn()).CreateJob(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+		mod.Service().AddJob(job)
 		req := env.NewRequest(http.MethodDelete, "/downloads/job-golden-test-delete", nil)
 		resp := env.Do(req)
 		if resp.StatusCode != http.StatusOK {

@@ -6,3 +6,5 @@ properties:
   message:
     type: string
     example: Авторизация успешна
+  user:
+    $ref: AccountUser.yaml

@@ -60,7 +60,7 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 	mod := tageditor.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	// Public callback
 	r.Get("/api/auth/musicbrainz/callback", mod.MusicBrainzCallback)
@@ -493,6 +493,9 @@ func TestTagEditor_CoverArt_Extraction(t *testing.T) {
 	if resp.Header.Get("Content-Type") != "image/jpeg" {
 		t.Errorf("expected Content-Type image/jpeg, got %q", resp.Header.Get("Content-Type"))
 	}
+	if got := resp.Header.Get("Cache-Control"); got != "private, no-store" {
+		t.Errorf("expected private no-store cover response, got %q", got)
+	}
 	body := env.ReadBody(resp)
 	if !bytes.Equal(body, dummyCoverBytes) {
 		t.Errorf("extracted cover data does not match embedded APIC")
@@ -762,6 +765,7 @@ func TestTagEditorBatchReportsIndexFailureAndReconcilesFinalPath(t *testing.T) {
 
 func checkBatchIndexRecovery(t *testing.T, trigger string) {
 	env := testkit.NewEnv(t)
+	env.SetAuthUser("admin")
 	ctx := context.Background()
 	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil, env.TmpSandbox)
 	org := organizer.NewService(env.MusicSandbox, env.TmpSandbox)
@@ -774,6 +778,7 @@ func checkBatchIndexRecovery(t *testing.T, trigger string) {
 		TrackIndex:   index,
 	})
 	router := chi.NewRouter()
+	router.Use(auth.DatabaseMiddleware(env.SecretKey, env.Accounts))
 	tageditor.NewModule(svc).RegisterRoutes(router)
 	env.Mount(router)
 

@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"music-manager/internal/core/auth"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -122,7 +123,9 @@ exec "$MUSIC_MANAGER_TEST_FFPROBE" "$@"
 			queue := NewService(ServiceConfig{})
 			queue.AddJob(loaded)
 			response := httptest.NewRecorder()
-			NewModule(queue).ListJobs(response, httptest.NewRequest(http.MethodGet, "/downloads", nil))
+			request := httptest.NewRequest(http.MethodGet, "/downloads", nil)
+			request = request.WithContext(auth.WithPrincipal(request.Context(), &auth.Principal{ID: env.AdminUserID, Email: "admin@example.test", Role: "admin"}))
+			NewModule(queue).ListJobs(response, request)
 			var jobs []struct {
 				Tracks []struct {
 					ConvertedPath *string         `json:"converted_path"`

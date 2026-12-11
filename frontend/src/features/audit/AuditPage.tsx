@@ -5,6 +5,7 @@ import { auditApi, auditError, type AuditSummary } from '../../shared/api'
 import { AuditCategory } from './AuditCategory'
 import { CensorshipPanel } from './CensorshipPanel'
 import { useAuditWrite } from './useAuditWrite'
+import { useSessionQuery } from '../auth'
 
 const metrics: {
   key: keyof AuditSummary
@@ -67,6 +68,8 @@ const categories = [
 ]
 
 export function AuditPage() {
+  const sessionQuery = useSessionQuery()
+  const isAdmin = Boolean(sessionQuery.data?.ok && sessionQuery.data.data.role === 'admin')
   const { category = '' } = useParams()
   const navigate = useNavigate()
   const [message, setMessage] = useState('')
@@ -122,16 +125,16 @@ export function AuditPage() {
             индекс.
           </p>
         </div>
-        <button
+        {isAdmin && <button
           type="button"
           aria-busy={refreshing}
           onClick={() => void refresh()}
           disabled={refreshing || write.busy}
         >
           {refreshing ? 'Сканирование…' : 'Обновить индекс'}
-        </button>
+        </button>}
       </header>
-      {refreshing && <p role="status">Сканирование медиатеки… <progress aria-label="Сканирование" /></p>}
+      {isAdmin && refreshing && <p role="status">Сканирование медиатеки… <progress aria-label="Сканирование" /></p>}
       {message && (
         <p className="audit-message" role="status">
           {message}
@@ -198,9 +201,8 @@ export function AuditPage() {
           <div className="audit-intro">
             <h2>Выберите проблему</h2>
             <p>
-              Откройте счётчик или категорию, чтобы увидеть записи и доступные
-              действия. Перед удалением или массовой записью потребуется
-              подтверждение.
+              Откройте счётчик или категорию, чтобы увидеть состояние медиатеки.
+              Изменение файлов и массовые операции доступны администратору.
             </p>
           </div>
           <form
@@ -256,8 +258,10 @@ export function AuditPage() {
           )}
         </>
       ) : null}
-      <AuditCategory category={category} />
-      <CensorshipPanel visible={category === 'censorship'} />
+      {isAdmin ? <>
+        <AuditCategory category={category} />
+        <CensorshipPanel visible={category === 'censorship'} />
+      </> : category !== '' ? <p className="audit-state">Детальные операции аудита доступны только администратору. Сводка остаётся доступной для просмотра.</p> : null}
     </section>
   )
 }

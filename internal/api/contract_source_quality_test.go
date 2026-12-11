@@ -341,7 +341,8 @@ func TestContract_SourceAudio_QueueEndpointsAndLegacyJobs(t *testing.T) {
 
 	restartedRouter := NewRouter(RouterParams{
 		Config:           env.cfg,
-		AuthHandler:      handlers.NewAuthHandler(env.cfg),
+		AuthHandler:      handlers.NewAuthHandler(env.cfg, env.accounts),
+		Users:            env.accounts,
 		DownloaderModule: featureDownloader.NewModule(restartedSvc, env.deezerClient),
 	})
 	restartedSrv := httptest.NewServer(restartedRouter)

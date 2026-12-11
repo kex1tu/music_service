@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/mediaexec"
 	"music-manager/internal/db"
@@ -47,7 +48,24 @@ func (m *Module) SwitchTrackVersion(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, 400, "invalid version_policy")
 		return
 	}
-	result, err := m.service.switchJobTrackSource(r.Context(), strings.TrimSpace(req.JobID), trackID, req.TargetURL, req.VersionPolicy)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	jobID := strings.TrimSpace(req.JobID)
+	if principal.Role != "admin" {
+		if jobID == "" {
+			httputil.RespondError(w, http.StatusForbidden, "job_id is required for a user-owned staging track")
+			return
+		}
+		job, exists := m.service.GetJob(jobID)
+		if !exists || job.Snapshot().OwnerUserID != principal.ID {
+			httputil.RespondError(w, http.StatusNotFound, "job not found")
+			return
+		}
+	}
+	result, err := m.service.switchJobTrackSource(r.Context(), jobID, trackID, req.TargetURL, req.VersionPolicy)
 	if err != nil {
 		respondQueueChangeError(w, err)
 		return
@@ -239,14 +257,18 @@ func (m *Module) BindBackfillSource(w http.ResponseWriter, r *http.Request) {
 	if req.Path != "" && position.TrackNumber > 0 {
 		backfill = []db.BackfillSelection{{TrackPosition: position, DeezerID: req.DeezerID}}
 	}
-	selection, err := m.service.SwitchReleaseSource(r.Context(), SwitchReleaseSourceRequest{
+	ownerID := ""
+	if principal, ok := auth.PrincipalFromContext(r.Context()); ok {
+		ownerID = principal.ID
+	}
+	selection, err := m.service.SwitchReleaseSourceForOwner(r.Context(), SwitchReleaseSourceRequest{
 		SourceURL: req.TargetURL, TargetPath: req.Path, VersionPolicy: req.VersionPolicy, Backfill: backfill,
 		TrackMapping: map[int]string{0: req.TargetURL},
 		TargetTracks: []resolver.ResolvedTrack{{
 			Title: title, Artist: req.ArtistName, Album: req.AlbumTitle,
 			TrackNumber: position.TrackNumber, DiscNumber: position.DiscNumber, Duration: req.Duration, ISRC: req.ISRC,
 		}},
-	})
+	}, ownerID)
 	if err != nil {
 		if errors.Is(err, errQueueStorage) {
 			respondQueueChangeError(w, err)

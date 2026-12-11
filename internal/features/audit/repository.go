@@ -199,7 +199,7 @@ func (r *Repository) GetTracksForDuplicatesScan(ctx context.Context) ([]TrackCan
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksForDuplicatesScan: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -208,10 +208,13 @@ func (r *Repository) GetTracksForDuplicatesScan(ctx context.Context) ([]TrackCan
 		var tr TrackCandidateDTO
 		var dur float64
 		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetTracksForDuplicatesScan: scan: %w", err)
 		}
 		tr.Duration = int(dur)
 		list = append(list, tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksForDuplicatesScan: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -296,16 +299,22 @@ func (r *Repository) GetPresentTrackNumbers(ctx context.Context, albumID int64) 
 	query := "SELECT track_number FROM tracks WHERE album_id = ? ORDER BY track_number ASC;"
 	rows, err := r.db.QueryContext(ctx, query, albumID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetPresentTrackNumbers: query: %w", err)
 	}
 	defer rows.Close()
 
 	var nums []int
 	for rows.Next() {
-		var n int
-		if err := rows.Scan(&n); err == nil {
-			nums = append(nums, n)
+		var n sql.NullInt64
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("GetPresentTrackNumbers: scan: %w", err)
 		}
+		if n.Valid {
+			nums = append(nums, int(n.Int64))
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetPresentTrackNumbers: iterate: %w", err)
 	}
 	return nums, nil
 }
@@ -360,7 +369,7 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 	query := `SELECT file_path, suggested_path, path_violation_reason FROM tracks WHERE is_path_valid = 0;`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetInvalidPaths: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -369,7 +378,7 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 		var rec InvalidPathRecord
 		var sug, reas sql.NullString
 		if err := rows.Scan(&rec.FilePath, &sug, &reas); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetInvalidPaths: scan: %w", err)
 		}
 		if sug.Valid {
 			rec.SuggestedPath = sug.String
@@ -378,6 +387,9 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 			rec.PathViolationReason = reas.String
 		}
 		list = append(list, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetInvalidPaths: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -410,17 +422,21 @@ func (r *Repository) GetTracksMissingLyrics(ctx context.Context, limit int) ([]M
 	`
 	rows, err := r.db.QueryContext(ctx, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksMissingLyrics: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []MissingLyricsItem
 	for rows.Next() {
 		var it MissingLyricsItem
-		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.Album); err == nil {
-			it.Directory = filepath.Dir(it.Path)
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.Album); err != nil {
+			return nil, fmt.Errorf("GetTracksMissingLyrics: scan: %w", err)
 		}
+		it.Directory = filepath.Dir(it.Path)
+		list = append(list, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksMissingLyrics: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -436,7 +452,7 @@ func (r *Repository) GetTracksForLyricsFetch(ctx context.Context) ([]TrackCandid
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksForLyricsFetch: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -444,10 +460,14 @@ func (r *Repository) GetTracksForLyricsFetch(ctx context.Context) ([]TrackCandid
 	for rows.Next() {
 		var tr TrackCandidateDTO
 		var dur float64
-		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err == nil {
-			tr.Duration = int(dur)
-			list = append(list, tr)
+		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err != nil {
+			return nil, fmt.Errorf("GetTracksForLyricsFetch: scan: %w", err)
 		}
+		tr.Duration = int(dur)
+		list = append(list, tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksForLyricsFetch: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -477,20 +497,24 @@ func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]M
 	`
 	rows, err := r.db.QueryContext(ctx, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetAlbumsMissingCovers: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []MissingCoverItem
 	for rows.Next() {
 		var it MissingCoverItem
-		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.TrackCount); err == nil {
-			it.Album = it.Title
-			it.IsAlbumDir = true
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.TrackCount); err != nil {
+			return nil, fmt.Errorf("GetAlbumsMissingCovers: scan: %w", err)
 		}
+		it.Album = it.Title
+		it.IsAlbumDir = true
+		list = append(list, it)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetAlbumsMissingCovers: iterate: %w", err)
+	}
+	return list, nil
 }
 
 func (r *Repository) UpdateAlbumCover(ctx context.Context, folderPath, coverPath, mime string) error {
@@ -529,16 +553,20 @@ func (r *Repository) GetNonEnGenreTracks(ctx context.Context) ([]NonEnGenreItem,
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetNonEnGenreTracks: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []NonEnGenreItem
 	for rows.Next() {
 		var it NonEnGenreItem
-		if err := rows.Scan(&it.Path, &it.CurrentGenre, &it.CanonicalGenre); err == nil {
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.CurrentGenre, &it.CanonicalGenre); err != nil {
+			return nil, fmt.Errorf("GetNonEnGenreTracks: scan: %w", err)
 		}
+		list = append(list, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetNonEnGenreTracks: iterate: %w", err)
 	}
 	return list, nil
 }

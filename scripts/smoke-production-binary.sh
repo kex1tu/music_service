@@ -91,6 +91,19 @@ wait_for_health() {
   return 1
 }
 
+(
+  cd "$TMP_ROOT"
+  export HOST="127.0.0.1"
+  export PORT
+  export MUSIC_DIR="$TMP_ROOT/music"
+  export TMP_DIR="$TMP_ROOT/tmp"
+  export DATABASE_PATH="$TMP_ROOT/data/library.db"
+  export SECRET_KEY="kex16-production-binary-smoke-secret"
+  export ADMIN_PASSWORD_HASH
+  export SESSION_COOKIE_SECURE="false"
+  "$BIN_PATH" bootstrap-admin --email admin@example.test
+)
+
 start_server
 wait_for_health
 
@@ -135,7 +148,7 @@ fi
 
 curl --silent --show-error --fail -c "$TMP_ROOT/cookies.txt" \
   -H 'Content-Type: application/json' \
-  -d "{\"login\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+  -d "{\"email\":\"admin@example.test\",\"password\":\"$ADMIN_PASSWORD\"}" \
   "$BASE_URL/api/auth/login" >"$TMP_ROOT/login.json"
 grep -q '"success":true' "$TMP_ROOT/login.json"
 curl --silent --show-error --fail -b "$TMP_ROOT/cookies.txt" "$BASE_URL/api/auth/me" | grep -q '"authenticated":true'

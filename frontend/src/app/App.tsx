@@ -39,7 +39,7 @@ function Shell() {
     return registerUnauthorizedHandler(() => {
       const clearedSession: ApiResult<AuthSession> = {
         ok: true,
-        data: { authenticated: false, login: '' },
+        data: { authenticated: false, login: '', email: '', role: '' },
       }
       queryClient.setQueryData(AUTH_QUERY_KEY, clearedSession)
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })

@@ -10,6 +10,7 @@ import (
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
+	"music-manager/internal/db"
 )
 
 // DeleteFile удаляет только файл, очищая сопутствующие файлы и записи SQLite.
@@ -242,8 +243,8 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 		switch {
 		case ext == ".mp3":
 			deletedTracks, err = s.repo.DeleteTrackByPath(ctx, relPath)
-		case ext == ".jpg" || ext == ".png":
-			err = s.repo.UpdateAlbumCoverStatus(ctx, filepath.Dir(relPath), false)
+		case ext == ".jpg" || ext == ".jpeg" || ext == ".png":
+			err = s.refreshAlbumCoverStatus(ctx, relPath)
 		}
 	}
 	if err != nil {
@@ -255,6 +256,78 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 	response.Message = "Файл успешно удален"
 	response.DeletedPaths = []string{relPath}
 	return response, nil
+}
+
+// refreshAlbumCoverStatus reconciles the album's surviving sidecar with
+// embedded covers after a successful filesystem deletion.
+func (s *Service) refreshAlbumCoverStatus(ctx context.Context, deletedRelPath string) error {
+	if s.repo == nil {
+		return nil
+	}
+	if s.musicSandbox == nil {
+		return ErrSandboxViolation
+	}
+
+	unlock := safefs.LockMediaMutation()
+	defer unlock()
+
+	folderPath := db.AlbumRoot(filepath.ToSlash(filepath.Dir(deletedRelPath)))
+	root := filepath.ToSlash(filepath.Clean(folderPath))
+	saved, err := s.repo.GetAlbumCoverPath(ctx, folderPath)
+	if err != nil {
+		return fmt.Errorf("read album cover path: %w", err)
+	}
+
+	candidates := []string{saved}
+	for _, name := range []string{"cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.png"} {
+		candidates = append(candidates, filepath.ToSlash(filepath.Join(folderPath, name)))
+	}
+	seen := make(map[string]struct{}, len(candidates))
+	coverPath := ""
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(candidate)))
+		if clean == "." || filepath.ToSlash(filepath.Dir(filepath.FromSlash(clean))) != root {
+			continue
+		}
+		if _, ok := seen[clean]; ok {
+			continue
+		}
+		seen[clean] = struct{}{}
+
+		fullPath, err := s.musicSandbox.Resolve(filepath.FromSlash(clean), false, sandbox.LiteralPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("resolve album cover %q: %w", clean, err)
+		}
+		info, err := safefs.Stat(fullPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("stat album cover %q: %w", clean, err)
+		}
+		if info.Mode().IsRegular() {
+			coverPath = clean
+			break
+		}
+	}
+
+	coverMime := ""
+	if coverPath != "" {
+		coverMime = "image/jpeg"
+		if strings.EqualFold(filepath.Ext(coverPath), ".png") {
+			coverMime = "image/png"
+		}
+	}
+	if err := s.repo.UpdateAlbumCoverStatus(ctx, folderPath, coverPath, coverMime); err != nil {
+		return fmt.Errorf("refresh album cover status: %w", err)
+	}
+	return nil
 }
 
 // DeleteBatch выполняет пакетное удаление файлов.

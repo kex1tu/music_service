@@ -1,6 +1,8 @@
 package organizer
 
 import (
+	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -672,5 +674,130 @@ func TestMoveAlbumIntoLiteralEditionAndTrackPaths(t *testing.T) {
 		if _, err := os.Stat(full); err != nil {
 			t.Fatalf("missing literal destination %s: %v", rel, err)
 		}
+	}
+}
+
+func TestMoveAlbumNoMergePreservesPublishedTrackAndArtwork(t *testing.T) {
+	root := t.TempDir()
+	musicDir := filepath.Join(root, "music")
+	tmpDir := filepath.Join(root, "tmp")
+	if err := os.MkdirAll(musicDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	musicSandbox, err := sandbox.NewPathSandbox(musicDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpSandbox, err := sandbox.NewPathSandbox(tmpDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	albumDir := filepath.Join(musicDir, "Album - Artist")
+	if err := os.MkdirAll(albumDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	existingTrack := filepath.Join(albumDir, "01. Song.mp3")
+	existingTags := id3.TrackTags{
+		Path: "Album - Artist/01. Song.mp3", Title: "Original",
+		Artist: "Artist", Album: "Album", AlbumArtist: "Artist", TrackNumber: 1,
+	}
+	if err := os.WriteFile(existingTrack, []byte("audio-data"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := id3.WriteTags(existingTrack, existingTags, nil); err != nil {
+		t.Fatal(err)
+	}
+	publishedBytes, err := os.ReadFile(existingTrack)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	existingCover := filepath.Join(albumDir, "cover.jpg")
+	if err := os.WriteFile(existingCover, []byte("published-cover"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	existingSidecar := filepath.Join(albumDir, "01. Song.jpg")
+	if err := os.WriteFile(existingSidecar, []byte("published-sidecar"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	stagingDir := filepath.Join(tmpDir, "job-user", "converted")
+	if err := os.MkdirAll(stagingDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	stagedTrack := filepath.Join(stagingDir, "1.mp3")
+	if err := os.WriteFile(stagedTrack, publishedBytes, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stagingDir, "1.jpg"), []byte("staged-sidecar"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewService(musicSandbox, tmpSandbox)
+	result, err := service.MoveAlbumNoMergeContext(
+		context.Background(),
+		"tmp_downloads/job-user/converted",
+		"Album",
+		"Artist",
+		[]id3.TrackTags{{
+			Path: "tmp_downloads/job-user/converted/1.mp3",
+			Title: "Song", Artist: "Artist", Album: "Album", AlbumArtist: "Artist",
+			TrackNumber: 1,
+		}},
+		base64.StdEncoding.EncodeToString([]byte("new-cover")),
+	)
+	if err != nil {
+		t.Fatalf("MoveAlbumNoMergeContext failed: %v", err)
+	}
+	if len(result.TrackResults) != 1 || result.TrackResults[0].Status != "moved" {
+		t.Fatalf("expected one moved track, got %+v", result.TrackResults)
+	}
+	if result.TrackResults[0].DestinationPath == "Album - Artist/01. Song.mp3" {
+		t.Fatalf("user import merged into the existing published track: %+v", result.TrackResults[0])
+	}
+	newTrack := filepath.Join(musicDir, filepath.FromSlash(result.TrackResults[0].DestinationPath))
+	if _, err := os.Stat(newTrack); err != nil {
+		t.Fatalf("expected a separate imported track at %s: %v", newTrack, err)
+	}
+
+	afterBytes, err := os.ReadFile(existingTrack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterBytes) != string(publishedBytes) {
+		t.Fatal("existing published audio file was modified")
+	}
+	afterTags, err := id3.ReadTags(existingTrack, "Album - Artist/01. Song.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterTags.Title != "Original" {
+		t.Fatalf("published ID3 title changed: got %q", afterTags.Title)
+	}
+	coverBytes, err := os.ReadFile(existingCover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(coverBytes) != "published-cover" {
+		t.Fatal("existing album cover was overwritten")
+	}
+	sidecarBytes, err := os.ReadFile(existingSidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(sidecarBytes) != "published-sidecar" {
+		t.Fatal("existing track sidecar was overwritten")
+	}
+	newSidecar := strings.TrimSuffix(newTrack, filepath.Ext(newTrack)) + ".jpg"
+	newSidecarBytes, err := os.ReadFile(newSidecar)
+	if err != nil {
+		t.Fatalf("expected staged sidecar to move alongside the new track: %v", err)
+	}
+	if string(newSidecarBytes) != "staged-sidecar" {
+		t.Fatalf("unexpected staged sidecar content: %q", newSidecarBytes)
 	}
 }

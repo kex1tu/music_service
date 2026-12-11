@@ -63,7 +63,7 @@ func TestRouter_AuthFlow(t *testing.T) {
 
 	// 2. Login
 	loginBody, _ := json.Marshal(map[string]string{
-		"login":    "admin",
+		"email":    "admin@example.test",
 		"password": "admin_pass",
 	})
 	reqLogin := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(loginBody))
@@ -93,7 +93,7 @@ func TestRouter_AuthFlow(t *testing.T) {
 
 func getAuthCookie(t *testing.T, router http.Handler) *http.Cookie {
 	loginBody, _ := json.Marshal(map[string]string{
-		"login":    "admin",
+		"email":    "admin@example.test",
 		"password": "admin_pass",
 	})
 	reqLogin := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(loginBody))
@@ -234,8 +234,8 @@ func TestRouter_RetryDownloadEndpoint(t *testing.T) {
 	reqNonExistent.AddCookie(authCookie)
 	recNonExistent := httptest.NewRecorder()
 	router.ServeHTTP(recNonExistent, reqNonExistent)
-	if recNonExistent.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 Bad Request for non-existent job, got %d", recNonExistent.Code)
+	if recNonExistent.Code != http.StatusNotFound {
+		t.Errorf("expected 404 for a job that is not visible to this account, got %d", recNonExistent.Code)
 	}
 }
 

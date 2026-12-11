@@ -7,7 +7,7 @@ const item = (id: string) => ({
 })
 
 test('searches, loads pages, opens details, keeps results on return, and queues once', async ({ page }) => {
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   let searchCalls = 0
   let queued = false
   await page.route((url) => url.pathname === '/downloads/soundcloud/search', (route) => {
@@ -97,7 +97,7 @@ test('asks for login instead of leaving SoundCloud search loading', async ({ pag
 })
 
 test('opens an existing queued result while SoundCloud preflight is unavailable', async ({ page }) => {
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [{
     id: 'existing', url: permalink, status: 'READY', source: 'soundcloud', progress: 100,
     current_step: 'Готово', total_tracks: 1, completed_tracks: 1, is_backfill: false,
@@ -110,7 +110,7 @@ test('opens an existing queued result while SoundCloud preflight is unavailable'
 })
 
 test('refreshes an expired preflight before retrying the selected download', async ({ page }) => {
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.route((url) => url.pathname === '/downloads', (route) => {
     if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: [] })

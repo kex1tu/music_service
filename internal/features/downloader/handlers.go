@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/services/downloadstaging"
 	"music-manager/internal/services/resolver"
@@ -40,17 +41,26 @@ func (m *Module) CreateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
 	var job *Job
 	var err error
 	if req.RadarReleaseID != nil {
+		if principal.Role != "admin" {
+			httputil.RespondError(w, http.StatusForbidden, "administrator role required")
+			return
+		}
 		if *req.RadarReleaseID < 1 || req.PreflightID != "" || len(req.SelectedTrackIndices) != 0 || req.SkipExisting {
 			httputil.RespondError(w, http.StatusBadRequest, "Некорректные параметры загрузки релиза Радара")
 			return
 		}
 		if req.RadarRetryJobID != "" {
-			job, err = m.service.RetryRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL, req.RadarRetryJobID)
+			job, err = m.service.RetryRadarReleaseJobForOwner(r.Context(), *req.RadarReleaseID, req.URL, req.RadarRetryJobID, principal.ID)
 		} else {
-			job, err = m.service.CreateRadarReleaseJob(r.Context(), *req.RadarReleaseID, req.URL)
+			job, err = m.service.CreateRadarReleaseJobForOwner(r.Context(), *req.RadarReleaseID, req.URL, principal.ID)
 		}
 	} else {
 		if req.RadarRetryJobID != "" {
@@ -58,6 +68,7 @@ func (m *Module) CreateJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job, err = m.service.CreateJobWithOptions(r.Context(), req.URL, req.Source, JobOptions{
+			OwnerUserID:          principal.ID,
 			PreflightID:          req.PreflightID,
 			SelectedTrackIndices: req.SelectedTrackIndices,
 			SkipExisting:         req.SkipExisting,
@@ -85,7 +96,12 @@ func (m *Module) CreateBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jobs, queued, err := m.service.CreateBatchJobsWithCount(r.Context(), req.URLs, req.Source)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	jobs, queued, err := m.service.CreateBatchJobsWithCountForOwner(r.Context(), req.URLs, req.Source, principal.ID)
 	if err != nil {
 		respondQueueChangeError(w, err)
 		return
@@ -116,7 +132,15 @@ func (m *Module) ListJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
 	jobs := m.service.GetSortedJobSnapshots()
+	if principal.Role != "admin" {
+		jobs = m.service.GetSortedJobSnapshotsForOwner(principal.ID)
+	}
 	httputil.RespondJSON(w, http.StatusOK, jobs)
 }
 
@@ -130,7 +154,7 @@ func (m *Module) ListDownloads(w http.ResponseWriter, r *http.Request) {
 func (m *Module) GetJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	job, ok := m.service.GetJob(id)
-	if !ok {
+	if !ok || !m.canAccessJob(r, job) {
 		httputil.RespondError(w, http.StatusNotFound, "job not found")
 		return
 	}
@@ -148,7 +172,7 @@ func (m *Module) GetDownload(w http.ResponseWriter, r *http.Request) {
 func (m *Module) GetJobTracks(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	job, ok := m.service.GetJob(id)
-	if !ok {
+	if !ok || !m.canAccessJob(r, job) {
 		httputil.RespondError(w, http.StatusNotFound, "job not found")
 		return
 	}
@@ -230,6 +254,11 @@ func (m *Module) GetDownloadTracks(w http.ResponseWriter, r *http.Request) {
 // DELETE /downloads/{id}
 func (m *Module) DeleteJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	job, ok := m.service.GetJob(id)
+	if !ok || !m.canAccessJob(r, job) {
+		httputil.RespondError(w, http.StatusNotFound, "job not found")
+		return
+	}
 	if r.URL.Query().Get("imported") == "true" {
 		finished, err := m.service.FinishImport(r.Context(), id)
 		if err != nil {
@@ -257,6 +286,11 @@ func (m *Module) DeleteDownload(w http.ResponseWriter, r *http.Request) {
 // POST /downloads/{id}/retry
 func (m *Module) RetryJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	existing, ok := m.service.GetJob(id)
+	if !ok || !m.canAccessJob(r, existing) {
+		httputil.RespondError(w, http.StatusNotFound, "job not found")
+		return
+	}
 	job, err := m.service.RetryJob(r.Context(), id)
 	if err != nil {
 		respondQueueChangeError(w, err)
@@ -274,8 +308,16 @@ func (m *Module) RetryDownload(w http.ResponseWriter, r *http.Request) {
 // GetQueueSummary возвращает метрики и агрегированный статус очереди.
 // GET /downloads/queue/summary
 func (m *Module) GetQueueSummary(w http.ResponseWriter, r *http.Request) {
-	summary := m.service.GetSummary()
-	httputil.RespondJSON(w, http.StatusOK, summary)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if principal.Role == "admin" {
+		httputil.RespondJSON(w, http.StatusOK, m.service.GetSummary())
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, m.service.GetSummaryForOwner(principal.ID))
 }
 
 // ClearQueue очищает завершенные и упавшие задачи из очереди.
@@ -319,6 +361,14 @@ func (m *Module) RetryAllFailed(w http.ResponseWriter, r *http.Request) {
 		RetriedCount: len(jobIDs),
 		JobIDs:       jobIDs,
 	})
+}
+
+func (m *Module) canAccessJob(r *http.Request, job *Job) bool {
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok || job == nil {
+		return false
+	}
+	return principal.Role == "admin" || job.Snapshot().OwnerUserID == principal.ID
 }
 
 func respondQueueChangeError(w http.ResponseWriter, err error) {

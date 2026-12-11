@@ -17,7 +17,7 @@ async function mockRadar(page: Page) {
   const state = { releases: [release(1), release(2), release(3), release(4, 'ignored')], alias: '', customDeezer: '', customMB: '', customYandex: '', downloads: 0,
     failDownloadTransaction: false, failDownloadResponse: false, receipts: new Map<number, string>(), failScanResponse: false, scanRunning: false, progressCalls: 0, progressFailure: false, cancelCalls: 0, artistScans: 0,
     savedArtistId: 0, detailCalls: [] as number[], queued: [] as { id: string; url: string; status: string; is_backfill: boolean }[] }
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.route('**/downloads', (route) => {
     if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: state.queued })

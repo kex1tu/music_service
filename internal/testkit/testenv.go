@@ -13,15 +13,30 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
+	"music-manager/internal/features/accounts"
 	"music-manager/internal/db"
 	"music-manager/internal/id3"
 )
 
 var (
 	defaultTransportMu sync.Mutex
+	testAdminHashOnce  sync.Once
+	testAdminHash      string
+	testAdminHashErr   error
 )
+
+func sharedTestAdminHash() (string, error) {
+	testAdminHashOnce.Do(func() {
+		var hash []byte
+		hash, testAdminHashErr = bcrypt.GenerateFromPassword([]byte("testkit-admin-password"), bcrypt.MinCost)
+		testAdminHash = string(hash)
+	})
+	return testAdminHash, testAdminHashErr
+}
 
 // TestEnv предоставляет изолированное, легковесное тестовое окружение.
 type TestEnv struct {
@@ -37,6 +52,8 @@ type TestEnv struct {
 	MusicDir     string
 	TmpDir       string
 	SecretKey    string
+	Accounts     *accounts.Repository
+	AdminUserID  string
 
 	authCookie *http.Cookie
 }
@@ -84,6 +101,16 @@ func NewEnv(t *testing.T) *TestEnv {
 		_ = tmpSb.Close()
 	})
 
+	accountRepo := accounts.NewRepository(database.Conn())
+	adminHash, err := sharedTestAdminHash()
+	if err != nil {
+		t.Fatalf("testkit: failed to create shared bootstrap hash: %v", err)
+	}
+	admin, err := accountRepo.BootstrapAdmin(context.Background(), "admin@example.test", adminHash)
+	if err != nil {
+		t.Fatalf("testkit: failed to bootstrap test administrator: %v", err)
+	}
+
 	mockTransport := NewMockTransport(nil)
 
 	// Защищаем подмену DefaultTransport через мьютекс и восстанавливаем через t.Cleanup
@@ -112,6 +139,8 @@ func NewEnv(t *testing.T) *TestEnv {
 		MusicDir:     musicDir,
 		TmpDir:       tmpDir,
 		SecretKey:    secretKey,
+		Accounts:     accountRepo,
+		AdminUserID:  admin.ID,
 	}
 
 	return env
@@ -152,7 +181,29 @@ func (env *TestEnv) SetHandler(h http.Handler) *TestEnv {
 
 // SetAuthUser генерирует авторизационную cookie для сессии пользователя.
 func (env *TestEnv) SetAuthUser(login string) *TestEnv {
-	token := auth.CreateSessionToken(login, env.SecretKey)
+	userID := env.AdminUserID
+	if login != "admin" {
+		email := strings.TrimSpace(login)
+		if !strings.Contains(email, "@") {
+			email += "@example.test"
+		}
+		user, _, err := env.Accounts.FindByEmail(context.Background(), email)
+		if err != nil {
+			env.T.Fatalf("testkit: failed to look up test account %q: %v", email, err)
+		}
+		if user == nil {
+			hash, hashErr := sharedTestAdminHash()
+			if hashErr != nil {
+				env.T.Fatalf("testkit: failed to get test password hash: %v", hashErr)
+			}
+			user, err = env.Accounts.CreateUser(context.Background(), email, hash)
+			if err != nil {
+				env.T.Fatalf("testkit: failed to create test account %q: %v", email, err)
+			}
+		}
+		userID = user.ID
+	}
+	token := auth.CreateSessionToken(userID, env.SecretKey)
 	env.authCookie = &http.Cookie{
 		Name:     auth.CookieName,
 		Value:    token,

@@ -18,7 +18,7 @@ const statuses: Record<RadarRelease['status'], string> = {
 }
 function useSignedIn() {
   const session = useSessionQuery()
-  return { signedIn: Boolean(session.data?.ok && session.data.data.authenticated), pending: session.isPending }
+  return { signedIn: Boolean(session.data?.ok && session.data.data.authenticated), isAdmin: Boolean(session.data?.ok && session.data.data.role === 'admin'), pending: session.isPending }
 }
 export function RadarMonitor() {
   const { pathname } = useLocation()
@@ -66,12 +66,13 @@ function Cover({ release }: { release: RadarRelease }) {
     ? <img className="radar-cover" src={release.cover_url} alt="" loading="lazy" onError={() => setFailedUrl(release.cover_url)} />
     : <span className="radar-cover radar-cover-empty" aria-hidden="true">♫</span>
 }
-function ReleaseActions({ release, writes, allowRestore = false }: { release: RadarRelease; writes: Writes; allowRestore?: boolean }) {
+function ReleaseActions({ release, writes, isAdmin, allowRestore = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; allowRestore?: boolean }) {
   const feedback = useActionFeedback()
   const [retry, setRetry] = useState<{ jobID: string; url: string } | null>(null)
   const retryTrigger = useRef<HTMLButtonElement>(null)
   const [conflict, setConflict] = useState(false)
   const available = ['new', 'missing', 'version_exists'].includes(release.status)
+  if (!isAdmin) return null
   const prepareRetry = () => feedback.run(async () => {
     const current = await unwrap(radarApi.detail(release.id))
     if (current.source_url !== release.source_url || !current.download_receipt_job_id) {
@@ -119,7 +120,7 @@ function ReleaseActions({ release, writes, allowRestore = false }: { release: Ra
     {!retry && feedback.message}
   </div>
 }
-function ReleaseCard({ release, writes, list = false }: { release: RadarRelease; writes: Writes; list?: boolean }) {
+function ReleaseCard({ release, writes, isAdmin, list = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; list?: boolean }) {
   return <article className={'radar-card' + (list ? ' radar-card-list' : '')} data-testid="radar-release">
     <Link className="radar-card-link" to={'/radar/releases/' + release.id}>
       <Cover release={release} />
@@ -127,10 +128,10 @@ function ReleaseCard({ release, writes, list = false }: { release: RadarRelease;
         <p>{release.release_date || release.year || 'Дата неизвестна'} · {release.release_type}</p>
         <span className="radar-status">{statuses[release.status]}</span></div>
     </Link>
-    <ReleaseActions release={release} writes={writes} />
+    <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} />
   </article>
 }
-function Feed({ writes }: { writes: Writes }) {
+function Feed({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
   const [filters, setFilters] = useState<RadarFilters>({ search: '', type: 'all', limit: 24 })
   const [list, setList] = useState(false)
   const client = useQueryClient()
@@ -168,12 +169,12 @@ function Feed({ writes }: { writes: Writes }) {
     {!changed && query.isSuccess && releases.length === 0 && <p>Релизы не найдены.</p>}
     {query.data && <p>Показано {releases.length} из {query.data.pages.at(-1)?.total ?? 0}</p>}
     <div className={list ? 'radar-list' : 'radar-grid'}>
-      {releases.map((release) => <ReleaseCard key={release.id} release={release} writes={writes} list={list} />)}
+      {releases.map((release) => <ReleaseCard key={release.id} release={release} writes={writes} isAdmin={isAdmin} list={list} />)}
     </div>
     {!changed && query.hasNextPage && <Button loading={query.isFetchingNextPage} disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>Показать ещё</Button>}
   </>
 }
-function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writes }) {
+function ArtistLinksForm({ artist, writes, isAdmin }: { artist: RadarArtist; writes: Writes; isAdmin: boolean }) {
   const [links, setLinks] = useState<RadarLinks>({
     alias: artist.custom_search_alias ?? '', deezer_id: artist.custom_deezer_id ?? '',
     musicbrainz_id: artist.musicbrainz_id ?? '', yandex_id: artist.yandex_id ?? '',
@@ -186,6 +187,7 @@ function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writ
       musicbrainz_id: links.musicbrainz_id?.trim(), yandex_id: links.yandex_id?.trim(),
     }), 'Ссылки сохранены')
   }
+  if (!isAdmin) return null
   return <form className="radar-links-form" onSubmit={submit}>
     <h3>Пользовательские ссылки</h3>
     {artist.inherited_deezer_id && <p>Deezer ID медиатеки: {artist.inherited_deezer_id}. Пустое пользовательское поле использует этот ID.</p>}
@@ -195,7 +197,7 @@ function ArtistLinksForm({ artist, writes }: { artist: RadarArtist; writes: Writ
     <Button variant="primary" type="submit" loading={feedback.pending} disabled={writes.busy}>Сохранить ссылки</Button>{feedback.message}
   </form>
 }
-function Discography({ artist, writes, onClose, onCloseAutoFocus }: { artist: RadarArtist; writes: Writes; onClose: () => void; onCloseAutoFocus: (event: Event) => void }) {
+function Discography({ artist, writes, isAdmin, onClose, onCloseAutoFocus }: { artist: RadarArtist; writes: Writes; isAdmin: boolean; onClose: () => void; onCloseAutoFocus: (event: Event) => void }) {
   const query = useQuery({
     queryKey: ['radar', 'data', 'discography', artist.name, artist.artist_id ?? 0],
     queryFn: ({ signal }) => unwrap(radarApi.discography(artist, signal)),
@@ -208,24 +210,24 @@ function Discography({ artist, writes, onClose, onCloseAutoFocus }: { artist: Ra
   return <Modal open onOpenChange={(open) => { if (!open) onClose() }} title={'Дискография: ' + artist.name} size="large" onCloseAutoFocus={onCloseAutoFocus}>
     <div className="radar-modal">
       <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать артиста</Button>
+      {isAdmin && <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать артиста</Button>}
       {feedback.message}
       {query.data && <>
-        <ArtistLinksForm artist={query.data.tracked ?? artist} writes={writes} />
+        {isAdmin && <ArtistLinksForm artist={query.data.tracked ?? artist} writes={writes} isAdmin={isAdmin} />}
         <label className="radar-field">Статус релиза<select className="ui-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="all">Все статусы</option>
           {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         {releases.length === 0 && <p>В дискографии нет релизов по выбранному фильтру.</p>}
         <div className="radar-list">{releases.map((release) => <div key={release.id} className="radar-discography-row">
-          <ReleaseCard release={release} writes={writes} list />
-          {['ignored', 'downloaded'].includes(release.status) && <ReleaseActions release={release} writes={writes} allowRestore />}
+          <ReleaseCard release={release} writes={writes} isAdmin={isAdmin} list />
+          {['ignored', 'downloaded'].includes(release.status) && <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} allowRestore />}
         </div>)}</div>
       </>}
     </div>
   </Modal>
 }
-function Artists({ writes }: { writes: Writes }) {
+function Artists({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<RadarArtist | null>(null)
   const discographyTrigger = useRef<HTMLButtonElement>(null)
@@ -246,12 +248,13 @@ function Artists({ writes }: { writes: Writes }) {
       {artist.custom_search_alias && <p>Псевдоним: {artist.custom_search_alias}</p>}
       <p>{[artist.deezer_id && 'Deezer: ' + artist.deezer_id, artist.musicbrainz_id && 'MusicBrainz: ' + artist.musicbrainz_id, artist.yandex_id && 'Yandex: ' + artist.yandex_id].filter(Boolean).join(' · ')}</p></div>
       <div className="radar-actions"><Button onClick={(event) => { discographyTrigger.current = event.currentTarget; setSelected(artist) }}>Дискография</Button>
-      <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать</Button></div>
+      {isAdmin && <Button loading={feedback.pending} disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running} onClick={() => void feedback.run(() => writes.scan(artist), 'Сканирование артиста завершено')}>Сканировать</Button>}</div>
     </article>)}</div>
-    {selected && <Discography key={selected.id} artist={selected} writes={writes} onClose={() => setSelected(null)} onCloseAutoFocus={(event) => { const trigger = discographyTrigger.current; if (trigger?.isConnected && !trigger.disabled) { event.preventDefault(); trigger.focus() } }} />}
+    {selected && <Discography key={selected.id} artist={selected} writes={writes} isAdmin={isAdmin} onClose={() => setSelected(null)} onCloseAutoFocus={(event) => { const trigger = discographyTrigger.current; if (trigger?.isConnected && !trigger.disabled) { event.preventDefault(); trigger.focus() } }} />}
   </>
 }
 function RadarContent() {
+  const { isAdmin } = useSignedIn()
   const [tab, setTab] = useState<'feed' | 'artists'>('feed')
   const writes = useRadarWrites()
   const progress = useRadarProgress(true)
@@ -261,9 +264,9 @@ function RadarContent() {
     <div className="section-heading"><h1>Радар</h1><p>Новые релизы артистов медиатеки</p></div>
     <div className="radar-toolbar">
       <p>Непрочитанные: <strong>{unread.data?.unread ?? '—'}</strong></p>
-      <Button variant="primary" disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running}
-        onClick={() => void feedback.run(() => writes.scan(), 'Сканирование запущено')}>Сканировать всех</Button>
-      {progress.data?.is_running && <Button disabled={writes.busy} onClick={() => void feedback.run(writes.cancel, 'Запрошена отмена сканирования')}>Отменить сканирование</Button>}
+      {isAdmin && <Button variant="primary" disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running}
+        onClick={() => void feedback.run(() => writes.scan(), 'Сканирование запущено')}>Сканировать всех</Button>}
+      {isAdmin && progress.data?.is_running && <Button disabled={writes.busy} onClick={() => void feedback.run(writes.cancel, 'Запрошена отмена сканирования')}>Отменить сканирование</Button>}
       </div>
     <QueryNotice pending={false} error={unread.error} retry={() => void unread.refetch()} />
     <QueryNotice pending={progress.isPending} error={progress.error} retry={() => void progress.refetch()} />
@@ -274,13 +277,14 @@ function RadarContent() {
     </div>}
     {feedback.message}
     <div className="radar-actions"><Button aria-pressed={tab === 'feed'} onClick={() => setTab('feed')}>Новые релизы</Button><Button aria-pressed={tab === 'artists'} onClick={() => setTab('artists')}>Артисты</Button></div>
-    {tab === 'feed' ? <Feed writes={writes} /> : <Artists writes={writes} />}
+    {tab === 'feed' ? <Feed writes={writes} isAdmin={isAdmin} /> : <Artists writes={writes} isAdmin={isAdmin} />}
   </section>
 }
 export function RadarPage() {
   return <RequireSession title="Радар"><RadarContent /></RequireSession>
 }
 function ReleaseContent() {
+  const { isAdmin } = useSignedIn()
   const id = validReleaseId(useParams().id)
   const writes = useRadarWrites()
   const query = useQuery({
@@ -295,7 +299,7 @@ function ReleaseContent() {
     {id === null ? <p role="alert">Некорректный ID релиза</p> : <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />}
     {release && <>
       <div className="radar-detail"><Cover release={release}/><div><h2>{release.artist_name}</h2><p>{release.release_date || release.year || 'Дата неизвестна'}</p><p>{statuses[release.status]} · {release.track_count} треков по данным каталога</p></div></div>
-      <ReleaseActions release={release} writes={writes} allowRestore />
+      <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} allowRestore />
       <h2>Треклист</h2>
       {release.tracklist_status === 'available' && release.tracks?.length > 0
         ? <ol className="radar-tracklist">{release.tracks.map((track) => <li key={track.disc_number + ':' + track.track_number}>

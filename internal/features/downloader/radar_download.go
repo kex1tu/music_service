@@ -39,16 +39,28 @@ func sameRadarSource(left, right string) bool {
 // CreateRadarReleaseJob uses the durable release ID as its idempotency key.
 // Queue creation, receipt and radar status are committed together.
 func (s *Service) CreateRadarReleaseJob(ctx context.Context, releaseID int64, sourceURL string) (*Job, error) {
-	return s.createRadarReleaseJob(ctx, releaseID, sourceURL, "")
+	return s.CreateRadarReleaseJobForOwner(ctx, releaseID, sourceURL, "")
+}
+
+// CreateRadarReleaseJobForOwner assigns request-created Radar jobs to the
+// authenticated account. The owner is never accepted from the request body.
+func (s *Service) CreateRadarReleaseJobForOwner(ctx context.Context, releaseID int64, sourceURL, ownerID string) (*Job, error) {
+	return s.createRadarReleaseJob(ctx, releaseID, sourceURL, "", ownerID)
 }
 
 // RetryRadarReleaseJob authorizes replacement of exactly the observed receipt.
 // The previous receipt ID is a compare-and-swap token, not a new random key.
 func (s *Service) RetryRadarReleaseJob(ctx context.Context, releaseID int64, sourceURL, previousJobID string) (*Job, error) {
+	return s.RetryRadarReleaseJobForOwner(ctx, releaseID, sourceURL, previousJobID, "")
+}
+
+// RetryRadarReleaseJobForOwner keeps ownership tied to the authenticated
+// administrator when a confirmed Radar retry creates a replacement job.
+func (s *Service) RetryRadarReleaseJobForOwner(ctx context.Context, releaseID int64, sourceURL, previousJobID, ownerID string) (*Job, error) {
 	if previousJobID == "" {
 		return nil, errRadarDownloadConflict
 	}
-	return s.createRadarReleaseJob(ctx, releaseID, sourceURL, previousJobID)
+	return s.createRadarReleaseJob(ctx, releaseID, sourceURL, previousJobID, ownerID)
 }
 
 func activeFullRadarJob(job *Job) bool {
@@ -60,11 +72,11 @@ func matchingRadarSource(job, candidate *Job) bool {
 		(job.Source == candidate.Source || job.Source == "auto" || candidate.Source == "auto")
 }
 
-func (s *Service) createRadarReleaseJob(ctx context.Context, releaseID int64, sourceURL, previousJobID string) (*Job, error) {
+func (s *Service) createRadarReleaseJob(ctx context.Context, releaseID int64, sourceURL, previousJobID, ownerID string) (*Job, error) {
 	if releaseID < 1 {
 		return nil, errors.New("Некорректный ID релиза")
 	}
-	candidate, err := s.newQueuedJob(sourceURL, "auto", JobOptions{})
+	candidate, err := s.newQueuedJob(sourceURL, "auto", JobOptions{OwnerUserID: ownerID})
 	if err != nil {
 		return nil, err
 	}
