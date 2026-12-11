@@ -117,12 +117,7 @@ func (s *Service) deleteFile(ctx context.Context, relPath string, libraryFiles b
 			if shared { return safefs.Remove(fullPath) }
 			sidecars, err := s.collectTrackSidecars(relPath, stem)
 			if err != nil { return err }
-			if err := safefs.Remove(fullPath); err != nil { return err }
-			var failures []error
-			for _, companion := range sidecars {
-				if err := safefs.Remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) { failures = append(failures, err) }
-			}
-			return errors.Join(failures...)
+			return removeLibraryTrackWithSidecars(fullPath, sidecars, safefs.Remove)
 		}
 		if st.IsDir() { return safefs.RemoveAll(fullPath) }
 		var sidecars []string
@@ -377,4 +372,17 @@ func isImageSidecar(ext string) bool {
 	default:
 		return false
 	}
+}
+
+
+// removeLibraryTrackWithSidecars keeps the indexed MP3 in place if any
+// companion cannot be removed. The caller's index reconciliation then sees
+// the primary file and retains its row, allowing a safe retry.
+func removeLibraryTrackWithSidecars(mp3Path string, sidecars []string, remove func(string) error) error {
+	for _, companion := range sidecars {
+		if err := remove(companion); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove companion %q: %w", companion, err)
+		}
+	}
+	return remove(mp3Path)
 }
