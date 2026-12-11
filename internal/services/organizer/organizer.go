@@ -166,10 +166,16 @@ func (s *Service) MoveAlbum(sourceDir string, fallbackAlbum, fallbackAlbumArtist
 
 // MoveAlbumContext organizes tracks and returns the filesystem and index outcome for each track.
 func (s *Service) MoveAlbumContext(ctx context.Context, sourceDir, fallbackAlbum, fallbackAlbumArtist string, tracks []TrackTags, coverBase64 string) (*OrganizerResult, error) {
-	return s.moveAlbum(ctx, sourceDir, fallbackAlbum, fallbackAlbumArtist, tracks, coverBase64, nil)
+	return s.moveAlbum(ctx, sourceDir, fallbackAlbum, fallbackAlbumArtist, tracks, coverBase64, nil, true)
 }
 
-func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallbackAlbumArtist string, tracks []TrackTags, coverBase64 string, backfill *backfillDestination) (*OrganizerResult, error) {
+// MoveAlbumNoMergeContext is the safe import path for regular users: an existing
+// published track is never deduplicated or retagged, and an existing album cover is preserved.
+func (s *Service) MoveAlbumNoMergeContext(ctx context.Context, sourceDir, fallbackAlbum, fallbackAlbumArtist string, tracks []TrackTags, coverBase64 string) (*OrganizerResult, error) {
+	return s.moveAlbum(ctx, sourceDir, fallbackAlbum, fallbackAlbumArtist, tracks, coverBase64, nil, false)
+}
+
+func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallbackAlbumArtist string, tracks []TrackTags, coverBase64 string, backfill *backfillDestination, deduplicate bool) (*OrganizerResult, error) {
 	if len(tracks) == 1 {
 		if strings.TrimSpace(fallbackAlbumArtist) == "" && strings.TrimSpace(tracks[0].Artist) != "" {
 			fallbackAlbumArtist = strings.TrimSpace(tracks[0].Artist)
@@ -345,7 +351,11 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 			trCopy.TrackNumber = 1
 		}
 		var tagErr error
-		actualDestFull, err := MoveIndexedTrack(ctx, s.trackIndex, srcFullPath, destFullPath, false, func(actual string) error {
+		moveTrack := MoveIndexedTrack
+		if !deduplicate {
+			moveTrack = MoveIndexedTrackNoMerge
+		}
+		actualDestFull, err := moveTrack(ctx, s.trackIndex, srcFullPath, destFullPath, false, func(actual string) error {
 			trCopy.Path, _ = s.musicSandbox.ToRelative(actual)
 			if err := id3.WriteTags(actual, trCopy, nil); err != nil {
 				tagErr = fmt.Errorf("failed to write tags: %w", err)
@@ -390,30 +400,25 @@ func (s *Service) moveAlbum(ctx context.Context, sourceDir, fallbackAlbum, fallb
 
 	// 5. Handle cover art for each album directory and its tracks
 	for _, info := range albumInfoMap {
-		// Save base64 cover if provided and not yet created
-		if coverBase64 != "" {
-			_ = saveBase64Cover(filepath.Join(info.fullDir, "cover.jpg"), coverBase64)
-		}
-
-		// Try copying covers from track source directories
-		copyCoverFromSources(info.sourceDirs, info.fullDir)
-
-		// Fallback to top-level sourceDir cover
-		if backfill != nil {
+		// Regular-user imports never replace an existing album cover or companion image.
+		if deduplicate || !hasCoverInDir(info.fullDir) {
+			if coverBase64 != "" {
+				_ = saveBase64Cover(filepath.Join(info.fullDir, "cover.jpg"), coverBase64)
+			}
+			copyCoverFromSources(info.sourceDirs, info.fullDir)
+			if backfill != nil {
 			// sourceDir is the selected local edition, not a staging directory.
 			if root, err := s.musicSandbox.Resolve(backfill.root, true, sandbox.LiteralPath); err == nil {
 				copyCoverFromSources(map[string]bool{root: true}, info.fullDir)
 			}
-		} else {
-			s.moveSourceCover(sourceDir, info.fullDir)
+			} else {
+				s.moveSourceCover(sourceDir, info.fullDir)
+			}
+			if !hasCoverInDir(info.fullDir) {
+				extractCoverFromTracks(info.fullDir)
+			}
 		}
-
-		// Fallback to extracting embedded APIC cover from moved tracks if no directory cover exists
-		if !hasCoverInDir(info.fullDir) {
-			extractCoverFromTracks(info.fullDir)
-		}
-
-		// Ensure track-named covers ({TrackBaseName}.jpg) exist for all tracks in this directory
+		// This only creates missing track-named sidecars; it never overwrites existing files.
 		syncTrackNamedCovers(info.fullDir)
 	}
 
