@@ -117,6 +117,7 @@ RUN set -eux; \
       --home-dir /nonexistent --shell /usr/sbin/nologin music; \
     install -d -m 0755 /app /run/secrets; \
     install -d -o "$APP_UID" -g "$APP_GID" -m 0750 /data /music /tmp_downloads; \
+    install -d -o "$APP_UID" -g "$APP_GID" -m 1770 /yt-dlp-tmp; \
     chmod 1777 /tmp
 
 ENV HOST=0.0.0.0 \
