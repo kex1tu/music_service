@@ -11,3 +11,4 @@ go run ./cmd/verify-frontend
 go test -tags production ./internal/api ./web -run 'TestProductionAppRoutes|TestValidateAppAssets|TestAppHandler'
 mkdir -p bin
 CGO_ENABLED=0 go build -tags production -ldflags="-s -w" -o bin/music-manager ./cmd/server
+scripts/smoke-production-binary.sh "$ROOT_DIR/bin/music-manager"

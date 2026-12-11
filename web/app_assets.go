@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var appAssetReference = regexp.MustCompile(`(?:src|href)=["'](/app/[^"']+)["']`)
+var appAssetReference = regexp.MustCompile(`(?:src|href)=["'](/assets/[^"']+)["']`)
 
 // ValidateAppAssets rejects incomplete Vite output before it is embedded or served.
 func ValidateAppAssets(assets fs.FS) error {
@@ -28,7 +28,7 @@ func ValidateAppAssets(assets fs.FS) error {
 		return errors.New("frontend index.html has no asset references")
 	}
 	for _, match := range refs {
-		asset := strings.TrimPrefix(string(match[1]), "/app/")
+		asset := strings.TrimPrefix(string(match[1]), "/")
 		if !fs.ValidPath(asset) {
 			return fmt.Errorf("invalid frontend asset path %q", asset)
 		}

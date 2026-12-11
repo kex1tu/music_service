@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('virtual grid keeps selection and supports editing, keyboard and clipboard', async ({ page }) => {
-  await page.goto('/app/grid-lab')
+  await page.goto('/grid-lab')
   await page.getByRole('combobox', { name: 'Строки' }).selectOption('10000')
   const grid = page.getByRole('grid', { name: 'Тестовые треки' })
   await expect(grid).toHaveAttribute('aria-rowcount', '10000')
@@ -47,7 +47,7 @@ test('virtual grid keeps selection and supports editing, keyboard and clipboard'
 })
 
 test('grid has no horizontal overflow on required widths', async ({ page }) => {
-  await page.goto('/app/grid-lab')
+  await page.goto('/grid-lab')
   await page.getByRole('combobox', { name: 'Строки' }).selectOption('10000')
   for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
@@ -64,7 +64,7 @@ test('grid has no horizontal overflow on required widths', async ({ page }) => {
 
 test('active cell copies and pastes without changing other rows', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/app/grid-lab')
+  await page.goto('/grid-lab')
   await page.getByRole('button', { name: 'Исполнитель 0' }).click()
   await expect(page.locator('[role="gridcell"][aria-selected="true"]')).toHaveCount(1)
   await page.keyboard.press('Escape')

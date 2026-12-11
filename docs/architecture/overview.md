@@ -10,6 +10,8 @@
 | Тексты | `internal/api/handlers`, сервис lyrics |
 | Файлы и сессии | `internal/core` |
 | Индекс, очередь и настройки | `internal/db` |
-| Интерфейс | `web/templates`, `web/static`, `web/embed.go` |
+| Интерфейс | `frontend/src`, `web/dist`, `web/templates`, `web/static`, `web/embed.go` |
 
-Источники: [сборка приложения](../../cmd/server/main.go), [роутер](../../internal/api/router.go).
+Production React frontend обслуживается на `GET /`, Legacy остаётся доступен на `/legacy/`, прежний React mount `/app/*` — compatibility alias. `GET /downloads` разделяет HTML navigation и JSON API по `Accept`; backend contracts не меняются.
+
+Источники: [сборка приложения](../../cmd/server/main.go), [роутер](../../internal/api/router.go), [архитектура frontend](frontend.md).

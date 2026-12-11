@@ -30,7 +30,7 @@ async function mockStaging(page: Page) {
   const finished: string[] = []
   let failPath = ''
   let relocated = false
-  await page.route((url) => url.pathname === '/downloads', (route) => route.fulfill({ json: jobs.filter((job) => !deleted.has(job.id)) }))
+  await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: jobs.filter((job) => !deleted.has(job.id)) }))
   await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
     active_jobs: 1, queued_jobs: 0, completed_jobs: 3, error_jobs: 0, total_tracks: 6, completed_tracks: 4, overall_progress: 80, is_paused: false,
   } }))
@@ -68,15 +68,15 @@ async function mockStaging(page: Page) {
 
 test('queue all opens React, groups by album metadata across jobs, and imports only the selected release', async ({ page }) => {
   const mock = await mockStaging(page)
-  await page.goto('/app/downloads')
+  await page.goto('/downloads')
   await page.getByRole('link', { name: 'В теги всё (3)' }).first().click()
-  await expect(page).toHaveURL(/\/app\/library\/staging\?all=1$/)
+  await expect(page).toHaveURL(/\/library\/staging\?all=1$/)
   await expect(page.getByRole('heading', { name: 'Редактор скачанных релизов' })).toBeVisible()
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
   await expect(group.getByRole('heading')).toHaveText('Artist — Alpha · 2')
   await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: false })).toBeVisible()
-  await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/app/library/backfill?job=job-backfill')
+  await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/library/backfill?job=job-backfill')
   await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
   await group.getByRole('textbox', { name: 'Жанр (весь релиз)', exact: true }).fill('Electronic')
   await group.getByText('Обложка релиза', { exact: true }).click()
@@ -102,7 +102,7 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
 test('single job retains a failed draft, does not clean up until all confirmed tracks are moved', async ({ page }) => {
   const mock = await mockStaging(page)
   mock.fail(pathFor(alpha, 2))
-  await page.goto('/app/library/staging?job=' + alpha)
+  await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Beta', exact: true })
   await group.getByText('Second · ' + pathFor(alpha, 2), { exact: true }).click()
   await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited second')
@@ -124,7 +124,7 @@ test('single job retains a failed draft, does not clean up until all confirmed t
 test('changed source and foreign path cannot be imported from a stale draft', async ({ page }) => {
   const mock = await mockStaging(page)
   mock.files[alpha].push({ ...track(alpha, 3, 'Foreign', 'Alpha'), converted_path: beta + '/converted/99.mp3' })
-  await page.goto('/app/library/staging?job=' + alpha)
+  await page.goto('/library/staging?job=' + alpha)
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
   await expect(page.getByText(/Foreign/)).toHaveCount(0)
   mock.files[alpha][0].audio_source_url = 'https://soundcloud.com/artist/replaced'
@@ -139,7 +139,7 @@ test('changed source and foreign path cannot be imported from a stale draft', as
 test('moved file with tag error is not retried automatically or cleaned up', async ({ page }) => {
   const mock = await mockStaging(page)
   mock.fail(pathFor(alpha, 1), true)
-  await page.goto('/app/library/staging?job=' + alpha)
+  await page.goto('/library/staging?job=' + alpha)
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()

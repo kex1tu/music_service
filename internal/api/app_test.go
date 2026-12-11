@@ -18,9 +18,13 @@ func TestAppHandler(t *testing.T) {
 		cache       string
 		contentType string
 	}{
+		{"/", 200, "no-cache", "text/html; charset=utf-8"},
+		{"/downloads", 200, "no-cache", "text/html; charset=utf-8"},
 		{"/app/", 200, "no-cache", "text/html; charset=utf-8"},
 		{"/app/example", 200, "no-cache", "text/html; charset=utf-8"},
+		{"/assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
 		{"/app/assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{"/assets/missing.js", 404, "", ""},
 		{"/app/assets/missing.js", 404, "", ""},
 		{"/app/missing.js", 404, "", ""},
 	}
