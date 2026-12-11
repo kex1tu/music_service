@@ -61,6 +61,39 @@ func assertAlbumCoverFileMissing(t *testing.T, env *testkit.TestEnv, relPath str
 }
 
 
+func assertAlbumCoverSurfaces(t *testing.T, env *testkit.TestEnv, service *filemanager.Service, want bool) {
+	t.Helper()
+	repo := audit.NewRepository(env.DB.Conn())
+	summary, err := repo.GetAuditSummary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing, err := repo.GetAlbumsMissingCovers(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMissing := 0
+	if !want {
+		wantMissing = 1
+	}
+	if summary.MissingCoversCount != wantMissing || len(missing) != wantMissing {
+		t.Fatalf("audit summary/list disagree: summary=%d list=%d; want=%d", summary.MissingCoversCount, len(missing), wantMissing)
+	}
+	listing, err := service.ListFiles(t.Context(), "Artist/Album", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range listing.Items {
+		if item.Path == "Artist/Album/01. Song.mp3" {
+			if item.HasCover != want {
+				t.Fatalf("FileManager track cover=%v; want %v", item.HasCover, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("FileManager did not list indexed track: %+v", listing.Items)
+}
+
 func createScannedAlbumCoverFixture(t *testing.T, env *testkit.TestEnv, embedded, sidecar bool) *scanner.Scanner {
 	t.Helper()
 	trackPath := "Artist/Album/01. Song.mp3"
@@ -119,39 +152,7 @@ func TestScannerAuditAndFileManagerAgreeOnAlbumCoverStates(t *testing.T) {
 				t.Fatalf("embedded flag=%v; want %v", hasEmbedded, tc.embedded)
 			}
 
-			repo := audit.NewRepository(env.DB.Conn())
-			summary, err := repo.GetAuditSummary(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			missing, err := repo.GetAlbumsMissingCovers(t.Context(), 100)
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantMissing := 0
-			if !tc.want {
-				wantMissing = 1
-			}
-			if summary.MissingCoversCount != wantMissing || len(missing) != wantMissing {
-				t.Fatalf("audit summary/list disagree: summary=%d list=%d; want=%d", summary.MissingCoversCount, len(missing), wantMissing)
-			}
-
-			listing, err := mod.Service().ListFiles(t.Context(), "Artist/Album", false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			trackFound := false
-			for _, item := range listing.Items {
-				if item.Path == "Artist/Album/01. Song.mp3" {
-					trackFound = true
-					if item.HasCover != tc.want {
-						t.Fatalf("FileManager track cover=%v; want %v", item.HasCover, tc.want)
-					}
-				}
-			}
-			if !trackFound {
-				t.Fatalf("FileManager did not list indexed track: %+v", listing.Items)
-			}
+			assertAlbumCoverSurfaces(t, env, mod.Service(), tc.want)
 		})
 	}
 }
@@ -167,6 +168,7 @@ func TestDeleteAlbumSidecarRepeatedDeleteAndRescanPreserveEmbeddedCover(t *testi
 	if coverPath != "" || !hasCover {
 		t.Fatalf("sidecar deletion lost embedded cover: path=%q hasCover=%v", coverPath, hasCover)
 	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), true)
 
 	if result, err := mod.Service().DeleteFile(t.Context(), "Artist/Album/cover.jpg"); !errors.Is(err, filemanager.ErrFileNotFound) || result != nil {
 		t.Fatalf("repeated deletion should report not found: result=%+v err=%v", result, err)
@@ -184,22 +186,7 @@ func TestDeleteAlbumSidecarRepeatedDeleteAndRescanPreserveEmbeddedCover(t *testi
 	if coverPath != "" || !hasCover {
 		t.Fatalf("rescan lost embedded cover: path=%q hasCover=%v", coverPath, hasCover)
 	}
-	repo := audit.NewRepository(env.DB.Conn())
-	summary, err := repo.GetAuditSummary(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	missing, err := repo.GetAlbumsMissingCovers(t.Context(), 100)
-	if err != nil || summary.MissingCoversCount != 0 || len(missing) != 0 {
-		t.Fatalf("audit after rescan reports missing cover: summary=%+v list=%+v err=%v", summary, missing, err)
-	}
-	listing, err := mod.Service().ListFiles(t.Context(), "Artist/Album", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(listing.Items) != 1 || !listing.Items[0].HasCover {
-		t.Fatalf("FileManager after rescan lost embedded cover: %+v", listing.Items)
-	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), true)
 }
 
 func TestDeleteAlbumSidecarRetainsEmbeddedCover(t *testing.T) {
@@ -216,17 +203,7 @@ func TestDeleteAlbumSidecarRetainsEmbeddedCover(t *testing.T) {
 		t.Fatalf("embedded cover aggregate lost: path=%q mime=%q hasCover=%v", coverPath, coverMime, hasCover)
 	}
 
-	missing, err := audit.NewRepository(env.DB.Conn()).GetAlbumsMissingCovers(t.Context(), 100)
-	if err != nil || len(missing) != 0 {
-		t.Fatalf("audit reports embedded-cover album as missing: %+v err=%v", missing, err)
-	}
-	listing, err := mod.Service().ListFiles(t.Context(), "Artist/Album", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(listing.Items) != 1 || !listing.Items[0].HasCover {
-		t.Fatalf("FileManager disagrees with album aggregate: %+v", listing.Items)
-	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), true)
 }
 
 func TestDeleteAlbumSidecarFallsBackToRemainingCover(t *testing.T) {
@@ -241,10 +218,7 @@ func TestDeleteAlbumSidecarFallsBackToRemainingCover(t *testing.T) {
 	if coverPath != "Artist/Album/folder.png" || coverMime != "image/png" || !hasCover {
 		t.Fatalf("remaining sidecar not selected: path=%q mime=%q hasCover=%v", coverPath, coverMime, hasCover)
 	}
-	missing, err := audit.NewRepository(env.DB.Conn()).GetAlbumsMissingCovers(t.Context(), 100)
-	if err != nil || len(missing) != 0 {
-		t.Fatalf("audit disagrees with remaining sidecar: %+v err=%v", missing, err)
-	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), true)
 }
 
 func TestDeleteLastAlbumSidecarClearsCoverWithoutEmbeddedArt(t *testing.T) {
@@ -258,10 +232,7 @@ func TestDeleteLastAlbumSidecarClearsCoverWithoutEmbeddedArt(t *testing.T) {
 	if coverPath != "" || coverMime != "" || hasCover {
 		t.Fatalf("deleted last cover remains indexed: path=%q mime=%q hasCover=%v", coverPath, coverMime, hasCover)
 	}
-	missing, err := audit.NewRepository(env.DB.Conn()).GetAlbumsMissingCovers(t.Context(), 100)
-	if err != nil || len(missing) != 1 || missing[0].Path != "Artist/Album" {
-		t.Fatalf("audit does not report missing cover: %+v err=%v", missing, err)
-	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), false)
 }
 
 func TestDeleteTrackArtworkDoesNotClearAlbumCover(t *testing.T) {
@@ -276,6 +247,7 @@ func TestDeleteTrackArtworkDoesNotClearAlbumCover(t *testing.T) {
 	if coverPath != "Artist/Album/cover.jpg" || coverMime != "image/jpeg" || !hasCover {
 		t.Fatalf("deleting track artwork cleared album cover: path=%q mime=%q hasCover=%v", coverPath, coverMime, hasCover)
 	}
+	assertAlbumCoverSurfaces(t, env, mod.Service(), true)
 }
 
 func TestDeleteAlbumSidecarReportsDatabaseFailure(t *testing.T) {
