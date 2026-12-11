@@ -149,15 +149,19 @@
 | Массовые операции | Пакетные действия не ломают UI |
 | Безопасное редактирование файлов | Подтверждение деструктивных действий |
 
-## Этап #14 — Переключение frontend
+## Этап #14 — Переключение frontend (KEX-16)
 
 | Критерии | Способ проверки |
 |---|---|
-| Новый frontend становится первичным | `GET /` отдаёт новый frontend |
-| Старый frontend доступен для отката | `/legacy/` или через конфигурацию |
-| Статические ресурсы не конфликтуют | Раздельные пути для старого и нового |
-| Авторизация работает в обоих frontend | Общие cookies, same-origin |
-| Production-артефакт проверен | Бинарник запускается, health ok |
+| React становится primary | `GET /` отдаёт React; прямое открытие и reload `/library/staging`, `/radar/releases/:id`, `/account` возвращают React shell |
+| Конфликт `/downloads` не ломает API | `Accept: text/html` на `GET /downloads` получает React; `application/json` или `*/*` получает прежний JSON endpoint |
+| API и health не перехватываются | `/api/health` остаётся JSON; неизвестный `/api/*` возвращает 404, а не React HTML |
+| Статические ресурсы разделены | Vite `/assets/*` и Legacy `/static/*`; существующие assets загружаются, отсутствующие возвращают 404 |
+| Совместимость старых React URL | `/app/*` продолжает открывать React с basename `/app` |
+| Legacy handoff сохранён | `/?tagEditorJob=<id|all>` открывает Legacy editor; `/?code=...` сохраняет callback |
+| Legacy доступен для отката | `/legacy/` обслуживает старый frontend; `FRONTEND_PRIMARY=legacy` возвращает Legacy на `/` без пересборки |
+| Авторизация и сессия сохраняются | Общие same-origin cookies; login/logout, восстановление сессии после reload, защищённый API |
+| Production-артефакт проверен | Production Go binary запускается; проверены root, deep links, assets, rollback и health |
 
 ## Этап #15 — Платформенные оболочки
 

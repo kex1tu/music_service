@@ -22,7 +22,7 @@ test('legacy UI preserves different recordings and safely merges identical copie
   page.on('request', request => {
     if (new URL(request.url()).pathname === '/files' && request.method() === 'DELETE') unsafeDeletes++
   })
-  await page.goto('/')
+  await page.goto('/legacy/')
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация' })
   await nav.getByRole('button', { name: 'Аудит', exact: true }).click()
   await page.getByRole('button', { name: /^Дубликаты песен/ }).click()

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('base components support keyboard and focus', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: false, login: '' } }))
-  await page.goto('/app/components')
+  await page.goto('/components')
   await expect(page.getByRole('button', { name: 'Основное действие' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Недоступно' })).toBeDisabled()
   await expect(page.getByRole('textbox', { name: 'Название' })).toBeVisible()
@@ -42,7 +42,7 @@ for (const width of responsiveWidths) {
   test(`dialog and menu remain visible and operable at ${width} CSS px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 650 })
     await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: false, login: '' } }))
-    await page.goto('/app/components')
+    await page.goto('/components')
     await page.getByRole('button', { name: 'Открыть диалог' }).click()
     const dialog = page.getByRole('dialog', { name: 'Пример диалога' })
     await expect(dialog).toBeVisible()

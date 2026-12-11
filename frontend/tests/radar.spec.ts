@@ -19,6 +19,7 @@ async function mockRadar(page: Page) {
     savedArtistId: 0, detailCalls: [] as number[], queued: [] as { id: string; url: string; status: string; is_backfill: boolean }[] }
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'test' } }))
   await page.route('**/downloads', (route) => {
+    if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: state.queued })
     const request = route.request().postDataJSON()
     const row = state.releases.find((item) => item.id === request.radar_release_id)
@@ -119,7 +120,7 @@ const card = (page: Page, id: number) => cards(page).filter({ has: page.getByRol
 
 test('pagination, detail API, absent tracklist and errors', async ({ page }) => {
   const state = await mockRadar(page)
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await expect(cards(page)).toHaveCount(2)
   await expect(page.getByText('Непрочитанные:')).toContainText('3')
   await page.getByRole('button', { name: 'Показать ещё' }).click()
@@ -131,10 +132,10 @@ test('pagination, detail API, absent tracklist and errors', async ({ page }) => 
   await expect(page).toHaveURL(/\/radar\/releases\/1$/)
   await expect(page.getByText('Actual track')).toBeVisible()
   expect(state.detailCalls).toContain(1)
-  await page.goto('/app/radar/releases/2')
+  await page.goto('/radar/releases/2')
   await expect(page.getByText(/Треклист недоступен/)).toBeVisible()
   await expect(page.locator('.radar-tracklist li')).toHaveCount(0)
-  await page.goto('/app/radar/releases/999')
+  await page.goto('/radar/releases/999')
   await expect(page.getByRole('alert')).toContainText('Релиз не найден')
   await expectNoAutomatedViolations(page)
 })
@@ -142,7 +143,7 @@ test('pagination, detail API, absent tracklist and errors', async ({ page }) => 
 test('atomic download transaction failure leaves release available, then hide and restore', async ({ page }) => {
   const state = await mockRadar(page)
   state.failDownloadTransaction = true
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
   await expect(card(page, 1).getByRole('alert')).toContainText('Транзакция отменена')
   await expectNoAutomatedViolations(page)
@@ -168,7 +169,7 @@ test('atomic download transaction failure leaves release available, then hide an
 test('existing server queue is reused after reload', async ({ page }) => {
   const state = await mockRadar(page)
   state.queued.push({ id: 'existing', url: 'https://www.deezer.com/album/1', status: 'QUEUED', is_backfill: false })
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await card(page, 1).getByRole('button', { name: 'Скачать' }).click()
   await expect(card(page, 1)).toHaveCount(0)
   expect(state.downloads).toBe(0)
@@ -176,7 +177,7 @@ test('existing server queue is reused after reload', async ({ page }) => {
 
 test('artist links are saved on server and artist scan uses existing contract', async ({ page }) => {
   const state = await mockRadar(page)
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await page.getByRole('button', { name: 'Артисты', exact: true }).click()
   const discographyTrigger = page.getByRole('button', { name: 'Дискография' })
   await discographyTrigger.click()
@@ -200,7 +201,7 @@ test('artist links are saved on server and artist scan uses existing contract', 
 
 test('polling survives navigation and failure, cancel waits for server completion', async ({ page }) => {
   const state = await mockRadar(page)
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await page.getByRole('button', { name: 'Сканировать всех' }).click()
   await expect(page.getByRole('progressbar')).toBeVisible()
   await page.getByRole('button', { name: 'Отменить сканирование' }).click()
@@ -229,7 +230,7 @@ test('polling survives navigation and failure, cancel waits for server completio
 test('a lost scan-start response still discovers server-side running state', async ({ page }) => {
   const state = await mockRadar(page)
   state.failScanResponse = true
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await page.getByRole('button', { name: 'Сканировать всех' }).click()
   await expect(page.getByRole('progressbar')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Сканировать всех' })).toBeDisabled()
@@ -241,7 +242,7 @@ for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {
   test('radar has no horizontal overflow at ' + width + 'px', async ({ page }) => {
     await mockRadar(page)
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/app/radar')
+    await page.goto('/radar')
     await expect(cards(page)).toHaveCount(2)
     const assertWidth = async () => {
       const overflow = await page.evaluate(() => ({
@@ -273,7 +274,7 @@ for (const width of [320,360,390,412,430,480,630,768,1024,1440,1920]) {
 test('changing feed membership restarts pagination and returning to a filter starts on page one', async ({ page }) => {
   const state = await mockRadar(page)
   state.releases.push(release(5), release(6))
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await expect(cards(page)).toHaveCount(2)
   state.releases[0]!.status = 'ignored'
   await page.getByRole('button', { name: 'Показать ещё' }).click()
@@ -291,7 +292,7 @@ test('changing feed membership restarts pagination and returning to a filter sta
 test('lost response and removed job do not authorize a new download after reload', async ({ page }) => {
   const state = await mockRadar(page)
   state.failDownloadResponse = true
-  await page.goto('/app/radar/releases/1')
+  await page.goto('/radar/releases/1')
   await page.getByRole('button', { name: 'Скачать' }).click()
   await expect(page.getByRole('button', { name: 'Восстановить' })).toBeVisible()
   expect(state.downloads).toBe(1)
@@ -321,7 +322,7 @@ test('lost response and removed job do not authorize a new download after reload
 
 test('idle monitor discovers externally started scan on re-entry', async ({ page }) => {
   const state = await mockRadar(page)
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await expect(page.getByRole('button', { name: 'Сканировать всех' })).toBeEnabled()
   const nav = page.getByRole('navigation', { name: 'Основная навигация' })
   await nav.getByRole('link', { name: 'Загрузки' }).click()
@@ -335,7 +336,7 @@ test('idle monitor discovers externally started scan on re-entry', async ({ page
 test('custom Deezer override can be cleared without copying inherited ID', async ({ page }) => {
   const state = await mockRadar(page)
   state.customDeezer = '99'
-  await page.goto('/app/radar')
+  await page.goto('/radar')
   await page.getByRole('button', { name: 'Артисты', exact: true }).click()
   await page.getByRole('button', { name: 'Дискография' }).click()
   const modal = page.getByRole('dialog')

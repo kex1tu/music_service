@@ -10,6 +10,7 @@
 | ADMIN_LOGIN | admin |
 | SESSION_TTL, SESSION_COOKIE_NAME | 604800 секунд и music_manager_session |
 | SESSION_COOKIE_SECURE | false; включить для установки с HTTPS |
+| FRONTEND_PRIMARY | `react` по умолчанию; `legacy` переключает основной `/` на Legacy без пересборки |
 | MAX_CONCURRENT_DOWNLOADS | 2 |
 | RADAR_SCAN_INTERVAL_HOURS | 24 часа |
 | CENSOR_CLOUD_ENABLED, CENSOR_CLOUD_DAILY_SECONDS | false и 0; отдельная настройка облачного этапа |

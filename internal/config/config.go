@@ -45,6 +45,7 @@ type Config struct {
 	MusicBrainzClientSecret string
 	MusicBrainzRedirectURI  string
 	Debug                   bool
+	FrontendPrimary         string
 
 	// Uncensored SoundCloud Resolver
 	UncensoredDurationTolerance int
@@ -74,6 +75,10 @@ func loadEnvironment() (*Config, error) {
 	}
 	cookieSecure := getEnv("SESSION_COOKIE_SECURE", "false") == "true"
 	debug := getEnv("DEBUG", "false") == "true"
+	frontendPrimary := strings.ToLower(getEnv("FRONTEND_PRIMARY", "react"))
+	if frontendPrimary != "react" && frontendPrimary != "legacy" {
+		return nil, fmt.Errorf("FRONTEND_PRIMARY must be 'react' or 'legacy'")
+	}
 
 	musicDir := getEnv("MUSIC_DIR", "music_library")
 	tmpDir := getEnv("TMP_DIR", "tmp_downloads")
@@ -125,6 +130,7 @@ func loadEnvironment() (*Config, error) {
 		MusicBrainzClientSecret:     getEnv("MUSICBRAINZ_CLIENT_SECRET", ""),
 		MusicBrainzRedirectURI:      getEnv("MUSICBRAINZ_REDIRECT_URI", ""),
 		Debug:                       debug,
+		FrontendPrimary:             frontendPrimary,
 		UncensoredDurationTolerance: uncensoredTolerance,
 		UncensoredCandidatesLimit:   uncensoredLimit,
 		UncensoredPreferYear:        uncensoredPreferYear,
