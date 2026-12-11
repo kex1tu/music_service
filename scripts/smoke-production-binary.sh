@@ -56,8 +56,7 @@ rm -f "$HASH_SOURCE"
 mkdir -p "$TMP_ROOT/music" "$TMP_ROOT/tmp" "$TMP_ROOT/data"
 
 start_server() {
-  local frontend_primary="$1"
-  local log_file="$TMP_ROOT/server-$frontend_primary.log"
+  local log_file="$TMP_ROOT/server.log"
   (
     cd "$TMP_ROOT"
     export HOST="127.0.0.1"
@@ -69,14 +68,13 @@ start_server() {
     export ADMIN_LOGIN="admin"
     export ADMIN_PASSWORD_HASH
     export SESSION_COOKIE_SECURE="false"
-    export FRONTEND_PRIMARY="$frontend_primary"
     exec "$BIN_PATH"
   ) >"$log_file" 2>&1 &
   SERVER_PID=$!
 }
 
 wait_for_health() {
-  local log_file="$TMP_ROOT/server-$1.log"
+  local log_file="$TMP_ROOT/server.log"
   for _ in $(seq 1 60); do
     if curl --silent --show-error --fail --max-time 2 "$BASE_URL/api/health" >/dev/null 2>&1; then
       return 0
@@ -93,16 +91,8 @@ wait_for_health() {
   return 1
 }
 
-stop_server() {
-  if [[ -n "$SERVER_PID" ]] && kill -0 "$SERVER_PID" 2>/dev/null; then
-    kill -TERM "$SERVER_PID" 2>/dev/null || true
-    wait "$SERVER_PID" 2>/dev/null || true
-  fi
-  SERVER_PID=""
-}
-
-start_server react
-wait_for_health react
+start_server
+wait_for_health
 
 curl --silent --show-error --fail "$BASE_URL/api/health" | grep -q '"status":"ok"'
 
@@ -122,11 +112,29 @@ if [[ -z "$ASSET_PATH" ]]; then
   exit 1
 fi
 curl --silent --show-error --fail "$BASE_URL$ASSET_PATH" >/dev/null
+while IFS= read -r asset; do
+  curl --silent --show-error --fail "$BASE_URL$asset" >/dev/null
+done < <(grep -oE '/assets/[^" ]+\.(js|css)' "$TMP_ROOT/root.html" | sort -u)
+test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/assets/missing-kex38.js")" = 404
+test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/missing-kex38")" = 404
 
-curl --silent --show-error --fail "$BASE_URL/legacy/" >"$TMP_ROOT/legacy.html"
-grep -q 'downloaderComponent()' "$TMP_ROOT/legacy.html"
-curl --silent --show-error --fail -H 'Accept: text/html' "$BASE_URL/?tagEditorJob=all" >"$TMP_ROOT/legacy-handoff.html"
-grep -q 'downloaderComponent()' "$TMP_ROOT/legacy-handoff.html"
+legacy_status="$(curl --silent --show-error --output "$TMP_ROOT/legacy.html" --write-out '%{http_code}' "$BASE_URL/legacy/")"
+if [[ "$legacy_status" == 200 ]] && ! grep -q 'id="root"' "$TMP_ROOT/legacy.html"; then
+  echo 'Legacy frontend is still reachable at /legacy/' >&2
+  exit 1
+fi
+if [[ "$legacy_status" != 200 && "$legacy_status" != 404 ]]; then
+  echo "Unexpected /legacy/ status: $legacy_status" >&2
+  exit 1
+fi
+if curl --silent --show-error --fail "$BASE_URL/static/js/downloader/soundcloud_search.js" >"$TMP_ROOT/legacy.js"; then
+  echo 'Legacy JavaScript is still served' >&2
+  exit 1
+fi
+if grep -Eq 'downloaderComponent\(\)|/static/js/' "$TMP_ROOT/root.html" "$TMP_ROOT/deep-link.html"; then
+  echo 'React route includes Legacy frontend assets' >&2
+  exit 1
+fi
 
 curl --silent --show-error --fail -c "$TMP_ROOT/cookies.txt" \
   -H 'Content-Type: application/json' \
@@ -148,16 +156,4 @@ curl --silent --show-error --fail -b "$TMP_ROOT/cookies.txt" -c "$TMP_ROOT/cooki
 grep -q '"success":true' "$TMP_ROOT/logout.json"
 curl --silent --show-error --fail -b "$TMP_ROOT/cookies.txt" "$BASE_URL/api/auth/me" | grep -q '"authenticated":false'
 
-stop_server
-start_server legacy
-wait_for_health legacy
-
-curl --silent --show-error --fail "$BASE_URL/" >"$TMP_ROOT/rollback-root.html"
-grep -q 'downloaderComponent()' "$TMP_ROOT/rollback-root.html"
-curl --silent --show-error --fail "$BASE_URL/legacy/" >"$TMP_ROOT/rollback-legacy.html"
-grep -q 'downloaderComponent()' "$TMP_ROOT/rollback-legacy.html"
-curl --silent --show-error --fail "$BASE_URL/app/library" >"$TMP_ROOT/rollback-react-alias.html"
-grep -q 'id="root"' "$TMP_ROOT/rollback-react-alias.html"
-curl --silent --show-error --fail "$BASE_URL/api/health" | grep -q '"status":"ok"'
-
-echo "Production binary smoke passed: React primary, deep links, Vite assets, API/auth, Legacy handoff and runtime rollback."
+echo "Production binary smoke passed: React routes, assets, API/auth, no Legacy entrypoint."

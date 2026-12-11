@@ -152,9 +152,10 @@ case "$mode" in
         pid="$(systemctl show "$service" -p MainPID --value)"
         [[ "$(sha256sum "/proc/$pid/exe" | cut -d ' ' -f1)" == "$expected_sha" ]]
         page="$(curl --noproxy '*' --fail --silent --show-error --max-time 10 "$local_url/")"
-        for marker in 'Поиск SoundCloud' 'Плейлисты' 'Загрузить ещё'; do [[ "$page" == *"$marker"* ]]; done
-        script="$(curl --noproxy '*' --fail --silent --show-error --max-time 10 "$local_url/static/js/downloader/soundcloud_search.js")"
-        [[ "$script" == *'/api/downloads/soundcloud/search'* ]]
+        [[ "$page" == *'id="root"'* ]]
+        asset="$(printf '%s' "$page" | grep -oE '/assets/[^" ]+\.js' | head -n 1)"
+        [[ -n "$asset" ]]
+        curl --noproxy '*' --fail --silent --show-error --max-time 10 "$local_url$asset" >/dev/null
         echo "Installed SHA256=$expected_sha backup=$backup"
         ;;
     rollback)
@@ -241,13 +242,15 @@ esac
 REMOTE
 }
 public_check() {
-    local i page script
+    local i page asset
     for i in {1..15}; do
         echo "Public health attempt $i: $SERVER_ID"
         if curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL/api/health" &&
             page="$(curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL/")" &&
-            script="$(curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL/static/js/downloader/soundcloud_search.js?v=$DEPLOY_ID")" &&
-            [[ "$page" == *'Поиск SoundCloud'* && "$page" == *'Плейлисты'* && "$page" == *'Загрузить ещё'* && "$script" == *'/api/downloads/soundcloud/search'* ]]; then
+            [[ "$page" == *'id="root"'* ]] &&
+            asset="$(printf '%s' "$page" | grep -oE '/assets/[^" ]+\.js' | head -n 1)" &&
+            [[ -n "$asset" ]] &&
+            curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL$asset" >/dev/null; then
             echo; return 0
         fi
         sleep 2
