@@ -4,12 +4,42 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { App } from '../../app/App'
-import { getJson } from '../../shared/api'
+import { authApi, getJson } from '../../shared/api'
 import { sanitizeReturnTo, useSessionQuery } from './index'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+describe('account registration', () => {
+  test('creates a user account with the public email registration endpoint', async () => {
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      expect(input).toBe('/api/auth/register')
+      expect(JSON.parse(String(init?.body))).toEqual({
+        email: 'listener@example.test',
+        password: 'a-long-enough-password',
+      })
+      return new Response(JSON.stringify({
+        success: true,
+        message: 'Аккаунт создан',
+        user: { id: 'user-123', email: 'listener@example.test', role: 'user' },
+      }), { headers: { 'Content-Type': 'application/json' } })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await authApi.register({
+      email: 'listener@example.test',
+      password: 'a-long-enough-password',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.user?.email).toBe('listener@example.test')
+      expect(result.data.user?.role).toBe('user')
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('sanitizeReturnTo', () => {
