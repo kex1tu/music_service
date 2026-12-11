@@ -1,4 +1,46 @@
 x-path-items:
+  api-auth-register:
+    post:
+      tags:
+      - Auth
+      summary: Публичная регистрация обычного пользователя
+      description: Создаёт аккаунт с ролью user и сразу устанавливает сессию. Email verification и восстановление пароля не входят в этот API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/RegisterRequest.yaml
+      responses:
+        '200':
+          description: Аккаунт создан и пользователь авторизован
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                example: music_manager_session=<token>; Path=/; HttpOnly; Max-Age=604800; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/RegisterResponse.yaml
+        '400':
+          description: Некорректный email или пароль (минимум 12 символов, максимум 72 байта)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            text/plain:
+              schema:
+                type: string
+        '429':
+          description: Превышен лимит регистрации с IP
+          content:
+            text/plain:
+              schema:
+                type: string
   api-auth-me:
     get:
       tags:
