@@ -4,7 +4,7 @@ Docker — дополнительный способ запуска Music Servic
 
 Docker Compose не заменяет systemd/manual deployment, не подключён к текущему Manual Deploy workflow, не публикует image в GHCR и не выполняет production deployment.
 
-> **Runtime acceptance.** Обязательный `Verify & build` запускает настоящий Compose service на изолированных синтетических bind mounts. Smoke проверяет HTTP health, embedded React assets/deep links, bootstrap/register/login/RBAC, SafeFS/FileManager, SQLite и сохранность media/staging после restart/recreate, FFmpeg/ffprobe, Deno, yt-dlp extractor loading и локальную синтетическую `file://` загрузку в staging с очисткой временных файлов. SIGTERM проверяется при пустой очереди загрузок. Smoke не использует production data, реальные cookies или внешних медиапровайдеров: provider-specific authentication/download и отмена активной внешней загрузки остаются отдельной проверкой. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
+> **Runtime acceptance.** Обязательный `Verify & build` запускает настоящий Compose service на изолированных синтетических bind mounts. Smoke проверяет HTTP health, embedded React assets/deep links, bootstrap/register/login/RBAC, SafeFS/FileManager, SQLite и сохранность media/staging после restart/recreate, FFmpeg/ffprobe, Deno, yt-dlp extractor loading и локальную синтетическую `file://` загрузку в staging с очисткой временных файлов. SIGTERM проверяется при пустой очереди загрузок; Go unit test `mediaexec.CommandContext` отдельно подтверждает остановку и reap helper child process при отмене context. Smoke не использует production data, реальные cookies или внешних медиапровайдеров: provider-specific authentication/download и отмена активной внешней загрузки остаются отдельной проверкой. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
 
 ## Установка Docker Engine и Compose
 
@@ -75,37 +75,52 @@ aria2c не устанавливается: активного вызова torr
        docker compose --env-file .env.docker config --quiet
        docker compose --env-file .env.docker build
 
-6. Если таблица users в SQLite ещё пуста (новая установка или база после миграции KEX-40 без первого пользователя), создайте первого администратора **до запуска HTTP-сервера**. Сгенерируйте bcrypt hash доверенным инструментом; в репозитории есть cmd/passwordhash, который читает пароль из stdin. Пример с Go 1.26:
+6. Если таблица users в SQLite ещё пуста (новая установка или база после миграции KEX-40 без первого пользователя), создайте первого администратора **до запуска HTTP-сервера**. Сгенерируйте bcrypt hash доверенным инструментом; в репозитории есть `cmd/passwordhash`, который читает пароль из stdin.
 
-       read -r -s -p "Admin password: " ADMIN_PASSWORD
-       printf '\n'
-       ADMIN_PASSWORD_HASH="$(printf '%s' "$ADMIN_PASSWORD" | go run ./cmd/passwordhash)"
+   Сначала прочитайте пароль:
 
-    Если на хосте нет Go 1.26.0, вместо команды выше используйте одноразовый Go-контейнер. Он монтирует только необходимые исходники read-only и не получает доступ к `.env.docker`, cookies, базе или медиатеке:
+   ```bash
+   read -r -s -p "Admin password: " ADMIN_PASSWORD
+   printf '\n'
+   ```
 
-       ADMIN_PASSWORD_HASH="$(
-         printf '%s' "$ADMIN_PASSWORD" | docker run --rm -i \
-           -e GOFLAGS=-mod=readonly \
-           -v "$PWD/go.mod:/src/go.mod:ro" \
-           -v "$PWD/go.sum:/src/go.sum:ro" \
-           -v "$PWD/cmd/passwordhash:/src/cmd/passwordhash:ro" \
-           -v "$PWD/internal/core/auth:/src/internal/core/auth:ro" \
-           -w /src \
-           golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c \
-           go run ./cmd/passwordhash
-       )"
-       unset ADMIN_PASSWORD
-       export ADMIN_PASSWORD_HASH
+   Выберите ровно один способ генерации hash.
 
-       docker compose --env-file .env.docker run --rm --no-deps \
-         -e ADMIN_PASSWORD_HASH \
-         --entrypoint /usr/local/bin/music-manager \
-         music-service bootstrap-admin --email admin@example.com
+   **Вариант A — Go 1.26.0 на хосте:**
 
-       unset ADMIN_PASSWORD_HASH
+   ```bash
+   ADMIN_PASSWORD_HASH="$(printf '%s' "$ADMIN_PASSWORD" | go run ./cmd/passwordhash)"
+   ```
+
+   **Вариант B — без Go на хосте (используйте вместо варианта A):**
+
+   ```bash
+   ADMIN_PASSWORD_HASH="$(
+     printf '%s' "$ADMIN_PASSWORD" | docker run --rm -i \
+       -e GOFLAGS=-mod=readonly \
+       -v "$PWD/go.mod:/src/go.mod:ro" \
+       -v "$PWD/go.sum:/src/go.sum:ro" \
+       -v "$PWD/cmd/passwordhash:/src/cmd/passwordhash:ro" \
+       -v "$PWD/internal/core/auth:/src/internal/core/auth:ro" \
+       -w /src \
+       golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c \
+       go run ./cmd/passwordhash
+   )"
+   ```
+
+   После выбранного варианта:
+
+   ```bash
+   unset ADMIN_PASSWORD
+   export ADMIN_PASSWORD_HASH
+   docker compose --env-file .env.docker run --rm --no-deps \
+     -e ADMIN_PASSWORD_HASH \
+     --entrypoint /usr/local/bin/music-manager \
+     music-service bootstrap-admin --email admin@example.com
+   unset ADMIN_PASSWORD_HASH
+   ```
 
    Не записывайте ADMIN_PASSWORD_HASH в .env.docker: он нужен только одноразовому bootstrap-контейнеру. Если база уже содержит пользователей, bootstrap пропустите — повторный запуск намеренно отклоняется.
-
 7. Запустите сервис и проверьте его состояние:
 
        docker compose --env-file .env.docker up -d
