@@ -62,5 +62,5 @@
 | SSE/WebSocket | Отсутствует | Только опрос (polling), по設計 |
 | localStorage для auth | Отсутствует | Только сессия cookie, по設計 |
 | `package.json` / npm в legacy | Отсутствует | Для целевого frontend pnpm и сборка разрешены до выпуска; production runtime остаётся без Node.js, по AGENTS.md §2.1 |
-| Docker | Отсутствует | Деплой через systemd, по AGENTS.md §2.3 |
+| Docker | Дополнительный Compose путь — KEX-41 | Штатный деплой через systemd сохраняется |
 | Вшивание текстов в ID3 | Отсутствует | Только внешние `.lrc`/`.txt`, по AGENTS.md §2.4 |
