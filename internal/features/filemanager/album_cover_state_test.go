@@ -9,6 +9,8 @@ import (
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/features/audit"
 	"music-manager/internal/features/filemanager"
+	"music-manager/internal/id3"
+	"music-manager/internal/services/scanner"
 	"music-manager/internal/testkit"
 )
 
@@ -39,7 +41,7 @@ func readAlbumCoverState(t *testing.T, env *testkit.TestEnv) (string, string, bo
 	var coverPath, coverMime sql.NullString
 	var hasCover bool
 	err := env.DB.Conn().QueryRow(`
-		SELECT cover_path, cover_mime, has_cover FROM albums WHERE id = 21
+		SELECT cover_path, cover_mime, has_cover FROM albums WHERE folder_path = 'Artist/Album'
 	`).Scan(&coverPath, &coverMime, &hasCover)
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +57,139 @@ func assertAlbumCoverFileMissing(t *testing.T, env *testkit.TestEnv, relPath str
 	}
 	if _, err := safefs.Lstat(fullPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected %q to be absent, got %v", relPath, err)
+	}
+}
+
+
+func createScannedAlbumCoverFixture(t *testing.T, env *testkit.TestEnv, embedded, sidecar bool) *scanner.Scanner {
+	t.Helper()
+	trackPath := "Artist/Album/01. Song.mp3"
+	tags := id3.TrackTags{
+		Title: "Song", Artist: "Artist", Album: "Album", AlbumArtist: "Artist",
+		TrackNumber: 1, TrackTotal: 1, DiscNumber: 1, DiscTotal: 1, Year: 2026,
+	}
+	var embeddedCover *id3.CoverInfo
+	if embedded {
+		embeddedCover = &id3.CoverInfo{
+			MimeType: "image/jpeg",
+			Data:     []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xd9},
+		}
+	}
+	env.CreateDummyMP3WithTags(trackPath, tags, embeddedCover)
+	if sidecar {
+		env.CreateDummyFile(env.MusicSandbox, "Artist/Album/cover.jpg", []byte("synthetic album cover"))
+	}
+	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
+	count, err := index.ScanAll(t.Context())
+	if err != nil || count != 1 {
+		t.Fatalf("initial library scan: count=%d err=%v", count, err)
+	}
+	return index
+}
+
+func TestScannerAuditAndFileManagerAgreeOnAlbumCoverStates(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		embedded bool
+		sidecar  bool
+		want     bool
+	}{
+		{name: "sidecar only", sidecar: true, want: true},
+		{name: "embedded only", embedded: true, want: true},
+		{name: "both", embedded: true, sidecar: true, want: true},
+		{name: "no covers"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, mod := setupFileManagerEnv(t)
+			createScannedAlbumCoverFixture(t, env, tc.embedded, tc.sidecar)
+
+			coverPath, _, hasCover := readAlbumCoverState(t, env)
+			wantPath := ""
+			if tc.sidecar {
+				wantPath = "Artist/Album/cover.jpg"
+			}
+			if coverPath != wantPath || hasCover != tc.want {
+				t.Fatalf("scanner aggregate: path=%q hasCover=%v; want path=%q hasCover=%v", coverPath, hasCover, wantPath, tc.want)
+			}
+			var hasEmbedded bool
+			if err := env.DB.Conn().QueryRow("SELECT has_embedded_cover FROM tracks WHERE file_path = ?", "Artist/Album/01. Song.mp3").Scan(&hasEmbedded); err != nil {
+				t.Fatal(err)
+			}
+			if hasEmbedded != tc.embedded {
+				t.Fatalf("embedded flag=%v; want %v", hasEmbedded, tc.embedded)
+			}
+
+			repo := audit.NewRepository(env.DB.Conn())
+			summary, err := repo.GetAuditSummary(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			missing, err := repo.GetAlbumsMissingCovers(t.Context(), 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantMissing := 0
+			if !tc.want {
+				wantMissing = 1
+			}
+			if summary.MissingCoversCount != wantMissing || len(missing) != wantMissing {
+				t.Fatalf("audit summary/list disagree: summary=%d list=%d; want=%d", summary.MissingCoversCount, len(missing), wantMissing)
+			}
+
+			listing, err := mod.Service().ListFiles(t.Context(), "Artist/Album", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(listing.Items) != 1 || listing.Items[0].HasCover != tc.want {
+				t.Fatalf("FileManager cover state: %+v; want hasCover=%v", listing.Items, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeleteAlbumSidecarRepeatedDeleteAndRescanPreserveEmbeddedCover(t *testing.T) {
+	env, mod := setupFileManagerEnv(t)
+	index := createScannedAlbumCoverFixture(t, env, true, true)
+
+	if _, err := mod.Service().DeleteFile(t.Context(), "Artist/Album/cover.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	coverPath, _, hasCover := readAlbumCoverState(t, env)
+	if coverPath != "" || !hasCover {
+		t.Fatalf("sidecar deletion lost embedded cover: path=%q hasCover=%v", coverPath, hasCover)
+	}
+
+	if result, err := mod.Service().DeleteFile(t.Context(), "Artist/Album/cover.jpg"); !errors.Is(err, filemanager.ErrFileNotFound) || result != nil {
+		t.Fatalf("repeated deletion should report not found: result=%+v err=%v", result, err)
+	}
+	coverPath, _, hasCover = readAlbumCoverState(t, env)
+	if coverPath != "" || !hasCover {
+		t.Fatalf("repeated deletion changed embedded cover state: path=%q hasCover=%v", coverPath, hasCover)
+	}
+
+	count, err := index.ScanAll(t.Context())
+	if err != nil || count != 1 {
+		t.Fatalf("rescan after deletion: count=%d err=%v", count, err)
+	}
+	coverPath, _, hasCover = readAlbumCoverState(t, env)
+	if coverPath != "" || !hasCover {
+		t.Fatalf("rescan lost embedded cover: path=%q hasCover=%v", coverPath, hasCover)
+	}
+	repo := audit.NewRepository(env.DB.Conn())
+	summary, err := repo.GetAuditSummary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing, err := repo.GetAlbumsMissingCovers(t.Context(), 100)
+	if err != nil || summary.MissingCoversCount != 0 || len(missing) != 0 {
+		t.Fatalf("audit after rescan reports missing cover: summary=%+v list=%+v err=%v", summary, missing, err)
+	}
+	listing, err := mod.Service().ListFiles(t.Context(), "Artist/Album", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listing.Items) != 1 || !listing.Items[0].HasCover {
+		t.Fatalf("FileManager after rescan lost embedded cover: %+v", listing.Items)
 	}
 }
 
