@@ -215,6 +215,9 @@ func (m *Module) StreamAudio(w http.ResponseWriter, r *http.Request) {
 	if !m.authorizeStagingRead(w, r, path) {
 		return
 	}
+	if _, staging := auth.StagingJobID(path); staging {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
 	m.service.StreamAudio(w, r, path)
 }
 

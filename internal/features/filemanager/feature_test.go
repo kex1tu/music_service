@@ -291,6 +291,32 @@ func TestFileManager_StreamAudio_RFC7233Range(t *testing.T) {
 	}
 }
 
+func TestFileManager_StreamAudioStagingResponsesArePrivate(t *testing.T) {
+	env, _ := setupFileManagerEnv(t)
+
+	stagingFile, err := env.TmpSandbox.Resolve("job-user-a/converted/1.mp3", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(stagingFile), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stagingFile, []byte("private staging audio"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := env.Get("/api/stream?path=tmp_downloads/job-user-a/converted/1.mp3")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("staging stream status=%d body=%s", resp.StatusCode, env.ReadBody(resp))
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("staging stream Cache-Control=%q, want private, no-store", got)
+	}
+	if body := env.ReadBody(resp); string(body) != "private staging audio" {
+		t.Fatalf("unexpected staging stream body: %q", body)
+	}
+}
+
 func TestFileManager_PlayerRoutesRemoved(t *testing.T) {
 	env, _ := setupFileManagerEnv(t)
 	for _, route := range []string{"/api/tracks/42/stream", "/api/tracks/42/metadata", "/api/tracks/42/cover", "/api/library/stream/42/chunks", "/api/library/tracks"} {
