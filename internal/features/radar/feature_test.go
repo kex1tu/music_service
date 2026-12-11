@@ -91,7 +91,7 @@ func TestRadar_GetReleaseDetailDatabaseFailure(t *testing.T) {
 	mod := featureRadar.NewModule(featureRadar.NewService(featureRadar.ServiceConfig{Repo: failingDetailRepo{}}))
 	r := chi.NewRouter()
 	r.Group(func(r chi.Router) {
-		r.Use(auth.Middleware(env.SecretKey))
+		r.Use(auth.DatabaseMiddleware(env.SecretKey, env.Accounts))
 		mod.RegisterRoutes(r)
 	})
 	env.Mount(r)
@@ -170,7 +170,7 @@ func setupRadarEnv(t *testing.T) (*testkit.TestEnv, *featureRadar.Module, *mockS
 	mod := featureRadar.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)

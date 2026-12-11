@@ -22,6 +22,7 @@ import {
 import { TrackItemView } from './TrackItemView'
 
 type SelectedJobPanelProps = {
+  isAdmin: boolean
   job: DownloadJob
   tracksData: DownloadTracksResponse | undefined
   isLoadingTracks: boolean
@@ -50,6 +51,7 @@ type SelectedJobPanelProps = {
 const PIPELINE_STEPS = ['Поиск', 'Источник', 'Скачивание', 'Теги', 'Медиатека']
 
 export function SelectedJobPanel({
+  isAdmin,
   job,
   tracksData,
   isLoadingTracks,
@@ -186,7 +188,7 @@ export function SelectedJobPanel({
           </Button>
         )}
 
-        {isReadyLike && job.is_redownload && unconfirmedRedownload.length > 0 && (
+        {isAdmin && isReadyLike && job.is_redownload && unconfirmedRedownload.length > 0 && (
           <Button size="compact" variant="primary" onClick={() => onOpenRedownloadConfirm(job.id)}>
             <ShieldCheck size={14} aria-hidden="true" />
             <span>Подтвердить замену ({unconfirmedRedownload.length})</span>

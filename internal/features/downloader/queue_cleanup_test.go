@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
@@ -64,7 +65,9 @@ func TestQueueCleanupFilesystemFailure(t *testing.T) {
 				method, url = http.MethodPost, "/downloads/job/retry"
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(method, url, nil))
+			request := httptest.NewRequest(method, url, nil)
+			request = request.WithContext(auth.WithPrincipal(request.Context(), &auth.Principal{ID: "cleanup-admin", Email: "admin@example.test", Role: "admin"}))
+			router.ServeHTTP(response, request)
 			if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), `"deleted"`) {
 				t.Errorf("cleanup failure was reported as success: HTTP %d: %s", response.Code, response.Body)
 			}

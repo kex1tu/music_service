@@ -28,14 +28,18 @@ func (m *Module) GetReleaseCandidates(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Если указан job_id — загружаем треки из задачи
 	if jobID != "" {
-		if job, ok := m.service.GetJob(jobID); ok {
-			targetTracks = job.Tracks
-			if artist == "" && job.ArtistName != nil {
-				artist = *job.ArtistName
-			}
-			if album == "" && job.AlbumTitle != nil {
-				album = *job.AlbumTitle
-			}
+		job, ok := m.service.GetJob(jobID)
+		if !ok || !m.canAccessJob(r, job) {
+			httputil.RespondError(w, http.StatusNotFound, "job not found")
+			return
+		}
+		snapshot := job.Snapshot()
+		targetTracks = snapshot.Tracks
+		if artist == "" && snapshot.ArtistName != nil {
+			artist = *snapshot.ArtistName
+		}
+		if album == "" && snapshot.AlbumTitle != nil {
+			album = *snapshot.AlbumTitle
 		}
 	}
 

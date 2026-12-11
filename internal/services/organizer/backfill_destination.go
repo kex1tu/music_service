@@ -63,7 +63,7 @@ func (s *Service) MoveAlbumIntoContext(ctx context.Context, target, fallbackAlbu
 			return nil, fmt.Errorf("track %q is outside the selected release", track.Path)
 		}
 	}
-	return s.moveAlbum(ctx, root, fallbackAlbum, fallbackAlbumArtist, tracks, coverBase64, dest)
+	return s.moveAlbum(ctx, root, fallbackAlbum, fallbackAlbumArtist, tracks, coverBase64, dest, true)
 }
 
 func (d *backfillDestination) trackPath(existing string, disc int, filename string) string {

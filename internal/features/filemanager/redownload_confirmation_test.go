@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/db"
 	"music-manager/internal/features/downloader"
@@ -92,7 +93,10 @@ func (f *redownloadConfirmFixture) router(queue RedownloadQueue, importer Redown
 		MusicSandbox: f.env.MusicSandbox, Repo: NewRepository(f.env.DB.Conn()),
 		RedownloadQueue: queue, RedownloadOrganizer: importer,
 	})).RegisterRoutes(router)
-	return router
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal := &auth.Principal{ID: f.env.AdminUserID, Email: "admin@example.test", Role: "admin"}
+		router.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))
+	})
 }
 
 func issueRedownloadConfirm(ctx context.Context, handler http.Handler, id string) *httptest.ResponseRecorder {

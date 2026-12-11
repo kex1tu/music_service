@@ -50,6 +50,7 @@ func (s JobStatus) Priority() int {
 type Job struct {
 	mu                   sync.RWMutex
 	ID                   string                   `json:"id"`
+	OwnerUserID          string                   `json:"-"`
 	Status               JobStatus                `json:"status"`
 	Source               string                   `json:"source"`
 	URL                  string                   `json:"url"`
@@ -124,6 +125,7 @@ func (j *Job) Snapshot() *Job {
 
 	snap := &Job{
 		ID:                   j.ID,
+		OwnerUserID:          j.OwnerUserID,
 		Status:               j.Status,
 		Source:               j.Source,
 		URL:                  j.URL,
@@ -201,6 +203,7 @@ func (j *Job) applyQueueSnapshot(snap *Job) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.Status = snap.Status
+	j.OwnerUserID = snap.OwnerUserID
 	j.CurrentStep = snap.CurrentStep
 	j.Progress = snap.Progress
 	j.TotalTracks = snap.TotalTracks

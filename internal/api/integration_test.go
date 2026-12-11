@@ -20,6 +20,7 @@ import (
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
 	featureAudit "music-manager/internal/features/audit"
+	"music-manager/internal/features/accounts"
 	"music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
 	featureRadar "music-manager/internal/features/radar"
@@ -90,6 +91,10 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
+	accountRepo := accounts.NewRepository(database.Conn())
+	if _, err := accountRepo.BootstrapAdmin(context.Background(), "admin@example.test", pwHash); err != nil {
+		t.Fatalf("bootstrap integration admin: %v", err)
+	}
 
 	// Force the test transport even if the host has a Deezer proxy configured.
 	deezerClient := resolver.NewDeezerClient(http.DefaultTransport)
@@ -122,7 +127,7 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 	agg := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
 	radarSvc := radar.NewService(database, agg, cfg)
 
-	authHandler := handlers.NewAuthHandler(cfg)
+	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
 	lyrHandler := handlers.NewLyricsHandler(lyrSvc)
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
 	tagModule := featureTagEditor.NewModule(featureTagEditor.NewService(featureTagEditor.ServiceConfig{
@@ -131,6 +136,7 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 		Shazam: resolver.NewShazamProvider(itunesClient), Lyrics: lyrSvc,
 		Enricher: res.Enricher(), TokenStore: tagRepo,
 	}))
+	tagModule.SetJobOwnerLookup(downSvc)
 	censorship, err := featureAudit.NewCensorshipAudit(database.Conn(), musicSb, nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -161,10 +167,12 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 		RedownloadOrganizer: orgSvc,
 	})
 	fileManagerModule := featureFileManager.NewModule(fileManagerSvc)
+	fileManagerModule.SetJobOwnerLookup(downSvc)
 
 	router := NewRouter(RouterParams{
 		Config:            cfg,
 		AuthHandler:       authHandler,
+		Users:             accountRepo,
 		DownloaderModule:  downModule,
 		TagEditorModule:   tagModule,
 		AuditModule:       featureAudit.NewModule(auditSvc),
@@ -202,7 +210,7 @@ func seedDownloadJob(t *testing.T, it *integrationContext, job *downloader.Job) 
 
 func loginForCookie(t *testing.T, serverURL string) *http.Cookie {
 	loginPayload, _ := json.Marshal(map[string]string{
-		"login":    "admin",
+		"email":    "admin@example.test",
 		"password": "integration_pass",
 	})
 

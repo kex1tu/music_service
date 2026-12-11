@@ -3071,6 +3071,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Публичная регистрация обычного пользователя
+         * @description Создаёт аккаунт с ролью user и сразу устанавливает сессию. Email verification и восстановление пароля не входят в этот API.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterRequest"];
+                };
+            };
+            responses: {
+                /** @description Аккаунт создан и пользователь авторизован */
+                200: {
+                    headers: {
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RegisterResponse"];
+                    };
+                };
+                /** @description Некорректный email или пароль (минимум 12 символов, максимум 72 байта) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Email уже зарегистрирован */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Превышен лимит регистрации с IP */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/musicbrainz/callback": {
         parameters: {
             query?: never;
@@ -15380,9 +15451,18 @@ export interface components {
             version?: string;
         };
         LoginRequest: {
-            /** @example admin */
-            login: string;
-            /** @example password123 */
+            /**
+             * Format: email
+             * @example admin@example.test
+             */
+            email: string;
+            /**
+             * @deprecated
+             * @description Совместимый алиас email для старых клиентов входа.
+             * @example admin@example.test
+             */
+            login?: string;
+            /** Format: password */
             password: string;
         };
         LoginResponse: {
@@ -15390,12 +15470,54 @@ export interface components {
             success?: boolean;
             /** @example Авторизация успешна */
             message?: string;
+            user?: components["schemas"]["AccountUser"];
         };
         AuthMeResponse: {
-            /** @example admin */
+            /**
+             * @description Совместимый алиас email.
+             * @example admin@example.test
+             */
             login?: string;
+            /**
+             * Format: email
+             * @example admin@example.test
+             */
+            email?: string;
+            /**
+             * @example admin
+             * @enum {string}
+             */
+            role?: "user" | "admin";
             /** @example true */
-            authenticated?: boolean;
+            authenticated: boolean;
+            user?: components["schemas"]["AccountUser"];
+        };
+        AccountUser: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+        };
+        RegisterRequest: {
+            /**
+             * Format: email
+             * @example listener@example.test
+             */
+            email: string;
+            /**
+             * Format: password
+             * @description Не менее 12 Unicode-символов и не более 72 байт (ограничение bcrypt).
+             */
+            password: string;
+        };
+        RegisterResponse: {
+            /** @example true */
+            success?: boolean;
+            /** @example Аккаунт создан */
+            message?: string;
+            user?: components["schemas"]["AccountUser"];
         };
         DownloadJob: {
             /** @example 3fa85f64-5717-4562-b3fc-2c963f66afa6 */

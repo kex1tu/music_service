@@ -13,3 +13,9 @@
 Vite assets собираются и проверяются до `go build -tags production`. HTML отдаётся с `Cache-Control: no-cache`, хешированные assets — с долгим immutable cache. Откат релиза выполняется предыдущим проверенным бинарником через `scripts/deploy.sh`; переключения на Legacy frontend больше нет.
 
 Архитектура компонентов и состояния описана в [целевой архитектуре](../plans/frontend-redesign/target-architecture.md) и [структуре frontend](../plans/frontend-redesign/frontend-structure.md).
+
+## Аккаунт и роли в React
+
+Маршрут `/account` использует общий TanStack Query session state из `/api/auth/me`. Вход и регистрация работают через типизированный API-клиент; успешный ответ обновляет auth cache, выход очищает сессию и пользовательские query caches. UI отображает email и роль из backend response.
+
+Компоненты, изменяющие опубликованную медиатеку или глобальное состояние, получают роль из серверной сессии и скрывают write actions для `user`. Library page сохраняет просмотр общей медиатеки, но не показывает редактор опубликованных тегов, удаление папок и multi-release editor. Backfill, audit write actions, Radar scans/custom links, redownload и глобальные queue controls доступны только admin. Staging editor и job-specific queue actions остаются доступны владельцу задания. Эти UI-ограничения дополняют, но не заменяют RBAC в Go.

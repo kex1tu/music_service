@@ -45,6 +45,18 @@
   },
   {
     "paths": [
+      "internal/features/accounts/"
+    ],
+    "documents": [
+      "docs/requirements/accounts.md",
+      "docs/architecture/accounts.md",
+      "docs/user/accounts.md",
+      "docs/operations/configuration.md",
+      "docs/plans/kex-40-multiplayer-access.md"
+    ]
+  },
+  {
+    "paths": [
       "internal/db/"
     ],
     "documents": [
@@ -120,7 +132,6 @@
       ".github/workflows/verify.yml",
       "scripts/verify.sh",
       "scripts/test_verify.py",
-      "scripts/kex36-fixture/",
       "scripts/resolve-ci-base.sh",
       "scripts/test_ci_base.py",
       ".github/actions/ci-setup/action.yml",

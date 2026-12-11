@@ -56,6 +56,11 @@ func MoveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool) (string, er
 }
 
 func moveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool, apply func(string, bool, func() error) (string, error)) (string, error) {
+	return moveTrackWithCompanionsPolicy(srcMP3, destMP3, overwrite, true, apply)
+}
+
+// moveTrackWithCompanionsPolicy can disable identical-file deduplication for untrusted user imports.
+func moveTrackWithCompanionsPolicy(srcMP3, destMP3 string, overwrite, deduplicate bool, apply func(string, bool, func() error) (string, error)) (string, error) {
 	if srcMP3 == destMP3 {
 		return apply(destMP3, false, func() error { return nil })
 	}
@@ -79,7 +84,7 @@ func moveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool, apply func(
 	}
 
 	if fileExists(targetMP3) && !overwrite {
-		if sameTrackFiles(srcMP3, targetMP3) && companionsCompatible(srcMP3, targetMP3) {
+		if deduplicate && sameTrackFiles(srcMP3, targetMP3) && companionsCompatible(srcMP3, targetMP3) {
 			return apply(targetMP3, true, func() error {
 				// Recheck under the index lock before removing the source.
 				if !sameTrackFiles(srcMP3, targetMP3) {

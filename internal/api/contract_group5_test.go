@@ -77,7 +77,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		want int
 	}{
 		{"{bad", http.StatusBadRequest},
-		{`{"login":"admin","password":"wrong"}`, http.StatusUnauthorized},
+		{`{"email":"admin@example.test","password":"wrong"}`, http.StatusUnauthorized},
 	} {
 		r := env.doReq(t, http.MethodPost, "/api/auth/login", []byte(tc.body), nil)
 		ct := r.Header.Get("Content-Type")
@@ -87,7 +87,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"login":"admin","password":"contract_pass"}`), nil)
+	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"email":"admin@example.test","password":"contract_pass"}`), nil)
 	var loginRes struct {
 		Success bool   `json:"success"`
 		Message string `json:"message"`
@@ -105,7 +105,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 	resp = env.doReq(t, http.MethodGet, "/api/auth/me", nil, cookies[0])
 	_ = json.NewDecoder(resp.Body).Decode(&me)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin" {
+	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin@example.test" {
 		t.Fatalf("auth /api/auth/me = %d %+v", resp.StatusCode, me)
 	}
 
@@ -211,16 +211,16 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	// Retry nonexistent -> 400; Delete missing -> 200 idempotent; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
+	// Retry and delete nonexistent jobs -> 404; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
 	resp = env.doReq(t, http.MethodPost, "/downloads/missing-job/retry", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST /downloads/missing/retry = %d, want 400", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST /downloads/missing/retry = %d, want 404", resp.StatusCode)
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/missing-job", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("DELETE /downloads/missing = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("DELETE /downloads/missing = %d, want 404", resp.StatusCode)
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/"+jobID+"?imported=true", nil, env.adminCookie)
 	b, _ = io.ReadAll(resp.Body)

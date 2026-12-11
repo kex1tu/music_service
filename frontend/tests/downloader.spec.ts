@@ -6,7 +6,7 @@ const VIEWPORT_WIDTHS = [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 192
 
 function mockAuthenticatedSession(page: Page) {
   return page.route('**/api/auth/me', (route) =>
-    route.fulfill({ json: { authenticated: true, login: 'admin' } }),
+    route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }),
   )
 }
 

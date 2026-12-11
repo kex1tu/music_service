@@ -37,7 +37,7 @@ function silentWav(seconds: number): Buffer {
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/me', (route) =>
-    route.fulfill({ json: { authenticated: false, login: '' } }),
+    route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }),
   )
   await page.route('**/api/audit/summary', (route) =>
     route.fulfill({ json: summary }),
@@ -950,7 +950,7 @@ test('backfill resumes a partial import by audio identity without moving process
       { track_id: 'track-3', title: 'Downloaded 3', track_number: 3, disc_number: 1, converted_path: staged3Path, status: 'ready' },
     ],
   }
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, login: 'admin' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.route('**/downloads/' + jobId, (route) => route.fulfill({ json: job }))
   await page.route('**/downloads/' + jobId + '/tracks', (route) => route.fulfill({
     json: { job_id: jobId, is_backfill: true, target_album_path: album, album: 'Release', album_artist: 'Artist',

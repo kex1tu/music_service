@@ -58,6 +58,7 @@ export function DownloadsPage() {
 
   const sessionResult = sessionQuery.data
   const isAuthenticated = Boolean(sessionResult?.ok && sessionResult.data.authenticated)
+  const isAdmin = Boolean(sessionResult?.ok && sessionResult.data.role === "admin")
 
   const [mode, setMode] = useState<InputMode>('single')
   const [url, setUrl] = useState('')
@@ -576,7 +577,7 @@ export function DownloadsPage() {
         <div className="account-card">
           <h2>Требуется вход</h2>
           <p className="account-muted">
-            Войдите под учётной записью администратора, чтобы запускать загрузки и управлять очередью.
+            Войдите, чтобы загружать музыку и управлять собственными заданиями.
           </p>
           <div className="account-actions">
             <Link className="legacy-link" to="/account">
@@ -601,6 +602,7 @@ export function DownloadsPage() {
           )}
 
           <DownloadForm
+            isAdmin={isAdmin}
             mode={mode}
             onModeChange={setMode}
             url={url}
@@ -633,6 +635,7 @@ export function DownloadsPage() {
 
           {selectedJob && (
             <SelectedJobPanel
+              isAdmin={isAdmin}
               job={selectedJob}
               tracksData={selectedTracksQuery.data?.ok ? selectedTracksQuery.data.data : undefined}
               isLoadingTracks={selectedTracksQuery.isPending && shouldLoadJobTracks}
@@ -664,6 +667,7 @@ export function DownloadsPage() {
           )}
 
           <QueueSection
+            isAdmin={isAdmin}
             summary={summary}
             jobs={jobs}
             selectedJobId={selectedJobId}

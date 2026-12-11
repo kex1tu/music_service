@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"music-manager/internal/db"
+	"music-manager/internal/testkit"
 )
 
 func TestRadarDownloadAtomicReceiptAndReplay(t *testing.T) {
@@ -282,5 +283,30 @@ func TestRadarDownloadMergedReceiptDoesNotCreateAnotherJob(t *testing.T) {
 	replay, err := service.CreateRadarReleaseJob(ctx, edition.ID, url)
 	if err != nil || replay.ID != job.ID {
 		t.Fatalf("merged receipt was lost: %+v %v", replay, err)
+	}
+}
+
+
+func TestRadarReleaseJobForOwnerPersistsOwner(t *testing.T) {
+	env := testkit.NewEnv(t)
+	ctx := t.Context()
+	const url = "https://www.deezer.com/album/420"
+	release := &db.RadarReleaseEntity{
+		ArtistName: "Artist", Title: "Owned album", ReleaseType: "album",
+		SourceURL: url, Status: "new", IsRadar: true,
+	}
+	if err := env.DB.UpsertRadarRelease(ctx, release); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(env.DB.Conn())
+	service := NewService(ServiceConfig{Repo: repo})
+	job, err := service.CreateRadarReleaseJobForOwner(ctx, release.ID, url, env.AdminUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewService(ServiceConfig{Repo: repo})
+	persisted, ok := restarted.GetJob(job.ID)
+	if !ok || persisted.OwnerUserID != env.AdminUserID {
+		t.Fatalf("Radar job owner was not persisted: %+v", persisted)
 	}
 }

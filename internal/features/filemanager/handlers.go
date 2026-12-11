@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/sandbox"
 )
@@ -47,6 +48,9 @@ func (m *Module) ListFiles(w http.ResponseWriter, r *http.Request) {
 	relPath := httputil.QueryString(r, "path", "")
 	if relPath == "" {
 		relPath = httputil.QueryString(r, "dir", "")
+	}
+	if !m.authorizeStagingRead(w, r, relPath) {
+		return
 	}
 	recursive := httputil.QueryBool(r, "recursive", false)
 
@@ -208,6 +212,12 @@ func (m *Module) StreamAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !m.authorizeStagingRead(w, r, path) {
+		return
+	}
+	if _, staging := auth.StagingJobID(path); staging {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
 	m.service.StreamAudio(w, r, path)
 }
 
@@ -237,7 +247,12 @@ func (m *Module) Redownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := m.service.Redownload(r.Context(), req)
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	res, err := m.service.RedownloadForOwner(r.Context(), req, principal.ID)
 	if err != nil {
 		if errors.Is(err, ErrFileNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, "Файл или альбом не найден")

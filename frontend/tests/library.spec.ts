@@ -11,7 +11,7 @@ const tracks = [
 ]
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: false, login: '' } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
   await page.route('**/files/directories?*', (route) => route.fulfill({ json: { items: [{ name: 'Album %2f', path: folder }], total: 1, limit: 50, offset: 0 } }))
   await page.route(/\/files(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get('path') ?? ''

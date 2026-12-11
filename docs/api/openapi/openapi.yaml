@@ -50,6 +50,12 @@ components:
       $ref: schemas/LoginResponse.yaml
     AuthMeResponse:
       $ref: schemas/AuthMeResponse.yaml
+    AccountUser:
+      $ref: schemas/AccountUser.yaml
+    RegisterRequest:
+      $ref: schemas/RegisterRequest.yaml
+    RegisterResponse:
+      $ref: schemas/RegisterResponse.yaml
     DownloadJob:
       $ref: schemas/DownloadJob.yaml
     CreateDownloadRequest:
@@ -159,6 +165,8 @@ paths:
     $ref: paths/system.yaml#/x-path-items/logout
   /api/auth/me:
     $ref: paths/auth.yaml#/x-path-items/api-auth-me
+  /api/auth/register:
+    $ref: paths/auth.yaml#/x-path-items/api-auth-register
   /api/auth/musicbrainz/callback:
     $ref: paths/auth.yaml#/x-path-items/api-auth-musicbrainz-callback
   /api/auth/musicbrainz/disconnect:

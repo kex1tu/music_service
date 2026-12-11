@@ -9,10 +9,18 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"music-manager/internal/core/auth"
 	"music-manager/internal/core/mediaexec"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/id3"
 )
+
+func withCensorshipAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal := &auth.Principal{ID: "audit-test-admin", Email: "admin@example.test", Role: "admin"}
+		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))
+	})
+}
 
 func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 	database, sb := auditFixture(t)
@@ -63,7 +71,7 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 		body := fmt.Sprintf(`{"decision":%q,"expected_audio_hash":%q,"expected_reference_hash":%q}`, decision, hash, referenceHash)
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/censorship-items/%d/decision", item.ID), strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		router.ServeHTTP(rec, req)
+		withCensorshipAdmin(router).ServeHTTP(rec, req)
 		return rec.Code
 	}
 	unlock := safefs.LockMediaMutation()
@@ -94,7 +102,7 @@ func TestCensorshipAudioRejectsReplacedTrack(t *testing.T) {
 		if method == http.MethodGet {
 			req.Header.Set("Range", "bytes=0-127")
 		}
-		router.ServeHTTP(rec, req)
+		withCensorshipAdmin(router).ServeHTTP(rec, req)
 		return rec.Code
 	}
 	if got := listen(http.MethodGet, ""); got != http.StatusPartialContent {
@@ -227,7 +235,7 @@ func TestCensorshipAudioRelinkChecksBothRoles(t *testing.T) {
 				t.Helper()
 				body := strings.NewReader(fmt.Sprintf(`{"role":%q,"path":%q}`, tc.role, path))
 				rec := httptest.NewRecorder()
-				router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, body))
+				withCensorshipAdmin(router).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, body))
 				if rec.Code != want {
 					t.Fatalf("relink %s to %q: HTTP %d, want %d: %s", tc.role, path, rec.Code, want, rec.Body)
 				}

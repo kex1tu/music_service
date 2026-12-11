@@ -5,6 +5,7 @@ import type { InputMode, SourceOption } from '../types'
 import { isArtistUrl, parseBatchUrls } from '../utils/formatters'
 
 type DownloadFormProps = {
+  isAdmin: boolean
   mode: InputMode
   onModeChange: (mode: InputMode) => void
   url: string
@@ -35,6 +36,7 @@ const SOURCE_OPTIONS: Array<{ value: SourceOption; label: string }> = [
 ]
 
 export function DownloadForm({
+  isAdmin,
   mode,
   onModeChange,
   url,
@@ -135,14 +137,14 @@ export function DownloadForm({
             <span>Список</span>
             {parsedBatchCount > 0 && <span className="dl-count-pill">{parsedBatchCount}</span>}
           </button>
-          <Button
+          {isAdmin && <Button
             size="compact"
             onClick={onOpenRedownload}
             title="Повторно скачать трек или альбом из медиатеки с сохранением исходников"
           >
             <RotateCcw size={14} aria-hidden="true" />
             <span>Повторная из медиатеки</span>
-          </Button>
+          </Button>}
         </div>
       </div>
 

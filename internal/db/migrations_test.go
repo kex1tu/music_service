@@ -76,6 +76,13 @@ func openMigrated(t *testing.T, path string) *db.DB {
 	return database
 }
 
+func downgradeAccountsMigration(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	execMigrationSQL(t, conn, `DROP INDEX IF EXISTS idx_download_jobs_owner_created;
+		ALTER TABLE download_jobs DROP COLUMN owner_user_id;
+		DROP TABLE users;`)
+}
+
 func preMigrationCopy(t *testing.T, path string) *sql.DB {
 	t.Helper()
 	copies, err := filepath.Glob(path + ".pre-v7-*.sqlite")
@@ -137,7 +144,7 @@ func TestSQLiteMigrationVariants(t *testing.T) {
 
 			database := openMigrated(t, path)
 			conn := database.Conn()
-			requireScalar(t, conn, "PRAGMA user_version", 16)
+			requireScalar(t, conn, "PRAGMA user_version", 17)
 			requireScalar(t, conn, "SELECT count(*) FROM pragma_table_info('albums') WHERE name = 'youtube_id'", 1)
 			requireScalar(t, conn, "SELECT count(*) FROM pragma_foreign_key_check", 0)
 			if fixture.ddl == "" {
@@ -186,7 +193,7 @@ func TestSQLiteMigrationVariants(t *testing.T) {
 				t.Fatal(err)
 			}
 			reopened := openMigrated(t, path)
-			requireScalar(t, reopened.Conn(), "PRAGMA user_version", 16)
+			requireScalar(t, reopened.Conn(), "PRAGMA user_version", 17)
 			requireTrackedArtistSettings(t, reopened.Conn())
 			requireScalar(t, reopened.Conn(), "SELECT count(*) FROM tracked_artists WHERE name = 'Artist'", 1)
 			checkMigrationQueries(t, reopened, 5)
@@ -256,7 +263,7 @@ func TestSQLiteMigrationUnknownLayout(t *testing.T) {
 		{"unexpected table", historicalDDL + "CREATE TABLE surprise (id INTEGER);", "surprise"},
 		{"missing key", strings.Replace(historicalDDL, ",\n    UNIQUE(album_id, track_number, disc_number)", "", 1), "missing_tracks"},
 		{"unknown constraint", strings.Replace(localDDL, "description TEXT NOT NULL", "description TEXT CHECK(length(description) > 1) NOT NULL", 1), "audit_issues"},
-		{"future version", canonicalDDL + "PRAGMA user_version = 17;", "user_version=17"},
+		{"future version", canonicalDDL + "PRAGMA user_version = 18;", "user_version=18"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "library.db")
@@ -303,7 +310,7 @@ func TestSQLiteMigrationRollsBackOnForeignKeyFailure(t *testing.T) {
 
 	execMigrationSQL(t, raw, "UPDATE tracks SET album_id = 21 WHERE id = 32")
 	reopened := openMigrated(t, path)
-	requireScalar(t, reopened.Conn(), "PRAGMA user_version", 16)
+	requireScalar(t, reopened.Conn(), "PRAGMA user_version", 17)
 	requireScalar(t, reopened.Conn(), "SELECT COUNT(*) FROM release_tracklist", 0)
 	requireScalar(t, reopened.Conn(), "SELECT count(*) FROM pragma_foreign_key_check", 0)
 }
@@ -378,7 +385,7 @@ func TestSQLiteMigrationRestoredWALBackup(t *testing.T) {
 	}
 
 	migrated := openMigrated(t, restoredPath)
-	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 16)
+	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 17)
 	requireScalar(t, migrated.Conn(), "PRAGMA integrity_check", "ok")
 	requireScalar(t, migrated.Conn(), "SELECT count(*) FROM pragma_foreign_key_check", 0)
 	requireScalar(t, preMigrationCopy(t, restoredPath), "SELECT status FROM missing_tracks WHERE id = 41", "queued")
@@ -394,7 +401,9 @@ func TestRadarDownloadReceiptsMigrationFrom14(t *testing.T) {
 		t.Fatal(err)
 	}
 	execMigrationSQL(t, original.Conn(), seedLibrary)
-	execMigrationSQL(t, original.Conn(), "DROP TABLE radar_download_receipt_history; DROP TABLE radar_download_receipts; PRAGMA user_version=14")
+	execMigrationSQL(t, original.Conn(), "DROP TABLE radar_download_receipt_history; DROP TABLE radar_download_receipts")
+	downgradeAccountsMigration(t, original.Conn())
+	execMigrationSQL(t, original.Conn(), "PRAGMA user_version=14")
 	if err := original.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +412,7 @@ func TestRadarDownloadReceiptsMigrationFrom14(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer migrated.Close()
-	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 16)
+	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 17)
 	requireScalar(t, migrated.Conn(), "SELECT count(*) FROM tracks WHERE id=31", 1)
 	requireScalar(t, migrated.Conn(), "SELECT count(*) FROM radar_download_receipts", 0)
 }
@@ -419,8 +428,9 @@ func TestRadarReceiptReplayMigrationFrom15(t *testing.T) {
 		VALUES(1,'Artist','artist','Album','album','album','https://www.deezer.com/album/42','deezer:42');
 		INSERT INTO radar_download_receipts(release_id,job_id) VALUES(1,'original-job');
 		DROP TABLE radar_download_receipt_history;
-		ALTER TABLE radar_download_receipts DROP COLUMN previous_job_id;
-		PRAGMA user_version=15;`)
+		ALTER TABLE radar_download_receipts DROP COLUMN previous_job_id;`)
+	downgradeAccountsMigration(t, original.Conn())
+	execMigrationSQL(t, original.Conn(), "PRAGMA user_version=15")
 	if err := original.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +439,7 @@ func TestRadarReceiptReplayMigrationFrom15(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer migrated.Close()
-	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 16)
+	requireScalar(t, migrated.Conn(), "PRAGMA user_version", 17)
 	requireScalar(t, migrated.Conn(), "SELECT job_id FROM radar_download_receipts WHERE release_id=1", "original-job")
 	requireScalar(t, migrated.Conn(), "SELECT previous_job_id FROM radar_download_receipts WHERE release_id=1", "")
 }

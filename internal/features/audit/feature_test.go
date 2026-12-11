@@ -76,7 +76,7 @@ func setupAuditTest(t *testing.T) (*testkit.TestEnv, *audit.Module, *mockBackfil
 	mod := audit.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)
