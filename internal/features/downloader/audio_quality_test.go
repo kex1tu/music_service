@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"music-manager/internal/core/auth"
 	"context"
 	"encoding/json"
 	"net/http"

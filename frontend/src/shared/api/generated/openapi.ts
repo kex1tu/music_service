@@ -15459,15 +15459,23 @@ export interface components {
             user?: components["schemas"]["AccountUser"];
         };
         AccountUser: {
+            /** Format: uuid */
             id: string;
+            /** Format: email */
             email: string;
             /** @enum {string} */
             role: "user" | "admin";
         };
         RegisterRequest: {
-            /** @example listener@example.test */
+            /**
+             * Format: email
+             * @example listener@example.test
+             */
             email: string;
-            /** @description Не менее 12 Unicode-символов и не более 72 байт */
+            /**
+             * Format: password
+             * @description Не менее 12 Unicode-символов и не более 72 байт (ограничение bcrypt).
+             */
             password: string;
         };
         RegisterResponse: {
