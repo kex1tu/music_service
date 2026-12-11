@@ -98,13 +98,13 @@ jobs:
         id: ci-tools-cache
         uses: actions/cache@v4
         with:
-          path: \${{ runner.temp }}/ci-tools
-          key: ci-tools-\${{ runner.os }}-\${{ runner.arch }}-go1.26.0-\${{ hashFiles('go.mod') }}-gitleaks-v8.30.1-actionlint-v1.7.12
+          path: ${{ runner.temp }}/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-go1.26.0-${{ hashFiles('go.mod') }}-gitleaks-v8.30.1-actionlint-v1.7.12
 
       - name: Install pinned CI tools
         if: steps.ci-tools-cache.outputs.cache-hit != 'true'
         env:
-          GOBIN: \${{ runner.temp }}/ci-tools
+          GOBIN: ${{ runner.temp }}/ci-tools
         run: |
           mkdir -p "$GOBIN"
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
@@ -112,7 +112,7 @@ jobs:
 
       - name: Verify pinned CI tools
         env:
-          CI_TOOLS_DIR: \${{ runner.temp }}/ci-tools
+          CI_TOOLS_DIR: ${{ runner.temp }}/ci-tools
         run: |
           test -x "$CI_TOOLS_DIR/gitleaks"
           test -x "$CI_TOOLS_DIR/actionlint"
@@ -435,7 +435,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-\${{ runner.os }}-\${{ runner.arch }}-\${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
 
       - name: Install Playwright system dependencies
         run: pnpm --dir frontend exec playwright install-deps chromium
