@@ -235,7 +235,7 @@ func TestCensorshipAudioRelinkChecksBothRoles(t *testing.T) {
 				t.Helper()
 				body := strings.NewReader(fmt.Sprintf(`{"role":%q,"path":%q}`, tc.role, path))
 				rec := httptest.NewRecorder()
-				router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, body))
+				withCensorshipAdmin(router).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, body))
 				if rec.Code != want {
 					t.Fatalf("relink %s to %q: HTTP %d, want %d: %s", tc.role, path, rec.Code, want, rec.Body)
 				}
