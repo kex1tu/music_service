@@ -193,7 +193,7 @@ func (m *Module) GetCover(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", cover.MimeType)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(cover.Data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(cover.Data)
