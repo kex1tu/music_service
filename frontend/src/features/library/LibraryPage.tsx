@@ -4,6 +4,7 @@ import { useBlocker, useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeft, ChevronRight, Folder, Search, Trash2 } from 'lucide-react'
 import { libraryApi, type LibraryItem } from '../../shared/api'
 import { TagEditor } from './TagEditor'
+import { useSessionQuery } from '../auth'
 import { MultiReleaseEditor } from './MultiReleaseEditor'
 
 type SortKey = 'name' | 'date' | 'size'
@@ -28,6 +29,8 @@ function libraryUrl(path: string): string {
 }
 
 export function LibraryPage() {
+  const sessionQuery = useSessionQuery()
+  const isAdmin = Boolean(sessionQuery.data?.ok && sessionQuery.data.data.role === 'admin')
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -125,6 +128,11 @@ export function LibraryPage() {
     }
   }
 
+  if (releasePaths.length && !isAdmin) return <section className="library-page" aria-labelledby="library-title">
+    <h1 id="library-title">Редактор нескольких релизов</h1>
+    <p role="alert">Совместное редактирование опубликованной медиатеки доступно только администратору.</p>
+  </section>
+
   if (releasePaths.length) return <section className="library-page" aria-labelledby="library-title">
     <header className="library-heading">
       <div><p className="library-kicker">Файловая медиатека</p><h1 id="library-title">Многорелизный редактор</h1></div>
@@ -154,7 +162,7 @@ export function LibraryPage() {
       {directoryPage && <><p>{directoryPage.total ? `Найдено: ${directoryPage.total}` : 'Папки не найдены'}</p><ul>{directoryPage.items.map((folder) => <li key={folder.path}><button type="button" onClick={() => { open(folder.path); setSubmittedSearch(null) }}><Folder size={17}/><span>{folder.path}</span></button></li>)}</ul><div className="library-pages"><button type="button" disabled={!folderOffset} onClick={() => setFolderOffset(Math.max(0, folderOffset - 50))}>Назад</button><button type="button" disabled={folderOffset + 50 >= directoryPage.total} onClick={() => setFolderOffset(folderOffset + 50)}>Далее</button></div></>}
     </div>}
 
-    {folderChoices.length > 0 && <details className="library-directory-results">
+    {isAdmin && folderChoices.length > 0 && <details className="library-directory-results">
       <summary>Выбор релизов для совместного редактирования · {pickedReleases.length}</summary>
       <fieldset><legend>Физические папки релизов</legend>
         {folderChoices.map((folder) => <label key={folder} className="tag-checkbox"><input type="checkbox" checked={pickedReleases.includes(folder)} disabled={!pickedReleases.includes(folder) && pickedReleases.length >= 20} onChange={(event) => setPickedReleases((current) => event.target.checked ? [...current, folder] : current.filter((value) => value !== folder))}/><span>{folder}</span></label>)}
@@ -162,14 +170,21 @@ export function LibraryPage() {
       <button type="button" disabled={pickedReleases.length < 2} onClick={openReleases}>Открыть редактор нескольких релизов</button>
     </details>}
 
-    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span>{path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
+    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span>{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
     {listing.isPending && <p className="library-state">Загружаем папку…</p>}
     {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
     {content && <>
       {!items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
-      {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button><button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button></li>)}</ul>}
+      {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button>{isAdmin && <button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button>}</li>)}</ul>}
       {tracks.length > 0 && <div className="library-tracks"><div className="library-subhead"><strong>Треки в папке · {visibleTracks.length}</strong><label>Поиск в этой папке <input value={trackSearch} onChange={(event) => setTrackSearch(event.target.value)} placeholder="Название или артист"/></label></div>{!visibleTracks.length && <p className="library-state">В открытой папке нет совпадений.</p>}</div>}
-      {tracks.length > 0 && <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage} />}
+      {tracks.length > 0 && (isAdmin
+        ? <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage}/>
+        : <div className="library-tracks" aria-label="Список дорожек">
+            <ul className="library-track-list">{visibleTracks.map((track) => <li key={track.path}>
+              <strong>{track.title || track.name}</strong>
+              <small>{[track.artist, track.album].filter(Boolean).join(' · ') || track.name}</small>
+            </li>)}</ul>
+          </div>)}
       {message && <p role="status" className="library-message">{message}</p>}
     </>}
   </section>
