@@ -3080,7 +3080,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Публичная регистрация обычного пользователя */
+        /**
+         * Публичная регистрация обычного пользователя
+         * @description Создаёт аккаунт с ролью user и сразу устанавливает сессию. Email verification и восстановление пароля не входят в этот API.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3104,9 +3107,14 @@ export interface paths {
                         "application/json": components["schemas"]["RegisterResponse"];
                     };
                 };
+                /** @description Некорректный email или пароль (минимум 12 символов, максимум 72 байта) */
                 400: {
-                    headers: { [name: string]: unknown };
-                    content: { "text/plain": string };
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
                 };
                 /** @description Email уже зарегистрирован */
                 409: {
