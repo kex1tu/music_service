@@ -775,6 +775,7 @@ func checkBatchIndexRecovery(t *testing.T, trigger string) {
 		TrackIndex:   index,
 	})
 	router := chi.NewRouter()
+	router.Use(auth.DatabaseMiddleware(env.SecretKey, env.Accounts))
 	tageditor.NewModule(svc).RegisterRoutes(router)
 	env.Mount(router)
 

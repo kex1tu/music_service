@@ -211,7 +211,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	// Retry nonexistent -> 404; Delete missing -> 200 idempotent; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
+	// Retry and delete nonexistent jobs -> 404; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
 	resp = env.doReq(t, http.MethodPost, "/downloads/missing-job/retry", nil, env.adminCookie)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
@@ -219,8 +219,8 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/missing-job", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("DELETE /downloads/missing = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("DELETE /downloads/missing = %d, want 404", resp.StatusCode)
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/"+jobID+"?imported=true", nil, env.adminCookie)
 	b, _ = io.ReadAll(resp.Body)

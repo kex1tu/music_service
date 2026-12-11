@@ -3108,13 +3108,23 @@ export interface paths {
                     headers: { [name: string]: unknown };
                     content: { "text/plain": string };
                 };
+                /** @description Email уже зарегистрирован */
                 409: {
-                    headers: { [name: string]: unknown };
-                    content: { "text/plain": string };
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
                 };
+                /** @description Превышен лимит регистрации с IP */
                 429: {
-                    headers: { [name: string]: unknown };
-                    content: { "text/plain": string };
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
                 };
             };
         };
