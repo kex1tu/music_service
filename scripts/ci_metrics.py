@@ -155,10 +155,11 @@ def report(args):
         except (ValueError, OSError):
             # Never include parser errors or source lines in a published artifact.
             data['errors'].append(name + ': incomplete or inconsistent metrics')
-    if any(row['name'] == 'playwright' for row in data['stages']):
+    playwright_stage = next((row for row in data['stages'] if row['name'] == 'playwright'), None)
+    if playwright_stage:
         try:
             counts = collect_playwright(Path(args.logs) / 'playwright.json')
-            if stage['status'] == 'PASS' and any(counts[key] for key in ('unexpected', 'skipped', 'flaky')):
+            if playwright_stage['status'] == 'PASS' and any(counts[key] for key in ('unexpected', 'skipped', 'flaky')):
                 raise ValueError('success contradicts Playwright JSON')
             data['playwright'] = counts
         except (ValueError, KeyError, TypeError, OSError):
