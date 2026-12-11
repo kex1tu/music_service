@@ -83,10 +83,12 @@
 
 ### 5. Playwright sharding
 
-- [ ] Проверить Playwright config, fixtures, порты и параллельную изоляцию.
-- [ ] Включить 2 shards только после измерения; сохранять trace и screenshots.
-- [ ] Объединять blob reports и сверять полный discovery с результатами.
-- [ ] Gate требует 0 FAIL, 0 SKIP, 0 FLAKY; падение или отсутствие shard всегда блокирует общий PASS.
+- [x] Проверить Playwright config, fixtures, порты и параллельную изоляцию в отдельном workflow.
+- [x] Сравнить 1/2 shards на одном SHA; сохранить trace и screenshots при ошибке.
+- [x] Объединить blob reports и сверить полный discovery с результатами.
+- [ ] Включать 2 shards в обязательный CI только при подтверждённом выигрыше; общий gate должен требовать 0 FAIL, 0 SKIP, 0 FLAKY и блокировать отсутствие любого shard.
+
+Изолированный запуск [#48742706013](https://github.com/kex1tu/music_service/actions/runs/48742706013) на `4742c23` подтвердил 104/104 теста в обоих вариантах, без пропусков, повторных попыток и ошибок. Один shard: 131 с job wall-clock и 131 runner-секунда; два shards: 121 с от первого старта до завершения последнего и 227 runner-секунд. Выигрыш 10 с при дополнительных 96 runner-секундах не сокращает наблюдаемый критический путь `build → legacy → gate`; Playwright остаётся одним job. Первый эксперимент [#48741616887](https://github.com/kex1tu/music_service/actions/runs/48741616887) завершился ошибкой: тест audit удерживал только первый из двух одновременных запросов, поэтому второй снимал индикатор загрузки. Фикстура исправлена; пять локальных повторов прошли, а повторный эксперимент на новом SHA полностью зелёный. Экспериментальный compare job блокируется при падении shard и проверяет точный inventory, SHA и checksum blob reports.
 
 Коммит: ci: shard Playwright and merge execution reports.
 
@@ -96,6 +98,8 @@
 - [ ] Оптимизировать Go build/module cache, pnpm store и browser cache; версии и lockfiles остаются закреплёнными.
 - [ ] Измерять холодный и прогретый кеш, runner-minutes и повторную компиляцию.
 - [ ] Не кешировать успешные результаты тестов вместо выполнения проверок.
+
+Очередность оставшихся работ после согласования 11.12.2026: проверить и опубликовать изолированный Playwright experiment; проверить Browser и Production build без FFmpeg; ускорить Legacy duplicates; повторно измерить критический путь; внедрить Playwright sharding только при подтверждённом выигрыше; провести окончательную full-приёмку после интеграции KEX-15.
 
 Коммит: perf(ci): optimize runner setup and dependency caching.
 
