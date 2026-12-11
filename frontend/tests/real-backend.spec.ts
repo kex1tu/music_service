@@ -387,7 +387,7 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     expect(foreignImport.status()).toBe(404)
 
     const stagingEdit = await userAContext.request.post(`${app.url}/tags`, {
-      data: { path: ownStagingPath, title: 'Staging Edited', artist: 'Artist', album: 'Album', album_artist: 'Artist', track_number: 1 },
+      data: { path: ownStagingPath, title: 'Song', artist: 'Artist', album: 'Album', album_artist: 'Artist', genre: 'Staging Edited Genre', track_number: 1 },
     })
     expect(stagingEdit.status()).toBe(200)
     expect((await userAContext.request.get(`${app.url}/tags?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
@@ -413,13 +413,13 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
         album: { album_artist: 'Artist', album: 'Album', year: null, genre: 'Test Genre' },
         tracks: [{
           path: 'tmp_downloads/job-user-a/converted/1.mp3',
-          title: 'Staging Edited',
+          title: 'Song',
           artist: 'Artist',
           album: 'Album',
           album_artist: 'Artist',
           track_number: 1,
           disc_number: 1,
-          genre: 'Test Genre',
+          genre: 'Staging Edited Genre',
         }],
         cover_base64: Buffer.from('new-cover').toString('base64'),
         reorganize: true,
@@ -435,7 +435,7 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     await access(join(app.music, importedPath))
 
     const importedAudioBefore = await app.file(importedPath)
-    expect(importedAudioBefore.includes(Buffer.from('Staging Edited'))).toBe(true)
+    expect(importedAudioBefore.includes(Buffer.from('Staging Edited Genre'))).toBe(true)
     const editPublishedTrack = await userAContext.request.post(`${app.url}/tags`, {
       data: { path: importedPath, title: 'Injected after import' },
     })
