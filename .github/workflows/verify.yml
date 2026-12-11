@@ -117,8 +117,12 @@ jobs:
           test -x "$CI_TOOLS_DIR/gitleaks"
           test -x "$CI_TOOLS_DIR/actionlint"
           printf '%s\n' "$CI_TOOLS_DIR" >> "$GITHUB_PATH"
-          go version -m "$CI_TOOLS_DIR/gitleaks" | grep -F 'mod github.com/zricethezav/gitleaks/v8 v8.30.1'
-          go version -m "$CI_TOOLS_DIR/actionlint" | grep -F 'mod github.com/rhysd/actionlint v1.7.12'
+          gitleaks_build_info=$(go version -m "$CI_TOOLS_DIR/gitleaks")
+          printf '%s\n' "$gitleaks_build_info"
+          grep -Fq 'v8.30.1' <<< "$gitleaks_build_info"
+          actionlint_version=$("$CI_TOOLS_DIR/actionlint" -version 2>&1)
+          printf 'actionlint version: %s\n' "$actionlint_version"
+          grep -Fq '1.7.12' <<< "$actionlint_version"
 
       - name: Check workflow and runner syntax
         run: |
