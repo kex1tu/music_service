@@ -95,7 +95,6 @@ export const test = base.extend<{ app: RealApp }>({
           CENSOR_CLOUD_ENABLED: 'false', RADAR_SCAN_INTERVAL_HOURS: '9999',
       }
       await execFileAsync(binary, ['bootstrap-admin', '--email', 'admin@example.test'], { cwd: root, env })
-      await execFileAsync(binary, ['bootstrap-admin', '--email', 'admin@example.test'], { cwd: root, env })
 
       const start = async () => {
         output = ''
