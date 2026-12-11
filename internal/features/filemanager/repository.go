@@ -207,6 +207,12 @@ func (r *SQLiteRepository) UpdateAlbumCoverStatus(ctx context.Context, folderPat
 		defer tx.Rollback()
 	}
 
+	// Acquire the SQLite writer before reading album state. A deferred WAL
+	// transaction must not upgrade from a stale read snapshot after another writer commits.
+	if _, err := tx.ExecContext(ctx, "UPDATE albums SET cover_path = cover_path WHERE 0"); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: acquire writer: %w", err)
+	}
+
 	root := db.AlbumRoot(filepath.ToSlash(folderPath))
 	var albumID int64
 	if err := tx.QueryRowContext(ctx, "SELECT id FROM albums WHERE folder_path = ?", root).Scan(&albumID); err != nil {
