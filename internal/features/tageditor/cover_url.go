@@ -33,6 +33,9 @@ func validateCoverURL(raw string) (*url.URL, error) {
 	if host == "" {
 		return nil, fmt.Errorf("cover URL host is required")
 	}
+	if literal, parseErr := netip.ParseAddr(host); parseErr == nil && !isPublicCoverIP(literal) {
+		return nil, fmt.Errorf("cover URL host is not publicly routable")
+	}
 	if port := parsed.Port(); port != "" && port != "443" {
 		return nil, fmt.Errorf("cover URL must use the HTTPS port")
 	}
@@ -56,6 +59,10 @@ func isPublicCoverIP(addr netip.Addr) bool {
 	}
 	for _, cidr := range []string{
 		"100.64.0.0/10",
+		"64:ff9b::/96",
+		"64:ff9b:1::/48",
+		"2002::/16",
+		"2001::/32",
 		"192.0.0.0/24",
 		"192.0.2.0/24",
 		"192.88.99.0/24",
