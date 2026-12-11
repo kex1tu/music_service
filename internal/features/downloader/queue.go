@@ -629,9 +629,16 @@ func (s *Service) GetJobTrackPaths(ctx context.Context, id string) ([]string, er
 	}
 	paths := make([]string, 0, len(snap.Tracks))
 	for _, track := range snap.Tracks {
-		if track.ConvertedPath != nil && *track.ConvertedPath != "" {
-			paths = append(paths, *track.ConvertedPath)
+		if track.ConvertedPath == nil || strings.TrimSpace(*track.ConvertedPath) == "" || strings.EqualFold(track.Status, "error") {
+			continue
 		}
+		rel := filepath.ToSlash(strings.TrimSpace(*track.ConvertedPath))
+		rel = strings.TrimPrefix(strings.TrimPrefix(rel, "tmp_downloads/"), "tmp/")
+		rel = filepath.ToSlash(filepath.Clean(rel))
+		if !strings.HasPrefix(rel, id+"/converted/") || strings.Contains(rel, "/../") || strings.HasSuffix(rel, "/..") {
+			continue
+		}
+		paths = append(paths, rel)
 	}
 	return paths, nil
 }
