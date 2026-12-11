@@ -1025,3 +1025,36 @@ func TestDownloader_InvalidBatchDoesNotCreatePartialJobs(t *testing.T) {
 		t.Fatalf("invalid batch persisted jobs: %d %v", count, err)
 	}
 }
+
+func TestDownloader_ReleaseCandidatesHidesForeignJobs(t *testing.T) {
+	env, mod := setupTestModule(t)
+
+	hash, err := auth.HashPassword("foreign-owner-test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := env.Accounts.CreateUser(context.Background(), "owner@example.test", hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod.Service().AddJob(&downloader.Job{
+		ID: "foreign-private-job", OwnerUserID: owner.ID, Status: downloader.StatusReady,
+		ArtistName: kex40StringPointer("Private Artist"), AlbumTitle: kex40StringPointer("Private Album"),
+		Tracks: []resolver.ResolvedTrack{{TrackID: "private-track", Title: "Private Track"}},
+	})
+
+	env.SetAuthUser("listener")
+	for _, path := range []string{
+		"/downloads/release-candidates?job_id=foreign-private-job",
+		"/api/downloads/release-candidates?job_id=foreign-private-job",
+	} {
+		resp := env.Get(path)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s returned %d, want 404: %s", path, resp.StatusCode, env.ReadBody(resp))
+			continue
+		}
+		resp.Body.Close()
+	}
+}
+
+func kex40StringPointer(value string) *string { return &value }
