@@ -112,6 +112,14 @@ func (m *Module) BatchSaveTags(w http.ResponseWriter, r *http.Request) {
 			httputil.RespondError(w, http.StatusInternalServerError, "failed to verify staged tracks")
 			return
 		}
+		if len(allowedPaths) == 0 {
+			httputil.RespondError(w, http.StatusConflict, "download job is not ready for import")
+			return
+		}
+		if len(req.Tracks) == 0 {
+			httputil.RespondError(w, http.StatusBadRequest, "no staged tracks selected for import")
+			return
+		}
 		allowed := make(map[string]bool, len(allowedPaths))
 		for _, path := range allowedPaths {
 			allowed[normalizeStagingPath(path)] = true

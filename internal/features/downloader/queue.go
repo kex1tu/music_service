@@ -624,6 +624,9 @@ func (s *Service) GetJobTrackPaths(ctx context.Context, id string) ([]string, er
 		return nil, nil
 	}
 	snap := job.Snapshot()
+	if snap.Status != StatusReady && snap.Status != StatusPartialReady {
+		return nil, nil
+	}
 	paths := make([]string, 0, len(snap.Tracks))
 	for _, track := range snap.Tracks {
 		if track.ConvertedPath != nil && *track.ConvertedPath != "" {
