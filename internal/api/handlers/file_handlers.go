@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 
 	"path/filepath"
 	"strconv"
@@ -152,7 +153,7 @@ func (h *FileHandler) buildFileItem(itemFull, itemRel string, sz int64) fileItem
 	if strings.EqualFold(ext, ".mp3") {
 		tHash := db.TrackHash(cleanRel)
 		fItem.ID = &tHash
-		streamURL := "/api/tracks/" + tHash + "/stream"
+		streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 		fItem.StreamURL = &streamURL
 		h.trackCache.Store(tHash, cleanRel)
 
@@ -298,7 +299,7 @@ func (h *FileHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 			if meta, found := metaCache[cleanRel]; found {
 				ext := filepath.Ext(name)
 				tHash := db.TrackHash(cleanRel)
-				streamURL := "/api/tracks/" + tHash + "/stream"
+				streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 				h.trackCache.Store(tHash, cleanRel)
 
 				fItem := fileItem{
@@ -419,7 +420,7 @@ func (h *FileHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 			if meta, found := metaCache[cleanRel]; found {
 				ext := filepath.Ext(name)
 				tHash := db.TrackHash(cleanRel)
-				streamURL := "/api/tracks/" + tHash + "/stream"
+				streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 				h.trackCache.Store(tHash, cleanRel)
 
 				fItem := fileItem{

@@ -39,7 +39,7 @@ func CheckOpenAPI(root string, router chi.Routes) error {
 	}
 	actual := map[string]bool{}
 	err = chi.Walk(router, func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		if path != "/" && path != "/static/*" {
+		if path != "/" && strings.TrimRight(path, "/") != "/app" && path != "/app/*" && path != "/assets/*" {
 			actual[method+" "+strings.TrimRight(path, "/")] = true
 		}
 		return nil

@@ -73,7 +73,7 @@ func TestDocumentation(t *testing.T) {
 		}
 		return source
 	}
-	files := []string{"README.md", "AGENTS.md", ".github/pull_request_template.md", "scripts/playwright/README.md"}
+	files := []string{"README.md", "AGENTS.md", ".github/pull_request_template.md"}
 	for _, dir := range []string{"docs", ".agents/skills"} {
 		// Local skills are ignored by Git and may be absent in a CI checkout.
 		if dir == ".agents/skills" {

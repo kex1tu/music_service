@@ -205,14 +205,14 @@ paths:
     $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /api/files:
     $ref: paths/files.yaml#/x-path-items/files
+  /api/files/directory:
+    $ref: paths/files.yaml#/x-path-items/files-directory
   /api/files/redownload:
     $ref: paths/files.yaml#/x-path-items/files-redownload
   /api/files/redownload/{jobID}/confirm:
     $ref: paths/files.yaml#/x-path-items/files-redownload-jobID-confirm
   /api/files/rename:
     $ref: paths/files.yaml#/x-path-items/files-rename
-  /api/files/search:
-    $ref: paths/files.yaml#/x-path-items/files-search
   /api/health:
     $ref: paths/system.yaml#/x-path-items/api-health
   /api/library/audit/refresh:
@@ -221,12 +221,6 @@ paths:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-search
   /api/library/audit/summary:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-summary
-  /api/library/stream/{id}/chunks:
-    $ref: paths/stream.yaml#/x-path-items/api-tracks-id-stream
-  /api/library/stream/{id}/chunks/{chunk}:
-    $ref: paths/stream.yaml#/x-path-items/api-library-stream-id-chunks-chunk
-  /api/library/tracks:
-    $ref: paths/tracks.yaml#/x-path-items/api-library-tracks
   /api/puddletag/batch:
     $ref: paths/puddletag.yaml#/x-path-items/puddletag-batch
   /api/puddletag/rename-pattern:
@@ -275,12 +269,6 @@ paths:
     $ref: paths/tags.yaml#/x-path-items/tags-recognize-audio
   /api/tags/rename-pattern:
     $ref: paths/puddletag.yaml#/x-path-items/puddletag-rename-pattern
-  /api/tracks/{id}/cover:
-    $ref: paths/tracks.yaml#/x-path-items/api-tracks-id-cover
-  /api/tracks/{id}/metadata:
-    $ref: paths/tracks.yaml#/x-path-items/api-tracks-id-metadata
-  /api/tracks/{id}/stream:
-    $ref: paths/stream.yaml#/x-path-items/api-tracks-id-stream
   /backfill/covers:
     $ref: paths/audit-4.yaml#/x-path-items/files-audit-missing-covers-backfill
   /backfill/covers-all:
@@ -347,6 +335,8 @@ paths:
     $ref: paths/audit-3.yaml#/x-path-items/duplicates-resolve
   /files:
     $ref: paths/files.yaml#/x-path-items/files
+  /files/directory:
+    $ref: paths/files.yaml#/x-path-items/files-directory
   /files/directories:
     $ref: paths/files.yaml#/x-path-items/files-directories
   /files/audit/artist-conflicts:
@@ -445,10 +435,6 @@ paths:
     $ref: paths/puddletag.yaml#/x-path-items/puddletag-rename-pattern
   /files/reorganize:
     $ref: paths/files.yaml#/x-path-items/files-reorganize
-  /files/search:
-    $ref: paths/files.yaml#/x-path-items/files-search
-  /files/stream:
-    $ref: paths/stream.yaml#/x-path-items/api-stream
   /login:
     $ref: paths/system.yaml#/x-path-items/login
   /logout:

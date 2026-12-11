@@ -76,7 +76,7 @@ func TestDeleteDirectoryUsesLiteralPathAcrossDiskAndIndex(t *testing.T) {
 		t.Fatalf("initial scan: count=%d err=%v", count, err)
 	}
 	for _, dir := range []string{"A_B", "A%20B"} {
-		result, err := svc.DeleteFile(ctx, dir)
+		result, err := svc.DeleteDirectory(ctx, dir)
 		if err != nil || result.DeletedTracks != 1 {
 			t.Fatalf("delete %s: %+v, %v", dir, result, err)
 		}
@@ -90,41 +90,6 @@ func TestDeleteDirectoryUsesLiteralPathAcrossDiskAndIndex(t *testing.T) {
 		if err := env.DB.Conn().QueryRow("SELECT count(*) FROM tracks WHERE file_path = ?", path).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("%s was removed from the index: count=%d err=%v", path, count, err)
 		}
-	}
-}
-
-func TestTrackIDFollowsAnIndexedMoveAfterOldPathIsReused(t *testing.T) {
-	env := testkit.NewEnv(t)
-	ctx := context.Background()
-	index := scanner.NewScanner(env.MusicSandbox, env.DB, nil)
-	svc := NewService(ServiceConfig{
-		MusicSandbox: env.MusicSandbox,
-		Repo:         NewRepository(env.DB.Conn()),
-	})
-	const source, target = "Album/original.mp3", "Album/renamed.mp3"
-	fullSource := env.CreateDummyMP3(source, "Original", "Artist", "Album")
-	if err := index.IndexFile(fullSource, source); err != nil {
-		t.Fatal(err)
-	}
-	var id string
-	if err := env.DB.Conn().QueryRow("SELECT id FROM tracks WHERE file_path = ?", source).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	svc.trackCache.Store(id, source)
-	fullTarget, err := env.MusicSandbox.Resolve(target, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := index.ChangeTrack(ctx, fullSource, fullTarget, false, func() error {
-		return os.Rename(fullSource, fullTarget)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	env.CreateDummyMP3(source, "Another track", "Artist", "Album")
-
-	_, path, _, _, err := svc.ResolveTrack(ctx, id)
-	if err != nil || path != target {
-		t.Fatalf("track ID resolved to %q, expected %q: %v", path, target, err)
 	}
 }
 

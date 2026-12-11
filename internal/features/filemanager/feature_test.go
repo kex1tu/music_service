@@ -1,14 +1,11 @@
 package filemanager_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -17,7 +14,6 @@ import (
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
-	"music-manager/internal/db"
 	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
 	"music-manager/internal/testkit"
@@ -59,6 +55,31 @@ func setupFileManagerEnv(t *testing.T) (*testkit.TestEnv, *filemanager.Module) {
 	env.SetAuthUser("admin")
 
 	return env, mod
+}
+
+func TestFileManager_DeleteDirectoryRequiresSessionAndConfirmation(t *testing.T) {
+	env, _ := setupFileManagerEnv(t)
+	env.CreateDummyMP3("Album/01.mp3", "Song", "Artist", "Album")
+	request := filemanager.DeleteDirectoryRequest{Path: "Album", ConfirmPath: "Album"}
+	env.ClearAuth()
+	unauthorized := env.Do(env.NewRequest(http.MethodDelete, "/api/files/directory", request))
+	if unauthorized.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated deletion = %d", unauthorized.StatusCode)
+	}
+	env.SetAuthUser("admin")
+	for _, req := range []filemanager.DeleteDirectoryRequest{{Path: "Album"}, {Path: "Album", ConfirmPath: "Other"}} {
+		resp := env.Do(env.NewRequest(http.MethodDelete, "/api/files/directory", req))
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("unconfirmed deletion = %d", resp.StatusCode)
+		}
+	}
+	if _, err := safefs.Lstat(filepath.Join(env.MusicSandbox.Root(), "Album/01.mp3")); err != nil {
+		t.Fatalf("unconfirmed request removed track: %v", err)
+	}
+	resp := env.Do(env.NewRequest(http.MethodDelete, "/api/files/directory", request))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("confirmed deletion = %d: %s", resp.StatusCode, env.ReadBody(resp))
+	}
 }
 
 func TestFileManager_ListFiles(t *testing.T) {
@@ -249,7 +270,7 @@ func TestFileManager_StreamAudio_RFC7233Range(t *testing.T) {
 	dummyPath := env.CreateDummyMP3("TestStream/song.mp3", "StreamSong", "Artist", "Album")
 	fi, _ := os.Stat(dummyPath)
 
-	req := env.NewRequest("GET", "/files/stream?path=TestStream/song.mp3", nil)
+	req := env.NewRequest("GET", "/api/stream?path=TestStream/song.mp3", nil)
 	req.Header.Set("Range", "bytes=0-99")
 
 	resp := env.Do(req)
@@ -270,79 +291,14 @@ func TestFileManager_StreamAudio_RFC7233Range(t *testing.T) {
 	}
 }
 
-func TestFileManager_StreamTrack_AndMetadata(t *testing.T) {
+func TestFileManager_PlayerRoutesRemoved(t *testing.T) {
 	env, _ := setupFileManagerEnv(t)
-
-	path := env.CreateDummyMP3("SingleAlbum/01. Song.mp3", "Awesome Title", "Cool Artist", "SingleAlbum")
-
-	// Индексируем в базу SQLite
-	_, _ = env.DB.Conn().Exec("INSERT INTO artists (id, name, clean_name) VALUES (1, 'Cool Artist', 'cool artist')")
-	_, _ = env.DB.Conn().Exec("INSERT INTO albums (id, title, clean_title, artist_id, folder_path) VALUES (1, 'SingleAlbum', 'singlealbum', 1, 'SingleAlbum')")
-	_, err := env.DB.Conn().Exec(`
-		INSERT INTO tracks (id, album_id, artist_id, title, clean_title, file_path, file_size, bitrate, duration, file_hash, mtime)
-		VALUES (42, 1, 1, 'Awesome Title', 'awesome title', 'SingleAlbum/01. Song.mp3', 2048, 320, 180.0, 'aabbcc1122334455', 123456.0)
-	`)
-	if err != nil {
-		t.Fatalf("failed to insert track: %v", err)
-	}
-
-	// 1. Проверяем метаданные по числовому ID
-	respMeta := env.Get("/api/tracks/42/metadata")
-	if respMeta.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", respMeta.StatusCode)
-	}
-	var meta filemanager.TrackMetadataResponse
-	if err := json.Unmarshal(env.ReadBody(respMeta), &meta); err != nil {
-		t.Fatalf("failed to unmarshal metadata: %v", err)
-	}
-	if meta.Title != "Awesome Title" || meta.Artist != "Cool Artist" {
-		t.Errorf("unexpected metadata: %+v", meta)
-	}
-
-	// 2. Проверяем стриминг по хэшу
-	reqStream := env.NewRequest("GET", "/api/tracks/aabbcc1122334455/stream", nil)
-	reqStream.Header.Set("Range", "bytes=0-50")
-	respStream := env.Do(reqStream)
-
-	if respStream.StatusCode != http.StatusPartialContent {
-		t.Fatalf("expected 206 Partial Content, got %d", respStream.StatusCode)
-	}
-	if len(env.ReadBody(respStream)) != 51 {
-		t.Errorf("expected 51 bytes for bytes=0-50 range")
-	}
-
-	audio, err := os.ReadFile(path)
-	if err != nil || len(audio) < 2 {
-		t.Fatalf("invalid audio fixture: %d bytes, error = %v", len(audio), err)
-	}
-	n := len(audio)
-	lastByte := fmt.Sprintf("bytes %d-%d/%d", n-1, n-1, n)
-	for _, tc := range []struct {
-		name, requestRange, contentRange string
-		status                           int
-	}{
-		{"suffix byte", "bytes=-1", lastByte, http.StatusPartialContent},
-		{"end clipped to EOF", fmt.Sprintf("bytes=%d-%d", n-1, n+10), lastByte, http.StatusPartialContent},
-		{"start at EOF", fmt.Sprintf("bytes=%d-", n), fmt.Sprintf("bytes */%d", n), http.StatusRequestedRangeNotSatisfiable},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := env.NewRequest(http.MethodGet, "/api/tracks/42/stream", nil)
-			req.Header.Set("Range", tc.requestRange)
-			resp := env.Do(req)
-			body := env.ReadBody(resp)
-			if resp.StatusCode != tc.status || resp.Header.Get("Content-Range") != tc.contentRange {
-				t.Fatalf("range %q: HTTP %d, Content-Range = %q", tc.requestRange, resp.StatusCode, resp.Header.Get("Content-Range"))
-			}
-			if tc.status == http.StatusPartialContent && !bytes.Equal(body, audio[n-1:]) {
-				t.Fatalf("range %q returned %d bytes, want the last byte of the fixture", tc.requestRange, len(body))
-			}
-		})
-	}
-
-	// 3. Проверяем xHTTP чанки алиас
-	respChunk := env.Get("/api/library/stream/42/chunks/part1")
-	if respChunk.StatusCode != http.StatusOK && respChunk.StatusCode != http.StatusPartialContent {
-		t.Fatalf("expected 200 or 206 from chunk alias, got %d", respChunk.StatusCode)
+	for _, route := range []string{"/api/tracks/42/stream", "/api/tracks/42/metadata", "/api/tracks/42/cover", "/api/library/stream/42/chunks", "/api/library/tracks"} {
+		resp := env.Get(route)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status=%d", route, resp.StatusCode)
+		}
+		_ = env.ReadBody(resp)
 	}
 }
 
@@ -455,7 +411,11 @@ func TestFileManager_DeleteFile_AndCleanup(t *testing.T) {
 
 	// 3. Тестирование удаления каталога / альбома
 	env.CreateDummyMP3("AlbumToDelete/01. Trk.mp3", "Trk", "Artist", "AlbumToDelete")
-	respDir := env.Do(env.NewRequest("DELETE", "/files?path="+url.QueryEscape("AlbumToDelete"), nil))
+	oldRoute := env.Do(env.NewRequest("DELETE", "/files?path="+url.QueryEscape("AlbumToDelete"), nil))
+	if oldRoute.StatusCode != http.StatusBadRequest {
+		t.Fatalf("file endpoint accepted directory: %d", oldRoute.StatusCode)
+	}
+	respDir := env.Do(env.NewRequest("DELETE", "/api/files/directory", filemanager.DeleteDirectoryRequest{Path: "AlbumToDelete", ConfirmPath: "AlbumToDelete"}))
 	if respDir.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for directory delete, got %d: %s", respDir.StatusCode, string(env.ReadBody(respDir)))
 	}
@@ -491,7 +451,7 @@ func TestFileManager_PathTraversal_Security(t *testing.T) {
 		})
 
 		t.Run("Stream_"+bad, func(t *testing.T) {
-			resp := env.Get("/files/stream?path=" + bad)
+			resp := env.Get("/api/stream?path=" + bad)
 			if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusNotFound {
 				t.Errorf("expected 403, 400 or 404 for stream %q, got %d", bad, resp.StatusCode)
 			}
@@ -499,83 +459,14 @@ func TestFileManager_PathTraversal_Security(t *testing.T) {
 	}
 }
 
-func TestFileManager_SearchLibrary(t *testing.T) {
+func TestFileManager_GlobalSearchRemoved(t *testing.T) {
 	env, _ := setupFileManagerEnv(t)
-
-	_, _ = env.DB.Conn().Exec("INSERT INTO artists (id, name, clean_name) VALUES (10, 'SearchArtist', 'searchartist')")
-	_, _ = env.DB.Conn().Exec("INSERT INTO albums (id, title, clean_title, artist_id, folder_path) VALUES (10, 'SearchAlbum', 'searchalbum', 10, 'SearchAlbum')")
-	_, err := env.DB.Conn().Exec("INSERT INTO tracks (id, album_id, artist_id, title, clean_title, file_path, file_size, mtime) VALUES (100, 10, 10, 'SearchTrack', 'searchtrack', 'SearchAlbum/01. SearchTrack.mp3', 2048, 123456.0)")
-	if err != nil {
-		t.Fatalf("failed to insert search track: %v", err)
-	}
-
-	resp := env.Get("/files/search?q=Search")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
-
-	var res filemanager.SearchLibraryResult
-	if err := json.Unmarshal(env.ReadBody(resp), &res); err != nil {
-		t.Fatalf("failed to decode search result: %v", err)
-	}
-
-	if len(res.Tracks) != 1 || res.Tracks[0].Title != "SearchTrack" {
-		t.Errorf("expected 1 track, got %+v", res.Tracks)
-	}
-	if len(res.Albums) != 1 || res.Albums[0].Title != "SearchAlbum" {
-		t.Errorf("expected 1 album, got %+v", res.Albums)
-	}
-	if len(res.Artists) != 1 || res.Artists[0].Name != "SearchArtist" {
-		t.Errorf("expected 1 artist, got %+v", res.Artists)
-	}
-
-	if _, err := db.UpsertLocalAlbum(t.Context(), env.DB.Conn(), "SearchAlbum", 10, `SearchArtist\\Collaborator`, 2026, "SearchAlbum", false); err != nil {
-		t.Fatal(err)
-	}
-	resp = env.Get("/files/search?q=Collaborator")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
-	res = filemanager.SearchLibraryResult{}
-	if err := json.Unmarshal(env.ReadBody(resp), &res); err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Albums) != 1 || res.Albums[0].ID != 10 || res.Albums[0].AlbumArtist != `SearchArtist\\Collaborator` ||
-		len(res.Artists) != 1 || res.Artists[0].FolderPath != "SearchAlbum" || len(res.Tracks) != 0 {
-		t.Fatalf("unexpected search results for an album-only collaborator: %+v", res)
-	}
-}
-
-func TestFileManager_ListLibraryTracks(t *testing.T) {
-	env, _ := setupFileManagerEnv(t)
-
-	_, _ = env.DB.Conn().Exec("INSERT INTO artists (id, name, clean_name) VALUES (1, 'Art', 'art')")
-	_, _ = env.DB.Conn().Exec("INSERT INTO albums (id, title, clean_title, artist_id, folder_path) VALUES (1, 'Alb', 'alb', 1, 'Alb')")
-	for i := 1; i <= 3; i++ {
-		_, err := env.DB.Conn().Exec(`
-			INSERT INTO tracks (id, album_id, artist_id, title, clean_title, file_path, file_hash, file_size, mtime)
-			VALUES (?, 1, 1, ?, 'clean', ?, ?, 2048, 123456.0)
-		`, i, "Title "+strconv.Itoa(i), "Alb/0"+strconv.Itoa(i)+". Track.mp3", "hash"+strconv.Itoa(i))
-		if err != nil {
-			t.Fatalf("failed to insert track %d: %v", i, err)
+	for _, route := range []string{"/files/search?q=track", "/api/files/search?q=track"} {
+		resp := env.Get(route)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status=%d", route, resp.StatusCode)
 		}
-	}
-
-	resp := env.Get("/api/library/tracks?limit=2&offset=0")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
-
-	var page filemanager.LibraryTracksResponse
-	if err := json.Unmarshal(env.ReadBody(resp), &page); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if page.Total != 3 {
-		t.Errorf("expected total 3, got %d", page.Total)
-	}
-	if len(page.Tracks) != 2 {
-		t.Errorf("expected 2 tracks, got %d", len(page.Tracks))
+		_ = env.ReadBody(resp)
 	}
 }
 
@@ -707,31 +598,50 @@ func TestFileManager_Redownload_PathTraversalSecurity(t *testing.T) {
 	}
 }
 
-
 func TestFileManagerDeleteLibraryTrackRemovesSupportedSidecarsAndPreservesNeighbors(t *testing.T) {
 	env, _ := setupFileManagerEnv(t)
 	selected := env.CreateDummyMP3("Album/01.mp3", "Selected", "Artist", "Album")
 	neighbor := env.CreateDummyMP3("Album/02.mp3", "Neighbor", "Artist", "Album")
 	extensions := []string{".lrc", ".txt", ".jpg", ".jpeg", ".png", ".webp"}
 	for _, ext := range extensions {
-		if err := os.WriteFile(strings.TrimSuffix(selected, ".mp3")+ext, []byte("selected"+ext), 0600); err != nil { t.Fatal(err) }
-		if err := os.WriteFile(strings.TrimSuffix(neighbor, ".mp3")+ext, []byte("neighbor"+ext), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(strings.TrimSuffix(selected, ".mp3")+ext, []byte("selected"+ext), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(strings.TrimSuffix(neighbor, ".mp3")+ext, []byte("neighbor"+ext), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for name, content := range map[string]string{"cover.jpg":"shared-cover","folder.jpg":"folder-cover","front.png":"front-cover"} {
-		if err := os.WriteFile(filepath.Join(filepath.Dir(selected), name), []byte(content), 0600); err != nil { t.Fatal(err) }
+	for name, content := range map[string]string{"cover.jpg": "shared-cover", "folder.jpg": "folder-cover", "front.png": "front-cover"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(selected), name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	resp := env.Do(env.NewRequest(http.MethodDelete, "/files?library_files=true", map[string]any{"paths": []string{"Album/01.mp3"}}))
-	if resp.StatusCode != http.StatusOK { t.Fatalf("delete status=%d body=%s", resp.StatusCode, env.ReadBody(resp)) }
-	body := env.ReadBody(resp)
-	if !strings.Contains(string(body), "Album/01.mp3") { t.Fatalf("delete response did not confirm selected path: %s", body) }
-	if _, err := os.Stat(selected); !os.IsNotExist(err) { t.Fatalf("selected MP3 still exists: %v", err) }
-	for _, ext := range extensions {
-		if _, err := os.Stat(strings.TrimSuffix(selected, ".mp3")+ext); !os.IsNotExist(err) { t.Fatalf("selected sidecar %s still exists: %v", ext, err) }
-		if _, err := os.Stat(strings.TrimSuffix(neighbor, ".mp3")+ext); err != nil { t.Fatalf("neighbor sidecar %s was changed: %v", ext, err) }
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete status=%d body=%s", resp.StatusCode, env.ReadBody(resp))
 	}
-	if _, err := os.Stat(neighbor); err != nil { t.Fatalf("neighbor MP3 was changed: %v", err) }
-	for name := range map[string]string{"cover.jpg":"","folder.jpg":"","front.png":""} {
-		if _, err := os.Stat(filepath.Join(filepath.Dir(selected), name)); err != nil { t.Fatalf("shared album artwork %s was removed: %v", name, err) }
+	body := env.ReadBody(resp)
+	if !strings.Contains(string(body), "Album/01.mp3") {
+		t.Fatalf("delete response did not confirm selected path: %s", body)
+	}
+	if _, err := os.Stat(selected); !os.IsNotExist(err) {
+		t.Fatalf("selected MP3 still exists: %v", err)
+	}
+	for _, ext := range extensions {
+		if _, err := os.Stat(strings.TrimSuffix(selected, ".mp3") + ext); !os.IsNotExist(err) {
+			t.Fatalf("selected sidecar %s still exists: %v", ext, err)
+		}
+		if _, err := os.Stat(strings.TrimSuffix(neighbor, ".mp3") + ext); err != nil {
+			t.Fatalf("neighbor sidecar %s was changed: %v", ext, err)
+		}
+	}
+	if _, err := os.Stat(neighbor); err != nil {
+		t.Fatalf("neighbor MP3 was changed: %v", err)
+	}
+	for name := range map[string]string{"cover.jpg": "", "folder.jpg": "", "front.png": ""} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(selected), name)); err != nil {
+			t.Fatalf("shared album artwork %s was removed: %v", name, err)
+		}
 	}
 }
 
@@ -740,13 +650,21 @@ func TestFileManagerDeletePreflightsSidecarsBeforeRemovingMP3(t *testing.T) {
 	selected := env.CreateDummyMP3("Album/03.mp3", "Selected", "Artist", "Album")
 	base := strings.TrimSuffix(selected, ".mp3")
 	for _, ext := range []string{".lrc", ".png"} {
-		if err := os.WriteFile(base+ext, []byte("keep-"+ext), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(base+ext, []byte("keep-"+ext), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.Mkdir(base+".webp", 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(base+".webp", 0700); err != nil {
+		t.Fatal(err)
+	}
 	resp := env.Do(env.NewRequest(http.MethodDelete, "/files?library_files=true", map[string]any{"paths": []string{"Album/03.mp3"}}))
 	_ = env.ReadBody(resp)
-	if _, err := os.Stat(selected); err != nil { t.Fatalf("MP3 was removed before sidecar preflight completed: %v", err) }
+	if _, err := os.Stat(selected); err != nil {
+		t.Fatalf("MP3 was removed before sidecar preflight completed: %v", err)
+	}
 	for _, ext := range []string{".lrc", ".png"} {
-		if _, err := os.Stat(base+ext); err != nil { t.Fatalf("sidecar %s was removed before preflight completed: %v", ext, err) }
+		if _, err := os.Stat(base + ext); err != nil {
+			t.Fatalf("sidecar %s was removed before preflight completed: %v", ext, err)
+		}
 	}
 }

@@ -39,36 +39,13 @@ func TestRouter_HealthAndIndex(t *testing.T) {
 		t.Errorf("expected status 200, got %d", rec.Code)
 	}
 
-	// 2. Index page
+	// Non-production builds have no embedded frontend and must not serve Legacy.
 	req2 := httptest.NewRequest("GET", "/", nil)
 	rec2 := httptest.NewRecorder()
 	router.ServeHTTP(rec2, req2)
 
-	if rec2.Code != http.StatusOK {
-		t.Errorf("expected status 200 for index, got %d", rec2.Code)
-	}
-	body := rec2.Body.String()
-	expectedSubstrings := []string{
-		"Music Manager",
-		"downloaderComponent()",
-		"fileManagerComponent()",
-		"libraryAuditComponent()",
-		"tagEditorComponent()",
-		"lyricsModalComponent()",
-		"loginModalComponent()",
-		"Очередь загрузок",
-	}
-	for _, substr := range expectedSubstrings {
-		if !bytes.Contains([]byte(body), []byte(substr)) {
-			t.Errorf("expected body to contain %q", substr)
-		}
-	}
-
-	// Verify balanced div tags on the rendered HTML
-	openDivs := bytes.Count([]byte(body), []byte("<div"))
-	closeDivs := bytes.Count([]byte(body), []byte("</div>"))
-	if openDivs != closeDivs {
-		t.Errorf("unbalanced <div> tags in rendered index.html: %d open vs %d close", openDivs, closeDivs)
+	if rec2.Code != http.StatusNotFound {
+		t.Errorf("expected status 404 for index without assets, got %d", rec2.Code)
 	}
 }
 

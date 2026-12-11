@@ -4688,7 +4688,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Удаление файла, папки или пакета путей с очисткой БД */
+        /** Удаление файла или пакета файлов с очисткой БД */
         delete: {
             parameters: {
                 query?: {
@@ -4745,7 +4745,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Удаляемый файл или каталог не найден */
+                /** @description Удаляемый файл не найден */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4756,6 +4756,99 @@ export interface paths {
                 };
                 /** @description Внутренняя ошибка удаления */
                 500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Подтверждённое физическое удаление папки внутри MUSIC_DIR
+         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Точный относительный путь папки */
+                        path: string;
+                        /** @description Тот же путь для явного подтверждения */
+                        confirm_path: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Папка и индекс удалены */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteFileResponse"];
+                    };
+                };
+                /** @description Неверный путь или подтверждение */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия администратора */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Выход за пределы MUSIC_DIR */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Папка не найдена */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Папка изменилась или содержит recovery-состояние */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5043,66 +5136,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/files/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Глобальный полнотекстовый поиск (Ctrl+K) */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Поисковый запрос (имеет приоритет над query; при пустом значении возвращает пустые списки) */
-                    q?: string;
-                    /** @description Резервный параметр поискового запроса */
-                    query?: string;
-                    limit?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Результаты поиска по трекам, альбомам и артистам */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SearchLibraryResult"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Внутренняя ошибка поиска */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -5304,280 +5337,6 @@ export interface paths {
                     };
                 };
                 /** @description Внутренняя ошибка расчёта статистики */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/library/stream/{id}/chunks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Потоковый стриминг трека по ID или хэшу (RFC 7233 Range) */
-        get: {
-            parameters: {
-                query?: {
-                    id?: string;
-                    path?: string;
-                };
-                header?: {
-                    Range?: string;
-                };
-                path: {
-                    /** @description Идентификатор трека (числовой id или file_hash) */
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Полный аудиофайл */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Диапазон байт аудио (Partial Content) */
-                206: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        "Content-Range"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Содержимое не изменилось */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Отсутствует id */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Трек/файл не найден или отклонён проверкой пути (ответ http.Error в text/plain; в коммите 2220e82 ResolveTrack возвращает ErrTrackNotFound) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Запрошенный диапазон байт недоступен */
-                416: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/library/stream/{id}/chunks/{chunk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Потоковый стриминг трека по обфусцированному chunk-пути (RFC 7233 Range) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    Range?: string;
-                };
-                path: {
-                    /** @description Идентификатор трека (числовой id или file_hash) */
-                    id: string;
-                    /** @description Произвольный суффикс сегмента (игнорируется обработчиком) */
-                    chunk: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Полный аудиофайл */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Диапазон байт аудио (Partial Content) */
-                206: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        "Content-Range"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Содержимое не изменилось (If-None-Match / If-Modified-Since) */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Отсутствует id */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Трек/файл не найден или отклонён проверкой пути (ответ http.Error в text/plain; в коммите 2220e82 ResolveTrack возвращает ErrTrackNotFound) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Запрошенный диапазон байт недоступен */
-                416: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/library/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Список треков медиатеки с пагинацией и поиском */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Поисковый запрос (имеет приоритет над query) */
-                    q?: string;
-                    /** @description Резервный параметр поискового запроса */
-                    query?: string;
-                    limit?: number;
-                    offset?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Пагинированный список треков медиатеки */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["LibraryTracksResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Внутренняя ошибка чтения треков */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -7390,280 +7149,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tracks/{id}/cover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Получение обложки трека по ID или хэшу */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Fallback идентификатора при пустом параметре пути */
-                    id?: string;
-                };
-                header?: never;
-                path: {
-                    /** @description Идентификатор трека (числовой id или file_hash) */
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Изображение обложки */
-                200: {
-                    headers: {
-                        "Cache-Control"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "image/jpeg": string;
-                        "image/png": string;
-                    };
-                };
-                /** @description Отсутствует id */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Выход за пределы песочницы */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Обложка или трек не найдены */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tracks/{id}/metadata": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Метаданные трека из базы данных или файла */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Fallback идентификатора при пустом параметре пути */
-                    id?: string;
-                };
-                header?: never;
-                path: {
-                    /** @description Идентификатор трека (числовой id или file_hash) */
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Метаданные трека */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TrackMetadataResponse"];
-                    };
-                };
-                /** @description Отсутствует id */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Выход за пределы песочницы */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Трек не найден */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Внутренняя ошибка чтения метаданных */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tracks/{id}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Потоковый стриминг трека по ID или хэшу (RFC 7233 Range) */
-        get: {
-            parameters: {
-                query?: {
-                    id?: string;
-                    path?: string;
-                };
-                header?: {
-                    Range?: string;
-                };
-                path: {
-                    /** @description Идентификатор трека (числовой id или file_hash) */
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Полный аудиофайл */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Диапазон байт аудио (Partial Content) */
-                206: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        "Content-Range"?: string;
-                        ETag?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                        "audio/flac": string;
-                        "audio/ogg": string;
-                        "audio/opus": string;
-                        "audio/mp4": string;
-                    };
-                };
-                /** @description Содержимое не изменилось */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Отсутствует id */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Трек/файл не найден или отклонён проверкой пути (ответ http.Error в text/plain; в коммите 2220e82 ResolveTrack возвращает ErrTrackNotFound) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Запрошенный диапазон байт недоступен */
-                416: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9938,7 +9423,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Удаление файла, папки или пакета путей с очисткой БД */
+        /** Удаление файла или пакета файлов с очисткой БД */
         delete: {
             parameters: {
                 query?: {
@@ -9995,7 +9480,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Удаляемый файл или каталог не найден */
+                /** @description Удаляемый файл не найден */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10006,6 +9491,99 @@ export interface paths {
                 };
                 /** @description Внутренняя ошибка удаления */
                 500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Подтверждённое физическое удаление папки внутри MUSIC_DIR
+         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Точный относительный путь папки */
+                        path: string;
+                        /** @description Тот же путь для явного подтверждения */
+                        confirm_path: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Папка и индекс удалены */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteFileResponse"];
+                    };
+                };
+                /** @description Неверный путь или подтверждение */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Требуется сессия администратора */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Выход за пределы MUSIC_DIR */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Папка не найдена */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Папка изменилась или содержит recovery-состояние */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13559,163 +13137,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Глобальный полнотекстовый поиск (Ctrl+K) */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Поисковый запрос (имеет приоритет над query; при пустом значении возвращает пустые списки) */
-                    q?: string;
-                    /** @description Резервный параметр поискового запроса */
-                    query?: string;
-                    limit?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Результаты поиска по трекам, альбомам и артистам */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SearchLibraryResult"];
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Внутренняя ошибка поиска */
-                500: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/files/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Потоковое воспроизведение аудио по относительному пути (RFC 7233 Range) */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Относительный путь к аудиофайлу в MUSIC_DIR или TMP_DIR (обязателен, если не задан file) */
-                    path?: string;
-                    /** @description Резервный query-параметр относительного пути */
-                    file?: string;
-                };
-                header?: {
-                    Range?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Полный аудиопоток MP3 */
-                200: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                    };
-                };
-                /** @description Диапазон байт аудио (Partial Content) */
-                206: {
-                    headers: {
-                        "Accept-Ranges"?: string;
-                        "Content-Range"?: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "audio/mpeg": string;
-                    };
-                };
-                /** @description Содержимое не изменилось */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Отсутствует path/file (JSON ErrorResponse) или путь указывает на директорию (text/plain) */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                        "text/plain": string;
-                    };
-                };
-                /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Файл не найден или путь отклонён песочницей (ответ http.Error в text/plain; в коммите 2220e82 ResolvePath не пробрасывает sandbox.ErrPathTraversal через %w, поэтому возвращается 404 вместо 403) */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": string;
-                    };
-                };
-                /** @description Запрошенный диапазон байт недоступен */
-                416: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/login": {
         parameters: {
             query?: never;
@@ -16987,61 +16408,6 @@ export interface components {
             error?: string;
             detail?: string;
         };
-        SearchTrackItem: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            artist: string;
-            album: string;
-            duration: number;
-            bitrate: number;
-            file_path: string;
-            lyrics_status: string;
-            stream_url: string;
-        };
-        SearchAlbumItem: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            artist: string;
-            album_artist?: string;
-            year?: number;
-            folder_path: string;
-            track_count: number;
-            has_cover: boolean;
-        };
-        SearchArtistItem: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-            track_count: number;
-            folder_path: string;
-            first_path: string;
-        };
-        SearchLibraryResult: {
-            tracks: components["schemas"]["SearchTrackItem"][] | null;
-            albums: components["schemas"]["SearchAlbumItem"][] | null;
-            artists: components["schemas"]["SearchArtistItem"][] | null;
-        };
-        LibraryTrackItem: {
-            /** Format: int64 */
-            id: number;
-            file_hash: string;
-            title: string;
-            artist: string;
-            album: string;
-            duration: number;
-            bitrate: number;
-            file_path: string;
-            stream_url: string;
-            cover_url: string;
-        };
-        LibraryTracksResponse: {
-            tracks: components["schemas"]["LibraryTrackItem"][];
-            total: number;
-            limit: number;
-            offset: number;
-        };
         /**
          * @description Запрос пакетного сохранения тегов. Условная обязательность:
          *     - при len(tracks) == 1 отсутствующие поля `album` (`album_artist`, `album`, `year`, `genre`) автоматически выводятся из `tracks[0]`;
@@ -17371,25 +16737,6 @@ export interface components {
             year?: number;
             genre?: string;
             cover_url?: string;
-        };
-        TrackMetadataResponse: {
-            id: string;
-            title: string;
-            artist: string;
-            album: string;
-            duration_sec: number;
-            bitrate_kbps: number;
-            sample_rate: number;
-            track_number?: number;
-            year?: number;
-            genre?: string;
-            codec: string;
-            /** Format: int64 */
-            file_size: number;
-            has_cover: boolean;
-            stream_url: string;
-            cover_url: string;
-            file_path?: string;
         };
         DownloadMissingRequest: {
             positions?: {

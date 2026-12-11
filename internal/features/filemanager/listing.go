@@ -3,6 +3,7 @@ package filemanager
 import (
 	"context"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,7 +143,7 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 					tHash := TrackHash(cleanItemRel)
 					cached.ID = &tHash
 					cached.TrackHash = tHash
-					sURL := "/api/tracks/" + tHash + "/stream"
+					sURL := "/api/stream?path=" + url.QueryEscape(cleanItemRel)
 					cached.StreamURL = &sURL
 					items = append(items, cached)
 					return nil
@@ -235,7 +236,7 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 						tHash := TrackHash(itemRel)
 						cached.ID = &tHash
 						cached.TrackHash = tHash
-						sURL := "/api/tracks/" + tHash + "/stream"
+						sURL := "/api/stream?path=" + url.QueryEscape(itemRel)
 						cached.StreamURL = &sURL
 						items = append(items, cached)
 						continue
@@ -285,9 +286,8 @@ func (s *Service) buildFileItem(absPath, relPath string, info os.FileInfo, isTmp
 	tHash := TrackHash(cleanRel)
 	item.ID = &tHash
 	item.TrackHash = tHash
-	sURL := "/api/tracks/" + tHash + "/stream"
+	sURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 	item.StreamURL = &sURL
-	s.trackCache.Store(tHash, cleanRel)
 
 	tags, err := id3.ReadTags(absPath, cleanRel)
 	if err == nil && tags != nil {
@@ -343,20 +343,4 @@ func (s *Service) buildFileItem(absPath, relPath string, info os.FileInfo, isTmp
 	}
 
 	return item
-}
-
-// ListLibraryTracks возвращает пагинированный список треков библиотеки.
-func (s *Service) ListLibraryTracks(ctx context.Context, query string, limit, offset int) ([]LibraryTrackItem, int, error) {
-	if s.repo == nil {
-		return nil, 0, nil
-	}
-	return s.repo.ListLibraryTracks(ctx, query, limit, offset)
-}
-
-// SearchLibrary выполняет полнотекстовый поиск по медиатеке.
-func (s *Service) SearchLibrary(ctx context.Context, q string, limit int) (*SearchLibraryResult, error) {
-	if s.repo == nil {
-		return nil, nil
-	}
-	return s.repo.SearchLibrary(ctx, q, limit)
 }
