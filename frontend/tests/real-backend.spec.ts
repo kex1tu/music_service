@@ -311,6 +311,15 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     await userAPage.getByLabel('Пароль').fill('listener-a-password-123')
     await userAPage.getByRole('button', { name: 'Зарегистрироваться' }).click()
     await expect(userAPage.getByRole('link', { name: 'Аккаунт: listener-a@example.test' })).toBeVisible()
+    await userAPage.reload()
+    await expect(userAPage.getByRole('link', { name: 'Аккаунт: listener-a@example.test' })).toBeVisible()
+    await userAPage.goto(`${app.url}/app/account`)
+    await userAPage.getByRole('button', { name: 'Выйти' }).click()
+    await expect(userAPage.getByText('Сессия завершена.')).toBeVisible()
+    await userAPage.getByLabel('Email').fill('listener-a@example.test')
+    await userAPage.getByLabel('Пароль').fill('listener-a-password-123')
+    await userAPage.getByRole('button', { name: 'Войти' }).click()
+    await expect(userAPage.getByRole('link', { name: 'Аккаунт: listener-a@example.test' })).toBeVisible()
 
     const registerB = await userBContext.request.post(`${app.url}/api/auth/register`, {
       data: { email: 'listener-b@example.test', password: 'listener-b-password-123' },
@@ -352,20 +361,40 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     expect((await userAContext.request.post(`${app.url}/downloads/job-user-b/retry`)).status()).toBe(404)
     expect((await userAContext.request.delete(`${app.url}/downloads/job-user-b`)).status()).toBe(404)
 
+    const publishedAudioBefore = await app.file(app.first)
+    const publishedCoverBefore = await app.file(`${app.folder}/cover.jpg`)
+    const publishedSidecarBefore = await app.file(`${app.folder}/01. Song.jpg`)
+    const ownStagingPath = 'tmp_downloads/job-user-a/converted/1.mp3'
+    const otherStagingPath = 'tmp_downloads/job-user-b/converted/1.mp3'
+
     // Hiding controls in React is not the security boundary: server-side RBAC must reject direct requests.
     const forbiddenResponses = await Promise.all([
       userAContext.request.post(`${app.url}/downloads/pause`),
       userAContext.request.post(`${app.url}/downloads/queue/clear`),
       userAContext.request.delete(`${app.url}/files`),
+      userAContext.request.post(`${app.url}/files/rename`),
+      userAContext.request.delete(`${app.url}/files/directory`),
       userAContext.request.post(`${app.url}/tags/batch-edit`),
-      userAContext.request.post(`${app.url}/audit/refresh`),
-      userAContext.request.post(`${app.url}/radar/scan`),
+      userAContext.request.post(`${app.url}/api/audit/refresh`),
+      userAContext.request.post(`${app.url}/api/radar/scan`),
       userAContext.request.post(`${app.url}/api/auth/musicbrainz/disconnect`),
     ])
-    expect(forbiddenResponses.map((response) => response.status())).toEqual([403, 403, 403, 403, 403, 403, 403])
+    expect(forbiddenResponses.map((response) => response.status())).toEqual([403, 403, 403, 403, 403, 403, 403, 403, 403])
 
-    const ownStagingPath = 'tmp_downloads/job-user-a/converted/1.mp3'
-    const otherStagingPath = 'tmp_downloads/job-user-b/converted/1.mp3'
+    const foreignImport = await userAContext.request.post(`${app.url}/tags/batch`, {
+      data: { source_dir: 'tmp_downloads/job-user-b/converted', tracks: [] },
+    })
+    expect(foreignImport.status()).toBe(404)
+
+    const stagingEdit = await userAContext.request.post(`${app.url}/tags`, {
+      data: { path: ownStagingPath, title: 'Staging Edited', artist: 'Artist', album: 'Album', album_artist: 'Artist', track_number: 1 },
+    })
+    expect(stagingEdit.status()).toBe(200)
+    expect((await userAContext.request.get(`${app.url}/tags?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
+
+    expect(await app.file(app.first)).toEqual(publishedAudioBefore)
+    expect(await app.file(`${app.folder}/cover.jpg`)).toEqual(publishedCoverBefore)
+    expect(await app.file(`${app.folder}/01. Song.jpg`)).toEqual(publishedSidecarBefore)
     expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(ownStagingPath)}`)).status()).toBe(200)
     expect((await userBContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
     expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(app.first)}`)).status()).toBe(200)
@@ -378,16 +407,13 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     expect((await userAContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(404)
     expect((await adminContext.request.get(`${app.url}/api/stream?path=${encodeURIComponent(otherStagingPath)}`)).status()).toBe(200)
 
-    const publishedAudioBefore = await app.file(app.first)
-    const publishedCoverBefore = await app.file(`${app.folder}/cover.jpg`)
-    const publishedSidecarBefore = await app.file(`${app.folder}/01. Song.jpg`)
     const importResponse = await userAContext.request.post(`${app.url}/tags/batch`, {
       data: {
         source_dir: 'tmp_downloads/job-user-a/converted',
         album: { album_artist: 'Artist', album: 'Album', year: null, genre: 'Test Genre' },
         tracks: [{
           path: 'tmp_downloads/job-user-a/converted/1.mp3',
-          title: 'Song',
+          title: 'Staging Edited',
           artist: 'Artist',
           album: 'Album',
           album_artist: 'Artist',
@@ -403,13 +429,22 @@ test('KEX-40: isolates two users, keeps shared library read-only, and preserves 
     const importResult = await importResponse.json() as { success: boolean; track_results: Array<{ status: string; destination_path: string }> }
     expect(importResult.success).toBe(true)
     expect(importResult.track_results[0]?.status).toBe('moved')
-    expect(importResult.track_results[0]?.destination_path).not.toBe(app.first)
+    const importedPath = importResult.track_results[0]?.destination_path
+    if (!importedPath) throw new Error('User import did not return a destination path')
+    expect(importedPath).not.toBe(app.first)
+    await access(join(app.music, importedPath))
+
+    const importedAudioBefore = await app.file(importedPath)
+    expect(importedAudioBefore.includes(Buffer.from('Staging Edited'))).toBe(true)
+    const editPublishedTrack = await userAContext.request.post(`${app.url}/tags`, {
+      data: { path: importedPath, title: 'Injected after import' },
+    })
+    expect(editPublishedTrack.status()).toBe(403)
+    expect(await app.file(importedPath)).toEqual(importedAudioBefore)
 
     expect(await app.file(app.first)).toEqual(publishedAudioBefore)
     expect(await app.file(`${app.folder}/cover.jpg`)).toEqual(publishedCoverBefore)
     expect(await app.file(`${app.folder}/01. Song.jpg`)).toEqual(publishedSidecarBefore)
-    await access(join(app.music, app.folder, '01. Song (1).mp3'))
-    await access(join(app.music, app.folder, '01. Song (1).jpg'))
 
     await userAPage.goto(`${app.url}/app/downloads`)
     await expect(userAPage.getByRole('button', { name: 'Пауза', exact: true })).toHaveCount(0)
