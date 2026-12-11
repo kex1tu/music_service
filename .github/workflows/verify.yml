@@ -456,8 +456,11 @@ jobs:
 
       - name: Prepare isolated Docker build-context sentinels
         run: |
-          for path in .env .env.docker .env.kex41-smoke cookies.txt secrets data music_library tmp_downloads bin node_modules frontend/node_modules frontend/dist web/dist; do
-            test ! -e "$path" || { echo "Unexpected pre-existing path: $path" >&2; exit 1; }
+          # Some data/build directories are intentionally tracked in the repository.
+          # Assert only that sentinel files do not already exist; never require their
+          # parent directories to be absent.
+          for path in .env .env.docker .env.kex41-smoke cookies.txt secrets/yt-dlp-cookies.txt data/kex41-smoke.sqlite music_library/kex41-smoke.mp3 tmp_downloads/kex41-smoke.tmp bin/kex41-smoke node_modules/kex41-smoke frontend/node_modules/kex41-smoke frontend/dist/kex41-smoke web/dist/kex41-smoke; do
+            test ! -e "$path" || { echo "Unexpected pre-existing sentinel: $path" >&2; exit 1; }
           done
           cp .env.docker.example .env.docker
           printf 'SECRET_KEY=KEX41_BUILD_CONTEXT_SECRET_SENTINEL\n' >> .env.docker
@@ -523,7 +526,8 @@ jobs:
           rm -f data/kex41-smoke.sqlite music_library/kex41-smoke.mp3 tmp_downloads/kex41-smoke.tmp
           rm -f bin/kex41-smoke node_modules/kex41-smoke frontend/node_modules/kex41-smoke
           rm -f frontend/dist/kex41-smoke web/dist/kex41-smoke
-          rmdir secrets data music_library tmp_downloads bin node_modules frontend/node_modules frontend/dist web/dist 2>/dev/null || true
+          # Leave tracked or pre-existing directories intact. Remove only sentinels created above.
+          rm -f secrets/yt-dlp-cookies.txt data/kex41-smoke.sqlite music_library/kex41-smoke.mp3 tmp_downloads/kex41-smoke.tmp bin/kex41-smoke node_modules/kex41-smoke frontend/node_modules/kex41-smoke frontend/dist/kex41-smoke web/dist/kex41-smoke
 
   verify:
     # Preserve the existing required-check name and reusable outputs.
