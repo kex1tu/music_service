@@ -86,18 +86,17 @@ type mbCacheEntry struct {
 
 // NewMusicBrainzClient создает новый экземпляр клиента MusicBrainz.
 func NewMusicBrainzClient(token string) *MusicBrainzClient {
-	interval := 1050 * time.Millisecond
-	if token != "" {
-		interval = 250 * time.Millisecond
-	}
+	// Public MusicBrainz API policy: at most one request per second per client.
+	// The legacy token argument is retained temporarily for source compatibility,
+	// but credentials never relax the public API rate limit.
+	_ = token
 	return &MusicBrainzClient{
 		baseURL:         defaultMusicBrainzBaseURL,
 		oauthBaseURL:    defaultMusicBrainzOAuthURL,
 		coverArtBaseURL: defaultCoverArtBaseURL,
 		client:          &http.Client{Timeout: 12 * time.Second},
-		token:           token,
 		userAgent:       defaultMusicBrainzUserAgnt,
-		minInterval:     interval,
+		minInterval:     time.Second,
 		cache:           make(map[string]mbCacheEntry),
 	}
 }
@@ -141,13 +140,6 @@ func (c *MusicBrainzClient) SetAccessToken(token string) {
 	c.token = token
 	c.oauthMu.Unlock()
 
-	c.mu.Lock()
-	if token != "" {
-		c.minInterval = 250 * time.Millisecond
-	} else {
-		c.minInterval = 1050 * time.Millisecond
-	}
-	c.mu.Unlock()
 }
 
 // SetRefreshToken устанавливает refresh token.
@@ -166,13 +158,6 @@ func (c *MusicBrainzClient) SetTokens(accessToken, refreshToken string, expiresA
 	c.username = username
 	c.oauthMu.Unlock()
 
-	c.mu.Lock()
-	if accessToken != "" {
-		c.minInterval = 250 * time.Millisecond
-	} else {
-		c.minInterval = 1050 * time.Millisecond
-	}
-	c.mu.Unlock()
 }
 
 // GetOAuthStatus возвращает текущее состояние авторизации.
@@ -830,13 +815,26 @@ func (c *MusicBrainzClient) GetArtistReleaseGroups(ctx context.Context, mbid str
 		return nil, fmt.Errorf("mbid cannot be empty")
 	}
 
+	cacheKey := "artist-release-groups:" + mbid
+	c.cacheMu.RLock()
+	if entry, ok := c.cache[cacheKey]; ok && time.Now().Before(entry.expiresAt) {
+		c.cacheMu.RUnlock()
+		if cached, ok := entry.data.([]CatalogReleaseSummary); ok {
+			return cached, nil
+		}
+	}
+	c.cacheMu.RUnlock()
+
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
+
 	reqURL := fmt.Sprintf("%s/release-group?artist=%s&type=album|ep|single|compilation&inc=artist-credits+url-rels&limit=100&fmt=json", c.baseURL, url.PathEscape(mbid))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", defaultMusicBrainzUserAgnt)
-	req.Header.Set("Accept", "application/json")
+	c.setHeaders(req)
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -903,5 +901,8 @@ func (c *MusicBrainzClient) GetArtistReleaseGroups(ctx context.Context, mbid str
 		}
 		results = append(results, summary)
 	}
+	c.cacheMu.Lock()
+	c.cache[cacheKey] = mbCacheEntry{data: results, expiresAt: time.Now().Add(5 * time.Minute)}
+	c.cacheMu.Unlock()
 	return results, nil
 }
