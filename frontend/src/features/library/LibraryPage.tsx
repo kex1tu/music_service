@@ -6,6 +6,7 @@ import { libraryApi, type LibraryItem } from '../../shared/api'
 import { TagEditor } from './TagEditor'
 import { useSessionQuery } from '../auth'
 import { MultiReleaseEditor } from './MultiReleaseEditor'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type SortKey = 'name' | 'date' | 'size'
 
@@ -34,6 +35,7 @@ export function LibraryPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const path = params.get('path') ?? ''
   const releasePaths = useMemo(() => [...new Set(params.getAll('release').filter(Boolean))], [params])
   const [folderSearch, setFolderSearch] = useState('')
@@ -49,11 +51,18 @@ export function LibraryPage() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && `${currentLocation.pathname}${currentLocation.search}` !== `${nextLocation.pathname}${nextLocation.search}`)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm('Есть несохранённые изменения. Покинуть страницу?')) {
-      setDirty(false)
-      blocker.proceed()
-    } else blocker.reset()
-  }, [blocker])
+    let cancelled = false
+    void confirm({
+      title: 'Несохранённые изменения',
+      message: 'Есть несохранённые изменения. Покинуть страницу и отказаться от них?',
+      confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
+    }).then((accepted) => {
+      if (cancelled) return
+      if (accepted) { setDirty(false); blocker.proceed() }
+      else blocker.reset()
+    })
+    return () => { cancelled = true }
+  }, [blocker.state, confirm])
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (!dirtyRef.current) return
@@ -96,7 +105,11 @@ export function LibraryPage() {
       setMessage('Сначала сохраните или отмените несохранённые изменения редактора.')
       return
     }
-    if (!window.confirm(`Физически удалить папку «${target}» и всё её содержимое?\nЭто действие нельзя отменить.`)) return
+    if (!await confirm({
+      title: 'Физически удалить папку?',
+      message: `Папка «${target}» и всё её содержимое будут удалены без возможности отмены.`,
+      confirmLabel: 'Удалить папку', cancelLabel: 'Отмена', destructive: true,
+    })) return
     setDeletingDirectory(true)
     try {
       const result = await libraryApi.deleteDirectory(target)

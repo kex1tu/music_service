@@ -5,6 +5,7 @@ import { downloadsApi, type TrackTags } from '../../shared/api'
 import { CoverPanel, type CoverChoice } from './CoverPanel'
 import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, type EditField } from './model'
 import { canEditStaging, readStagedJob, stagedPath, validJobId, type StagedJob, type StagedRow } from './stagingModel'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type Draft = { row: StagedRow; tags: TrackTags }
 type GroupDefaults = { label: string; album: string | undefined; album_artist: string | undefined }
@@ -35,6 +36,7 @@ export function StagingEditor() {
 
 function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const qc = useQueryClient()
+  const confirm = useConfirm()
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [defaults, setDefaults] = useState<Record<string, GroupDefaults>>({})
   const [chosen, setChosen] = useState<Record<string, string>>({})
@@ -100,9 +102,19 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     (dirty || busyRef.current) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (!busyRef.current && window.confirm('Есть несохранённые изменения. Покинуть редактор?')) blocker.proceed()
-    else blocker.reset()
-  }, [blocker])
+    if (busyRef.current) { blocker.reset(); return }
+    let cancelled = false
+    void confirm({
+      title: 'Несохранённые изменения',
+      message: 'Есть несохранённые изменения. Покинуть редактор и отказаться от них?',
+      confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
+    }).then((accepted) => {
+      if (cancelled) return
+      if (accepted) blocker.proceed()
+      else blocker.reset()
+    })
+    return () => { cancelled = true }
+  }, [blocker.state, confirm])
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (!dirty && !busyRef.current) return
@@ -144,7 +156,11 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   }
   async function importRows(items: StagedRow[]) {
     if (!available || busyRef.current || !items.length) return
-    if (!window.confirm('Перенести выбранные дорожки в медиатеку?\n' + items.map((row) => row.path).join('\n'))) return
+    if (!await confirm({
+      title: 'Перенести дорожки в медиатеку?',
+      message: items.map((row) => row.path).join('\n'),
+      confirmLabel: 'Перенести',
+    })) return
     busyRef.current = true
     setBusy(true)
     const saved = new Set<string>()

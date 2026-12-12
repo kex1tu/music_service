@@ -7,6 +7,7 @@ import { changeCase, cleanTrackMetadata, EDIT_FIELDS, FIELD_LABELS, fieldDisplay
 import { CoverPanel } from './CoverPanel'
 import { LyricsPanel } from './LyricsPanel'
 import { CatalogPanel } from './CatalogPanel'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 type EditingCell = { path: string; field: EditField }
@@ -28,6 +29,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   onMessage: (message: string) => void
 }) {
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const tabId = useId()
   const [selection, setSelection] = useState<RowSelectionState>({})
   const [sorting, setSorting] = useState<SortingState>([])
@@ -112,16 +114,20 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
     setShowDiff(true)
   }
 
-  function startEditing(pathToEdit: string, key: EditField, value: string) {
-    if (!activateTrack(pathToEdit)) return
+  async function startEditing(pathToEdit: string, key: EditField, value: string) {
+    if (!await activateTrack(pathToEdit)) return
     setActiveCell({ path: pathToEdit, field: key })
     setEditing({ path: pathToEdit, field: key })
     setEditValue(value)
   }
 
-  function activateTrack(nextPath: string): boolean {
+  async function activateTrack(nextPath: string): Promise<boolean> {
     if (nextPath === activeTrackPath) return true
-    if (lyricsDirty && !window.confirm('Есть несохранённый текст песни. Перейти к другой дорожке?')) return false
+    if (lyricsDirty && !await confirm({
+      title: 'Несохранённый текст песни',
+      message: 'У текущей дорожки есть несохранённый текст. Перейти к другой дорожке и отказаться от этих изменений?',
+      confirmLabel: 'Перейти', cancelLabel: 'Остаться', destructive: true,
+    })) return false
     setLyricsDirty(false)
     setActiveTrackPath(nextPath)
     return true
@@ -145,7 +151,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
               if (event.key === 'Enter') { event.preventDefault(); finishEditing(true) }
               if (event.key === 'Escape') { event.preventDefault(); cancelBlurRef.current = true; finishEditing(false) }
             }}/>
-          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}: ${displayed || '—'}`} onClick={() => startEditing(trackPath, key, displayed)}>{displayed || '—'}</button>
+          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}: ${displayed || '—'}`} onClick={() => { void startEditing(trackPath, key, displayed) }}>{displayed || '—'}</button>
       },
     })),
   ]
@@ -168,7 +174,11 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
         onMessage('Сначала сохраните или отмените правки тегов и текста отдельно от удаления обложки.')
         return
       }
-      if (!window.confirm(`Удалить обложки выбранных дорожек${cover.scope === 'release' ? ' и общую обложку релиза' : ''}?\n${selectedPaths.join('\n')}`)) return
+      if (!await confirm({
+        title: 'Удалить обложку?',
+        message: `Удалить обложки выбранных дорожек${cover.scope === 'release' ? ' и общую обложку релиза' : ''}?\n${selectedPaths.join('\n')}`,
+        confirmLabel: 'Удалить', cancelLabel: 'Отмена', destructive: true,
+      })) return
     }
     setSaving(true)
     const savedPaths = new Set<string>()
@@ -231,7 +241,8 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
 
   async function confirmRename() {
     const currentItems = selectedTracks.map((track) => ({ current_path: track.path!, new_name: fileNameFromTags(track, renamePattern) }))
-    if (pending || deletingRef.current || saving || renaming || !renamePreview?.length || renamePreview.some((item) => item.status !== 'ok') || JSON.stringify(currentItems) !== JSON.stringify(renameItems) || !window.confirm('Переименовать выбранные MP3 и связанные файлы?')) return
+    if (pending || deletingRef.current || saving || renaming || !renamePreview?.length || renamePreview.some((item) => item.status !== 'ok') || JSON.stringify(currentItems) !== JSON.stringify(renameItems)) return
+    if (!await confirm({ title: 'Переименование файлов', message: 'Переименовать выбранные MP3 и связанные файлы?', confirmLabel: 'Переименовать' })) return
     setRenaming(true)
     const result = await libraryApi.rename(renameItems)
     setRenaming(false)
@@ -247,7 +258,11 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   async function deleteSelected() {
     if (pending || saving || renaming || deletingRef.current || !selectedPaths.length) return
     const paths = [...selectedPaths]
-    if (!window.confirm(`Удалить выбранные MP3 и принадлежащие им сопутствующие файлы?\n${paths.join('\n')}`)) return
+    if (!await confirm({
+      title: 'Удалить выбранные файлы?',
+      message: `Удалить выбранные MP3 и принадлежащие им сопутствующие файлы?\n${paths.join('\n')}`,
+      confirmLabel: 'Удалить', cancelLabel: 'Отмена', destructive: true,
+    })) return
     deletingRef.current = true
     setDeleting(true)
     setSelection({})
@@ -293,17 +308,19 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
       <div className="tag-grid-scroll" ref={scrollRef} role="grid" aria-label="Теги дорожек" aria-rowcount={rows.length} onCopy={copySelection} onPaste={pasteSelection}>
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>{virtualizer.getVirtualItems().map((virtualRow) => {
           const row = rows[virtualRow.index]
-          return <div key={row.id} role="row" aria-rowindex={virtualRow.index + 1} data-index={virtualRow.index} ref={virtualizer.measureElement} data-testid="tag-row" data-path={row.id} className={`tag-grid-row${selection[row.id] ? ' is-selected' : ''}`} tabIndex={activeTrackPath === row.id ? 0 : -1} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)` }} onFocus={() => activateTrack(row.id)} onKeyDown={(event) => {
+          return <div key={row.id} role="row" aria-rowindex={virtualRow.index + 1} data-index={virtualRow.index} ref={virtualizer.measureElement} data-testid="tag-row" data-path={row.id} className={`tag-grid-row${selection[row.id] ? ' is-selected' : ''}`} tabIndex={activeTrackPath === row.id ? 0 : -1} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)` }} onKeyDown={(event) => {
             if (event.target !== event.currentTarget) return
             if (event.key === ' ') { event.preventDefault(); row.toggleSelected() }
-            if (event.key === 'Enter') startEditing(row.id, 'title', fieldDisplay(row.original.title))
+            if (event.key === 'Enter') void startEditing(row.id, 'title', fieldDisplay(row.original.title))
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               const nextIndex = Math.max(0, Math.min(rows.length - 1, virtualRow.index + (event.key === 'ArrowDown' ? 1 : -1)))
               const next = rows[nextIndex]
-              if (!activateTrack(next.id)) return
-              virtualizer.scrollToIndex(nextIndex)
-              requestAnimationFrame(() => scrollRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(next.id)}"]`)?.focus())
+              void (async () => {
+                if (!await activateTrack(next.id)) return
+                virtualizer.scrollToIndex(nextIndex)
+                requestAnimationFrame(() => scrollRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(next.id)}"]`)?.focus())
+              })()
             }
           }}>
             {row.getVisibleCells().map((cell) => <div key={cell.id} role="gridcell" aria-selected={activeCell?.path === row.id && activeCell.field === cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>)}
