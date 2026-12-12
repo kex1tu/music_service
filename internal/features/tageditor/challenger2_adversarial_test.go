@@ -12,9 +12,8 @@ import (
 	"music-manager/internal/id3"
 )
 
-// TestChallenger2_AllCatalogAndTagEndpointsRegistration verifies that every single one of the 39+
-// mapped routes actually exists, is reachable, and responds with appropriate status codes (not Chi 404).
-func TestChallenger2_All39EndpointsRegistration(t *testing.T) {
+// TestChallenger2_AllCatalogAndTagEndpointsRegistration verifies active tag and catalog routes are registered.
+func TestChallenger2_AllCatalogAndTagEndpointsRegistration(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
 
 	// Mock external catalog calls to prevent unexpected 500s during GET requests
