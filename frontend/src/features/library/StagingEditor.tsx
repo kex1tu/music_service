@@ -100,9 +100,12 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const dirty = Object.keys(drafts).length > 0 || Object.values(covers).some(Boolean)
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     (dirty || busyRef.current) && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const blockerRef = useRef(blocker)
+  blockerRef.current = blocker
+  const blockerState = blocker.state
   useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (busyRef.current) { blocker.reset(); return }
+    if (blockerState !== 'blocked') return
+    if (busyRef.current) { blockerRef.current.reset(); return }
     let cancelled = false
     void confirm({
       title: 'Несохранённые изменения',
@@ -110,11 +113,11 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
       confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
     }).then((accepted) => {
       if (cancelled) return
-      if (accepted) blocker.proceed()
-      else blocker.reset()
+      if (accepted) blockerRef.current.proceed()
+      else blockerRef.current.reset()
     })
     return () => { cancelled = true }
-  }, [blocker.state, confirm])
+  }, [blockerState, confirm])
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (!dirty && !busyRef.current) return

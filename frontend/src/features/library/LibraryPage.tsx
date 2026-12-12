@@ -49,8 +49,11 @@ export function LibraryPage() {
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && `${currentLocation.pathname}${currentLocation.search}` !== `${nextLocation.pathname}${nextLocation.search}`)
+  const blockerRef = useRef(blocker)
+  blockerRef.current = blocker
+  const blockerState = blocker.state
   useEffect(() => {
-    if (blocker.state !== 'blocked') return
+    if (blockerState !== 'blocked') return
     let cancelled = false
     void confirm({
       title: 'Несохранённые изменения',
@@ -58,11 +61,11 @@ export function LibraryPage() {
       confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
     }).then((accepted) => {
       if (cancelled) return
-      if (accepted) { setDirty(false); blocker.proceed() }
-      else blocker.reset()
+      if (accepted) { setDirty(false); blockerRef.current.proceed() }
+      else blockerRef.current.reset()
     })
     return () => { cancelled = true }
-  }, [blocker.state, confirm])
+  }, [blockerState, confirm])
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (!dirtyRef.current) return
