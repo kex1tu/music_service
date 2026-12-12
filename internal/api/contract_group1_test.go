@@ -4,280 +4,34 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync/atomic"
 	"testing"
 
-	"music-manager/internal/config"
 	"music-manager/internal/services/resolver"
 )
 
-func TestContract_Group1_AuthAndMusicBrainzOAuth(t *testing.T) {
-	// Mock MusicBrainz OAuth server
-	var tokenExchangeCalls atomic.Int32
-	mbOAuthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/token":
-			tokenExchangeCalls.Add(1)
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"access_token":"mb-acc","refresh_token":"mb-ref","expires_in":3600,"token_type":"Bearer"}`))
-		case "/userinfo":
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"sub":"mb_test_user"}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(mbOAuthSrv.Close)
-
-	startOAuthLogin := func(t *testing.T, env *contractEnv) (string, *http.Cookie) {
-		t.Helper()
-		redirResp := env.doReq(t, "GET", "/api/auth/musicbrainz/login", nil, env.adminCookie)
-		redirResp.Body.Close()
-		if redirResp.StatusCode != http.StatusFound {
-			t.Fatalf("login redirect expected 302, got %d", redirResp.StatusCode)
-		}
-		parsedLoc, err := url.Parse(redirResp.Header.Get("Location"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		state := parsedLoc.Query().Get("state")
-		var stateCookie *http.Cookie
-		for _, c := range redirResp.Cookies() {
-			if c.Name == "mb_oauth_state" {
-				stateCookie = c
-			}
-		}
-		if state == "" || stateCookie == nil || stateCookie.Value != state {
-			t.Fatalf("expected matching state and mb_oauth_state cookie, state=%q cookie=%v", state, stateCookie)
-		}
-		if !stateCookie.HttpOnly || stateCookie.SameSite != http.SameSiteLaxMode {
-			t.Fatalf("unexpected mb_oauth_state cookie attributes: %+v", stateCookie)
-		}
-		return state, stateCookie
-	}
-
-	doCallbackReq := func(t *testing.T, env *contractEnv, path string, cookies ...*http.Cookie) (*http.Response, string) {
-		t.Helper()
-		req, err := http.NewRequest("GET", env.server.URL+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range cookies {
-			if c != nil {
-				req.AddCookie(c)
-			}
-		}
-		client := &http.Client{
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		bodyBytes, err := io.ReadAll(resp.Body)
+func TestContract_Group1_MusicBrainzOAuthRoutesRemoved(t *testing.T) {
+	env := setupContractServer(t)
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{"GET", "/api/auth/musicbrainz/login"},
+		{"GET", "/api/auth/musicbrainz/status"},
+		{"POST", "/api/auth/musicbrainz/disconnect"},
+		{"GET", "/api/auth/musicbrainz/callback?code=obsolete"},
+		{"GET", "/?code=obsolete"},
+	} {
+		resp := env.doReq(t, tc.method, tc.path, nil, nil)
 		resp.Body.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp, string(bodyBytes)
-	}
-
-	assertStatus := func(t *testing.T, env *contractEnv, wantConnected bool, wantUser string) {
-		t.Helper()
-		stResp := env.doReq(t, "GET", "/api/auth/musicbrainz/status", nil, env.adminCookie)
-		defer stResp.Body.Close()
-		if stResp.StatusCode != http.StatusOK {
-			t.Fatalf("status expected 200, got %d", stResp.StatusCode)
-		}
-		var st resolver.MusicBrainzOAuthStatus
-		if err := json.NewDecoder(stResp.Body).Decode(&st); err != nil {
-			t.Fatal(err)
-		}
-		if st.Connected != wantConnected || st.Username != wantUser {
-			t.Fatalf("expected connected=%v user=%q, got %+v", wantConnected, wantUser, st)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: expected 404 after OAuth removal, got %d", tc.method, tc.path, resp.StatusCode)
 		}
 	}
-
-	t.Run("unconfigured oauth returns 400 on login and status=false", func(t *testing.T) {
-		env := setupContractServer(t)
-
-		// Unauthenticated check on protected endpoints -> 401 text/plain; callback is public -> 403 invalid state
-		for _, tc := range []struct {
-			method, path string
-			wantCode     int
-		}{
-			{"GET", "/api/auth/musicbrainz/status", http.StatusUnauthorized},
-			{"GET", "/api/auth/musicbrainz/login", http.StatusUnauthorized},
-			{"POST", "/api/auth/musicbrainz/disconnect", http.StatusUnauthorized},
-			{"GET", "/api/auth/musicbrainz/callback?code=abc&state=xyz", http.StatusForbidden},
-		} {
-			resp := env.doReq(t, tc.method, tc.path, nil, nil)
-			resp.Body.Close()
-			if resp.StatusCode != tc.wantCode {
-				t.Fatalf("%s %s without session: expected %d, got %d", tc.method, tc.path, tc.wantCode, resp.StatusCode)
-			}
-			if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") {
-				t.Fatalf("%s %s expected text/plain, got %q", tc.method, tc.path, resp.Header.Get("Content-Type"))
-			}
-		}
-
-		// Status with session -> 200 JSON {configured:false, connected:false}
-		resp := env.doReq(t, "GET", "/api/auth/musicbrainz/status", nil, env.adminCookie)
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("status expected 200, got %d", resp.StatusCode)
-		}
-		var st resolver.MusicBrainzOAuthStatus
-		if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
-			t.Fatal(err)
-		}
-		if st.Configured || st.Connected {
-			t.Fatalf("expected unconfigured & disconnected, got %+v", st)
-		}
-
-		// Login when unconfigured -> 400 JSON ErrorResponse
-		loginResp := env.doReq(t, "GET", "/api/auth/musicbrainz/login", nil, env.adminCookie)
-		defer loginResp.Body.Close()
-		if loginResp.StatusCode != http.StatusBadRequest {
-			t.Fatalf("login unconfigured expected 400, got %d", loginResp.StatusCode)
-		}
-		var errBody map[string]any
-		_ = json.NewDecoder(loginResp.Body).Decode(&errBody)
-		if errBody["error"] == "" || errBody["code"] != float64(400) {
-			t.Fatalf("unexpected ErrorResponse: %+v", errBody)
-		}
-	})
-
-	t.Run("configured oauth login redirect, json format, callback without session cookie and disconnect", func(t *testing.T) {
-		tokenExchangeCalls.Store(0)
-		env := setupContractServer(t, func(cfg *config.Config) {
-			cfg.MusicBrainzClientID = "mb-client-id"
-			cfg.MusicBrainzClientSecret = "mb-client-secret"
-			cfg.MusicBrainzRedirectURI = "http://127.0.0.1/api/auth/musicbrainz/callback"
-		})
-		env.mbClient.SetOAuthBaseURL(mbOAuthSrv.URL)
-
-		// 1. Protected endpoints reject requests without session cookie -> 401
-		for _, tc := range []struct{ method, path string }{
-			{"GET", "/api/auth/musicbrainz/login"},
-			{"GET", "/api/auth/musicbrainz/status"},
-			{"POST", "/api/auth/musicbrainz/disconnect"},
-		} {
-			resp := env.doReq(t, tc.method, tc.path, nil, nil)
-			resp.Body.Close()
-			if resp.StatusCode != http.StatusUnauthorized {
-				t.Fatalf("%s %s without session expected 401, got %d", tc.method, tc.path, resp.StatusCode)
-			}
-		}
-
-		// 2. Login JSON mode
-		jsonLogin := env.doReq(t, "GET", "/api/auth/musicbrainz/login?format=json", nil, env.adminCookie)
-		defer jsonLogin.Body.Close()
-		if jsonLogin.StatusCode != http.StatusOK {
-			t.Fatalf("login json expected 200, got %d", jsonLogin.StatusCode)
-		}
-		var loginJSON struct {
-			URL         string `json:"url"`
-			RedirectURI string `json:"redirect_uri"`
-		}
-		if err := json.NewDecoder(jsonLogin.Body).Decode(&loginJSON); err != nil {
-			t.Fatal(err)
-		}
-		if loginJSON.URL == "" || loginJSON.RedirectURI == "" {
-			t.Fatalf("expected url and redirect_uri, got %+v", loginJSON)
-		}
-
-		// 3. Invalid/missing mb_oauth_state on both callback and root URL -> 403, no token exchange
-		for _, path := range []string{"/api/auth/musicbrainz/callback", "/"} {
-			stateNoCookie, _ := startOAuthLogin(t, env)
-			callsBefore := tokenExchangeCalls.Load()
-			noCookieResp, _ := doCallbackReq(t, env, path+"?code=abc&state="+url.QueryEscape(stateNoCookie))
-			if noCookieResp.StatusCode != http.StatusForbidden {
-				t.Fatalf("GET %s without mb_oauth_state expected 403, got %d", path, noCookieResp.StatusCode)
-			}
-			if tokenExchangeCalls.Load() != callsBefore {
-				t.Fatalf("GET %s without mb_oauth_state must not exchange token", path)
-			}
-
-			_, wrongStateCookie := startOAuthLogin(t, env)
-			callsBefore = tokenExchangeCalls.Load()
-			badStateResp, _ := doCallbackReq(t, env, path+"?code=abc&state=wrong", wrongStateCookie)
-			if badStateResp.StatusCode != http.StatusForbidden {
-				t.Fatalf("GET %s with mismatched state expected 403, got %d", path, badStateResp.StatusCode)
-			}
-			if tokenExchangeCalls.Load() != callsBefore {
-				t.Fatalf("GET %s with mismatched state must not exchange token", path)
-			}
-		}
-
-		// 4. Callback with error=access_denied, valid state and mb_oauth_state ONLY (no session cookie) -> 400 text/html
-		errState, errCookie := startOAuthLogin(t, env)
-		callsBefore := tokenExchangeCalls.Load()
-		errPageResp, errBody := doCallbackReq(t, env, "/api/auth/musicbrainz/callback?error=access_denied&state="+url.QueryEscape(errState), errCookie)
-		if errPageResp.StatusCode != http.StatusBadRequest || !strings.HasPrefix(errPageResp.Header.Get("Content-Type"), "text/html") {
-			t.Fatalf("error callback expected 400 text/html, got %d %q", errPageResp.StatusCode, errPageResp.Header.Get("Content-Type"))
-		}
-		if !strings.Contains(errBody, "access_denied") {
-			t.Fatalf("expected denial reason in error HTML, got %q", errBody)
-		}
-		if tokenExchangeCalls.Load() != callsBefore {
-			t.Fatalf("access_denied callback must not exchange token")
-		}
-
-		// 5. Primary callback with valid code, state and mb_oauth_state ONLY (no session cookie) -> 200 text/html + connected status
-		cbState, cbCookie := startOAuthLogin(t, env)
-		callsBefore = tokenExchangeCalls.Load()
-		okResp, okBody := doCallbackReq(t, env, "/api/auth/musicbrainz/callback?code=valid_code&state="+url.QueryEscape(cbState), cbCookie)
-		if okResp.StatusCode != http.StatusOK || !strings.HasPrefix(okResp.Header.Get("Content-Type"), "text/html") {
-			t.Fatalf("valid callback expected 200 text/html, got %d %q", okResp.StatusCode, okResp.Header.Get("Content-Type"))
-		}
-		if !strings.Contains(okBody, "mb_test_user") {
-			t.Fatalf("expected username in OAuth success HTML")
-		}
-		if tokenExchangeCalls.Load() != callsBefore+1 {
-			t.Fatalf("expected 1 token exchange for valid callback, got delta %d", tokenExchangeCalls.Load()-callsBefore)
-		}
-		assertStatus(t, env, true, "mb_test_user")
-
-		// 6. Disconnect -> 200 {success:true} and status returns connected=false
-		discResp := env.doReq(t, "POST", "/api/auth/musicbrainz/disconnect", nil, env.adminCookie)
-		if discResp.StatusCode != http.StatusOK {
-			discResp.Body.Close()
-			t.Fatalf("disconnect expected 200, got %d", discResp.StatusCode)
-		}
-		var discBody map[string]bool
-		_ = json.NewDecoder(discResp.Body).Decode(&discBody)
-		discResp.Body.Close()
-		if !discBody["success"] {
-			t.Fatalf("expected {success:true}, got %+v", discBody)
-		}
-		assertStatus(t, env, false, "")
-
-		// 7. Root URL GET /?code=...&state=... with mb_oauth_state ONLY (no session cookie) -> 200 text/html with username + connected status
-		rootState, rootCookie := startOAuthLogin(t, env)
-		callsBefore = tokenExchangeCalls.Load()
-		rootResp, rootBody := doCallbackReq(t, env, "/?code=root_valid_code&state="+url.QueryEscape(rootState), rootCookie)
-		if rootResp.StatusCode != http.StatusOK || !strings.HasPrefix(rootResp.Header.Get("Content-Type"), "text/html") {
-			t.Fatalf("root callback expected 200 text/html, got %d %q", rootResp.StatusCode, rootResp.Header.Get("Content-Type"))
-		}
-		if !strings.Contains(rootBody, "mb_test_user") {
-			t.Fatalf("expected username in root callback HTML (distinct from index page)")
-		}
-		if tokenExchangeCalls.Load() != callsBefore+1 {
-			t.Fatalf("expected 1 token exchange for root callback, got delta %d", tokenExchangeCalls.Load()-callsBefore)
-		}
-		assertStatus(t, env, true, "mb_test_user")
-	})
 }
 
 func TestContract_Group1_DownloadsRouteOnly(t *testing.T) {
