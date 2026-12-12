@@ -19,7 +19,7 @@ import (
 
 const radarFixtureArtist = "Fixture Band"
 
-func radarCatalogFixture(t *testing.T, handle http.HandlerFunc) (*Service, *db.DB) {
+func radarCatalogFixture(t *testing.T, handle http.HandlerFunc) (*Service, *db.DB, *httptest.Server) {
 	t.Helper()
 	database, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
@@ -33,7 +33,7 @@ func radarCatalogFixture(t *testing.T, handle http.HandlerFunc) (*Service, *db.D
 	deezer.SetBaseURL(server.URL)
 	mb := resolver.NewMusicBrainzClient("")
 	mb.SetBaseURL(server.URL)
-	return NewService(database, resolver.NewDiscographyAggregator(deezer, mb, nil, database), nil), database
+	return NewService(database, resolver.NewDiscographyAggregator(deezer, mb, nil, database), nil), database, server
 }
 
 func writeRadarFixtureCatalog(w http.ResponseWriter, r *http.Request, date string) {
@@ -62,7 +62,7 @@ func TestRadarPartialCatalogFailureKeepsHealthySource(t *testing.T) {
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			date := time.Now().UTC().Format(time.DateOnly)
-			s, database := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
+			s, database, _ := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == tc.failed {
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
@@ -91,7 +91,7 @@ func TestRadarPartialCatalogFailureKeepsHealthySource(t *testing.T) {
 func TestRadarTotalCatalogFailureAndRecoveryPreserveIgnoredCard(t *testing.T) {
 	date := time.Now().UTC().Format(time.DateOnly)
 	var fail atomic.Bool
-	s, database := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	s, database, server := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if fail.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -131,6 +131,13 @@ func TestRadarTotalCatalogFailureAndRecoveryPreserveIgnoredCard(t *testing.T) {
 		}
 	}
 
+	// A fresh client bypasses the successful discography cache so this scan
+	// exercises a real provider outage, then recovery with the same client.
+	deezer := resolver.NewDeezerClient(server.Client().Transport)
+	deezer.SetBaseURL(server.URL)
+	mb := resolver.NewMusicBrainzClient("")
+	mb.SetBaseURL(server.URL)
+	s.aggregator = resolver.NewDiscographyAggregator(deezer, mb, nil, database)
 	fail.Store(true)
 	failed, err := s.ScanArtist(ctx, radarFixtureArtist)
 	if failed != nil || err == nil || !strings.Contains(strings.ToLower(err.Error()), "deezer") ||
@@ -158,7 +165,7 @@ func TestRadarTotalCatalogFailureAndRecoveryPreserveIgnoredCard(t *testing.T) {
 func TestRadarCancelledArtistScanDoesNotPublishPartialResults(t *testing.T) {
 	date := time.Now().UTC().Format(time.DateOnly)
 	entered := make(chan string, 2)
-	s, database := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	s, database, _ := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		entered <- r.URL.Path
 		if r.URL.Path == "/release-group" {
 			<-r.Context().Done()
@@ -200,7 +207,7 @@ func TestRadarCancelledArtistScanDoesNotPublishPartialResults(t *testing.T) {
 }
 
 func TestRadarEmptyCatalogScanSucceeds(t *testing.T) {
-	s, database := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	s, database, _ := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/artist/51/albums":
 			fmt.Fprint(w, `{"data":[]}`)
@@ -237,7 +244,7 @@ func awaitRadarSignal(t *testing.T, signal <-chan struct{}, message string) {
 
 func TestRadarBackgroundScanContinuesAfterCatalogFailure(t *testing.T) {
 	date := time.Now().UTC().Format(time.DateOnly)
-	s, database := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	s, database, _ := radarCatalogFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/artist/51/albums", "/release-group":
 			w.WriteHeader(http.StatusServiceUnavailable)

@@ -19,8 +19,8 @@ import (
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
-	featureAudit "music-manager/internal/features/audit"
 	"music-manager/internal/features/accounts"
+	featureAudit "music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
 	featureRadar "music-manager/internal/features/radar"
@@ -134,7 +134,7 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 		MusicSandbox: musicSb, TmpSandbox: tmpSb, Repo: tagRepo, TrackIndex: scannerSvc,
 		Organizer: orgSvc, Deezer: deezerClient, MusicBrainz: mbClient,
 		Shazam: resolver.NewShazamProvider(itunesClient), Lyrics: lyrSvc,
-		Enricher: res.Enricher(), TokenStore: tagRepo,
+		Enricher: res.Enricher(),
 	}))
 	tagModule.SetJobOwnerLookup(downSvc)
 	censorship, err := featureAudit.NewCensorshipAudit(database.Conn(), musicSb, nil, 0)

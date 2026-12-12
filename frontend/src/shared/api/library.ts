@@ -9,9 +9,9 @@ export type BatchEditResponse = components['schemas']['BatchEditTagsResponse']
 export type CoverSearchItem = components['schemas']['CoverSearchResultItem']
 export type CatalogSearchResponse = components['schemas']['CatalogSearchResponse']
 export type CatalogReleaseSummary = components['schemas']['CatalogReleaseSummary']
+export type MusicBrainzArtist = components['schemas']['MusicBrainzArtist']
 export type CatalogReleaseDetails = components['schemas']['CatalogReleaseDetails']
 export type RecognizeAudioResponse = components['schemas']['RecognizeAudioResponse']
-export type MusicBrainzOAuthStatus = components['schemas']['MusicBrainzOAuthStatus']
 export type LyricsResponse = components['schemas']['LyricsResponse']
 export type LyricsSearchResult = components['schemas']['LyricsSearchResult']
 
@@ -57,6 +57,12 @@ export const libraryApi = {
   searchCatalog(query: string, signal?: AbortSignal): Promise<ApiResult<CatalogSearchResponse>> {
     return getJson('/api/catalog/search', { query: { query }, signal })
   },
+  searchMusicBrainzArtists(query: string, signal?: AbortSignal): Promise<ApiResult<MusicBrainzArtist[]>> {
+    return getJson('/api/catalog/musicbrainz/artists', { query: { query }, signal })
+  },
+  musicBrainzArtistReleases(id: string, signal?: AbortSignal): Promise<ApiResult<CatalogReleaseSummary[]>> {
+    return getJson(`/api/catalog/musicbrainz/artist/${encodeURIComponent(id)}/releases`, { signal })
+  },
   catalogRelease(source: 'deezer' | 'musicbrainz', id: string, signal?: AbortSignal): Promise<ApiResult<CatalogReleaseDetails>> {
     const path = source === 'deezer'
       ? `/api/catalog/deezer/album/${encodeURIComponent(id)}`
@@ -65,15 +71,6 @@ export const libraryApi = {
   },
   recognizeAudio(path: string, signal?: AbortSignal): Promise<ApiResult<RecognizeAudioResponse>> {
     return postJson('/tags/recognize-audio', { path }, { signal })
-  },
-  musicBrainzStatus(signal?: AbortSignal): Promise<ApiResult<MusicBrainzOAuthStatus>> {
-    return getJson('/api/auth/musicbrainz/status', { signal })
-  },
-  musicBrainzLogin(signal?: AbortSignal): Promise<ApiResult<{ url: string; redirect_uri: string }>> {
-    return getJson('/api/auth/musicbrainz/login', { query: { format: 'json' }, signal })
-  },
-  musicBrainzDisconnect(signal?: AbortSignal): Promise<ApiResult<{ success: boolean }>> {
-    return postJson('/api/auth/musicbrainz/disconnect', {}, { signal })
   },
   lyrics(path: string, signal?: AbortSignal): Promise<ApiResult<LyricsResponse>> {
     return getJson('/lyrics', { query: { path }, signal })

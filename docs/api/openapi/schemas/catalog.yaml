@@ -1,4 +1,12 @@
 x-schemas:
+  MusicBrainzArtist:
+    type: object
+    required: [id, name, score]
+    properties:
+      id: {type: string}
+      name: {type: string}
+      disambiguation: {type: string}
+      score: {type: integer}
   CatalogReleaseSummary:
     type: object
     required:

@@ -1,16 +1,13 @@
 package tageditor
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/httputil"
@@ -367,6 +364,34 @@ func (m *Module) GetCatalogDeezerAlbum(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetCatalogMusicBrainzRelease обрабатывает GET /api/catalog/musicbrainz/release/{id}
+func (m *Module) SearchMusicBrainzArtists(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(httputil.QueryString(r, "query", ""))
+	if query == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "missing query parameter")
+		return
+	}
+	artists, err := m.service.SearchMusicBrainzArtists(r.Context(), query)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, artists)
+}
+
+func (m *Module) GetMusicBrainzArtistReleases(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if id == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "missing id parameter")
+		return
+	}
+	releases, err := m.service.GetMusicBrainzArtistReleases(r.Context(), id)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, releases)
+}
+
 func (m *Module) GetCatalogMusicBrainzRelease(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if id == "" {
@@ -415,102 +440,6 @@ func (m *Module) GetCatalogShazamTrack(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, track)
 }
 
-// MusicBrainzLogin обрабатывает GET /api/auth/musicbrainz/login
-// Инициирует авторизацию пользователя через MusicBrainz OAuth 2.0.
-func (m *Module) MusicBrainzLogin(w http.ResponseWriter, r *http.Request) {
-	status := m.service.GetMusicBrainzStatus()
-	if !status.Configured {
-		httputil.RespondError(w, http.StatusBadRequest,
-			"MusicBrainz OAuth not configured. Specify MUSICBRAINZ_CLIENT_ID and MUSICBRAINZ_CLIENT_SECRET in .env")
-		return
-	}
-
-	state := uuid.New().String()
-	auth.RegisterOAuthState(state)
-	http.SetCookie(w, &http.Cookie{
-		Name:     "mb_oauth_state",
-		Value:    state,
-		Path:     "/",
-		MaxAge:   600,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	redirectURI := m.resolveRedirectURI(r)
-	authURL, err := m.service.GetMusicBrainzAuthURL(state, redirectURI)
-	if err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	if httputil.QueryString(r, "format", "") == "json" || strings.Contains(r.Header.Get("Accept"), "application/json") {
-		httputil.RespondJSON(w, http.StatusOK, map[string]any{
-			"url":          authURL,
-			"redirect_uri": redirectURI,
-		})
-		return
-	}
-
-	http.Redirect(w, r, authURL, http.StatusFound)
-}
-
-// MusicBrainzCallback обрабатывает GET /api/auth/musicbrainz/callback
-// Публичный callback эндпоинт для перенаправления с musicbrainz.org.
-func (m *Module) MusicBrainzCallback(w http.ResponseWriter, r *http.Request) {
-	if !auth.ConsumeOAuthState(w, r) {
-		http.Error(w, "invalid or expired OAuth state", http.StatusForbidden)
-		return
-	}
-
-	if errParam := r.URL.Query().Get("error"); errParam != "" {
-		errDesc := r.URL.Query().Get("error_description")
-		if errDesc == "" {
-			errDesc = errParam
-		}
-		renderOAuthErrorPage(w, fmt.Sprintf("Authorization cancelled or denied: %s", html.EscapeString(errDesc)))
-		return
-	}
-
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		renderOAuthErrorPage(w, "Missing required authorization code in callback")
-		return
-	}
-
-	redirectURI := m.resolveRedirectURI(r)
-	username, err := m.service.HandleMusicBrainzCallback(r.Context(), code, redirectURI)
-	if err != nil {
-		renderOAuthErrorPage(w, fmt.Sprintf("Token exchange failed: %s", html.EscapeString(err.Error())))
-		return
-	}
-
-	// Сброс state cookie
-	http.SetCookie(w, &http.Cookie{
-		Name:     "mb_oauth_state",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-	})
-
-	renderOAuthSuccessPage(w, username)
-}
-
-// MusicBrainzStatus обрабатывает GET /api/auth/musicbrainz/status
-func (m *Module) MusicBrainzStatus(w http.ResponseWriter, r *http.Request) {
-	status := m.service.GetMusicBrainzStatus()
-	httputil.RespondJSON(w, http.StatusOK, status)
-}
-
-// MusicBrainzDisconnect обрабатывает POST /api/auth/musicbrainz/disconnect
-func (m *Module) MusicBrainzDisconnect(w http.ResponseWriter, r *http.Request) {
-	if err := m.service.DisconnectMusicBrainz(r.Context()); err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	httputil.RespondJSON(w, http.StatusOK, map[string]any{"success": true})
-}
-
 // RenamePattern обрабатывает POST /files/rename-pattern, POST /puddletag/rename-pattern, POST /api/tags/rename-pattern
 // Выполняет пакетное переименование файлов по шаблону с перемещением сопутствующих .lrc и .txt файлов.
 func (m *Module) RenamePattern(w http.ResponseWriter, r *http.Request) {
@@ -531,88 +460,4 @@ func (m *Module) RenamePattern(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.RespondJSON(w, http.StatusOK, results)
-}
-
-// resolveRedirectURI определяет URL обратного вызова для OAuth.
-func (m *Module) resolveRedirectURI(r *http.Request) string {
-	if configured := m.service.ConfiguredRedirectURI(); configured != "" {
-		return configured
-	}
-	scheme := "http"
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-		scheme = "https"
-	}
-	return fmt.Sprintf("%s://%s/api/auth/musicbrainz/callback", scheme, r.Host)
-}
-
-func renderOAuthErrorPage(w http.ResponseWriter, errMsg string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
-	htmlTmpl := `<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <title>MusicBrainz OAuth — Ошибка</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 480px; width: 100%; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); }
-    h2 { color: #f87171; margin-top: 0; font-size: 20px; }
-    p { color: #94a3b8; font-size: 14px; line-height: 1.5; margin: 16px 0 24px; word-break: break-word; }
-    .btn { display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 24px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 14px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div style="font-size: 40px; margin-bottom: 12px;">⚠️</div>
-    <h2>Ошибка подключения MusicBrainz</h2>
-    <p>` + errMsg + `</p>
-    <a href="/" class="btn">Вернуться в приложение</a>
-  </div>
-</body>
-</html>`
-	_, _ = w.Write([]byte(htmlTmpl))
-}
-
-func renderOAuthSuccessPage(w http.ResponseWriter, username string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	userText := ""
-	if username != "" {
-		userText = fmt.Sprintf(" (аккаунт <b>%s</b>)", html.EscapeString(username))
-	}
-	htmlTmpl := `<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <title>MusicBrainz OAuth — Успешно</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script>
-    if (window.opener) {
-      window.opener.postMessage({ type: 'mb_oauth_success', username: USERNAME_JSON }, '*');
-      setTimeout(function() { window.close(); }, 1200);
-    } else {
-      setTimeout(function() { window.location.href = '/?mb_connected=1'; }, 1500);
-    }
-  </script>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 480px; width: 100%; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); }
-    h2 { color: #34d399; margin-top: 0; font-size: 20px; }
-    p { color: #94a3b8; font-size: 14px; line-height: 1.5; margin: 16px 0 24px; }
-    .btn { display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 24px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 14px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div style="font-size: 40px; margin-bottom: 12px;">🎉</div>
-    <h2>MusicBrainz успешно подключен!</h2>
-    <p>Аккаунт MusicBrainz авторизован` + userText + `. Лимиты запросов повышены.<br>Окно закроется автоматически...</p>
-    <a href="/?mb_connected=1" class="btn">Вернуться в приложение</a>
-  </div>
-</body>
-</html>`
-	userJSON, _ := json.Marshal(username)
-	htmlTmpl = strings.ReplaceAll(htmlTmpl, "USERNAME_JSON", string(userJSON))
-	_, _ = w.Write([]byte(htmlTmpl))
 }

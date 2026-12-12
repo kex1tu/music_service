@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
-
-	"music-manager/internal/services/resolver"
 )
 
 var (
@@ -91,15 +88,10 @@ type TagRepository interface {
 	// 4. Связи жанров
 	GetTrackGenres(ctx context.Context, trackID int64) ([]string, error)
 
-	// 5. Системные настройки и MusicBrainz OAuth токены
+	// 5. Системные настройки
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, val string) error
 	DeleteSetting(ctx context.Context, key string) error
-	SaveMusicBrainzTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error
-	LoadMusicBrainzTokens(ctx context.Context) (accessToken, refreshToken, username string, expiresAt time.Time, err error)
-	ClearMusicBrainzTokens(ctx context.Context) error
-	SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error
-	ClearTokens(ctx context.Context) error
 }
 
 // Repository реализует персистентный слой TagRepository поверх SQLite WAL.
@@ -352,7 +344,7 @@ func (r *Repository) GetTrackGenres(ctx context.Context, trackID int64) ([]strin
 }
 
 // ----------------------------------------------------------------------------
-// 5. Системные настройки и MusicBrainz OAuth токены
+// 5. Системные настройки
 // ----------------------------------------------------------------------------
 
 // GetSetting возвращает значение настройки из таблицы app_settings.
@@ -393,95 +385,4 @@ func (r *Repository) DeleteSetting(ctx context.Context, key string) error {
 	return err
 }
 
-const musicBrainzTokenKeys = `'mb_access_token','mb_refresh_token','mb_expires_at','mb_username'`
-
-// SaveMusicBrainzTokens updates the session in one transaction.
-func (r *Repository) SaveMusicBrainzTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error {
-	return r.writeMusicBrainzTokens(ctx, `
-	INSERT INTO app_settings(key, value, updated_at) VALUES
-	    ('mb_access_token', ?1, CURRENT_TIMESTAMP), ('mb_refresh_token', ?2, CURRENT_TIMESTAMP),
-	    ('mb_expires_at', ?3, CURRENT_TIMESTAMP), ('mb_username', ?4, CURRENT_TIMESTAMP)
-	ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-		accessToken, refreshToken, expiresAt.UTC().Format(time.RFC3339), username)
-}
-
-func (r *Repository) writeMusicBrainzTokens(ctx context.Context, query string, args ...any) error {
-	if conn, ok := r.db.(interface {
-		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
-	}); ok {
-		tx, err := conn.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-			return err
-		}
-		return tx.Commit()
-	}
-
-	// WithTx already owns the connection. A savepoint rolls back this write alone.
-	tx, ok := r.db.(*sql.Tx)
-	if !ok {
-		return errors.New("OAuth storage requires a SQLite transaction")
-	}
-	if _, err := tx.ExecContext(ctx, "SAVEPOINT musicbrainz_oauth"); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer cancel()
-		_, rollbackErr := tx.ExecContext(cleanupCtx, "ROLLBACK TO musicbrainz_oauth")
-		_, releaseErr := tx.ExecContext(cleanupCtx, "RELEASE musicbrainz_oauth")
-		return errors.Join(err, rollbackErr, releaseErr)
-	}
-	_, err := tx.ExecContext(ctx, "RELEASE musicbrainz_oauth")
-	return err
-}
-
-// LoadMusicBrainzTokens reads the session in a single snapshot.
-func (r *Repository) LoadMusicBrainzTokens(ctx context.Context) (accessToken, refreshToken, username string, expiresAt time.Time, err error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT key,value FROM app_settings WHERE key IN ("+musicBrainzTokenKeys+")")
-	if err != nil {
-		return "", "", "", time.Time{}, err
-	}
-	defer rows.Close()
-	settings := make(map[string]string)
-	for rows.Next() {
-		var key, value string
-		if err := rows.Scan(&key, &value); err != nil {
-			return "", "", "", time.Time{}, err
-		}
-		settings[key] = value
-	}
-	if err := rows.Err(); err != nil {
-		return "", "", "", time.Time{}, err
-	}
-	if settings["mb_access_token"] == "" {
-		return "", "", "", time.Time{}, nil
-	}
-	expiresAt, _ = time.Parse(time.RFC3339Nano, settings["mb_expires_at"])
-	return settings["mb_access_token"], settings["mb_refresh_token"], settings["mb_username"], expiresAt.UTC(), nil
-}
-
-// ClearMusicBrainzTokens deletes the session atomically.
-func (r *Repository) ClearMusicBrainzTokens(ctx context.Context) error {
-	return r.writeMusicBrainzTokens(ctx, "DELETE FROM app_settings WHERE key IN ("+musicBrainzTokenKeys+")")
-}
-
-// Compile-time checks for interface conformance
-var (
-	_ TagRepository                        = (*Repository)(nil)
-	_ TokenPersistence                     = (*Repository)(nil)
-	_ resolver.MusicBrainzTokenPersistence = (*Repository)(nil)
-)
-
-// SaveTokens реализует интерфейс TokenPersistence и resolver.MusicBrainzTokenPersistence.
-func (r *Repository) SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error {
-	return r.SaveMusicBrainzTokens(ctx, accessToken, refreshToken, expiresAt, username)
-}
-
-// ClearTokens реализует интерфейс TokenPersistence и resolver.MusicBrainzTokenPersistence.
-func (r *Repository) ClearTokens(ctx context.Context) error {
-	return r.ClearMusicBrainzTokens(ctx)
-}
+var _ TagRepository = (*Repository)(nil)

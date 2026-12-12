@@ -1,31 +1,30 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { libraryApi, type CatalogReleaseSummary, type TrackTags } from '../../shared/api'
-import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 export function CatalogPanel({ track, onApply }: { track: TrackTags | null; onApply: (updates: Partial<TrackTags>) => void }) {
-  const queryClient = useQueryClient()
-  const confirm = useConfirm()
   const [query, setQuery] = useState('')
   const [submitted, setSubmitted] = useState('')
+  const [artistSubmitted, setArtistSubmitted] = useState('')
+  const [artistId, setArtistId] = useState('')
   const [release, setRelease] = useState<CatalogReleaseSummary | null>(null)
   const [matchedIndex, setMatchedIndex] = useState(0)
   const search = useQuery({ queryKey: ['library', 'catalog', submitted], queryFn: ({ signal }) => libraryApi.searchCatalog(submitted, signal), enabled: Boolean(submitted), retry: false })
+  const artists = useQuery({ queryKey: ['library', 'musicbrainz-artists', artistSubmitted], queryFn: ({ signal }) => libraryApi.searchMusicBrainzArtists(artistSubmitted, signal), enabled: Boolean(artistSubmitted), retry: false })
+  const discography = useQuery({ queryKey: ['library', 'musicbrainz-artist-releases', artistId], queryFn: ({ signal }) => libraryApi.musicBrainzArtistReleases(artistId, signal), enabled: Boolean(artistId), retry: false })
   const details = useQuery({ queryKey: ['library', 'catalog-detail', release?.source, release?.id], queryFn: ({ signal }) => libraryApi.catalogRelease(release?.source === 'musicbrainz' ? 'musicbrainz' : 'deezer', release?.id ?? '', signal), enabled: Boolean(release && release.source !== 'shazam'), retry: false })
   const recognition = useMutation({ mutationFn: (path: string) => libraryApi.recognizeAudio(path) })
-  const musicBrainz = useQuery({ queryKey: ['library', 'musicbrainz-status'], queryFn: ({ signal }) => libraryApi.musicBrainzStatus(signal), retry: false })
-  const login = useMutation({ mutationFn: () => libraryApi.musicBrainzLogin() })
-  const disconnect = useMutation({ mutationFn: () => libraryApi.musicBrainzDisconnect() })
   const results = search.data?.ok ? [search.data.data.deezer, search.data.data.musicbrainz, search.data.data.shazam].flatMap((source) => source.items ?? []) : []
   const detail = details.data?.ok ? details.data.data : null
 
-  return <section className="tag-side-panel" aria-label="Сверка каталогов"><h3>Сверка с каталогом</h3><p>Предложение применяется только к черновику выбранной дорожки после вашего выбора.</p><div className="tag-catalog-detail"><h4>MusicBrainz</h4>{musicBrainz.data?.ok ? <><p>{musicBrainz.data.data.connected ? `Подключён: ${musicBrainz.data.data.username ?? 'аккаунт'}` : musicBrainz.data.data.configured ? 'Аккаунт не подключён' : 'OAuth не настроен на сервере'}</p>{musicBrainz.data.data.configured && (musicBrainz.data.data.connected ? <button type="button" disabled={disconnect.isPending} onClick={() => { void (async () => {
-        if (!await confirm({ title: 'Отключить MusicBrainz?', message: 'Отключить подключённый аккаунт MusicBrainz?', confirmLabel: 'Отключить', destructive: true })) return
-        const result = await disconnect.mutateAsync()
-        if (result.ok) void queryClient.invalidateQueries({ queryKey: ['library', 'musicbrainz-status'] })
-      })() }}>Отключить MusicBrainz</button> : <button type="button" disabled={login.isPending} onClick={() => void login.mutateAsync().then((result) => { if (result.ok && result.data.url.startsWith('https://musicbrainz.org/')) window.location.assign(result.data.url) })}>Подключить MusicBrainz</button>)}</> : <p>{musicBrainz.isPending ? 'Проверяем подключение…' : 'Статус MusicBrainz недоступен.'}</p>}{login.data && !login.data.ok && <p role="alert">{login.data.error.message}</p>}{disconnect.data && !disconnect.data.ok && <p role="alert">{disconnect.data.error.message}</p>}</div>
+  return <section className="tag-side-panel" aria-label="Сверка каталогов"><h3>Сверка с каталогом</h3><p>Предложение применяется только к черновику выбранной дорожки после вашего выбора.</p>
     {!track && <p>Выберите дорожку.</p>}
-    {track && <><div className="tag-catalog-detail"><button type="button" disabled={!track.path || recognition.isPending} onClick={() => { if (track.path) recognition.mutate(track.path) }}>{recognition.isPending ? 'Распознаём…' : 'Распознать аудио'}</button>{recognition.data && !recognition.data.ok && <p role="alert">{recognition.data.error.message}</p>}{recognition.data?.ok && !recognition.data.data.recognized && <p>Аудио не распознано.</p>}{recognition.data?.ok && recognition.data.data.recognized && <div><p>Предложение: {recognition.data.data.title} — {recognition.data.data.artist}</p><button type="button" onClick={() => { const candidate = recognition.data; if (!candidate?.ok) return; onApply({ title: candidate.data.title || track.title, artist: candidate.data.artist || track.artist, album: candidate.data.album || track.album, year: candidate.data.year || track.year, genre: candidate.data.genre || track.genre }) }}>Применить предложенные теги</button></div>}</div><form onSubmit={(event) => { event.preventDefault(); setSubmitted(query.trim()); setRelease(null) }}><label>Артист и релиз <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`${track.artist ?? ''} ${track.album ?? ''}`}/></label><button type="submit" disabled={!query.trim()}>Искать</button></form>
+    {track && <><div className="tag-catalog-detail"><button type="button" disabled={!track.path || recognition.isPending} onClick={() => { if (track.path) recognition.mutate(track.path) }}>{recognition.isPending ? 'Распознаём…' : 'Распознать аудио'}</button>{recognition.data && !recognition.data.ok && <p role="alert">{recognition.data.error.message}</p>}{recognition.data?.ok && !recognition.data.data.recognized && <div><p>Предложение: {recognition.data.data.title} — {recognition.data.data.artist}</p><button type="button" onClick={() => { const candidate = recognition.data; if (!candidate?.ok) return; onApply({ title: candidate.data.title || track.title, artist: candidate.data.artist || track.artist, album: candidate.data.album || track.album, year: candidate.data.year || track.year, genre: candidate.data.genre || track.genre }) }}>Применить предложенные теги</button></div>}</div><form onSubmit={(event) => { event.preventDefault(); setSubmitted(query.trim()); setRelease(null) }}><label>Артист и релиз <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`${track.artist ?? ''} ${track.album ?? ''}`}/></label><button type="submit" disabled={!query.trim()}>Искать</button><button type="button" disabled={!query.trim()} onClick={() => { setArtistSubmitted(query.trim()); setArtistId('') }}>Найти исполнителя</button></form>
+      {artists.isPending && artistSubmitted && <p>Ищем исполнителей MusicBrainz…</p>}
+      {artists.data && !artists.data.ok && <p role="alert">{artists.data.error.message}</p>}
+      {artists.data?.ok && !artists.data.data.length && <p>Исполнители не найдены.</p>}
+      {artists.data?.ok && !!artists.data.data.length && <ul className="tag-catalog-results" aria-label="Исполнители MusicBrainz">{artists.data.data.map((artist) => <li key={artist.id}><button type="button" onClick={() => setArtistId(artist.id)}><strong>{artist.name}</strong><small>{artist.disambiguation ? `${artist.disambiguation} · ` : ''}MBID: {artist.id}</small></button></li>)}</ul>}
+      {artistId && <div className="tag-catalog-detail"><h4>Дискография {artists.data?.ok ? artists.data.data.find((artist) => artist.id === artistId)?.name : ''}</h4>{discography.isPending && <p>Читаем дискографию…</p>}{discography.data && !discography.data.ok && <p role="alert">{discography.data.error.message}</p>}{discography.data?.ok && !discography.data.data.length && <p>Релизы не найдены.</p>}{discography.data?.ok && !!discography.data.data.length && <ul className="tag-catalog-results">{discography.data.data.map((item) => <li key={item.id}><button type="button" onClick={() => { setSubmitted(`${item.artist} ${item.title}`); setRelease(null) }}><strong>{item.title}</strong><small>{item.artist} · {item.year || 'год неизвестен'} · Найти релиз и треклист</small></button></li>)}</ul>}</div>}
       {search.isPending && submitted && <p>Ищем в каталогах…</p>}
       {search.data && !search.data.ok && <p role="alert">{search.data.error.message}</p>}
       {search.data?.ok && !results.length && <p>Совпадения не найдены.</p>}
