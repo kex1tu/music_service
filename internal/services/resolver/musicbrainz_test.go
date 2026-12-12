@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ func TestMusicBrainzClient_SearchReleases(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMusicBrainzClient("test-token-xyz")
+	client := NewMusicBrainzClient("")
 	client.SetBaseURL(server.URL)
 	client.SetCoverArtBaseURL("http://mock-cover.art/release")
 	client.minInterval = 0 // Для быстрого выполнения тестов
@@ -92,8 +93,8 @@ func TestMusicBrainzClient_SearchReleases(t *testing.T) {
 		t.Errorf("expected cover URL http://mock-cover.art/release/mbid-12345/front-500.jpg, got %s", rel.CoverURL)
 	}
 
-	if capturedAuth != "Bearer test-token-xyz" {
-		t.Errorf("expected auth Bearer test-token-xyz, got %s", capturedAuth)
+	if capturedAuth != "" {
+		t.Errorf("public MusicBrainz search must not require OAuth, got Authorization header %q", capturedAuth)
 	}
 	if !strings.Contains(capturedUserAgent, "MusicManager") {
 		t.Errorf("expected user-agent with MusicManager, got %s", capturedUserAgent)
@@ -109,6 +110,93 @@ func TestMusicBrainzClient_SearchReleases(t *testing.T) {
 	}
 	if atomic.LoadInt32(&requestCount) != 1 {
 		t.Errorf("expected request count 1 due to cache, got %d", atomic.LoadInt32(&requestCount))
+	}
+}
+
+
+// TestMusicBrainzClient_GetArtistReleaseGroupsUsesSharedRateLimit verifies that
+// concurrent artist discography requests are serialized by the same public API
+// limiter used by release search and release details.
+func TestMusicBrainzClient_GetArtistReleaseGroupsUsesSharedRateLimit(t *testing.T) {
+	var (
+		mu        sync.Mutex
+		requestAt []time.Time
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requestAt = append(requestAt, time.Now())
+		mu.Unlock()
+		if r.URL.Path != "/release-group" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("anonymous discography request unexpectedly sent Authorization header")
+		}
+		if !strings.Contains(r.Header.Get("User-Agent"), "MusicManager") {
+			t.Errorf("missing MusicBrainz User-Agent")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"release-groups":[{"id":"release-group-1","title":"Test Album","primary-type":"Album","first-release-date":"2020-01-01","artist-credit":[{"name":"Test Artist","artist":{"id":"artist-1","name":"Test Artist"}}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewMusicBrainzClient("")
+	client.SetBaseURL(server.URL)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 3)
+	for _, artistID := range []string{"artist-1", "artist-2", "artist-3"} {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			results, err := client.GetArtistReleaseGroups(context.Background(), id)
+			if err == nil && (len(results) != 1 || results[0].ID != "release-group-1") {
+				err = fmt.Errorf("unexpected artist release groups for %s: %+v", id, results)
+			}
+			errs <- err
+		}(artistID)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requestAt) != 3 {
+		t.Fatalf("expected 3 requests, got %d", len(requestAt))
+	}
+	for i := 1; i < len(requestAt); i++ {
+		if elapsed := requestAt[i].Sub(requestAt[i-1]); elapsed < time.Second {
+			t.Fatalf("MusicBrainz requests were only %s apart; want at least %s", elapsed, time.Second)
+		}
+	}
+}
+
+// TestMusicBrainzClient_GetArtistReleaseGroupsCacheDoesNotConsumeRateLimit
+// verifies repeated artist lookups use the client cache.
+func TestMusicBrainzClient_GetArtistReleaseGroupsCacheDoesNotConsumeRateLimit(t *testing.T) {
+	var requestCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"release-groups":[{"id":"release-group-1","title":"Test Album","primary-type":"Album","first-release-date":"2020-01-01","artist-credit":[{"name":"Test Artist","artist":{"id":"artist-1","name":"Test Artist"}}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewMusicBrainzClient("")
+	client.SetBaseURL(server.URL)
+	for i := 0; i < 2; i++ {
+		if _, err := client.GetArtistReleaseGroups(context.Background(), "artist-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := requestCount.Load(); got != 1 {
+		t.Fatalf("expected one network request after cache hit, got %d", got)
 	}
 }
 
