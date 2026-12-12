@@ -222,8 +222,9 @@ case "$mode" in
         echo "Installed SHA256=$expected_sha backup=$backup"
         ;;
     rollback)
-        if [[ -f "$staged" ]] || { [[ -f "$backup" ]] && cmp -s -- "$bin" "$backup"; }; then
-            # Installation stopped before replacing the running binary.
+        if [[ -f "$staged" ]]; then
+            # The staged binary still exists, so replacement (and database reset)
+            # did not happen. The original database is still in place.
             if [[ -e "$db_guard" && ! "$db_guard" -ef "$db_guard_owner" ]]; then
                 echo 'Another deployment owns the database guard.' >&2
                 exit 1
