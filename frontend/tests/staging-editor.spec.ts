@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockEmptyApp } from './fixtures/emptyApp'
+import { settleConfirmation } from './fixtures/confirm'
 
 const alpha = 'job-alpha'
 const beta = 'job-beta'
@@ -82,8 +83,8 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   await group.getByText('Обложка релиза', { exact: true }).click()
   await group.getByLabel('Файл JPEG/PNG').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8kAAAAASUVORK5CYII=', 'base64') })
   await expect(group.getByText(/Выбрана: cover.png/)).toBeVisible()
-  page.once('dialog', (dialog) => dialog.accept())
   await group.getByRole('button', { name: 'Импортировать выбранные в релизе (2)' }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByText('Импортировано: 2', { exact: true })).toBeVisible()
   expect(mock.payloads).toHaveLength(2)
   expect(mock.payloads.map((item) => item.tracks.map((t) => t.path))).toEqual([[pathFor(alpha, 1)], [pathFor(beta, 1)]])
@@ -107,15 +108,15 @@ test('single job retains a failed draft, does not clean up until all confirmed t
   await group.getByText('Second · ' + pathFor(alpha, 2), { exact: true }).click()
   await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited second')
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByText(/Импортировано: 1\. Не завершено:/)).toContainText('write failed')
   expect(mock.finished).toEqual([])
   await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited second')
   await expect(page.getByRole('region', { name: 'Artist — Alpha', exact: true })).toHaveCount(0)
   mock.fail('')
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные (1)', exact: true }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByText('Импортировано: 1', { exact: true })).toBeVisible()
   expect(mock.finished).toEqual([alpha])
   expect(mock.payloads.at(-1)?.tracks).toMatchObject([{ path: pathFor(alpha, 2), title: 'Edited second' }])
@@ -128,8 +129,8 @@ test('changed source and foreign path cannot be imported from a stale draft', as
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
   await expect(page.getByText(/Foreign/)).toHaveCount(0)
   mock.files[alpha][0].audio_source_url = 'https://soundcloud.com/artist/replaced'
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByText(/состав задачи изменился; обновите редактор/)).toBeVisible()
   expect(mock.payloads).toEqual([])
   expect(mock.finished).toEqual([])
@@ -141,8 +142,8 @@ test('moved file with tag error is not retried automatically or cleaned up', asy
   mock.fail(pathFor(alpha, 1), true)
   await page.goto('/library/staging?job=' + alpha)
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByText(/автоматический повтор заблокирован/)).toBeVisible()
   expect(mock.payloads).toHaveLength(1)
   expect(mock.finished).toEqual([])

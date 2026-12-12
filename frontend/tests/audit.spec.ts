@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { expectNoAutomatedViolations } from './fixtures/accessibility'
 import { expectControlsFit, expectActionReachable } from './fixtures/layout'
+import { settleConfirmation } from './fixtures/confirm'
 
 const summary = {
   total_tracks: 20,
@@ -101,16 +102,12 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
   ).toBeDisabled()
   await page.getByRole('radio').first().check()
   await expectNoAutomatedViolations(page)
-  page.once('dialog', (dialog) => void dialog.dismiss())
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  await settleConfirmation(page, false)
   expect(resolution).toBeNull()
-  page.once('dialog', (dialog) => {
-    expect(dialog.message()).toContain('01 copy.mp3')
-    void dialog.accept()
-  })
-  await page
-    .getByRole('button', { name: 'Удалить выбранные дубликаты' })
-    .click()
+  await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  await expect(page.getByRole('dialog')).toContainText('01 copy.mp3')
+  await settleConfirmation(page, true)
   await expect
     .poll(() => resolution)
     .toMatchObject({
@@ -120,8 +117,8 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
     })
   await expect(page.getByRole('button', { name: 'Удалить выбранные дубликаты' })).toBeEnabled()
   reviewRequired = true
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('status')).toContainText('ручная проверка групп: 1; удалено файлов: 0')
 })
 
@@ -192,10 +189,8 @@ test('incomplete album queues only confirmed missing positions', async ({
   )
   await page.goto('/audit/albums')
   await page.getByRole('button', { name: 'Сверить с каталогом' }).click()
-  page.once('dialog', (dialog) => void dialog.accept())
-  await page
-    .getByRole('button', { name: /Поставить недостающие позиции/ })
-    .click()
+  await page.getByRole('button', { name: /Поставить недостающие позиции/ }).click()
+  await settleConfirmation(page, true)
   await expect
     .poll(() => download)
     .toMatchObject({
@@ -392,8 +387,8 @@ test('searches audit index and applies only a confirmed catalog tag match', asyn
   issueVersion = 'catalog-version'
   await page.getByRole('button', { name: 'Обновить список' }).click()
   await expect(page.getByRole('button', { name: 'Применить это совпадение' })).toBeEnabled()
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Применить это совпадение' }).click()
+  await settleConfirmation(page, true)
   await expect.poll(() => applied).toMatchObject({ path: 'Artist/Local.mp3', title: 'Catalog', artist: 'Artist', expected_version: 'catalog-version' })
 })
 
@@ -502,13 +497,13 @@ test('paths show loading and partial errors, update global count, and require co
   await expect(page.getByRole('link', { name: /Некорректные пути/ })).toContainText('2')
   await page.getByRole('button', { name: 'Исправить', exact: true }).first().click()
   expect(actions).toEqual([])
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить', exact: true }).first().click()
+  await settleConfirmation(page, true)
   await expect.poll(() => actions).toEqual([{ path: 'Artist/one.mp3', overwrite: false }])
   await expect(page.getByRole('link', { name: /Некорректные пути/ })).toContainText('1')
   await expect(page.getByText('Artist/one.mp3', { exact: true })).toHaveCount(0)
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить все' }).click()
+  await settleConfirmation(page, true)
   const category = page.locator('.audit-category')
   await expect(category).toHaveAttribute('aria-busy', 'false')
   const result = category.locator('.audit-message')
@@ -551,8 +546,8 @@ test('individual genre mutation targets one assignment and rejects stale selecti
   await expect(page.getByText('Рок → Rock')).toBeVisible()
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
   expect(requests).toEqual([])
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
+  await settleConfirmation(page, true)
   await expect.poll(() => requests).toEqual([[path, 'Рок']])
   await expect(page.getByRole('button', { name: 'Исправить жанр' })).toBeEnabled()
   stale = true
@@ -593,8 +588,8 @@ for (const kind of ['lyrics', 'covers'] as const) {
     await page.goto('/audit/' + kind)
     const button = page.getByRole('button', { name: isLyrics ? 'Найти тексты' : 'Найти все', exact: true })
     await expect(button).toBeEnabled()
-    page.once('dialog', (dialog) => void dialog.accept())
     await button.click()
+    await settleConfirmation(page, true)
     await expect(page.locator('.audit-progress').getByRole('progressbar')).toHaveAccessibleName(/.+/)
     await expect(page.locator('.audit-progress').getByRole('progressbar')).toBeVisible()
     await expect(button).toBeDisabled()
@@ -637,8 +632,8 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
   await page.getByLabel('Выбор исполнителя для ' + path).selectOption('2')
   await apply.click()
   expect(selected).toBeNull()
-  page.once('dialog', (dialog) => void dialog.accept())
   await apply.click()
+  await settleConfirmation(page, true)
   await expect.poll(() => selected).toEqual({ path, album_artist: true, artist_id: 2 })
   const categoryFilter = page.getByRole('combobox', { name: 'Категория', exact: true })
   await expect(categoryFilter).toHaveCount(1)
@@ -704,13 +699,13 @@ test('safe individual and batch tag fixes preserve confirmation and update total
   await expect(page.locator('.audit-safe')).toHaveCount(2)
   await page.getByRole('button', { name: 'Применить предложение' }).first().click()
   expect(calls).toEqual([])
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Применить предложение' }).first().click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('link', { name: /Теги/ }).locator('strong')).toHaveText('1')
   expect(calls[0]).toMatchObject({ path: 'Artist/one.mp3', title: 'Clean' })
   await expect(page.getByRole('button', { name: 'Исправить безопасные' })).toBeEnabled()
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить безопасные' }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('link', { name: /Теги/ }).locator('strong')).toHaveText('0')
   await expect(page.getByText('Проблем с тегами нет.')).toBeVisible()
   expect(calls).toHaveLength(2)
@@ -809,8 +804,8 @@ test('genre batch is confirmed and summary follows server results', async ({ pag
   const button = page.getByRole('button', { name: 'Нормализовать все' })
   await button.click()
   expect(calls).toBe(0)
-  page.once('dialog', (dialog) => void dialog.accept())
   await button.click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('link', { name: /Жанры/ }).locator('strong')).toHaveText('0')
   await expect(page.getByText('Проблем с жанрами нет.')).toBeVisible()
   expect(calls).toBe(1)
@@ -906,11 +901,11 @@ test('censorship run controls recover across category navigation and reload', as
   await expect(resume).toBeEnabled()
   await resume.click()
   await expect(pause).toBeEnabled()
-  page.once('dialog', (dialog) => void dialog.dismiss())
   await cancel.click()
+  await settleConfirmation(page, false)
   expect(controls).toEqual(['pause', 'resume'])
-  page.once('dialog', (dialog) => void dialog.accept())
   await cancel.click()
+  await settleConfirmation(page, true)
   await expect(retry).toBeEnabled()
   await expect(cancel).toHaveCount(0)
   await retry.click()

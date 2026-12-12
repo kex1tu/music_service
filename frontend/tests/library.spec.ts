@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 import { expectNoAutomatedViolations } from './fixtures/accessibility'
+import { settleConfirmation } from './fixtures/confirm'
 
 const folder = 'Artist %25/Album %2f'
 const track1 = `${folder}/01.mp3`
@@ -48,8 +49,8 @@ test('finds literal percent folder, edits selected tags, and keeps failed draft'
   expect(saved).toMatchObject({ tracks: [{ path: track1, title: 'Edited' }] })
   await expect(page.getByRole('status')).toContainText('write failed')
   await expect(page.getByRole('button', { name: 'Предпросмотр изменений' })).toBeEnabled()
-  page.once('dialog', (dialog) => dialog.dismiss())
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' }).click()
+  await settleConfirmation(page, false)
   expect(new URL(page.url()).searchParams.get('path')).toBe(folder)
 })
 
@@ -57,8 +58,8 @@ test('leaving the library for another section protects unsaved tags', async ({ p
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
   await page.getByRole('button', { name: 'Редактировать Название 01.mp3' }).click()
   await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill('Unsaved')
-  page.once('dialog', (dialog) => dialog.dismiss())
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Аудит' }).click()
+  await settleConfirmation(page, false)
   expect(new URL(page.url()).pathname).toBe('/library')
   await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Unsaved')
 })
@@ -75,8 +76,8 @@ test('external lyrics stay a separate draft and use a literal path', async ({ pa
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
   await page.getByRole('tab', { name: 'Текст' }).click()
   await page.getByRole('textbox', { name: 'Текст' }).fill('[00:01.00]Строка')
-  page.once('dialog', (dialog) => dialog.dismiss())
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' }).click()
+  await settleConfirmation(page, false)
   expect(new URL(page.url()).searchParams.get('path')).toBe(folder)
   await page.getByRole('combobox', { name: 'Формат' }).selectOption('lrc')
   await page.getByRole('button', { name: 'Сохранить текст' }).click()
@@ -130,8 +131,8 @@ test('renames only after server preview and explicit confirmation', async ({ pag
   await page.getByRole('button', { name: 'Проверить переименование' }).click()
   await expect(page.getByText('01.mp3 → 01. Second.mp3')).toBeVisible()
   expect(requests).toEqual([{ dry_run: true, items: [{ current_path: track1, new_name: '01. Second.mp3' }] }])
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Подтвердить переименование' }).click()
+  await settleConfirmation(page, true)
   await expect.poll(() => requests.length).toBe(2)
   expect(requests[1]).toMatchObject({ dry_run: false, items: [{ current_path: track1 }] })
 })
@@ -467,15 +468,13 @@ test('delete requires exact selected paths and never retries a lost response', a
   const remove = page.getByRole('button', { name: 'Удалить выбранные файлы' })
   await expect(remove).toBeDisabled()
   await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain(track1)
-    expect(dialog.message()).not.toContain(track2)
-    await dialog.dismiss()
-  })
   await remove.click()
+  await expect(page.getByRole('dialog')).toContainText(track1)
+  await expect(page.getByRole('dialog')).not.toContainText(track2)
+  await settleConfirmation(page, false)
   expect(calls).toHaveLength(0)
-  page.once('dialog', (dialog) => dialog.accept())
   await remove.click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('status').filter({ hasText: 'Удаление не подтверждено' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: 'Выбрать 02.mp3' })).toBeVisible()
@@ -502,11 +501,11 @@ test('cover removal is a confirmed draft with explicit scope and refetch', async
   await page.getByRole('button', { name: 'Удалить обложку', exact: true }).click()
   expect(calls).toHaveLength(0)
   const save = page.getByRole('button', { name: 'Сохранить выбранные' })
-  page.once('dialog', (dialog) => dialog.dismiss())
   await save.click()
+  await settleConfirmation(page, false)
   expect(calls).toHaveLength(0)
-  page.once('dialog', (dialog) => dialog.accept())
   await save.click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('status').filter({ hasText: 'Сохранено дорожек: 1' })).toBeVisible()
   await expect(page.getByText('У выбранной дорожки нет обложки.')).toBeVisible()
   expect(calls).toHaveLength(1)
@@ -565,8 +564,8 @@ test('multiple release folders preserve independent selection and partial save d
   await expect(page.getByRole('status').filter({ hasText: 'write failed B' })).toBeVisible()
   expect(calls).toEqual([[track1], [otherTrack]])
   await expect(b.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toContainText('Draft B')
-  page.once('dialog', (dialog) => dialog.dismiss())
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' }).click()
+  await settleConfirmation(page, false)
   await expect(page.getByRole('heading', { name: 'Многорелизный редактор' })).toBeVisible()
 })
 
