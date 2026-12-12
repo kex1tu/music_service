@@ -201,7 +201,9 @@ func TestMusicBrainzClient_GetArtistReleaseGroupsCacheDoesNotConsumeRateLimit(t 
 }
 
 func TestMusicBrainzClient_GetRelease(t *testing.T) {
+	var capturedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		capturedAuth = r.Header.Get("Authorization")
 		if !strings.Contains(r.URL.Path, "/release/mbid-album-999") {
 			http.NotFound(w, r)
 			return
@@ -281,6 +283,9 @@ func TestMusicBrainzClient_GetRelease(t *testing.T) {
 		t.Fatalf("unexpected GetRelease error: %v", err)
 	}
 
+	if capturedAuth != "" {
+		t.Errorf("public MusicBrainz release details must not require OAuth, got Authorization header %q", capturedAuth)
+	}
 	if rel.ID != "mbid-album-999" {
 		t.Errorf("expected ID mbid-album-999, got %s", rel.ID)
 	}
