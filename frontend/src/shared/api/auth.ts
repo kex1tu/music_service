@@ -50,7 +50,8 @@ export function decodeAuthMe(raw: unknown): AuthSession | null {
   if (typeof candidate.authenticated !== 'boolean') return null
   if (candidate.login !== undefined && typeof candidate.login !== 'string') return null
   if (candidate.email !== undefined && typeof candidate.email !== 'string') return null
-  if (candidate.role !== undefined && candidate.role !== 'user' && candidate.role !== 'admin') return null
+  const role = raw.role
+  if (role !== undefined && role !== 'user' && role !== 'admin' && !(candidate.authenticated === false && role === '')) return null
   const user = candidate.user === undefined ? undefined : decodeAccountUser(candidate.user)
   if (candidate.user !== undefined && !user) return null
   const email = candidate.email ?? candidate.login ?? user?.email ?? ''
@@ -58,7 +59,7 @@ export function decodeAuthMe(raw: unknown): AuthSession | null {
     authenticated: candidate.authenticated,
     login: candidate.login ?? email,
     email,
-    role: candidate.role ?? user?.role ?? '',
+    role: role === 'user' || role === 'admin' ? role : user?.role ?? '',
     ...(user ? { user } : {}),
   }
 }

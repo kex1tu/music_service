@@ -71,6 +71,14 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || me["authenticated"] != false {
 		t.Fatalf("unauth /api/auth/me = %d %+v", resp.StatusCode, me)
 	}
+	if me["login"] != "" {
+		t.Fatalf("unauth /api/auth/me login = %+v, want empty compatibility alias", me)
+	}
+	for _, key := range []string{"email", "role", "user"} {
+		if _, present := me[key]; present {
+			t.Fatalf("unauth /api/auth/me has %q: %+v", key, me)
+		}
+	}
 
 	for _, tc := range []struct {
 		body string

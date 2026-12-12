@@ -149,7 +149,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
-	response := map[string]any{"login": "", "email": "", "role": "", "authenticated": false}
+	response := map[string]any{"login": "", "authenticated": false}
 	if h.users != nil {
 		token := ""
 		if cookie, err := r.Cookie(h.sessionPolicy(r).Name); err == nil {

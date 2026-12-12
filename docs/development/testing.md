@@ -5,7 +5,7 @@
 ```sh
 go test -v ./...
 go test -race ./...
-CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/music-manager cmd/server/main.go
+CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/music-manager ./cmd/server
 ```
 
 Нагрузочный тест SQLite WAL сохраняет лимит 5 секунд в обычной сборке и использует 30 секунд при `-race` из-за накладных расходов инструментирования. Объём нагрузки и проверки ошибок не меняются.

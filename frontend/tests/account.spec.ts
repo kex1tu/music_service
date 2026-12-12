@@ -129,3 +129,20 @@ test('shows invalid email credentials in the current account form', async ({ pag
   await expect(page.getByRole('alert')).toContainText('Неверный email или пароль')
   await expect(page).toHaveURL(/\/account$/)
 })
+
+test('opens the existing account form from downloads with the previous anonymous response', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    authenticated: false,
+    email: '',
+    login: '',
+    role: '',
+  } }))
+  await mockDownloads(page)
+
+  await page.goto('/downloads')
+  await page.getByRole('link', { name: 'Войти' }).click()
+  await expect(page).toHaveURL(/\/account$/)
+  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(page.getByLabel('Пароль')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Создать аккаунт' })).toBeVisible()
+})

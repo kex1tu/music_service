@@ -46,7 +46,7 @@
 
 ```bash
 # сборка сервера
-go build -ldflags="-s -w" -o bin/music-manager cmd/server/main.go
+go build -ldflags="-s -w" -o bin/music-manager ./cmd/server
 
 # запуск сервера в разработке
 ./bin/music-manager

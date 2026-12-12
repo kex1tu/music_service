@@ -346,6 +346,32 @@ describe('shared/api client', () => {
     })
   })
 
+  test('accepts the previous anonymous session response but rejects an empty authenticated role', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce(new Response('{"authenticated":false,"email":"","login":"","role":""}', {
+          headers: { 'Content-Type': 'application/json' },
+        }))
+        .mockResolvedValueOnce(new Response('{"authenticated":true,"email":"admin@example.test","login":"admin@example.test","role":""}', {
+          headers: { 'Content-Type': 'application/json' },
+        })),
+    )
+
+    expect(await authApi.me()).toEqual({
+      ok: true,
+      data: { authenticated: false, login: '', email: '', role: '' },
+    })
+    expect(await authApi.me()).toEqual({
+      ok: false,
+      error: {
+        kind: 'decode',
+        message: 'Неожиданная структура ответа сервера',
+        contentType: 'application/json',
+      },
+    })
+  })
+
   test('postJson passes FormData without forcing application/json', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json' } }),
