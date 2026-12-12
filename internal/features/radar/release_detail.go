@@ -27,19 +27,44 @@ func (s *Service) GetReleaseDetail(ctx context.Context, id int64) (*RadarRelease
 		TracklistStatus: "unavailable",
 		DownloadReceiptJobID: release.DownloadReceiptJobID,
 	}
-	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		tracks, reason := validateStoredTracklist(raw.String)
+		if reason == "" && len(tracks) > 0 {
+			result.Tracks, result.TracklistStatus = tracks, "available"
+			return result, nil
+		}
+		if reason != "" { log.Printf("radar release %d: stored tracklist unavailable: %s", id, reason) }
+	}
+	// Older scans persisted release summaries without a tracklist. Fetch the
+	// exact linked Deezer album only on detail view and persist a verified snapshot.
+	if s.tracklists == nil || strings.TrimSpace(release.DeezerID) == "" { return result, nil }
+	fetched, fetchErr := s.tracklists.GetReleaseTracklist(ctx, release.DeezerID, release.Title, release.ArtistName, release.TrackCount)
+	if fetchErr != nil {
+		log.Printf("radar release %d: could not confirm catalog tracklist: %v", id, fetchErr)
 		return result, nil
 	}
-	tracks, reason := validateStoredTracklist(raw.String)
-	if reason != "" {
-		log.Printf("radar release %d: stored tracklist unavailable: %s", id, reason)
+	encoded, err := json.Marshal(fetched)
+	if err != nil { return result, nil }
+	tracks, reason := validateStoredTracklist(string(encoded))
+	if reason != "" || len(tracks) == 0 {
+		log.Printf("radar release %d: fetched tracklist rejected: %s", id, reason)
 		return result, nil
 	}
-	if len(tracks) == 0 {
+	expectedRaw := ""
+	if raw.Valid { expectedRaw = raw.String }
+	if err := s.repo.SetRadarReleaseTracklist(ctx, id, expectedRaw, tracks); err != nil {
+		// Another detail request may have won the same snapshot race.
+		if current, currentRaw, readErr := s.repo.GetRadarReleaseDetail(ctx, id); readErr == nil && currentRaw.Valid {
+			if saved, savedReason := validateStoredTracklist(currentRaw.String); savedReason == "" && len(saved) > 0 {
+				result.RadarRelease = *current
+				result.Tracks, result.TracklistStatus = saved, "available"
+				return result, nil
+			}
+		}
+		log.Printf("radar release %d: could not persist confirmed tracklist: %v", id, err)
 		return result, nil
 	}
-	result.Tracks = tracks
-	result.TracklistStatus = "available"
+	result.Tracks, result.TracklistStatus = tracks, "available"
 	return result, nil
 }
 

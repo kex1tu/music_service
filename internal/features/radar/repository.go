@@ -23,6 +23,7 @@ type Repository interface {
 	SetArtistLinks(ctx context.Context, id int64, name, alias, deezerID, mbID, yandexID string) error
 	GetArtistDiscography(ctx context.Context, artistName string, artistID ...int64) ([]RadarRelease, error)
 	GetRadarReleaseDetail(ctx context.Context, releaseID int64) (*RadarRelease, sql.NullString, error)
+	SetRadarReleaseTracklist(ctx context.Context, releaseID int64, expectedRaw string, tracks []db.CatalogTrack) error
 	SetRadarReleaseStatus(ctx context.Context, releaseID int64, status string) error
 }
 
@@ -75,6 +76,10 @@ func (r *SQLiteRepository) GetArtistDiscography(ctx context.Context, artistName 
 
 func (r *SQLiteRepository) GetRadarReleaseDetail(ctx context.Context, releaseID int64) (*RadarRelease, sql.NullString, error) {
 	return db.QueryRadarReleaseDetail(ctx, r.db, releaseID)
+}
+
+func (r *SQLiteRepository) SetRadarReleaseTracklist(ctx context.Context, releaseID int64, expectedRaw string, tracks []db.CatalogTrack) error {
+	return db.UpdateRadarReleaseTracklist(ctx, r.db, releaseID, expectedRaw, tracks)
 }
 
 // SetRadarReleaseStatus меняет статус релиза.

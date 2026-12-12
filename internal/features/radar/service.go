@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"music-manager/internal/db"
 	serviceRadar "music-manager/internal/services/radar"
 )
 
@@ -17,23 +18,29 @@ type ScannerEngine interface {
 	UpdateArtistCustomLinks(ctx context.Context, artistName, alias, deezerID, mbID, yandexID string) error
 }
 
+// TracklistProvider resolves and validates a complete catalog tracklist on demand.
+type TracklistProvider interface {
+	GetReleaseTracklist(ctx context.Context, deezerID, title, artist string, expectedCount int) ([]db.CatalogTrack, error)
+}
+
 // ServiceConfig определяет зависимости для инициализации сервиса Radar.
 type ServiceConfig struct {
-	Repo    Repository
-	Scanner ScannerEngine
+	Repo       Repository
+	Scanner    ScannerEngine
+	Tracklists TracklistProvider
 }
 
 // Service инкапсулирует бизнес-логику Release Radar и поиска пробелов в дискографии.
 type Service struct {
-	repo    Repository
-	scanner ScannerEngine
+	repo       Repository
+	scanner    ScannerEngine
+	tracklists TracklistProvider
 }
 
 // NewService создает новый экземпляр Service.
 func NewService(cfg ServiceConfig) *Service {
 	return &Service{
-		repo:    cfg.Repo,
-		scanner: cfg.Scanner,
+		repo: cfg.Repo, scanner: cfg.Scanner, tracklists: cfg.Tracklists,
 	}
 }
 

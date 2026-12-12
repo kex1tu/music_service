@@ -86,6 +86,34 @@ func TestRadar_GetReleaseDetail(t *testing.T) {
 	}
 }
 
+func TestRadar_GetReleaseDetailFetchesAndPersistsMissingTracklist(t *testing.T) {
+	provider := &mockTracklistProvider{tracks: []db.CatalogTrack{
+		{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(1, 1)}, Title: "One More Time", Artist: "Daft Punk", Duration: 320},
+		{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(1, 2)}, Title: "Aerodynamic", Artist: "Daft Punk", Duration: 212},
+	}}
+	env, _, _ := setupRadarEnv(t, provider)
+	release := &db.RadarReleaseEntity{
+		ArtistName: "Daft Punk", Title: "Discovery", ReleaseType: "album", TrackCount: 2,
+		DeezerID: "12345", SourceURL: "https://www.deezer.com/album/12345", Status: "new", IsRadar: true,
+	}
+	if err := env.DB.UpsertRadarRelease(t.Context(), release); err != nil { t.Fatal(err) }
+	path := fmt.Sprintf("/api/radar/releases/%d", release.ID)
+	for attempt := 0; attempt < 2; attempt++ {
+		resp := env.Get(path)
+		if resp.StatusCode != http.StatusOK { t.Fatalf("detail request: %d %s", resp.StatusCode, env.ReadBody(resp)) }
+		var got featureRadar.RadarReleaseDetail
+		if err := json.Unmarshal(env.ReadBody(resp), &got); err != nil { t.Fatal(err) }
+		if got.TracklistStatus != "available" || len(got.Tracks) != 2 || got.Tracks[0].Title != "One More Time" {
+			t.Fatalf("unexpected lazily loaded tracklist: %+v", got)
+		}
+	}
+	if provider.calls.Load() != 1 { t.Fatalf("provider calls = %d, want one persisted fetch", provider.calls.Load()) }
+	var stored string
+	if err := env.DB.Conn().QueryRowContext(t.Context(), "SELECT tracklist FROM radar_releases WHERE id = ?", release.ID).Scan(&stored); err != nil || stored == "" || stored == "null" {
+		t.Fatalf("tracklist was not persisted: %q, %v", stored, err)
+	}
+}
+
 func TestRadar_GetReleaseDetailDatabaseFailure(t *testing.T) {
 	env := testkit.NewEnv(t)
 	mod := featureRadar.NewModule(featureRadar.NewService(featureRadar.ServiceConfig{Repo: failingDetailRepo{}}))
@@ -155,16 +183,27 @@ func (m *mockScannerEngine) UpdateArtistCustomLinks(ctx context.Context, artistN
 	return nil
 }
 
-func setupRadarEnv(t *testing.T) (*testkit.TestEnv, *featureRadar.Module, *mockScannerEngine) {
+type mockTracklistProvider struct {
+	tracks []db.CatalogTrack
+	err error
+	calls atomic.Int64
+}
+func (m *mockTracklistProvider) GetReleaseTracklist(context.Context, string, string, string, int) ([]db.CatalogTrack, error) {
+	m.calls.Add(1)
+	return m.tracks, m.err
+}
+
+func setupRadarEnv(t *testing.T, providers ...featureRadar.TracklistProvider) (*testkit.TestEnv, *featureRadar.Module, *mockScannerEngine) {
 	t.Helper()
 	env := testkit.NewEnv(t)
 
 	repo := featureRadar.NewRepository(env.DB.Conn())
 	scannerMock := newMockScanner()
 
+	var tracklists featureRadar.TracklistProvider
+	if len(providers) > 0 { tracklists = providers[0] }
 	svc := featureRadar.NewService(featureRadar.ServiceConfig{
-		Repo:    repo,
-		Scanner: scannerMock,
+		Repo: repo, Scanner: scannerMock, Tracklists: tracklists,
 	})
 
 	mod := featureRadar.NewModule(svc)

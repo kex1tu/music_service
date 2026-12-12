@@ -286,8 +286,7 @@ func main() {
 
 	radarRepo := featureRadar.NewRepository(database.Conn())
 	radarFeatureSvc := featureRadar.NewService(featureRadar.ServiceConfig{
-		Repo:    radarRepo,
-		Scanner: radarService,
+		Repo: radarRepo, Scanner: radarService, Tracklists: radarService,
 	})
 	radarModule := featureRadar.NewModule(radarFeatureSvc)
 

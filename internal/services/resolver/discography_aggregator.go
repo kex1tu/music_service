@@ -125,6 +125,19 @@ func NewDiscographyAggregator(deezer *DeezerClient, mb *MusicBrainzClient, itune
 }
 
 // Aggregate опрашивает каталоги для артиста, склеивает дубликаты и определяет статусы относительно локальной базы.
+// GetDeezerTracklist fetches a complete album snapshot for an already-known Deezer ID.
+func (a *DiscographyAggregator) GetDeezerTracklist(ctx context.Context, deezerID string) (*DeezerAlbum, []db.CatalogTrack, error) {
+	if a == nil || a.deezer == nil { return nil, nil, fmt.Errorf("Deezer catalog is unavailable") }
+	id, err := strconv.ParseInt(strings.TrimSpace(deezerID), 10, 64)
+	if err != nil || id <= 0 { return nil, nil, fmt.Errorf("invalid Deezer album ID") }
+	album, err := a.deezer.GetAlbum(ctx, strconv.FormatInt(id, 10))
+	if err != nil { return nil, nil, err }
+	if album == nil || album.ID != id { return nil, nil, fmt.Errorf("Deezer returned a different album ID") }
+	tracks, err := DeezerCatalogTracks(album)
+	if err != nil { return nil, nil, err }
+	return album, tracks, nil
+}
+
 func (a *DiscographyAggregator) Aggregate(ctx context.Context, artistName, alias string, knownIDs map[string]string) ([]AggregatedRelease, error) {
 	artistName = strings.TrimSpace(artistName)
 	if artistName == "" {

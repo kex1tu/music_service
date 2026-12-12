@@ -3,7 +3,25 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 )
+
+// UpdateRadarReleaseTracklist stores a complete on-demand snapshot only if the
+// raw value still matches what the detail reader originally observed.
+func UpdateRadarReleaseTracklist(ctx context.Context, conn interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, id int64, expectedRaw string, tracks []CatalogTrack) error {
+	if id <= 0 || len(tracks) == 0 { return fmt.Errorf("release ID and non-empty tracklist are required") }
+	payload, err := json.Marshal(tracks)
+	if err != nil { return err }
+	result, err := conn.ExecContext(ctx, "UPDATE radar_releases SET tracklist = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND COALESCE(tracklist, '') = ?", string(payload), id, expectedRaw)
+	if err != nil { return err }
+	rows, err := result.RowsAffected()
+	if err != nil { return err }
+	if rows == 0 { return sql.ErrNoRows }
+	return nil
+}
 
 // QueryRadarReleaseDetail reads the stored release and its tracklist without
 // changing the feed/discography shape or consulting external providers.

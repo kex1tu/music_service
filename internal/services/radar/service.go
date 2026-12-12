@@ -368,6 +368,22 @@ func (s *Service) scanArtist(ctx context.Context, artistName string, tracked *db
 	}, nil
 }
 
+// GetReleaseTracklist resolves a known Deezer album ID and validates its identity
+// against the Radar release before exposing the catalog tracklist.
+func (s *Service) GetReleaseTracklist(ctx context.Context, deezerID, title, artist string, expectedCount int) ([]db.CatalogTrack, error) {
+	if s.aggregator == nil { return nil, fmt.Errorf("discography catalog unavailable") }
+	album, tracks, err := s.aggregator.GetDeezerTracklist(ctx, deezerID)
+	if err != nil { return nil, err }
+	evaluation := resolver.EvaluateTrack(title, artist, 0, album.Title, album.Artist.Name, 0)
+	if !evaluation.Compatible || evaluation.TitleSimilarity < 0.80 || evaluation.ArtistSimilarity < 0.80 {
+		return nil, fmt.Errorf("Deezer album identity does not match Radar release")
+	}
+	if expectedCount > 0 && len(tracks) != expectedCount {
+		return nil, fmt.Errorf("Deezer tracklist is incomplete: got %d of %d tracks", len(tracks), expectedCount)
+	}
+	return tracks, nil
+}
+
 // UpdateArtistCustomLinks сохраняет кастомные ID и поисковый псевдоним.
 func (s *Service) UpdateArtistCustomLinks(ctx context.Context, artistName, alias, deezerID, mbID, yandexID string) error {
 	return s.db.UpdateArtistCustomLinks(ctx, artistName, alias, deezerID, mbID, yandexID)
