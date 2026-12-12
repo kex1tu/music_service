@@ -85,7 +85,7 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 				!includesGuestCredits(candidateCredits[1:], targetCredits[1:]) {
 				continue
 			}
-			e := EvaluateTrack(t.Title, t.Artist, t.Duration, c.Title, c.Artist, c.Duration)
+			e := EvaluateReleaseTrack(t.Title, t.Artist, t.Duration, c.Title, c.Artist, c.Duration)
 			if !e.strongIdentity() {
 				continue
 			}

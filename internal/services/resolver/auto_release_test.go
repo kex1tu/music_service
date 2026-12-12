@@ -155,3 +155,34 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoSelectReleaseUsesFixedDurationTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		duration  int
+		wantMatch bool
+	}{
+		{"exact 12-second difference", 312, true},
+		{"13-second difference", 313, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			searcher := NewSoundCloudSetSearcher("")
+			searcher.SetCustomSearchFunc(func(context.Context, string, string, int) ([]AlbumReleaseCandidate, error) {
+				return []AlbumReleaseCandidate{{
+					Title: "Night", Artist: "Vega", PlaylistID: "https://soundcloud.com/vega/sets/night",
+					Tracks: []AlbumTrackCandidate{{
+						Title: "Song", Artist: "Vega", Duration: tc.duration,
+						DirectURL: "https://soundcloud.com/vega/song",
+					}},
+				}}, nil
+			})
+			matcher := &FullReleaseMatcher{scSearcher: searcher}
+			match, err := matcher.AutoSelectRelease(context.Background(), "Vega", "Night", []ResolvedTrack{{
+				Title: "Song", Artist: "Vega", Duration: 300,
+			}})
+			if err != nil || (match != nil) != tc.wantMatch {
+				t.Fatalf("auto selection: match=%+v err=%v, want match=%v", match, err, tc.wantMatch)
+			}
+		})
+	}
+}
