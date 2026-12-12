@@ -86,17 +86,6 @@ func NewRouter(p RouterParams) http.Handler {
 			}
 			return
 		}
-		// Existing MusicBrainz redirect URIs may still point to the root callback.
-		if r.URL.Query().Get("code") != "" {
-			if p.TagEditorModule != nil {
-				p.TagEditorModule.MusicBrainzCallback(w, r)
-				return
-			}
-			if p.TagHandler != nil {
-				p.TagHandler.MusicBrainzCallback(w, r)
-				return
-			}
-		}
 		if app == nil {
 			http.NotFound(w, r)
 			return
@@ -144,24 +133,6 @@ func NewRouter(p RouterParams) http.Handler {
 	} else {
 		// Compatibility for isolated router tests; production always supplies the account repository.
 		authMiddleware = auth.Middleware(p.Config.SecretKey, policy)
-	}
-
-	// MusicBrainz OAuth Endpoints
-	if p.TagEditorModule != nil {
-		r.Get("/api/auth/musicbrainz/callback", p.TagEditorModule.MusicBrainzCallback)
-	} else if p.TagHandler != nil {
-		r.Route("/api/auth/musicbrainz", func(r chi.Router) {
-			// Публичный callback для редиректа от musicbrainz.org
-			r.Get("/callback", p.TagHandler.MusicBrainzCallback)
-
-			// Защищенные эндпоинты (требуют сессии администратора)
-			r.Group(func(r chi.Router) {
-				r.Use(authMiddleware)
-				r.With(auth.RequireRole("admin")).Get("/login", p.TagHandler.MusicBrainzLogin)
-				r.Get("/status", p.TagHandler.MusicBrainzStatus)
-				r.With(auth.RequireRole("admin")).Post("/disconnect", p.TagHandler.MusicBrainzDisconnect)
-			})
-		})
 	}
 
 	// Downloads API - Downloader Vertical Slice
