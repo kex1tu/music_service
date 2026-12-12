@@ -25,5 +25,5 @@ music-manager bootstrap-admin --email admin@example.com
 `ADMIN_LOGIN` устарел и не используется. Регистрация пользователей открыта; публичный API назначает только роль `user`. Подтверждение email, SMTP и восстановление пароля пока не реализованы.
 
 Учётные данные провайдеров, прокси и ограничения задаются через окружение. Проверяйте эффективную конфигурацию каждого сервера отдельно.
-MusicBrainz public metadata lookup uses the anonymous `/ws/2` API and does not require `MUSICBRAINZ_USER_TOKEN`, `MUSICBRAINZ_CLIENT_ID`, `MUSICBRAINZ_CLIENT_SECRET` or `MUSICBRAINZ_REDIRECT_URI`. The client sends a descriptive `User-Agent` and serializes MusicBrainz API requests to at most one request per second; cached results do not trigger another request. Cover Art Archive image requests use a separate host.
+Поиск метаданных MusicBrainz использует публичный анонимный API `/ws/2` и не требует `MUSICBRAINZ_USER_TOKEN`, `MUSICBRAINZ_CLIENT_ID`, `MUSICBRAINZ_CLIENT_SECRET` или `MUSICBRAINZ_REDIRECT_URI`. Клиент отправляет описательный `User-Agent` и ограничивает запросы к MusicBrainz API интервалом не менее одной секунды; кэшированные ответы не создают повторных сетевых запросов. Изображения Cover Art Archive загружаются с отдельного хоста.
 
