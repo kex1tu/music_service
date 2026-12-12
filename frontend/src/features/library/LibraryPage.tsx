@@ -61,8 +61,8 @@ export function LibraryPage() {
       confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
     }).then((accepted) => {
       if (cancelled) return
-      if (accepted) { setDirty(false); blockerRef.current.proceed() }
-      else blockerRef.current.reset()
+      if (accepted) { setDirty(false); blockerRef.current.proceed?.() }
+      else blockerRef.current.reset?.()
     })
     return () => { cancelled = true }
   }, [blockerState, confirm])

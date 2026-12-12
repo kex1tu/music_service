@@ -105,7 +105,7 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const blockerState = blocker.state
   useEffect(() => {
     if (blockerState !== 'blocked') return
-    if (busyRef.current) { blockerRef.current.reset(); return }
+    if (busyRef.current) { blockerRef.current.reset?.(); return }
     let cancelled = false
     void confirm({
       title: 'Несохранённые изменения',
@@ -113,8 +113,8 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
       confirmLabel: 'Покинуть', cancelLabel: 'Остаться', destructive: true,
     }).then((accepted) => {
       if (cancelled) return
-      if (accepted) blockerRef.current.proceed()
-      else blockerRef.current.reset()
+      if (accepted) blockerRef.current.proceed?.()
+      else blockerRef.current.reset?.()
     })
     return () => { cancelled = true }
   }, [blockerState, confirm])
