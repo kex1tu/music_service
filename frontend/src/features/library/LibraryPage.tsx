@@ -149,11 +149,11 @@ export function LibraryPage() {
       {(content?.breadcrumbs?.length ? content.breadcrumbs : [{ name: 'Корень', path: '' }]).map((crumb, index) => <span key={`${crumb.path}:${index}`}><button type="button" onClick={() => open(crumb.path)}>{crumb.name}</button>{index < (content?.breadcrumbs?.length ?? 1) - 1 && <ChevronRight size={14} aria-hidden="true" />}</span>)}
     </nav>
 
-    <form className="library-search" onSubmit={(event) => { event.preventDefault(); setFolderOffset(0); setSubmittedSearch(folderSearch.trim()) }}>
+    {!path && <form className="library-search" onSubmit={(event) => { event.preventDefault(); setFolderOffset(0); setSubmittedSearch(folderSearch.trim()) }}>
       <label htmlFor="library-directory-search">Папки по исполнителю или альбому</label>
       <div><input id="library-directory-search" value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Поиск по всей медиатеке" maxLength={256}/><button type="submit"><Search size={16}/> Найти папки</button></div>
-    </form>
-    {submittedSearch !== null && <div className="library-directory-results" aria-live="polite">
+    </form>}
+    {!path && submittedSearch !== null && <div className="library-directory-results" aria-live="polite">
       <div className="library-subhead"><strong>Найденные папки</strong><button type="button" onClick={() => setSubmittedSearch(null)}>Скрыть</button></div>
       {directories.isPending && <p>Ищем папки…</p>}
       {directories.data && !directories.data.ok && <p role="alert">Не удалось найти папки: {directories.data.error.message}</p>}
@@ -166,7 +166,7 @@ export function LibraryPage() {
     {content && <>
       {!items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
       {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button>{isAdmin && <button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button>}</li>)}</ul>}
-      {tracks.length > 0 && <div className="library-tracks"><div className="library-subhead"><strong>Треки в папке · {visibleTracks.length}</strong><label>Поиск в этой папке <input value={trackSearch} onChange={(event) => setTrackSearch(event.target.value)} placeholder="Название или артист"/></label></div>{!visibleTracks.length && <p className="library-state">В открытой папке нет совпадений.</p>}</div>}
+      {tracks.length > 0 && <div className="library-tracks"><div className="library-subhead"><div><span className="library-kicker">Релиз</span><h2>{tracks[0]?.album || path.split("/").pop() || "Треки"}</h2><p>{tracks[0]?.artist || "Исполнитель не указан"} · {tracks.length} треков</p></div><label>Поиск в этой папке <input value={trackSearch} onChange={(event) => setTrackSearch(event.target.value)} placeholder="Название или артист"/></label></div>{!visibleTracks.length && <p className="library-state">В открытой папке нет совпадений.</p>}</div>}
       {tracks.length > 0 && (isAdmin
         ? <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage}/>
         : <div className="library-tracks" aria-label="Список дорожек">

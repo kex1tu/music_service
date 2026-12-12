@@ -27,6 +27,53 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/lyrics(?:\?|$)/, (route) => route.fulfill({ json: { track_path: track1, lyrics: null, content: null, kind: 'none', synced: false } }))
 })
 
+test('requires a selected track and saves its path after filtering', async ({ page }) => {
+  let persisted = tracks.map((track) => ({ ...track }))
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: persisted, source_dir: folder, has_cover: false } }))
+  await page.route('**/tags/batch-edit', (route) => {
+    const body = route.request().postDataJSON() as { tracks: typeof tracks }
+    persisted = persisted.map((track) => body.tracks.find((item) => item.path === track.path) ?? track)
+    return route.fulfill({ json: { success: true, track_results: body.tracks.map((track) => ({ path: track.path, status: 'saved' })) } })
+  })
+  await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  const first = page.getByRole('button', { name: 'Редактировать Название 01.mp3' })
+  await expect(first).toBeDisabled()
+  await expect(page.locator('.tag-inspector')).toContainText('Выберите дорожку')
+  await expect(page.locator('.tag-inspector input').first()).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await first.click()
+  await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill('Chosen title')
+  await page.keyboard.press('Enter')
+  await page.getByRole('textbox', { name: 'Поиск в этой папке' }).fill('First')
+  await expect(page.getByRole('status')).toContainText('Активная дорожка скрыта фильтром')
+  await expect(page.getByRole('button', { name: 'Сохранить выбранные' })).toBeDisabled()
+  await page.getByRole('textbox', { name: 'Поиск в этой папке' }).fill('')
+  await expect(first).toHaveText('Chosen title')
+  await page.getByRole('button', { name: 'Сохранить выбранные' }).click()
+  await expect(page.getByRole('status')).toContainText('Сохранено дорожек: 1')
+  await page.reload()
+  await expect(first).toHaveText('Chosen title')
+  await expect(first).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toBeDisabled()
+})
+
+test('mobile selection opens the same inspector and restores focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  const selected = page.getByRole('checkbox', { name: 'Выбрать 01.mp3' })
+  await selected.check()
+  const inspector = page.getByRole('complementary', { name: 'Инспектор тегов' })
+  await expect(inspector).toBeVisible()
+  await expect(inspector).toHaveClass(/is-open/)
+  await inspector.getByRole('textbox', { name: 'Название' }).fill('Mobile draft')
+  await inspector.getByRole('button', { name: 'Закрыть редактор тегов' }).click()
+  await expect(inspector).toBeHidden()
+  await expect(selected).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Предпросмотр изменений' })).toBeHidden()
+  await selected.uncheck()
+  await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toBeDisabled()
+})
+
 test('finds literal percent folder, edits selected tags, and keeps failed draft', async ({ page }) => {
   let saved: unknown = null
   await page.route('**/tags/batch-edit', async (route) => {
@@ -56,6 +103,7 @@ test('finds literal percent folder, edits selected tags, and keeps failed draft'
 
 test('leaving the library for another section protects unsaved tags', async ({ page }) => {
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('button', { name: 'Редактировать Название 01.mp3' }).click()
   await page.getByRole('textbox', { name: 'Правка Название 01.mp3' }).fill('Unsaved')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Аудит' }).click()
@@ -74,6 +122,7 @@ test('external lyrics stay a separate draft and use a literal path', async ({ pa
     return route.fulfill({ json: { track_path: track1, lyrics: null, content: null, kind: 'none', synced: false } })
   })
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('tab', { name: 'Текст' }).click()
   await page.getByRole('textbox', { name: 'Текст' }).fill('[00:01.00]Строка')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Медиатека' }).click()
@@ -98,7 +147,12 @@ test('library and tag grid have no horizontal overflow on target widths', async 
     }))
     expect(overflow, `width ${width}`).toEqual({ page: 0, library: 0, grid: 0 })
     await expectControlsFit(page.locator('.library-page'), 'library ' + width)
-    await expectActionReachable(page.getByRole('button', { name: 'Редактировать Название 01.mp3' }))
+    await expectActionReachable(page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }))
+    if (width === 1440) {
+      const table = await page.locator('.tag-table-pane').boundingBox()
+      const inspector = await page.getByRole('complementary', { name: 'Инспектор тегов' }).boundingBox()
+      expect(table && inspector && table.x + table.width <= inspector.x).toBe(true)
+    }
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`library-${width}.png`), fullPage: true })
   }
 })
@@ -145,8 +199,10 @@ test('a late lyrics search result cannot enter another track draft', async ({ pa
     await route.fulfill({ json: { content: 'Lyrics for first track', synced: false } })
   })
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('tab', { name: 'Текст' }).click()
   await page.getByRole('button', { name: 'Найти текст' }).click()
+  await page.getByRole('checkbox', { name: 'Выбрать 02.mp3' }).check()
   await page.getByRole('button', { name: 'Редактировать Название 02.mp3' }).click()
   await expect(page.getByRole('textbox', { name: 'Текст' })).toHaveValue('')
   releaseSearch()
@@ -173,6 +229,7 @@ test('saving a cover refetches the displayed artwork', async ({ page }) => {
 
 test('filtering keeps the active track identity explicit', async ({ page }) => {
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('textbox', { name: 'Поиск в этой папке' }).fill('First')
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '1')
   await expect(page.getByRole('status')).toContainText('Активная дорожка скрыта фильтром')
@@ -250,6 +307,7 @@ test('late lyrics save and search cannot overwrite a newer draft', async ({ page
     return route.fulfill({ json: { content: 'Old search result', synced: true } })
   })
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('tab', { name: 'Текст' }).click()
   const text = page.getByRole('textbox', { name: 'Текст' })
   const save = page.getByRole('button', { name: 'Сохранить текст' })
@@ -337,13 +395,15 @@ test('populated editor tabs support keyboard reflow, error recovery and preserve
     return route.fulfill({ json: { track_path: track1, content: '', lyrics: '', kind: 'none', synced: false } })
   })
   await page.route('**/tags/cover?*', (route) => route.fulfill({ status: 404, json: { error: 'cover missing' } }))
+  await page.setViewportSize({ width: 390, height: 420 })
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   const tags = page.getByRole('tab', { name: 'Правка' })
   const cover = page.getByRole('tab', { name: 'Обложка' })
   const lyrics = page.getByRole('tab', { name: 'Текст' })
   const catalog = page.getByRole('tab', { name: 'Каталог' })
   await tags.click()
-  await expect(page.getByRole('button', { name: 'Редактировать Трек № 02.mp3' })).toHaveAccessibleName('Редактировать Трек № 02.mp3: 2')
+  await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '2')
   await page.keyboard.press('ArrowRight')
   await expect(cover).toBeFocused()
   await expect(cover).toHaveAttribute('aria-selected', 'true')
