@@ -234,7 +234,14 @@ a { color: inherit; }
 .sc-tabs button:hover, .sc-tabs button.is-active { color: var(--fg); }
 .sc-tabs button.is-active { border-bottom-color: var(--fg); font-weight: 600; }
 .sc-state { margin: 28px 0; color: var(--muted); }
-.sc-error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 24px 0; padding: 15px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); background: #1c1012; }
+.sc-error { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin: 24px 0; padding: 15px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); background: #1c1012; }
+.sc-error-copy { display: grid; flex: 1 1 240px; gap: 6px; min-width: 0; }
+.sc-error-copy > p { margin: 0; overflow-wrap: anywhere; }
+.sc-error-copy > strong { font-weight: 600; }
+.sc-error-actions { display: flex; flex: 0 0 auto; align-items: center; }
+.sc-error-details { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.sc-error-details summary { cursor: pointer; }
+.sc-error-details pre { max-width: 100%; margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font: inherit; }
 .sc-results, .sc-track-list ul { margin: 0; padding: 0; list-style: none; }
 .sc-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--border); }
 .sc-result-main { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; text-decoration: none; }
