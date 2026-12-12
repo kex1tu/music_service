@@ -4,7 +4,7 @@ Docker — дополнительный способ запуска Music Servic
 
 Docker Compose не заменяет systemd/manual deployment, не подключён к текущему Manual Deploy workflow, не публикует image в GHCR и не выполняет production deployment.
 
-> **Runtime acceptance.** Обязательный `Verify & build` запускает настоящий Compose service на изолированных синтетических bind mounts. Smoke проверяет HTTP health, embedded React assets/deep links, bootstrap/register/login/RBAC, SafeFS/FileManager, SQLite и сохранность media/staging после restart/recreate, FFmpeg/ffprobe, Deno, yt-dlp extractor loading и локальную синтетическую `file://` загрузку в staging с очисткой временных файлов. SIGTERM проверяется при пустой очереди загрузок; Go unit test `mediaexec.CommandContext` отдельно подтверждает остановку и reap helper child process при отмене context. Smoke не использует production data, реальные cookies или внешних медиапровайдеров: provider-specific authentication/download и отмена активной внешней загрузки остаются отдельной проверкой. Не использовать legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH в постоянном runtime environment.
+> **Runtime acceptance.** Обязательный `Verify & build` запускает настоящий Compose service на изолированных синтетических bind mounts. Smoke проверяет HTTP health, embedded React assets/deep links, bootstrap/register/login/RBAC, SafeFS/FileManager, SQLite и сохранность media/staging после restart/recreate, FFmpeg/ffprobe, Deno, yt-dlp extractor loading и локальную синтетическую `file://` загрузку в staging с очисткой временных файлов. SIGTERM проверяется при пустой очереди загрузок; Go unit test `mediaexec.CommandContext` отдельно подтверждает остановку и reap helper child process при отмене context. Smoke не использует production data, реальные cookies или внешних медиапровайдеров: provider-specific authentication/download и отмена активной внешней загрузки остаются отдельной проверкой. Не передавайте ADMIN_LOGIN и ADMIN_PASSWORD_HASH в постоянный runtime environment: ADMIN_PASSWORD_HASH используется только для одноразового bootstrap.
 
 ## Установка Docker Engine и Compose
 
@@ -75,7 +75,7 @@ aria2c не устанавливается: активного вызова torr
        docker compose --env-file .env.docker config --quiet
        docker compose --env-file .env.docker build
 
-6. Если таблица users в SQLite ещё пуста (новая установка или база после миграции KEX-40 без первого пользователя), создайте первого администратора **до запуска HTTP-сервера**. Сгенерируйте bcrypt hash доверенным инструментом; в репозитории есть `cmd/passwordhash`, который читает пароль из stdin.
+6. Если таблица users в SQLite ещё пуста (новая установка или база после миграции KEX-40 без первого пользователя), создайте первого администратора **до запуска HTTP-сервера**. Сгенерируйте хеш формата `mm-sha256-bcrypt-v1:` через `cmd/passwordhash`, который читает пароль из stdin. Старый bcrypt-формат без префикса не поддерживается.
 
    Сначала прочитайте пароль:
 

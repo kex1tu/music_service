@@ -117,8 +117,8 @@ else
     -w /src \
     golang:1.26.0-bookworm@sha256:2a0ba12e116687098780d3ce700f9ce3cb340783779646aafbabed748fa6677c go run ./cmd/passwordhash)"
 fi
-if [[ ${#BOOTSTRAP_HASH} -ne 60 ]]; then
-  echo "cmd/passwordhash did not return a valid bcrypt hash." >&2
+if [[ ${#BOOTSTRAP_HASH} -ne 80 || "$BOOTSTRAP_HASH" != mm-sha256-bcrypt-v1:* ]]; then
+  echo "cmd/passwordhash did not return a valid mm-sha256-bcrypt-v1 password hash." >&2
   exit 1
 fi
 compose run --rm --no-deps \

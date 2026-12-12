@@ -28,7 +28,7 @@
 
 Статус: `accepted`
 
-Перед первым запуском HTTP-сервера на пустой SQLite базе владелец сервиса выполняет `music-manager bootstrap-admin --email <email>` с теми же `DATABASE_PATH` и bcrypt `ADMIN_PASSWORD_HASH`, что используются приложением. Команда работает только при пустой таблице users, создаёт ровно одного admin и назначает ему исторические задания без владельца. Сервер отказывается запускаться, если users пустая. После bootstrap `ADMIN_PASSWORD_HASH` не требуется для runtime и может быть удалён из окружения.
+Перед первым запуском HTTP-сервера на пустой SQLite базе владелец сервиса выполняет `music-manager bootstrap-admin --email <email>` с теми же `DATABASE_PATH` и `ADMIN_PASSWORD_HASH` формата `mm-sha256-bcrypt-v1:`, созданным через `cmd/passwordhash`. Команда работает только при пустой таблице users, создаёт ровно одного admin и назначает ему исторические задания без владельца. Сервер отказывается запускаться, если users пустая. После bootstrap `ADMIN_PASSWORD_HASH` не требуется для runtime и может быть удалён из окружения.
 
 **Приёмка**
 

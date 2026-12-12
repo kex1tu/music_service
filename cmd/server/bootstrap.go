@@ -25,7 +25,7 @@ func runBootstrapAdmin(args []string) error {
 		return fmt.Errorf("load configuration: %w", err)
 	}
 	if cfg.AdminPasswordHash == "" {
-		return fmt.Errorf("ADMIN_PASSWORD_HASH must contain a bcrypt hash for the one-time bootstrap command")
+		return fmt.Errorf("ADMIN_PASSWORD_HASH must use mm-sha256-bcrypt-v1 format for the one-time bootstrap command")
 	}
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {

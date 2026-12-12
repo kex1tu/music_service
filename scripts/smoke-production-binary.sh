@@ -12,7 +12,6 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 TMP_ROOT="$(mktemp -d)"
-HASH_SOURCE="$ROOT_DIR/scripts/smoke-password-$.go"
 SERVER_PID=""
 PORT="$(python3 - <<'PY'
 import socket
@@ -29,29 +28,11 @@ cleanup() {
     kill -TERM "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -f "$HASH_SOURCE"
   rm -rf "$TMP_ROOT"
 }
 trap cleanup EXIT
 
-cat > "$HASH_SOURCE" <<'GO'
-package main
-
-import (
-	"fmt"
-	"golang.org/x/crypto/bcrypt"
-)
-
-func main() {
-	hash, err := bcrypt.GenerateFromPassword([]byte("admin_pass"), bcrypt.MinCost)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Print(string(hash))
-}
-GO
-ADMIN_PASSWORD_HASH="$(cd "$ROOT_DIR" && go run "$HASH_SOURCE")"
-rm -f "$HASH_SOURCE"
+ADMIN_PASSWORD_HASH="$(cd "$ROOT_DIR" && printf '%s\n' "$ADMIN_PASSWORD" | go run ./cmd/passwordhash)"
 
 mkdir -p "$TMP_ROOT/music" "$TMP_ROOT/tmp" "$TMP_ROOT/data"
 
