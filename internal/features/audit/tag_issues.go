@@ -245,6 +245,11 @@ func (s *Service) mutateLibraryTags(ctx context.Context, fullPath, relPath strin
 
 // tagVersion binds the actual metadata shown to the user to the locked write.
 func tagVersion(tags *id3.TrackTags) string {
-	data, _ := json.Marshal(tags)
+	// Metadata-only reads and full audio probes must produce the same write
+	// token. Duration and bitrate describe the stream, not editable ID3 tags.
+	snapshot := *tags
+	snapshot.Duration = 0
+	snapshot.Bitrate = 0
+	data, _ := json.Marshal(snapshot)
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }

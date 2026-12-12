@@ -45,9 +45,9 @@ func (s *Service) CatalogMatchTrack(ctx context.Context, path, title, artist str
 	var version string
 	if path != "" && s.musicSandbox != nil {
 		if full, err := s.musicSandbox.Resolve(path, false, sandbox.LiteralPath); err == nil {
-			if tags, err := id3.ReadTags(full, path); err == nil {
+			if tags, err := id3.ReadMetadata(ctx, full, path); err == nil {
 				currentItem.Title, currentItem.Artist, currentItem.Album = tags.Title, tags.Artist, tags.Album
-				currentItem.Year, currentItem.TrackNumber, currentItem.Duration = tags.Year, tags.TrackNumber, tags.Duration
+				currentItem.Year, currentItem.TrackNumber = tags.Year, tags.TrackNumber
 				version = tagVersion(tags)
 			}
 		}
@@ -269,7 +269,7 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 		}
 		mp3Path := filepath.Join(fullDir, e.Name())
 		rel, _ := s.musicSandbox.ToRelative(mp3Path)
-		tags, _ := id3.ReadTags(mp3Path, rel)
+		tags, _ := id3.ReadMetadata(ctx, mp3Path, rel)
 
 		tit := e.Name()
 		art := ""

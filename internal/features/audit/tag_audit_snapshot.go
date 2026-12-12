@@ -136,22 +136,11 @@ func (s *Service) collectTagIssues(ctx context.Context, filter string, limit int
 		if !tagAuditMatches(item, filter) {
 			continue
 		}
-		// Only visible proposals need a full audio probe and write version.
-		// Reclassify from that same read before counting or filtering the row.
+		// ReadMetadata already captured every editable ID3 field. Do not perform
+		// a second full-stream probe just to authorize a write; duration/bitrate
+		// are indexed audio properties and are not part of the tag version.
 		if includeItems && limit > 0 && len(report.Issues) < limit && s.musicSandbox != nil {
-			tags, err := id3.ReadTagsContext(ctx, full, track.FilePath)
-			if errors.Is(err, os.ErrNotExist) {
-				delete(next, track.FilePath)
-				continue
-			}
-			if err != nil {
-				return nil, fmt.Errorf("tag audit %q: %w", track.FilePath, err)
-			}
-			item = classifyTagAuditTrack(track, tags, tags.Duration)
-			if !tagAuditMatches(item, filter) {
-				continue
-			}
-			item.TagVersion = tagVersion(tags)
+			item.TagVersion = tagVersion(&metadata.tags)
 		}
 		report.TotalCount++
 		if item.Severity == "safe_autofix" {

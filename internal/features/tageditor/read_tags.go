@@ -36,11 +36,26 @@ func (s *Service) GetTags(ctx context.Context, relPath string, asAlbum ...bool) 
 	}
 
 	// Режим одиночного файла
-	return s.readSingleFileTags(ctx, fullPath, relPath)
+	return s.readSingleFileTags(ctx, fullPath, relPath, isTmp)
 }
 
-func (s *Service) readSingleFileTags(ctx context.Context, fullPath, relPath string) (*GetTagsResponse, error) {
-	tags, err := id3.ReadTags(fullPath, relPath)
+func (s *Service) readSingleFileTags(ctx context.Context, fullPath, relPath string, isTmp bool) (*GetTagsResponse, error) {
+	var tags *id3.TrackTags
+	var err error
+	if isTmp {
+		tags, err = id3.ReadTags(fullPath, relPath)
+	} else {
+		// ID3 metadata is sufficient for editing. Duration/bitrate come from the
+		// existing index instead of probing the complete MP3 stream.
+		tags, err = id3.ReadMetadata(ctx, fullPath, relPath)
+		if err == nil && s.repo != nil {
+			if indexed, indexErr := s.repo.GetTrackByPath(ctx, relPath); indexErr == nil {
+				tags.Duration = indexed.Duration
+				tags.Bitrate = indexed.Bitrate
+				tags.HasCover = tags.HasCover || indexed.HasEmbeddedCover
+			}
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read id3 tags: %w", err)
 	}
@@ -116,6 +131,16 @@ func (s *Service) readDirectoryTags(ctx context.Context, fullPath, relPath strin
 	var tracks []TrackTags
 	var coverPath *string
 	hasCover := false
+	indexed := make(map[string]TrackRecord)
+	if !isTmp && s.repo != nil {
+		records, err := s.repo.GetTracksByFolderPath(ctx, relPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read indexed track metadata: %w", err)
+		}
+		for _, record := range records {
+			indexed[filepath.ToSlash(filepath.Clean(record.FilePath))] = record
+		}
+	}
 
 	// Проверка наличия файла обложки в каталоге
 	for _, cand := range []string{"cover.jpg", "cover.png", "folder.jpg", "folder.png", "cover.jpeg"} {
@@ -155,7 +180,20 @@ func (s *Service) readDirectoryTags(ctx context.Context, fullPath, relPath strin
 			fileRel = path
 		}
 
-		t, err := id3.ReadTags(path, fileRel)
+		var t *id3.TrackTags
+		var err error
+		if isTmp {
+			t, err = id3.ReadTags(path, fileRel)
+		} else {
+			t, err = id3.ReadMetadata(ctx, path, fileRel)
+			if err == nil {
+				if record, ok := indexed[filepath.ToSlash(filepath.Clean(fileRel))]; ok {
+					t.Duration = record.Duration
+					t.Bitrate = record.Bitrate
+					t.HasCover = t.HasCover || record.HasEmbeddedCover
+				}
+			}
+		}
 		if err == nil && t != nil {
 			if t.HasCover {
 				hasCover = true
