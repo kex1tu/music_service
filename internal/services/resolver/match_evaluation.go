@@ -206,7 +206,18 @@ func (e MatchEvaluation) strongIdentity() bool {
 		e.TitleSimilarity >= 0.85 && e.ArtistSimilarity >= 0.85 && e.Score >= 85
 }
 
+// EvaluateTrack uses a relative duration tolerance for general single-track matching.
 func EvaluateTrack(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, uploaderOnly ...bool) MatchEvaluation {
+	tolerance := math.Max(12, float64(targetDuration)*0.08)
+	return evaluateTrackWithTolerance(targetTitle, targetArtist, targetDuration, candidateTitle, candidateArtist, candidateDuration, tolerance, uploaderOnly...)
+}
+
+// EvaluateReleaseTrack applies DL-04's fixed 12-second duration tolerance.
+func EvaluateReleaseTrack(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, uploaderOnly ...bool) MatchEvaluation {
+	return evaluateTrackWithTolerance(targetTitle, targetArtist, targetDuration, candidateTitle, candidateArtist, candidateDuration, 12, uploaderOnly...)
+}
+
+func evaluateTrackWithTolerance(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, durationTolerance float64, uploaderOnly ...bool) MatchEvaluation {
 	for _, s := range []string{targetTitle, targetArtist, candidateTitle, candidateArtist} {
 		if len(s) > 4096 {
 			return MatchEvaluation{Conflicts: []string{"metadata_too_long"}, Unknown: []string{}, Evidence: "metadata_only", VersionClaim: "unknown"}
@@ -279,7 +290,7 @@ func EvaluateTrack(targetTitle, targetArtist string, targetDuration int, candida
 		delta := math.Abs(float64(targetDuration - candidateDuration))
 		scale := math.Max(3, float64(targetDuration)*0.015)
 		d = math.Exp(-delta / scale)
-		if delta > math.Max(12, float64(targetDuration)*0.08) {
+		if delta > durationTolerance {
 			e.Conflicts = append(e.Conflicts, "duration_mismatch")
 		}
 	} else {

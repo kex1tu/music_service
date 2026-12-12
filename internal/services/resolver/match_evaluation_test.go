@@ -136,6 +136,29 @@ func TestEvaluateTrackDurationBoundary(t *testing.T) {
 	}
 }
 
+func TestEvaluateReleaseTrackUsesFixedDurationTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		target    int
+		candidate int
+		want      bool
+	}{
+		{"short track at 12 seconds", 150, 162, true},
+		{"short track at 13 seconds", 150, 163, false},
+		{"long track at 12 seconds", 300, 312, true},
+		{"long track at 13 seconds", 300, 313, false},
+		{"long track shorter by 12 seconds", 300, 288, true},
+		{"long track shorter by 13 seconds", 300, 287, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := EvaluateReleaseTrack("Song", "Artist", tc.target, "Song", "Artist", tc.candidate)
+			if got.Compatible != tc.want || slices.Contains(got.Conflicts, "duration_mismatch") == tc.want {
+				t.Fatalf("duration %d vs %d: %+v, want compatible=%v", tc.target, tc.candidate, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 	for _, tc := range []struct {
 		name, target, candidate string
@@ -162,23 +185,27 @@ func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 // Exercise the release assignment itself, not just its individual score.
 func TestFullReleaseMatcher_DurationBoundary(t *testing.T) {
 	m := &FullReleaseMatcher{}
-	targets := []ResolvedTrack{
-		{Title: "Song One", Artist: "Vega", Duration: 150},
-		{Title: "Song Two", Artist: "Vega", Duration: 140},
-	}
 	for _, tc := range []struct {
-		name     string
-		duration int
-		accepted bool
+		name              string
+		target, candidate int
+		accepted          bool
 	}{
-		{"shorter by 12", 138, true},
-		{"longer by 12", 162, true},
-		{"shorter by 13", 137, false},
-		{"longer by 13", 163, false},
+		{"short track shorter by 12", 150, 138, true},
+		{"short track longer by 12", 150, 162, true},
+		{"short track shorter by 13", 150, 137, false},
+		{"short track longer by 13", 150, 163, false},
+		{"long track shorter by 12", 300, 288, true},
+		{"long track longer by 12", 300, 312, true},
+		{"long track shorter by 13", 300, 287, false},
+		{"long track longer by 13", 300, 313, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			targets := []ResolvedTrack{
+				{Title: "Song One", Artist: "Vega", Duration: tc.target},
+				{Title: "Song Two", Artist: "Vega", Duration: 140},
+			}
 			candidates := []AlbumTrackCandidate{
-				{Title: "Song One", Artist: "Vega", Duration: tc.duration, VideoID: "boundary"},
+				{Title: "Song One", Artist: "Vega", Duration: tc.candidate, VideoID: "boundary"},
 				{Title: "Song Two", Artist: "Vega", Duration: 140, VideoID: "unaffected"},
 			}
 			mapping, count := m.MatchTracklists(targets, candidates)
