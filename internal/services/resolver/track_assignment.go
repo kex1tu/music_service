@@ -80,14 +80,20 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 		targetCredits := artistSep.Split(t.Artist, -1)
 		for j, c := range unique {
 			candidateCredits := artistSep.Split(CleanChannelName(c.Artist), -1)
+			missingGuestCredits := len(targetCredits) > 1 && len(candidateCredits) == 1
 			if !AreArtistsEquivalent(targetCredits[0], candidateCredits[0]) ||
 				!includesGuestCredits(targetCredits[1:], candidateCredits[1:]) ||
-				!includesGuestCredits(candidateCredits[1:], targetCredits[1:]) {
+				(!missingGuestCredits && !includesGuestCredits(candidateCredits[1:], targetCredits[1:])) {
 				continue
 			}
 			e := EvaluateReleaseTrack(t.Title, t.Artist, t.Duration, c.Title, c.Artist, c.Duration)
 			if !e.strongIdentity() {
-				continue
+				// Some catalog tracklists omit guest credits. Only an exact title and
+				// near-identical duration can substitute for that missing evidence.
+				if !missingGuestCredits || !e.Compatible || !e.DurationKnown || len(e.Unknown) != 0 ||
+					e.TitleSimilarity != 1 || e.Score < 85 || math.Abs(float64(t.Duration-c.Duration)) > 2 {
+					continue
+				}
 			}
 			if (c.VersionClaim == "clean" || c.VersionClaim == "uncensored") && e.VersionClaim != c.VersionClaim {
 				if e.VersionClaim != "unknown" {
