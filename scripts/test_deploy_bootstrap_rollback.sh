@@ -146,4 +146,13 @@ if (( status != 2 )); then
     echo "Expected invalid mode exit 2 without an optional email; got $status" >&2
     exit 1
 fi
+# Production deployment is intentionally restricted to server2. These
+# unsupported targets must fail before any SSH or filesystem operation.
+for unsupported_target in nl_music all; do
+    if bash "$root/scripts/deploy.sh" "$unsupported_target" >/dev/null 2>&1; then
+        echo "Deployment unexpectedly accepted unsupported target: $unsupported_target" >&2
+        exit 1
+    fi
+done
+
 echo 'Bootstrap failure rollback restored the previous binary and database.'
