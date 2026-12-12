@@ -46,8 +46,12 @@ while (( $# )); do
 done
 case "$1" in
     test|grep) "$@" ;;
-    env) printf 'failed bootstrap migration\n' >> "$MOCK_DB"; exit 42 ;;
-    *) exit 2 ;;
+    *)
+        [[ "${SECRET_KEY:-}" == "$MOCK_SECRET_KEY" ]]
+        [[ "${ADMIN_PASSWORD_HASH:-}" == "$MOCK_ADMIN_HASH" ]]
+        [[ "${DATABASE_PATH:-}" == "$MOCK_DB" ]]
+        printf 'failed bootstrap migration\n' >> "$MOCK_DB"
+        exit 42 ;;
 esac
 MOCK
 chmod +x "$scratch/mock/"*
@@ -72,9 +76,11 @@ chmod +x "$bin" "$staged"
 printf 'SQLite format 3\0old database\n' > "$db"
 printf 'SECRET_KEY=example\nADMIN_PASSWORD_HASH=example\n' > "$app/.env"
 export MOCK_DB="$db"
+export MOCK_SECRET_KEY="$(printf '%032d' 0)"
+export MOCK_ADMIN_HASH="$(printf '$2a$12$%053d' 0)"
 
 # Keep the database open as a running service would, so install finds its FD.
-(exec 9<"$db"; exec sleep 60) &
+(export SECRET_KEY="$MOCK_SECRET_KEY" ADMIN_PASSWORD_HASH="$MOCK_ADMIN_HASH"; exec 9<"$db"; exec sleep 60) &
 service_pid=$!
 trap 'kill "$service_pid" 2>/dev/null || true; rm -rf -- "$scratch"' EXIT
 for attempt in {1..50}; do
@@ -101,6 +107,26 @@ bash "$scratch/remote.sh" rollback "$app" "$id" ignored admin@example.com
 cmp -s "$bin" "$backup"
 cmp -s "$db" "$db_backup/database"
 [[ ! -e "$guard" ]]
+
+# Preflight must reject an incomplete service environment before stopping it.
+(exec 9<"$db"; exec sleep 60) &
+incomplete_pid=$!
+trap 'kill "$service_pid" "$incomplete_pid" 2>/dev/null || true; rm -rf -- "$scratch"' EXIT
+for attempt in {1..50}; do
+    [[ -e "/proc/$incomplete_pid/fd/9" ]] && break
+    sleep 0.02
+done
+[[ -e "/proc/$incomplete_pid/fd/9" ]]
+export MOCK_PID="$incomplete_pid"
+set +e
+bash "$scratch/remote.sh" preflight "$app" "$id" ignored admin@example.com >/dev/null 2>&1
+status=$?
+set -e
+if (( status == 0 )); then
+    echo 'Preflight accepted a missing bootstrap hash' >&2
+    exit 1
+fi
+cmp -s "$bin" "$backup"
 
 # A normal deployment omits the optional fifth argument; parsing must survive it.
 set +e
