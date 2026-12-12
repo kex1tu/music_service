@@ -646,6 +646,7 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
     const button = page.getByRole('button', { name, exact: true })
     const before = actions.length
     await button.click()
+    await settleConfirmation(page, false)
     expect(actions).toHaveLength(before)
     await button.click()
     await settleConfirmation(page, true)
