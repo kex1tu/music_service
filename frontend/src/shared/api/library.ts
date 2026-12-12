@@ -11,7 +11,6 @@ export type CatalogSearchResponse = components['schemas']['CatalogSearchResponse
 export type CatalogReleaseSummary = components['schemas']['CatalogReleaseSummary']
 export type CatalogReleaseDetails = components['schemas']['CatalogReleaseDetails']
 export type RecognizeAudioResponse = components['schemas']['RecognizeAudioResponse']
-export type MusicBrainzOAuthStatus = components['schemas']['MusicBrainzOAuthStatus']
 export type LyricsResponse = components['schemas']['LyricsResponse']
 export type LyricsSearchResult = components['schemas']['LyricsSearchResult']
 
@@ -65,15 +64,6 @@ export const libraryApi = {
   },
   recognizeAudio(path: string, signal?: AbortSignal): Promise<ApiResult<RecognizeAudioResponse>> {
     return postJson('/tags/recognize-audio', { path }, { signal })
-  },
-  musicBrainzStatus(signal?: AbortSignal): Promise<ApiResult<MusicBrainzOAuthStatus>> {
-    return getJson('/api/auth/musicbrainz/status', { signal })
-  },
-  musicBrainzLogin(signal?: AbortSignal): Promise<ApiResult<{ url: string; redirect_uri: string }>> {
-    return getJson('/api/auth/musicbrainz/login', { query: { format: 'json' }, signal })
-  },
-  musicBrainzDisconnect(signal?: AbortSignal): Promise<ApiResult<{ success: boolean }>> {
-    return postJson('/api/auth/musicbrainz/disconnect', {}, { signal })
   },
   lyrics(path: string, signal?: AbortSignal): Promise<ApiResult<LyricsResponse>> {
     return getJson('/lyrics', { query: { path }, signal })
