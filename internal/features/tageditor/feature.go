@@ -77,7 +77,7 @@ func normalizeStagingPath(value string) string {
 	return strings.Trim(value, "/")
 }
 
-// RegisterRoutes регистрирует все 39 защищённых HTTP-маршрутов модуля в Chi-роутере.
+// RegisterRoutes регистрирует защищённые HTTP-маршруты TagEditor и Catalog в Chi-роутере.
 func (m *Module) RegisterRoutes(r chi.Router) {
 	// 1. Канонические маршруты /tags (15 эндпоинтов)
 	r.Route("/tags", func(r chi.Router) {
