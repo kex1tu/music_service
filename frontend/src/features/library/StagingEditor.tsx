@@ -45,6 +45,8 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
   const [message, setMessage] = useState('')
   const [storedFailure, setStoredFailure] = useState<StoredImportFailure | null>(() => all ? null : readImportFailure(jobId))
   const [busy, setBusy] = useState(false)
+  const [activePaths, setActivePaths] = useState<Record<string, string>>({})
+  const [activeTabs, setActiveTabs] = useState<Record<string, 'track' | 'release' | 'cover'>>({})
   const busyRef = useRef(false)
   const valid = all || validJobId(jobId)
   const query = useQuery({
@@ -261,26 +263,32 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     {query.data?.errors.map((error) => <p role="alert" key={error}>{error}</p>)}
     {jobs.filter(({ job }) => job.is_backfill).map(({ job }) => <p key={job.id}>Дозагрузка: <Link to={urlForJob(job.id)}>{job.album_title || job.id} — открыть редактор полного релиза</Link></p>)}
     {query.data && !rows.length && <p>Нет готовых обычных дорожек.</p>}
-    <div className="tag-save-bar"><button type="button" disabled={!available || !rows.length} onClick={() => select(rows, true)}>Выбрать всё</button><button type="button" disabled={!available || !selected.length} onClick={() => void importRows(selected)}>Импортировать выбранные ({selected.length})</button><button type="button" disabled={busy || query.isFetching} onClick={() => void refresh()}>Обновить</button></div>
+    <div className="staging-toolbar"><div><strong>{rows.length} дорожек</strong><span> · выбрано {selected.length}</span></div><div className="staging-toolbar-actions"><button type="button" disabled={!available || !rows.length} onClick={() => select(rows, true)}>Выбрать всё</button><button type="button" disabled={busy || query.isFetching} onClick={() => void refresh()}>Обновить</button><button type="button" className="tag-save-primary" disabled={!available || !selected.length} onClick={() => void importRows(selected)}>Импортировать выбранные ({selected.length})</button></div></div>
     {[...groups.entries()].map(([key, group]) => {
       const eligible = group.filter((row) => !blocked[row.jobId] && !isStale(row))
       const picked = selected.filter((row) => row.group === key)
-      return <section key={key} className="tag-side-panel" aria-label={defaults[key]?.label ?? group[0].label}>
-        <h2>{defaults[key]?.label ?? group[0].label} · {group.length}</h2>
-        <fieldset disabled={!available || !eligible.length}><legend>Метаданные релиза</legend>
-          <label className="tag-fieldset-select-all"><input type="checkbox" checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label>
-          <div className="tag-inspector-fields">{groupFields.map((field) => <label key={field}>{FIELD_LABELS[field]} (весь релиз)<input value={eligible.length && eligible.every((row) => fieldDisplay(tagsFor(row)[field]) === fieldDisplay(tagsFor(eligible[0])[field])) ? fieldDisplay(tagsFor(eligible[0])[field]) : ''} onChange={(event) => edit(eligible, field, event.target.value)}/></label>)}</div>
-          <details><summary>Обложка релиза</summary><CoverPanel staged track={tagsFor(group[0])} selectedCount={picked.length} cover={covers[key] ?? null} onChoose={(cover) => { if (!busyRef.current) setCovers((current) => ({ ...current, [key]: cover })) }}/></details>
-        </fieldset>
-        {group.map((row) => <details key={row.path}><summary>{row.tags.title} · {row.path}</summary>
-          {isStale(row) && <p role="alert">Дорожка изменилась. Отмените старый черновик перед повторным выбором.</p>}
-          <fieldset disabled={!available || Boolean(blocked[row.jobId]) || isStale(row)}><legend>Теги дорожки</legend>
-            <label className="tag-fieldset-select-all"><input type="checkbox" checked={chosen[row.path] === row.identity} onChange={(event) => select([row], event.target.checked)}/> Выбрать {row.tags.title}</label>
-            <div className="tag-inspector-fields">{EDIT_FIELDS.map((field) => <label key={field}>{FIELD_LABELS[field]}<input value={fieldDisplay(tagsFor(row)[field])} onChange={(event) => edit([row], field, event.target.value)}/></label>)}</div>
-          </fieldset>
-          <button type="button" disabled={busy || !drafts[row.path] || Boolean(blocked[row.jobId])} onClick={() => setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== row.path)))}>Отменить правки дорожки</button>
-        </details>)}
-        <button type="button" disabled={!available || !picked.length} onClick={() => void importRows(picked)}>Импортировать выбранные в релизе ({picked.length})</button>
+      const active = group.find((row) => row.path === activePaths[key]) ?? group[0]
+      const tab = activeTabs[key] ?? 'track'
+      return <section key={key} className="staging-release" aria-label={defaults[key]?.label ?? group[0].label}>
+        <div className="staging-release-head"><div><p className="library-kicker">Релиз · {group.length} дорожек</p><h2>{defaults[key]?.label ?? group[0].label}</h2></div><label className="staging-select"><input type="checkbox" disabled={!available || !eligible.length} checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label></div>
+        <div className="staging-workspace">
+          <div className="staging-track-list" aria-label="Дорожки релиза">
+            <div className="staging-list-heading"><strong>Дорожки</strong><span>{picked.length} выбрано</span></div>
+            {group.map((row, index) => <div key={row.path} className={'staging-track-row' + (active.path === row.path ? ' is-active' : '')}>
+              <label className="staging-track-select"><input type="checkbox" disabled={!available || Boolean(blocked[row.jobId]) || isStale(row)} checked={chosen[row.path] === row.identity} onChange={(event) => select([row], event.target.checked)} aria-label={'Выбрать ' + row.tags.title}/></label>
+              <button type="button" className="staging-track-open" onClick={() => { setActivePaths((current) => ({ ...current, [key]: row.path })); setActiveTabs((current) => ({ ...current, [key]: 'track' })) }} aria-current={active.path === row.path ? 'true' : undefined}>
+                <span className="staging-track-number">{String(row.tags.track_number ?? index + 1).padStart(2, '0')}</span><span className="staging-track-name"><strong>{tagsFor(row).title || row.tags.title}</strong><small>{tagsFor(row).artist || row.tags.artist}{drafts[row.path] ? ' · Изменено' : ''}{isStale(row) ? ' · Требует обновления' : ''}</small></span>
+              </button>
+            </div>)}
+          </div>
+          <div className="staging-inspector"><div className="staging-inspector-head"><strong>Инспектор тегов</strong><span>{tab === 'track' ? tagsFor(active).title : tab === 'release' ? 'Весь релиз' : 'Обложка релиза'}</span></div>
+            <div className="staging-tabs" aria-label="Разделы редактора"><button type="button" aria-pressed={tab === 'track'} onClick={() => setActiveTabs((current) => ({ ...current, [key]: 'track' }))}>Дорожка</button><button type="button" aria-pressed={tab === 'release'} onClick={() => setActiveTabs((current) => ({ ...current, [key]: 'release' }))}>Весь релиз</button><button type="button" aria-pressed={tab === 'cover'} onClick={() => setActiveTabs((current) => ({ ...current, [key]: 'cover' }))}>Обложка</button></div>
+            {tab === 'track' && <div className="staging-inspector-body"><fieldset disabled={!available || Boolean(blocked[active.jobId]) || isStale(active)}><legend className="sr-only">Теги дорожки</legend>{isStale(active) && <p role="alert">Дорожка изменилась. Отмените старый черновик перед повторным выбором.</p>}<div className="tag-inspector-fields">{EDIT_FIELDS.map((field) => <label key={field}>{FIELD_LABELS[field]}<input value={fieldDisplay(tagsFor(active)[field])} onChange={(event) => edit([active], field, event.target.value)}/></label>)}</div></fieldset><button type="button" disabled={busy || !drafts[active.path] || Boolean(blocked[active.jobId])} onClick={() => setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== active.path)))}>Отменить правки дорожки</button></div>}
+            {tab === 'release' && <div className="staging-inspector-body"><p>Изменения применятся ко всем дорожкам этого релиза при импорте.</p><fieldset disabled={!available || !eligible.length}><legend className="sr-only">Метаданные релиза</legend><div className="tag-inspector-fields">{groupFields.map((field) => <label key={field}>{FIELD_LABELS[field]} (весь релиз)<input value={eligible.length && eligible.every((row) => fieldDisplay(tagsFor(row)[field]) === fieldDisplay(tagsFor(eligible[0])[field])) ? fieldDisplay(tagsFor(eligible[0])[field]) : ''} onChange={(event) => edit(eligible, field, event.target.value)}/></label>)}</div></fieldset></div>}
+            {tab === 'cover' && <div className="staging-inspector-body"><CoverPanel staged track={tagsFor(group[0])} selectedCount={picked.length} cover={covers[key] ?? null} onChoose={(cover) => { if (!busyRef.current) setCovers((current) => ({ ...current, [key]: cover })) }}/></div>}
+          </div>
+        </div>
+        <div className="staging-release-foot"><span>Выбрано для импорта: {picked.length} из {group.length}</span><button type="button" disabled={!available || !picked.length} onClick={() => void importRows(picked)}>Импортировать выбранные в релизе ({picked.length})</button></div>
       </section>
     })}
     {Object.entries(blocked).map(([id, reason]) => <p role="alert" key={id}>{id}: {reason}</p>)}

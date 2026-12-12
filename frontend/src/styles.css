@@ -625,6 +625,39 @@ a { color: inherit; }
 /* Literal staging paths must wrap even on narrow viewports. */
 .staging-editor summary, .staging-editor h2, .staging-editor p { overflow-wrap: anywhere; min-width: 0; }
 .staging-editor fieldset { min-width: 0; }
+.staging-toolbar, .staging-toolbar-actions, .staging-release-head, .staging-release-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; flex-wrap: wrap; }
+.staging-toolbar { padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.staging-toolbar span, .staging-release-foot span, .staging-list-heading span, .staging-inspector-head span { color: var(--muted); font-size: 13px; }
+.staging-release { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.staging-release-head { padding: 20px; border-bottom: 1px solid var(--border); }
+.staging-release-head h2 { margin-top: 5px; font-size: 20px; letter-spacing: -.025em; }
+.staging-editor label.staging-select, .staging-editor label.staging-track-select { display: flex; align-items: center; gap: 9px; color: var(--fg); font-size: 13px; cursor: pointer; }
+.staging-select { min-height: 44px; }
+.staging-workspace { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(380px, 1.15fr); min-width: 0; }
+.staging-track-list { min-width: 0; border-right: 1px solid var(--border); }
+.staging-list-heading, .staging-inspector-head { min-height: 54px; padding: 15px 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); }
+.staging-track-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.staging-track-row:last-child { border-bottom: 0; }
+.staging-track-row.is-active { background: #1c2024; }
+.staging-track-select { justify-content: center; min-height: 56px; }
+.staging-track-select input { width: 18px; height: 18px; }
+.library-page button.staging-track-open { display: flex; align-items: center; gap: 13px; width: 100%; min-width: 0; min-height: 56px; padding: 8px 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
+.staging-track-number { flex: 0 0 23px; color: var(--muted); font: 12px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.staging-track-name { display: grid; gap: 3px; min-width: 0; }
+.staging-track-name strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.staging-track-name small { color: var(--muted); overflow-wrap: anywhere; }
+.staging-inspector { min-width: 0; }
+.staging-tabs { display: flex; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--border); }
+.library-page .staging-tabs button { padding: 11px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
+.library-page .staging-tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+.staging-inspector-body { display: grid; gap: 14px; padding: 18px 20px 22px; }
+.staging-inspector-body > p { color: var(--muted); font-size: 13px; }
+.staging-inspector-body fieldset { padding: 0; margin: 0; border: 0; }
+.staging-inspector-body .tag-inspector-fields { width: 100%; }
+.staging-inspector-body .tag-side-panel { padding: 0; border: 0; background: transparent; }
+.staging-release-foot { padding: 12px 20px; border-top: 1px solid var(--border); }
+@media (max-width: 900px) { .staging-workspace { grid-template-columns: minmax(0, 1fr); } .staging-track-list { border-right: 0; border-bottom: 1px solid var(--border); } }
+@media (max-width: 600px) { .staging-toolbar-actions { width: 100%; } .staging-toolbar-actions button { flex: 1 1 auto; min-height: 44px; } .staging-release-head, .staging-release-foot { padding: 14px; } .staging-release-head h2 { font-size: 17px; } .staging-list-heading, .staging-inspector-head { padding-inline: 14px; } .staging-tabs { padding-inline: 14px; gap: 16px; } .staging-inspector-body { padding: 15px 14px; } .staging-release-foot button { width: 100%; min-height: 44px; } }
 
 
 /* App-owned confirmation dialogs: only browser beforeunload remains native. */
