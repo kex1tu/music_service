@@ -225,7 +225,7 @@ x-path-items:
               $ref: ../schemas/CreateDownloadRequest.yaml
       responses:
         '200':
-          description: Задача создана и поставлена в очередь
+          description: Задача создана или, для SoundCloud permalink, возвращена существующая задача с тем же URL при любом статусе до удаления; с radar_release_id задача и статус Радара зафиксированы атомарно
           content:
             application/json:
               schema:
@@ -249,7 +249,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '409':
-          description: Конфликт выбора треков или истёкший preflight_id
+          description: Конфликт выбора треков, истёкший preflight_id или недоступная предыдущая задача Радара
           content:
             application/json:
               schema:

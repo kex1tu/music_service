@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -21,7 +20,7 @@ import (
 
 // GetCover извлекает фронтальную обложку (APIC type=3) из MP3 либо находит cover.jpg в каталоге.
 func (s *Service) GetCover(ctx context.Context, relPath string) (*CoverInfo, error) {
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	fullPath, isTmp, err := s.resolveLiteralPath(relPath)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +65,7 @@ func (s *Service) GetCover(ctx context.Context, relPath string) (*CoverInfo, err
 			if err != nil {
 				continue
 			}
-			resolvedPath, err := sb.Resolve(relCand, false)
+			resolvedPath, err := sb.Resolve(relCand, false, sandbox.LiteralPath)
 			if err != nil {
 				continue
 			}
@@ -484,25 +483,4 @@ func (s *Service) searchMusicBrainzCovers(ctx context.Context, client *http.Clie
 		})
 	}
 	return items
-}
-
-func (s *Service) downloadImage(ctx context.Context, rawURL string) ([]byte, error) {
-	client := s.httpClient
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download cover status %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, 20*1024*1024))
 }

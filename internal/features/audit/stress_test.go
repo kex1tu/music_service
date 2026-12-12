@@ -44,7 +44,7 @@ func (m *stressMockLyricsService) SearchLyrics(ctx context.Context, artist, titl
 	}, nil
 }
 
-func (m *stressMockLyricsService) SaveLyrics(relPath string, content string, kind string) error {
+func (m *stressMockLyricsService) SaveLyricsLiteral(relPath string, content string, kind string) error {
 	atomic.AddInt64(&m.saveCalls, 1)
 	return nil
 }
@@ -86,7 +86,7 @@ func setupStressTestRig(t *testing.T, lyricsDelay time.Duration) *stressTestRig 
 	mod := audit.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)
 		mod.RegisterRoutes(r)

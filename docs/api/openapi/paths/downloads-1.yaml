@@ -64,7 +64,7 @@ x-path-items:
               $ref: ../schemas/CreateBatchDownloadRequest.yaml
       responses:
         '200':
-          description: Задачи поставлены в очередь
+          description: Новые задачи поставлены в очередь; повторяющиеся SoundCloud permalink возвращают существующие задачи
           content:
             application/json:
               schema:

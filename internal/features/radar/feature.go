@@ -2,6 +2,8 @@ package radar
 
 import (
 	"github.com/go-chi/chi/v5"
+
+	"music-manager/internal/core/auth"
 )
 
 // Module представляет изолированный вертикальный слайс Release Radar.
@@ -32,11 +34,12 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/feed", m.GetFeed)
 		r.Get("/unread-count", m.GetUnreadCount)
 		r.Get("/artists", m.GetLibraryArtists)
-		r.Post("/artists/{name}/custom-links", m.UpdateCustomLinks)
+		r.With(auth.RequireRole("admin")).Post("/artists/{name}/custom-links", m.UpdateCustomLinks)
 		r.Get("/artists/{name}/discography", m.GetArtistDiscography)
-		r.Post("/scan", m.TriggerScan)
+		r.With(auth.RequireRole("admin")).Post("/scan", m.TriggerScan)
 		r.Get("/progress", m.GetScanProgress)
-		r.Post("/cancel", m.CancelScan)
-		r.Post("/releases/{id}/status", m.SetReleaseStatus)
+		r.With(auth.RequireRole("admin")).Post("/cancel", m.CancelScan)
+		r.Get("/releases/{id}", m.GetReleaseDetail)
+		r.With(auth.RequireRole("admin")).Post("/releases/{id}/status", m.SetReleaseStatus)
 	})
 }

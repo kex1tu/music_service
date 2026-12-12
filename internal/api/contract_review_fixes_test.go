@@ -1,14 +1,11 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,52 +70,6 @@ func TestContract_ReviewFixes_ContractsAndTrailingSlash(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("POST /files/redownload (bad target_url) = %d, want 400", resp.StatusCode)
-	}
-
-	// 2. P1: Non-MP3 streaming MIME types (audio/flac) on /api/tracks/{id}/stream & /api/library/stream/{id}/chunks/*
-	relFlac := "FlacArtist/FlacAlbum/01. Lossless.flac"
-	flacAbs, err := env.musicSb.Resolve(relFlac, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(flacAbs), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := safefs.WriteFile(flacAbs, []byte("fLaC\x00\x00\x00\x22dummy-flac-frames-0123456789abcdef"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.database.Conn().ExecContext(context.Background(), `
-		INSERT INTO artists (id, name, clean_name) VALUES (901, 'FlacArtist', 'flacartist');
-		INSERT INTO albums (id, title, clean_title, artist_id, folder_path) VALUES (901, 'FlacAlbum', 'flacalbum', 901, 'FlacArtist/FlacAlbum');
-		INSERT INTO tracks (id, album_id, artist_id, title, clean_title, file_path, file_size, bitrate, file_hash, mtime)
-		VALUES (901, 901, 901, 'Lossless', 'lossless', ?, 40, 1411, 'flachash901', 1.0);
-	`, relFlac); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, streamPath := range []string{
-		"/api/tracks/901/stream",
-		"/api/library/stream/901/chunks/seg0.flac",
-	} {
-		// Full 200
-		resp = env.doReq(t, http.MethodGet, streamPath, nil, env.adminCookie)
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "audio/flac" {
-			t.Fatalf("GET %s = %d ct=%q, want 200 audio/flac", streamPath, resp.StatusCode, resp.Header.Get("Content-Type"))
-		}
-		// Partial 206
-		req, _ := http.NewRequest(http.MethodGet, env.server.URL+streamPath, nil)
-		req.Header.Set("Range", "bytes=0-3")
-		req.AddCookie(env.adminCookie)
-		r206, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r206Body, _ := io.ReadAll(r206.Body)
-		r206.Body.Close()
-		if r206.StatusCode != http.StatusPartialContent || r206.Header.Get("Content-Type") != "audio/flac" || string(r206Body) != "fLaC" {
-			t.Fatalf("GET %s Range = %d ct=%q body=%q, want 206 audio/flac fLaC", streamPath, r206.StatusCode, r206.Header.Get("Content-Type"), string(r206Body))
-		}
 	}
 
 	// 3. P2: WebP cover on GET /tags/cover & /api/tags/cover

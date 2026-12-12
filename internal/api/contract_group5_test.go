@@ -1,9 +1,7 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -79,7 +77,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		want int
 	}{
 		{"{bad", http.StatusBadRequest},
-		{`{"login":"admin","password":"wrong"}`, http.StatusUnauthorized},
+		{`{"email":"admin@example.test","password":"wrong"}`, http.StatusUnauthorized},
 	} {
 		r := env.doReq(t, http.MethodPost, "/api/auth/login", []byte(tc.body), nil)
 		ct := r.Header.Get("Content-Type")
@@ -89,7 +87,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"login":"admin","password":"contract_pass"}`), nil)
+	resp = env.doReq(t, http.MethodPost, "/api/auth/login", []byte(`{"email":"admin@example.test","password":"contract_pass"}`), nil)
 	var loginRes struct {
 		Success bool   `json:"success"`
 		Message string `json:"message"`
@@ -107,7 +105,7 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 	resp = env.doReq(t, http.MethodGet, "/api/auth/me", nil, cookies[0])
 	_ = json.NewDecoder(resp.Body).Decode(&me)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin" {
+	if resp.StatusCode != http.StatusOK || me["authenticated"] != true || me["login"] != "admin@example.test" {
 		t.Fatalf("auth /api/auth/me = %d %+v", resp.StatusCode, me)
 	}
 
@@ -213,16 +211,16 @@ func TestContract_Group5_SystemAuthAndDownloads(t *testing.T) {
 		}
 	}
 
-	// Retry nonexistent -> 400; Delete missing -> 200 idempotent; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
+	// Retry and delete nonexistent jobs -> 404; Delete imported=true -> 200 deleted/pending; Clear/Delete completed -> 200
 	resp = env.doReq(t, http.MethodPost, "/downloads/missing-job/retry", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST /downloads/missing/retry = %d, want 400", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST /downloads/missing/retry = %d, want 404", resp.StatusCode)
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/missing-job", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("DELETE /downloads/missing = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("DELETE /downloads/missing = %d, want 404", resp.StatusCode)
 	}
 	resp = env.doReq(t, http.MethodDelete, "/downloads/"+jobID+"?imported=true", nil, env.adminCookie)
 	b, _ = io.ReadAll(resp.Body)
@@ -284,12 +282,6 @@ func TestContract_Group5_FilesTracksLyricsTagsAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tracks, _, err := env.fileManagerSvc.ListLibraryTracks(context.Background(), "", 10, 0)
-	if err != nil || len(tracks) == 0 {
-		t.Fatalf("failed to list seeded track: err=%v len=%d", err, len(tracks))
-	}
-	trackID := fmt.Sprintf("%d", tracks[0].ID)
-
 	// 1. Files & Tracks transferred
 	resp := env.doReq(t, http.MethodGet, "/files?path=../../etc", nil, env.adminCookie)
 	resp.Body.Close()
@@ -303,36 +295,15 @@ func TestContract_Group5_FilesTracksLyricsTagsAndAudit(t *testing.T) {
 	}
 	resp = env.doReq(t, http.MethodGet, "/files/search?q=One", nil, env.adminCookie)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /files/search = %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /files/search = %d, want 404", resp.StatusCode)
 	}
-	resp = env.doReq(t, http.MethodGet, "/api/library/tracks?q=One&limit=10&offset=0", nil, env.adminCookie)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/library/tracks = %d", resp.StatusCode)
-	}
-	resp = env.doReq(t, http.MethodGet, "/api/tracks/"+trackID+"/metadata", nil, env.adminCookie)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/tracks/{id}/metadata = %d", resp.StatusCode)
-	}
-	resp = env.doReq(t, http.MethodGet, "/api/tracks/"+trackID+"/cover", nil, env.adminCookie)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/tracks/{id}/cover = %d", resp.StatusCode)
-	}
-
-	// Range request on /api/tracks/{id}/stream -> 206 Partial Content
-	req, _ := http.NewRequest(http.MethodGet, env.server.URL+"/api/tracks/"+trackID+"/stream", nil)
-	req.Header.Set("Range", "bytes=0-15")
-	req.AddCookie(env.adminCookie)
-	resp, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusPartialContent {
-		t.Fatalf("GET /api/tracks/{id}/stream Range = %d, want 206", resp.StatusCode)
+	for _, route := range []string{"/api/library/tracks", "/api/tracks/1/metadata", "/api/tracks/1/cover", "/api/tracks/1/stream", "/files/stream"} {
+		resp = env.doReq(t, http.MethodGet, route, nil, env.adminCookie)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("removed route %s = %d", route, resp.StatusCode)
+		}
 	}
 
 	// 2. Lyrics transferred

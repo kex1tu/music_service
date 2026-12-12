@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 )
 
@@ -28,83 +26,76 @@ func MergeIndexedDuplicateGroup(ctx context.Context, index TrackChanger, sb *san
 	}
 
 	dir := filepath.Dir(paths[0])
-	lock := getAlbumLock(dir)
+	album, err := sb.Resolve(dir, true, sandbox.LiteralPath)
+	if err != nil {
+		return nil, err
+	}
+	lock := getAlbumLock(album)
 	lock.Lock()
 	defer lock.Unlock()
 
 	fullPaths := make([]string, 0, len(paths))
 	seen := make(map[string]bool)
+	snapshots := make([]duplicateTrackSnapshot, 0, len(paths))
 	companionHashes := make(map[string]string)
 	var audioHash string
 	for i, rel := range paths {
-		full, err := sb.Resolve(rel, false)
+		// Indexed paths contain literal filesystem names, including percent signs.
+		full, err := sb.Resolve(rel, false, sandbox.LiteralPath)
 		if err != nil {
 			return nil, err
 		}
-		if filepath.Dir(rel) != dir || seen[full] || !strings.EqualFold(filepath.Ext(full), ".mp3") {
+		roundTrip, err := sb.ToRelative(full)
+		if err != nil || roundTrip != rel || filepath.Dir(full) != album || seen[full] || !strings.EqualFold(filepath.Ext(full), ".mp3") {
 			return nil, fmt.Errorf("invalid duplicate group path: %s", rel)
 		}
 		seen[full] = true
 		fullPaths = append(fullPaths, full)
 
-		hash, err := regularFileSHA256(full)
+		// A sidecar may belong to another (even unindexed) physical MP3.
+		// Ambiguous stems are deliberately left for manual resolution.
+		shared, err := duplicateSharedStem(full)
 		if err != nil {
 			return nil, err
 		}
-		if i == 0 {
-			audioHash = hash
-		} else if hash != audioHash {
+		if shared {
 			return nil, nil
 		}
-
-		base := strings.TrimSuffix(rel, filepath.Ext(rel))
-		for _, ext := range companionExtensions {
-			sidecar, err := sb.Resolve(base+ext, false)
-			if err != nil {
-				return nil, err
-			}
-			hash, err := regularFileSHA256(sidecar)
-			if errors.Is(err, os.ErrNotExist) {
+		snapshot, err := snapshotDuplicateTrack(full)
+		if err != nil {
+			return nil, err
+		}
+		snapshots = append(snapshots, snapshot)
+		if i == 0 {
+			audioHash = snapshot.audio.hash
+		} else if snapshot.audio.hash != audioHash {
+			return nil, nil
+		}
+		for ext, file := range snapshot.companions {
+			if file == nil {
 				continue
 			}
-			if err != nil {
-				return nil, err
-			}
-			if previous, ok := companionHashes[ext]; ok && previous != hash {
+			if previous, ok := companionHashes[ext]; ok && previous != file.hash {
 				return nil, nil
 			}
-			companionHashes[ext] = hash
+			companionHashes[ext] = file.hash
 		}
 	}
 
 	for i, full := range fullPaths[1:] {
+		if err := ctx.Err(); err != nil {
+			return removed, err
+		}
 		err := ApplyTrackChange(ctx, index, full, fullPaths[0], true, func() error {
-			if !sameTrackFiles(full, fullPaths[0]) {
-				return fmt.Errorf("duplicate track changed before merge: %s", paths[i+1])
+			committed, err := mergeDuplicatePair(full, fullPaths[0], snapshots[i+1], &snapshots[0], defaultDuplicateMergeOps())
+			if committed {
+				removed = append(removed, paths[i+1])
 			}
-			if err := cleanCompanionFiles(full, fullPaths[0]); err != nil {
-				return err
-			}
-			if err := safefs.Remove(full); err != nil {
-				return err
-			}
-			removed = append(removed, paths[i+1])
-			return nil
+			return err
 		})
 		if err != nil {
 			return removed, err
 		}
 	}
 	return removed, nil
-}
-
-func regularFileSHA256(path string) (string, error) {
-	info, err := safefs.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("expected a regular file: %s", path)
-	}
-	return FileSHA256(path)
 }

@@ -16,6 +16,8 @@ type TrackedArtistEntity struct {
 	CleanName         string     `json:"clean_name"`
 	CustomSearchAlias string     `json:"custom_search_alias,omitempty"`
 	DeezerID          string     `json:"deezer_id,omitempty"`
+	CustomDeezerID    string     `json:"custom_deezer_id"`
+	InheritedDeezerID string     `json:"inherited_deezer_id"`
 	MusicBrainzID     string     `json:"musicbrainz_id,omitempty"`
 	YandexID          string     `json:"yandex_id,omitempty"`
 	LastCheckedAt     *time.Time `json:"last_checked_at,omitempty"`
@@ -39,7 +41,7 @@ func (db *DB) UpsertTrackedArtist(ctx context.Context, name string) error {
 const trackedArtistsQuery = `
 	SELECT ta.id, COALESCE(ta.artist_id, 0), COALESCE(ar.name, ta.name), COALESCE(ar.clean_name, ta.clean_name),
 	       COALESCE(ta.custom_search_alias, ''),
-	       COALESCE(NULLIF(ta.deezer_id, ''), ar.deezer_id, ''), COALESCE(ta.musicbrainz_id, ''), COALESCE(ta.yandex_id, ''), ta.last_checked_at,
+	       COALESCE(NULLIF(ta.deezer_id, ''), ar.deezer_id, ''), COALESCE(ta.deezer_id, ''), COALESCE(ar.deezer_id, ''), COALESCE(ta.musicbrainz_id, ''), COALESCE(ta.yandex_id, ''), ta.last_checked_at,
 	       COALESCE(albums_by_artist.total, 0), COALESCE(tracks_by_artist.total, 0),
 	       CASE WHEN ta.artist_id IS NULL THEN (
 	           SELECT COUNT(*) FROM radar_releases rr WHERE rr.status = 'missing' AND music_radar_artist_matches(rr.artist_name, ta.name)
@@ -66,7 +68,7 @@ func readTrackedArtist(row interface{ Scan(...any) error }) (TrackedArtistEntity
 	var artist TrackedArtistEntity
 	var lastChecked sql.NullTime
 	err := row.Scan(&artist.ID, &artist.ArtistID, &artist.Name, &artist.CleanName,
-		&artist.CustomSearchAlias, &artist.DeezerID, &artist.MusicBrainzID, &artist.YandexID, &lastChecked,
+		&artist.CustomSearchAlias, &artist.DeezerID, &artist.CustomDeezerID, &artist.InheritedDeezerID, &artist.MusicBrainzID, &artist.YandexID, &lastChecked,
 		&artist.AlbumCount, &artist.TrackCount, &artist.GapCount, &artist.CreatedAt, &artist.UpdatedAt)
 	if lastChecked.Valid {
 		artist.LastCheckedAt = &lastChecked.Time

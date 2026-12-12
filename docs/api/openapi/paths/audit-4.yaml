@@ -261,6 +261,89 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Каталог, отсутствующие позиции или активная задача изменились
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Ошибка постановки задач бэкфилла
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  api-audit-incomplete-albums-download-missing:
+    post:
+      tags:
+      - Audit
+      security:
+      - sessionCookie: []
+      summary: Дозагрузка недостающих треков (бэкфилл)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - path
+              - positions
+              - deezer_album_id
+              properties:
+                positions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      track_number:
+                        type: integer
+                      disc_number:
+                        type: integer
+                      deezer_id:
+                        type: string
+                path:
+                  type: string
+                  minLength: 1
+                deezer_album_id:
+                  type: string
+                  minLength: 1
+                track_urls:
+                  type: array
+                  items:
+                    type: string
+                track_numbers:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: Созданные задачи дозагрузки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: ../schemas/audit.yaml#/x-schemas/BackfillJobInfo
+        '400':
+          description: Некорректный JSON или отсутствуют path/positions
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: Нет подтверждённого deezer_album_id или изменились каталог, позиции либо активная задача
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка постановки задач бэкфилла
           content:
@@ -311,6 +394,21 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список неполных релизов
+      description: Включает подтверждённо неполные альбомы и альбомы с треками, ещё не сверенные с каталогом. Порядок стабилен между страницами при неизменной базе.
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 100
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
       responses:
         '200':
           description: Список неполных альбомов и недостающих треков
@@ -318,6 +416,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/audit.yaml#/x-schemas/IncompleteAlbumsResponse
+        '400':
+          description: Недопустимые limit или offset
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
@@ -485,6 +589,13 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список релизов без обложек
+      description: По умолчанию возвращает первые 100 альбомов; полное число доступно в missing_covers_count сводки. Для полной выдачи передайте limit не меньше этого числа.
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
       responses:
         '200':
           description: Список альбомов без встроенной или локальной обложки
@@ -559,6 +670,7 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Список треков без текстов
+      description: По умолчанию возвращает первые 100 треков; полное число доступно в missing_lyrics_count сводки. Для полной выдачи передайте limit не меньше этого числа.
       parameters:
       - name: limit
         in: query
@@ -700,6 +812,17 @@ x-path-items:
       security:
       - sessionCookie: []
       summary: Массовое приведение жанров к каноническим англоязычным названиям
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: current_genre
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: Результат обновления жанров
@@ -707,12 +830,24 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/audit.yaml#/x-schemas/RetagGenresResponse
+        '400':
+          description: path и current_genre должны быть указаны вместе
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
           content:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Назначение жанра устарело
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка обновления жанров
           content:
@@ -872,6 +1007,12 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Предложение устарело или отсутствует версия тегов
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Ошибка применения тегов к файлу
           content:
@@ -911,13 +1052,13 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Ошибка разрешения folder_path через песочницу (при несуществующем каталоге на диске safefs.ReadDir возвращает os.ErrNotExist и статус 500)
+          description: Каталог отсутствует или путь недоступен в песочнице
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '500':
-          description: Каталог отсутствует на диске или ошибка сверки альбома
+          description: Ошибка чтения каталога или сверки альбома
           content:
             application/json:
               schema:

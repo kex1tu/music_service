@@ -56,6 +56,11 @@ func MoveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool) (string, er
 }
 
 func moveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool, apply func(string, bool, func() error) (string, error)) (string, error) {
+	return moveTrackWithCompanionsPolicy(srcMP3, destMP3, overwrite, true, apply)
+}
+
+// moveTrackWithCompanionsPolicy can disable identical-file deduplication for untrusted user imports.
+func moveTrackWithCompanionsPolicy(srcMP3, destMP3 string, overwrite, deduplicate bool, apply func(string, bool, func() error) (string, error)) (string, error) {
 	if srcMP3 == destMP3 {
 		return apply(destMP3, false, func() error { return nil })
 	}
@@ -79,7 +84,7 @@ func moveTrackWithCompanions(srcMP3, destMP3 string, overwrite bool, apply func(
 	}
 
 	if fileExists(targetMP3) && !overwrite {
-		if sameTrackFiles(srcMP3, targetMP3) && companionsCompatible(srcMP3, targetMP3) {
+		if deduplicate && sameTrackFiles(srcMP3, targetMP3) && companionsCompatible(srcMP3, targetMP3) {
 			return apply(targetMP3, true, func() error {
 				// Recheck under the index lock before removing the source.
 				if !sameTrackFiles(srcMP3, targetMP3) {
@@ -162,33 +167,35 @@ func sameTrackFiles(src, dest string) bool {
 func cleanCompanionFiles(srcAudio, destAudio string) error {
 	srcBase := strings.TrimSuffix(srcAudio, filepath.Ext(srcAudio))
 	destBase := strings.TrimSuffix(destAudio, filepath.Ext(destAudio))
+	if srcBase == destBase { return nil }
 
-	if srcBase == destBase {
-		return nil
-	}
-
-	for _, ext := range companionExtensions {
-		srcComp := srcBase + ext
-		destComp := destBase + ext
-		if fileExists(srcComp) {
-			if fileExists(destComp) {
-				a, e1 := FileSHA256(srcComp)
-				b, e2 := FileSHA256(destComp)
-				if e1 != nil || e2 != nil {
-					return errors.Join(e1, e2)
-				}
-				if a != b {
-					return fmt.Errorf("companion conflict: %s", destComp)
-				}
-				if err := safefs.Remove(srcComp); err != nil {
-					return err
-				}
-			} else {
-				if err := moveFile(srcComp, destComp); err != nil {
-					return err
-				}
+	var moved [][2]string
+	var duplicateSources []string
+	rollback := func(cause error) error {
+		errs := []error{cause}
+		for i := len(moved)-1; i >= 0; i-- {
+			if err := moveFile(moved[i][1], moved[i][0]); err != nil {
+				errs = append(errs, fmt.Errorf("rollback companion %s: %w", moved[i][1], err))
 			}
 		}
+		return errors.Join(errs...)
+	}
+	for _, ext := range companionExtensions {
+		srcComp, destComp := srcBase+ext, destBase+ext
+		if !fileExists(srcComp) { continue }
+		if fileExists(destComp) {
+			a, e1 := FileSHA256(srcComp)
+			b, e2 := FileSHA256(destComp)
+			if e1 != nil || e2 != nil { return rollback(errors.Join(e1, e2)) }
+			if a != b { return rollback(fmt.Errorf("companion conflict: %s", destComp)) }
+			duplicateSources = append(duplicateSources, srcComp)
+			continue
+		}
+		if err := moveFile(srcComp, destComp); err != nil { return rollback(err) }
+		moved = append(moved, [2]string{srcComp, destComp})
+	}
+	for _, srcComp := range duplicateSources {
+		if err := safefs.Remove(srcComp); err != nil { return rollback(err) }
 	}
 	return nil
 }

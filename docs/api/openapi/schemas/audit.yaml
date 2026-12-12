@@ -18,18 +18,25 @@ x-schemas:
         type: integer
       missing_lyrics_count:
         type: integer
+        description: Число треков без текста.
       missing_covers_count:
         type: integer
+        description: Число альбомов без обложки.
       duplicates_count:
         type: integer
+        description: Число лишних файлов в группах дубликатов; размер каждой группы минус один.
       incomplete_albums_count:
         type: integer
+        description: Число подтверждённо неполных и ещё не сверенных с каталогом альбомов с треками.
       invalid_paths_count:
         type: integer
+        description: Число треков с неканоническим путём.
       non_en_genres_count:
         type: integer
+        description: Число назначений неанглийских жанров трекам.
       tag_issues_count:
         type: integer
+        description: Число треков с хотя бы одной проблемой тегов.
   AuditSearchResult:
     type: object
     required:
@@ -300,25 +307,37 @@ x-schemas:
     properties:
       group_key:
         type: string
+        minLength: 1
       album_path:
         type: string
       paths_to_delete:
         type: array
+        minItems: 1
+        uniqueItems: true
         items:
           type: string
+          minLength: 1
   ResolveDuplicatesRequest:
     type: object
+    description: Current duplicate group, one surviving path, and unique paths to remove from that group. Audio and sidecars must match before removal.
+    required: [group_key, keep_path, paths_to_delete]
     properties:
       group_key:
         type: string
+        minLength: 1
       keep_path:
         type: string
+        minLength: 1
       paths_to_delete:
         type: array
+        minItems: 1
+        uniqueItems: true
         items:
           type: string
+          minLength: 1
   FixDuplicatesResponse:
     type: object
+    description: review_groups counts groups not fully resolved, including content conflicts and partial failures; errors report invalid or failed selections. deleted_files lists only files actually removed.
     required:
     - success
     - deleted_count
@@ -507,7 +526,7 @@ x-schemas:
               type: array
               nullable: true
               items:
-                type: object
+                $ref: '#/x-schemas/AlbumCatalogStoredTrack'
             missing_track_numbers:
               type: array
               nullable: true
@@ -522,8 +541,22 @@ x-schemas:
               nullable: true
       total_incomplete_albums:
         type: integer
+        description: Полное число альбомов категории независимо от limit и offset.
       total_missing_tracks:
         type: integer
+        description: Число недостающих треков только на возвращённой странице.
+  AlbumCatalogStoredTrack:
+    type: object
+    required: [track_number, disc_number, title, artist, duration]
+    properties:
+      track_number: { type: integer }
+      disc_number: { type: integer }
+      deezer_id: { type: string }
+      deezer_url: { type: string }
+      title: { type: string }
+      artist: { type: string }
+      duration: { type: integer }
+      isrc: { type: string }
   BackfillEditorDataResponse:
     type: object
     required:
@@ -544,6 +577,10 @@ x-schemas:
         nullable: true
         items:
           type: object
+          properties:
+            audio_identity:
+              type: string
+              description: SHA-256 identity of the audio payload excluding ID3v2 metadata; stable across tag edits and file relocation.
           additionalProperties: true
       source_dir:
         type: string
@@ -618,14 +655,67 @@ x-schemas:
       issues:
         type: array
         items:
-          type: object
+          $ref: '#/x-schemas/TagIssue'
       total_count:
         type: integer
+      safe_count:
+        type: integer
+  TagIssue:
+    type: object
+    required: [id, file_path, title, artist, album, year, track_number, duration, issues, severity, proposed]
+    properties:
+      tag_version:
+        type: string
+      id:
+        type: integer
+        format: int64
+      file_path:
+        type: string
+      title:
+        type: string
+      artist:
+        type: string
+      album:
+        type: string
+      year:
+        type: integer
+      track_number:
+        type: integer
+      duration:
+        type: number
+      issues:
+        type: array
+        items:
+          type: string
+      severity:
+        type: string
+        enum: [safe_autofix, review_needed, info]
+      proposed:
+        type: object
+        required: [title, artist, artists, album, year]
+        properties:
+          title:
+            type: string
+          artist:
+            type: string
+          artists:
+            type: array
+            items:
+              type: string
+          album:
+            type: string
+          album_artist:
+            type: string
+          year:
+            type: integer
   FixTagIssueRequest:
     type: object
     required:
     - path
+    - expected_version
     properties:
+      expected_version:
+        type: string
       path:
         type: string
       title:
@@ -633,6 +723,8 @@ x-schemas:
       artist:
         type: string
       album:
+        type: string
+      album_artist:
         type: string
       year:
         type: integer
@@ -682,6 +774,8 @@ x-schemas:
     - current
     - matches
     properties:
+      tag_version:
+        type: string
       current:
         type: object
         additionalProperties: true
@@ -690,7 +784,24 @@ x-schemas:
         type: array
         nullable: true
         items:
-          type: object
+          $ref: '#/x-schemas/CatalogTrackMatch'
+  CatalogTrackMatch:
+    type: object
+    required: [source, title, artist, artists, album, year, track_number, duration, cover_url, match_score]
+    properties:
+      source: { type: string }
+      title: { type: string }
+      artist: { type: string }
+      artists:
+        type: array
+        items: { type: string }
+      album: { type: string }
+      year: { type: integer }
+      track_number: { type: integer }
+      duration: { type: integer }
+      cover_url: { type: string }
+      is_best_feat: { type: boolean }
+      match_score: { type: integer, minimum: 0, maximum: 100 }
   AlbumCatalogMatchResponse:
     type: object
     required:
@@ -728,11 +839,23 @@ x-schemas:
         nullable: true
         items:
           type: object
+          properties:
+            track_number: { type: integer }
+            local_title: { type: string }
+            local_artist: { type: string }
+            local_path: { type: string }
+            tag_version: { type: string }
+            catalog_title: { type: string }
+            catalog_artist: { type: string }
+            is_matched: { type: boolean }
   ApplyCatalogTagsRequest:
     type: object
     required:
     - path
+    - expected_version
     properties:
+      expected_version:
+        type: string
       path:
         type: string
       title:
@@ -771,8 +894,11 @@ x-schemas:
           type: object
           required:
           - path
+          - expected_version
           properties:
             path:
+              type: string
+            expected_version:
               type: string
             title:
               type: string
@@ -816,11 +942,11 @@ x-schemas:
       missing_tracks:
         type: array
         items:
-          type: object
+          $ref: '#/x-schemas/AlbumCatalogTrack'
       all_tracks:
         type: array
         items:
-          type: object
+          $ref: '#/x-schemas/AlbumCatalogTrack'
       is_catalog_matched:
         type: boolean
       completeness:
@@ -831,6 +957,19 @@ x-schemas:
         - unknown
       deezer_album_id:
         type: string
+  AlbumCatalogTrack:
+    type: object
+    required: [track_number, disc_number, title, artist, duration, is_present]
+    properties:
+      track_number: { type: integer }
+      disc_number: { type: integer }
+      title: { type: string }
+      artist: { type: string }
+      duration: { type: integer }
+      deezer_id: { type: string }
+      deezer_url: { type: string }
+      is_present: { type: boolean }
+      isrc: { type: string }
   CensorshipRun:
     type: object
     properties:
@@ -887,6 +1026,22 @@ x-schemas:
             type: array
             items:
               type: object
+              required: [start, end, kind, origin]
+              properties:
+                start:
+                  type: number
+                end:
+                  type: number
+                kind:
+                  type: string
+                expected:
+                  type: string
+                heard:
+                  type: string
+                origin:
+                  type: string
+                reference:
+                  type: string
           checked_windows:
             type: integer
           total_windows:

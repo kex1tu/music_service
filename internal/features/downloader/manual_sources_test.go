@@ -83,9 +83,9 @@ func TestManualSourcesStayInTheirJob(t *testing.T) {
 		1: "https://soundcloud.com/artist/club-remix",
 		2: "https://soundcloud.com/artist/known-recording",
 	}
-	selection, err := service.SwitchReleaseSource(t.Context(), SwitchReleaseSourceRequest{
+	selection, err := service.SwitchReleaseSourceForOwner(t.Context(), SwitchReleaseSourceRequest{
 		SourceURL: "https://www.deezer.com/album/123", TrackMapping: sources, TargetTracks: tracks,
-	})
+	}, env.AdminUserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +93,9 @@ func TestManualSourcesStayInTheirJob(t *testing.T) {
 	job, ok := restarted.GetJob(selection.JobID)
 	if !ok {
 		t.Fatal("release choice missing after reload")
+	}
+	if job.OwnerUserID != env.AdminUserID {
+		t.Fatalf("release/backfill job owner was not persisted: %+v", job)
 	}
 	for index, track := range job.Snapshot().Tracks {
 		if track.AudioSourceURL != sources[index] || track.VersionStatus != "manual" {

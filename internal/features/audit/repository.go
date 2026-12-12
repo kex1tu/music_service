@@ -73,6 +73,8 @@ type AuditRepository interface {
 
 	// 3. Incomplete Albums & Missing Tracks
 	GetIncompleteAlbums(ctx context.Context, limit int) ([]IncompleteAlbumDTO, error)
+	GetIncompleteAlbumsPage(ctx context.Context, limit, offset int) ([]IncompleteAlbumDTO, error)
+	CountIncompleteAlbums(ctx context.Context) (int, error)
 	GetPresentTrackNumbers(ctx context.Context, albumID int64) ([]int, error)
 	GetAlbumMetadataByPath(ctx context.Context, folderPath string) (*IncompleteAlbumDTO, error)
 	VerifyCatalog(ctx context.Context, albumID int64, deezerID string, catalog []db.CatalogTrack, expectedRevision ...int64) (map[db.TrackPosition]bool, error)
@@ -136,10 +138,10 @@ func (r *Repository) GetAuditSummary(ctx context.Context) (*AuditSummary, error)
 		(SELECT COUNT(*) FROM tracks),
 		(SELECT COUNT(*) FROM albums),
 		(SELECT COUNT(*) FROM tracks WHERE lyrics_status = 'none'),
-		(SELECT COUNT(*) FROM tracks WHERE has_embedded_cover = 0),
-		(SELECT COUNT(*) FROM albums WHERE catalog_checked_at IS NOT NULL AND is_complete = 0),
+		(SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id WHERE al.has_cover = 0),
+		(SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0) OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))),
 		(SELECT COUNT(*) FROM tracks WHERE is_path_valid = 0),
-		(SELECT COUNT(DISTINCT g.id) FROM genres g JOIN track_genres tg ON g.id = tg.genre_id WHERE g.is_valid_en = 0);
+		(SELECT COUNT(*) FROM genres g JOIN track_genres tg ON g.id = tg.genre_id JOIN tracks t ON tg.track_id = t.id WHERE g.is_valid_en = 0);
 	`
 	var summary AuditSummary
 	err := r.db.QueryRowContext(ctx, query).Scan(
@@ -197,7 +199,7 @@ func (r *Repository) GetTracksForDuplicatesScan(ctx context.Context) ([]TrackCan
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksForDuplicatesScan: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -206,10 +208,13 @@ func (r *Repository) GetTracksForDuplicatesScan(ctx context.Context) ([]TrackCan
 		var tr TrackCandidateDTO
 		var dur float64
 		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetTracksForDuplicatesScan: scan: %w", err)
 		}
 		tr.Duration = int(dur)
 		list = append(list, tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksForDuplicatesScan: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -224,8 +229,15 @@ func (r *Repository) DeleteTrackAndCleanup(ctx context.Context, path string) err
 // ----------------------------------------------------------------------------
 
 func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]IncompleteAlbumDTO, error) {
+	return r.GetIncompleteAlbumsPage(ctx, limit, 0)
+}
+
+func (r *Repository) GetIncompleteAlbumsPage(ctx context.Context, limit, offset int) ([]IncompleteAlbumDTO, error) {
 	if limit <= 0 {
 		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	query := `
 	SELECT al.id, al.folder_path, al.title, a.name, al.year, al.has_cover, al.cover_path,
@@ -236,10 +248,10 @@ func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]Inco
 	JOIN artists a ON al.artist_id = a.id
 	WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0)
 	   OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))
-	ORDER BY al.catalog_checked_at IS NULL, al.title
-	LIMIT ?;
+	ORDER BY al.catalog_checked_at IS NULL, al.title, al.id
+	LIMIT ? OFFSET ?;
 	`
-	rows, err := r.db.QueryContext(ctx, query, limit)
+	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -275,20 +287,34 @@ func (r *Repository) GetIncompleteAlbums(ctx context.Context, limit int) ([]Inco
 	return list, rows.Err()
 }
 
+func (r *Repository) CountIncompleteAlbums(ctx context.Context) (int, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM albums al JOIN artists a ON al.artist_id = a.id
+		WHERE (al.catalog_checked_at IS NOT NULL AND al.is_complete = 0)
+		   OR (al.catalog_checked_at IS NULL AND EXISTS(SELECT 1 FROM tracks WHERE album_id = al.id))`).Scan(&count)
+	return count, err
+}
+
 func (r *Repository) GetPresentTrackNumbers(ctx context.Context, albumID int64) ([]int, error) {
 	query := "SELECT track_number FROM tracks WHERE album_id = ? ORDER BY track_number ASC;"
 	rows, err := r.db.QueryContext(ctx, query, albumID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetPresentTrackNumbers: query: %w", err)
 	}
 	defer rows.Close()
 
 	var nums []int
 	for rows.Next() {
-		var n int
-		if err := rows.Scan(&n); err == nil {
-			nums = append(nums, n)
+		var n sql.NullInt64
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("GetPresentTrackNumbers: scan: %w", err)
 		}
+		if n.Valid {
+			nums = append(nums, int(n.Int64))
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetPresentTrackNumbers: iterate: %w", err)
 	}
 	return nums, nil
 }
@@ -343,7 +369,7 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 	query := `SELECT file_path, suggested_path, path_violation_reason FROM tracks WHERE is_path_valid = 0;`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetInvalidPaths: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -352,7 +378,7 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 		var rec InvalidPathRecord
 		var sug, reas sql.NullString
 		if err := rows.Scan(&rec.FilePath, &sug, &reas); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("GetInvalidPaths: scan: %w", err)
 		}
 		if sug.Valid {
 			rec.SuggestedPath = sug.String
@@ -361,6 +387,9 @@ func (r *Repository) GetInvalidPaths(ctx context.Context) ([]InvalidPathRecord, 
 			rec.PathViolationReason = reas.String
 		}
 		list = append(list, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetInvalidPaths: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -393,17 +422,21 @@ func (r *Repository) GetTracksMissingLyrics(ctx context.Context, limit int) ([]M
 	`
 	rows, err := r.db.QueryContext(ctx, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksMissingLyrics: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []MissingLyricsItem
 	for rows.Next() {
 		var it MissingLyricsItem
-		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.Album); err == nil {
-			it.Directory = filepath.Dir(it.Path)
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.Album); err != nil {
+			return nil, fmt.Errorf("GetTracksMissingLyrics: scan: %w", err)
 		}
+		it.Directory = filepath.Dir(it.Path)
+		list = append(list, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksMissingLyrics: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -419,7 +452,7 @@ func (r *Repository) GetTracksForLyricsFetch(ctx context.Context) ([]TrackCandid
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksForLyricsFetch: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -427,10 +460,14 @@ func (r *Repository) GetTracksForLyricsFetch(ctx context.Context) ([]TrackCandid
 	for rows.Next() {
 		var tr TrackCandidateDTO
 		var dur float64
-		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err == nil {
-			tr.Duration = int(dur)
-			list = append(list, tr)
+		if err := rows.Scan(&tr.FilePath, &tr.Title, &tr.Artist, &tr.Album, &dur, &tr.SizeBytes, &tr.TrackNumber, &tr.Bitrate); err != nil {
+			return nil, fmt.Errorf("GetTracksForLyricsFetch: scan: %w", err)
 		}
+		tr.Duration = int(dur)
+		list = append(list, tr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksForLyricsFetch: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -445,7 +482,7 @@ func (r *Repository) SetTrackLyricsStatusAndResolve(ctx context.Context, path, k
 }
 
 func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]MissingCoverItem, error) {
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 100
 	}
 	query := `
@@ -455,22 +492,27 @@ func (r *Repository) GetAlbumsMissingCovers(ctx context.Context, limit int) ([]M
 	LEFT JOIN tracks t ON t.album_id = al.id
 	WHERE al.has_cover = 0
 	GROUP BY al.id
+	ORDER BY al.id
 	LIMIT ?;
 	`
 	rows, err := r.db.QueryContext(ctx, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetAlbumsMissingCovers: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []MissingCoverItem
 	for rows.Next() {
 		var it MissingCoverItem
-		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.TrackCount); err == nil {
-			it.Album = it.Title
-			it.IsAlbumDir = true
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.Title, &it.Artist, &it.TrackCount); err != nil {
+			return nil, fmt.Errorf("GetAlbumsMissingCovers: scan: %w", err)
 		}
+		it.Album = it.Title
+		it.IsAlbumDir = true
+		list = append(list, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetAlbumsMissingCovers: iterate: %w", err)
 	}
 	return list, nil
 }
@@ -511,16 +553,20 @@ func (r *Repository) GetNonEnGenreTracks(ctx context.Context) ([]NonEnGenreItem,
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetNonEnGenreTracks: query: %w", err)
 	}
 	defer rows.Close()
 
 	var list []NonEnGenreItem
 	for rows.Next() {
 		var it NonEnGenreItem
-		if err := rows.Scan(&it.Path, &it.CurrentGenre, &it.CanonicalGenre); err == nil {
-			list = append(list, it)
+		if err := rows.Scan(&it.Path, &it.CurrentGenre, &it.CanonicalGenre); err != nil {
+			return nil, fmt.Errorf("GetNonEnGenreTracks: scan: %w", err)
 		}
+		list = append(list, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetNonEnGenreTracks: iterate: %w", err)
 	}
 	return list, nil
 }

@@ -1,9 +1,7 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -48,11 +46,6 @@ func TestContract_Group2_FilesStreamAndConfirmRedownload(t *testing.T) {
 	if err := env.scanner.IndexFile(fullTrack, relTrack); err != nil {
 		t.Fatal(err)
 	}
-	tracks, _, err := env.fileManagerSvc.ListLibraryTracks(context.Background(), "", 10, 0)
-	if err != nil || len(tracks) == 0 {
-		t.Fatalf("expected indexed track, err=%v len=%d", err, len(tracks))
-	}
-	trackIDStr := fmt.Sprintf("%d", tracks[0].ID)
 
 	// 1. Unauthorized checks -> 401
 	for _, tc := range []struct {
@@ -62,14 +55,10 @@ func TestContract_Group2_FilesStreamAndConfirmRedownload(t *testing.T) {
 		{"DELETE", "/api/files?path=x"},
 		{"POST", "/api/files/rename"},
 		{"POST", "/files/rename"},
-		{"GET", "/api/files/search?q=Track"},
 		{"POST", "/files/reorganize"},
 		{"POST", "/files/redownload/job-1/confirm"},
 		{"POST", "/api/files/redownload/job-1/confirm"},
-		{"GET", "/files/stream?path=" + url.QueryEscape(relTrack)},
 		{"GET", "/api/stream?path=" + url.QueryEscape(relTrack)},
-		{"GET", "/api/library/stream/" + trackIDStr + "/chunks"},
-		{"GET", "/api/library/stream/" + trackIDStr + "/chunks/seg01.bin"},
 	} {
 		resp := env.doReq(t, tc.method, tc.path, nil, nil)
 		resp.Body.Close()
@@ -78,7 +67,7 @@ func TestContract_Group2_FilesStreamAndConfirmRedownload(t *testing.T) {
 		}
 	}
 
-	// 2. GET /api/files & /api/files/search
+	// 2. GET /api/files; removed global search alias returns 404.
 	listResp := env.doReq(t, "GET", "/api/files?path=Artist/Album", nil, env.adminCookie)
 	var listing struct {
 		CurrentPath string `json:"current_path"`
@@ -91,21 +80,14 @@ func TestContract_Group2_FilesStreamAndConfirmRedownload(t *testing.T) {
 	}
 
 	searchResp := env.doReq(t, "GET", "/api/files/search?q=Track", nil, env.adminCookie)
-	var searchRes struct {
-		Tracks []map[string]any `json:"tracks"`
-	}
-	_ = json.NewDecoder(searchResp.Body).Decode(&searchRes)
 	searchResp.Body.Close()
-	if searchResp.StatusCode != http.StatusOK || len(searchRes.Tracks) != 1 {
-		t.Fatalf("GET /api/files/search unexpected: code=%d %+v", searchResp.StatusCode, searchRes)
+	if searchResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /api/files/search = %d, want 404", searchResp.StatusCode)
 	}
 
-	// 3. StreamAudio & StreamTrack (200, 206 Range, 416 bad Range, 403 traversal, 404 missing)
+	// 3. Shared StreamAudio (200, 206 Range, 416 bad Range, 403 traversal, 404 missing)
 	for _, streamPath := range []string{
-		"/files/stream?path=" + url.QueryEscape(relTrack),
 		"/api/stream?path=" + url.QueryEscape(relTrack),
-		"/api/library/stream/" + trackIDStr + "/chunks",
-		"/api/library/stream/" + trackIDStr + "/chunks/seg001.ts",
 	} {
 		// Full 200
 		fullResp := env.doReq(t, "GET", streamPath, nil, env.adminCookie)

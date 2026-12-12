@@ -2,9 +2,13 @@ package radar_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,11 +16,91 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"music-manager/internal/core/auth"
+	"music-manager/internal/db"
 	featureRadar "music-manager/internal/features/radar"
 	serviceRadar "music-manager/internal/services/radar"
 	"music-manager/internal/services/resolver"
 	"music-manager/internal/testkit"
 )
+
+type failingDetailRepo struct{ featureRadar.Repository }
+
+func (failingDetailRepo) GetRadarReleaseDetail(context.Context, int64) (*featureRadar.RadarRelease, sql.NullString, error) {
+	return nil, sql.NullString{}, errors.New("test database failure")
+}
+
+func TestRadar_GetReleaseDetail(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	release := &db.RadarReleaseEntity{
+		ArtistName: "Artist", Title: "Album", ReleaseType: "album", TrackCount: 3,
+		SourceURL: "https://example.test/release", Status: "new", IsRadar: true,
+		Tracklist: []db.CatalogTrack{
+			{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(2, 1)}, Title: "Second disc", Artist: "Artist", Duration: 200},
+			{BackfillSelection: db.BackfillSelection{TrackPosition: db.ReleasePosition(1, 1)}, Title: "First disc", Artist: "Artist", Duration: 100},
+		},
+	}
+	if err := env.DB.UpsertRadarRelease(t.Context(), release); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/radar/releases/%d", release.ID)
+	check := func(wantStatus, wantTracks int) {
+		t.Helper()
+		resp := env.Get(path)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200: %d %s", resp.StatusCode, env.ReadBody(resp))
+		}
+		var got featureRadar.RadarReleaseDetail
+		if err := json.Unmarshal(env.ReadBody(resp), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.TracklistStatus != []string{"unavailable", "available"}[wantStatus] || len(got.Tracks) != wantTracks || got.TrackCount != 3 {
+			t.Fatalf("unexpected detail: %+v", got)
+		}
+		if wantTracks == 2 && (got.Tracks[0].DiscNumber != 1 || got.Tracks[1].DiscNumber != 2) {
+			t.Fatalf("tracks not sorted: %+v", got.Tracks)
+		}
+	}
+	check(1, 2)
+	for _, raw := range []string{"", "[]", "not json", `[{}]`, `[{"disc_number":1,"track_number":1,"title":"A","artist":"","duration":1},{"disc_number":1,"track_number":1,"title":"B","artist":"","duration":1}]`, `[{"disc_number":1,"track_number":1,"title":"A","artist":"","duration":-1}]`} {
+		var value any = raw
+		if raw == "" {
+			value = nil
+		}
+		if _, err := env.DB.Conn().ExecContext(t.Context(), "UPDATE radar_releases SET tracklist = ? WHERE id = ?", value, release.ID); err != nil {
+			t.Fatal(err)
+		}
+		check(0, 0)
+	}
+	for _, rawPath := range []string{"/api/radar/releases/0", "/api/radar/releases/-1", "/api/radar/releases/nope", "/api/radar/releases/999999999999999999999999"} {
+		resp := env.Get(rawPath)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d", rawPath, resp.StatusCode)
+		}
+	}
+	if resp := env.Get("/api/radar/releases/99999999"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing release: %d", resp.StatusCode)
+	}
+	env.ClearAuth()
+	if resp := env.Get(path); resp.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") {
+		t.Fatalf("unauthenticated detail: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestRadar_GetReleaseDetailDatabaseFailure(t *testing.T) {
+	env := testkit.NewEnv(t)
+	mod := featureRadar.NewModule(featureRadar.NewService(featureRadar.ServiceConfig{Repo: failingDetailRepo{}}))
+	r := chi.NewRouter()
+	r.Group(func(r chi.Router) {
+		r.Use(auth.DatabaseMiddleware(env.SecretKey, env.Accounts))
+		mod.RegisterRoutes(r)
+	})
+	env.Mount(r)
+	env.SetAuthUser("admin")
+	resp := env.Get("/api/radar/releases/1")
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("database failure: expected 500, got %d", resp.StatusCode)
+	}
+}
 
 type mockScannerEngine struct {
 	customLinks     map[string]string
@@ -31,6 +115,9 @@ func newMockScanner() *mockScannerEngine {
 }
 
 func (m *mockScannerEngine) ScanArtist(ctx context.Context, artistName string) (*serviceRadar.ScanArtistResult, error) {
+	if m.isRunning {
+		return nil, serviceRadar.ErrScanBusy
+	}
 	return &serviceRadar.ScanArtistResult{
 		ArtistName:      artistName,
 		TotalDiscovered: 5,
@@ -83,7 +170,7 @@ func setupRadarEnv(t *testing.T) (*testkit.TestEnv, *featureRadar.Module, *mockS
 	mod := featureRadar.NewModule(svc)
 
 	r := chi.NewRouter()
-	authMiddleware := auth.Middleware(env.SecretKey)
+	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware)
@@ -248,10 +335,10 @@ func TestRadar_Scan_Progress_And_Cancel(t *testing.T) {
 		t.Errorf("expected scanner.isRunning to be true")
 	}
 
-	// 3. Сканирование одного артиста
+	// 3. Сканирование одного артиста не обходит активный общий запуск.
 	respScanArtist := env.PostJSON("/api/radar/scan", featureRadar.ScanRequest{Artist: "Gorillaz"})
-	if respScanArtist.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", respScanArtist.StatusCode)
+	if respScanArtist.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409, got %d", respScanArtist.StatusCode)
 	}
 
 	// 4. Отмена сканирования
@@ -261,6 +348,10 @@ func TestRadar_Scan_Progress_And_Cancel(t *testing.T) {
 	}
 	if scanner.isRunning {
 		t.Errorf("expected scanner.isRunning to be false after cancel")
+	}
+	respScanArtist = env.PostJSON("/api/radar/scan", featureRadar.ScanRequest{Artist: "Gorillaz"})
+	if respScanArtist.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after cancellation, got %d", respScanArtist.StatusCode)
 	}
 }
 
@@ -322,4 +413,67 @@ func TestRadarCustomLinksUsesLocalArtistIDWithOverlappingSettingsIDs(t *testing.
 		t.Fatalf("scan used ID %d, status %d", scanner.scannedArtistID.Load(), resp.StatusCode)
 	}
 
+}
+
+func TestRadarFeedVersionDetectsOffsetShift(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	for i := 1; i <= 5; i++ {
+		r := &db.RadarReleaseEntity{
+			ArtistName: "Artist", Title: fmt.Sprintf("Release %d", i), ReleaseType: "album",
+			ReleaseDate: fmt.Sprintf("2026-12-%02d", i), SourceURL: fmt.Sprintf("https://deezer.com/album/%d", i),
+			Status: "new", IsRadar: true,
+		}
+		if err := env.DB.UpsertRadarRelease(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(page int) featureRadar.FeedResponse {
+		t.Helper()
+		resp := env.Get(fmt.Sprintf("/api/radar/feed?limit=2&page=%d", page))
+		var feed featureRadar.FeedResponse
+		if resp.StatusCode != http.StatusOK || json.Unmarshal(env.ReadBody(resp), &feed) != nil {
+			t.Fatalf("feed status: %d", resp.StatusCode)
+		}
+		return feed
+	}
+	first, second := read(1), read(2)
+	if first.Version == "" || first.Version != second.Version || first.Total != 5 || len(second.Items) != 2 {
+		t.Fatalf("inconsistent initial version: %+v %+v", first, second)
+	}
+	if err := env.DB.SetRadarReleaseStatus(t.Context(), first.Items[0].ID, "ignored"); err != nil {
+		t.Fatal(err)
+	}
+	if shifted := read(2); shifted.Version == first.Version || shifted.Total != 4 {
+		t.Fatalf("offset shift not detected: %+v", shifted)
+	}
+	// A new item changes the ordered snapshot even if the total returns to five.
+	r := &db.RadarReleaseEntity{ArtistName: "Artist", Title: "Replacement", ReleaseType: "album",
+		ReleaseDate: "2026-12-09", SourceURL: "https://deezer.com/album/99", Status: "new", IsRadar: true}
+	if err := env.DB.UpsertRadarRelease(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if next := read(1); next.Version == first.Version || next.Total != 5 {
+		t.Fatalf("same-count change not detected: %+v", next)
+	}
+}
+
+func TestRadarCustomDeezerIDDoesNotOverwriteInheritedID(t *testing.T) {
+	env, _, _ := setupRadarEnv(t)
+	if _, err := env.DB.Conn().Exec(`
+		INSERT INTO artists (id, name, clean_name, deezer_id) VALUES (501, 'Inherited', 'inherited', '42');
+		INSERT INTO albums (artist_id, title, clean_title, folder_path) VALUES (501, 'Album', 'album', 'Inherited/Album');
+		INSERT INTO tracked_artists (id, artist_id, name, clean_name, deezer_id) VALUES (601,501,'Inherited','inherited','99');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	resp := env.PostJSON("/api/radar/artists/Inherited/custom-links", featureRadar.CustomLinksRequest{ArtistID: 501})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear: %d %s", resp.StatusCode, env.ReadBody(resp))
+	}
+	resp = env.Get("/api/radar/artists/Inherited/discography?artist_id=501")
+	var disco featureRadar.ArtistDiscographyResponse
+	if err := json.Unmarshal(env.ReadBody(resp), &disco); err != nil || disco.Tracked == nil ||
+		disco.Tracked.CustomDeezerID != "" || disco.Tracked.InheritedDeezerID != "42" || disco.Tracked.DeezerID != "42" {
+		t.Fatalf("unexpected settings after clear: %+v, %v", disco.Tracked, err)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 
 	"path/filepath"
 	"strconv"
@@ -152,7 +153,7 @@ func (h *FileHandler) buildFileItem(itemFull, itemRel string, sz int64) fileItem
 	if strings.EqualFold(ext, ".mp3") {
 		tHash := db.TrackHash(cleanRel)
 		fItem.ID = &tHash
-		streamURL := "/api/tracks/" + tHash + "/stream"
+		streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 		fItem.StreamURL = &streamURL
 		h.trackCache.Store(tHash, cleanRel)
 
@@ -298,7 +299,7 @@ func (h *FileHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 			if meta, found := metaCache[cleanRel]; found {
 				ext := filepath.Ext(name)
 				tHash := db.TrackHash(cleanRel)
-				streamURL := "/api/tracks/" + tHash + "/stream"
+				streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 				h.trackCache.Store(tHash, cleanRel)
 
 				fItem := fileItem{
@@ -419,7 +420,7 @@ func (h *FileHandler) ListFiles(w http.ResponseWriter, r *http.Request) {
 			if meta, found := metaCache[cleanRel]; found {
 				ext := filepath.Ext(name)
 				tHash := db.TrackHash(cleanRel)
-				streamURL := "/api/tracks/" + tHash + "/stream"
+				streamURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 				h.trackCache.Store(tHash, cleanRel)
 
 				fItem := fileItem{
@@ -571,8 +572,8 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-		} else if err := safefs.Remove(fullPath); err != nil {
-			http.Error(w, `{"error":"failed to delete file"}`, http.StatusInternalServerError)
+		} else if err := guardedMediaRemoval(fullPath, false, func() error { return safefs.Remove(fullPath) }); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		} else if ext == ".lrc" || ext == ".txt" {
 			// Синхронизация БД при удалении текста песни
@@ -618,16 +619,31 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// The legacy fallback handlers share the same gate as the feature service.
+func guardedMediaRemoval(fullPath string, directory bool, remove func() error) error {
+	unlock := safefs.LockMediaMutation()
+	defer unlock()
+	if directory {
+		if err := safefs.RejectRecoveryTree(fullPath); err != nil {
+			return err
+		}
+	} else if err := safefs.CheckAlbumRecovery(filepath.Dir(fullPath)); err != nil {
+		return err
+	}
+	return remove()
+}
+
 func (h *FileHandler) deleteIndexedPath(ctx context.Context, fullPath string, directory bool, remove func() error) error {
+	guarded := func() error { return guardedMediaRemoval(fullPath, directory, remove) }
 	if h.scanner != nil {
-		_, err := h.scanner.DeletePath(ctx, fullPath, directory, remove)
+		_, err := h.scanner.DeletePath(ctx, fullPath, directory, guarded)
 		return err
 	}
 	relPath, err := h.musicSandbox.ToRelative(fullPath)
 	if err != nil {
 		return err
 	}
-	if err := remove(); err != nil {
+	if err := guarded(); err != nil {
 		return err
 	}
 	_, err = db.DeleteLibraryTracks(ctx, h.database.Conn(), relPath, directory)

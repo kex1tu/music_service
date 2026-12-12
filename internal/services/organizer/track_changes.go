@@ -33,3 +33,23 @@ func MoveIndexedTrack(ctx context.Context, index TrackChanger, source, target st
 		return moved, err
 	})
 }
+
+
+// MoveIndexedTrackNoMerge always chooses a distinct destination when a target already exists,
+// even when the audio bytes are identical. It is used for regular-user staging imports.
+func MoveIndexedTrackNoMerge(ctx context.Context, index TrackChanger, source, target string, overwrite bool, afterMove func(string) error) (string, error) {
+	return moveTrackWithCompanionsPolicy(source, target, overwrite, false, func(actual string, merged bool, move func() error) (string, error) {
+		var moved string
+		err := ApplyTrackChange(ctx, index, source, actual, merged, func() error {
+			if err := move(); err != nil {
+				return err
+			}
+			moved = actual
+			if afterMove != nil {
+				return afterMove(actual)
+			}
+			return nil
+		})
+		return moved, err
+	})
+}

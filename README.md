@@ -9,4 +9,6 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/music-manager cmd/server/main.go
 ./bin/music-manager
 ```
 
+Дополнительный способ запуска — [Docker Compose](docs/operations/docker.md); он не заменяет действующий systemd/manual deployment.
+
 [Документация](docs/README.md) · [Запуск для разработки](docs/development/setup.md) · [Правила проекта](AGENTS.md)

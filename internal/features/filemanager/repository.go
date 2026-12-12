@@ -3,19 +3,10 @@ package filemanager
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"music-manager/internal/core/textkey"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"music-manager/internal/db"
-)
-
-var (
-	// ErrTrackNotFound возвращается, когда запрашиваемый трек отсутствует в БД.
-	ErrTrackNotFound = errors.New("track not found")
 )
 
 // DBTX определяет контракт для выполнения SQL-запросов (совместим с *sql.DB и *sql.Tx).
@@ -27,16 +18,13 @@ type DBTX interface {
 
 // Repository определяет методы доступа к данным медиатеки в SQLite WAL.
 type Repository interface {
-	GetTrackByIDOrHash(ctx context.Context, idOrHash string) (*TrackMetadataResponse, error)
 	GetTracksMetadataCache(ctx context.Context) (map[string]FileItem, error)
-	ListLibraryTracks(ctx context.Context, query string, limit, offset int) ([]LibraryTrackItem, int, error)
-	SearchLibrary(ctx context.Context, q string, limit int) (*SearchLibraryResult, error)
 	DeleteTrackByPath(ctx context.Context, relPath string) (int64, error)
 	DeleteDirectoryRecords(ctx context.Context, dirRelPath string) (int64, error)
 	UpdateTrackPath(ctx context.Context, oldRelPath, newRelPath string) error
-	UpdateAlbumCoverStatus(ctx context.Context, folderPath string, hasCover bool) error
+	GetAlbumCoverPath(ctx context.Context, folderPath string) (string, error)
+	UpdateAlbumCoverStatus(ctx context.Context, folderPath, coverPath, coverMime string) error
 	GetTrackDetailsForRedownload(ctx context.Context, relPath string) (artist, title, album, deezerID, pinnedURL string, duration int, albumDeezerID string, err error)
-	GetAlbumDetailsForRedownload(ctx context.Context, dirRelPath string) (artist, album, deezerID string, err error)
 }
 
 // SQLiteRepository реализует Repository поверх базы SQLite.
@@ -47,63 +35,6 @@ type SQLiteRepository struct {
 // NewRepository создает новый экземпляр репозитория FileManager.
 func NewRepository(db DBTX) *SQLiteRepository {
 	return &SQLiteRepository{db: db}
-}
-
-// GetTrackByIDOrHash находит трек по ID, хэшу или относительному пути.
-func (r *SQLiteRepository) GetTrackByIDOrHash(ctx context.Context, idOrHash string) (*TrackMetadataResponse, error) {
-	idOrHash = strings.TrimSpace(idOrHash)
-	if idOrHash == "" {
-		return nil, ErrTrackNotFound
-	}
-
-	var idNum int64
-	if num, err := strconv.ParseInt(idOrHash, 10, 64); err == nil && num > 0 {
-		idNum = num
-	}
-
-	query := `
-	SELECT t.id, COALESCE(t.file_hash, ''), t.title, ar.name AS artist, al.title AS album,
-	       COALESCE(al.year, 0),
-	       COALESCE((SELECT GROUP_CONCAT(g.name, ', ') FROM track_genres tg JOIN genres g ON tg.genre_id = g.id WHERE tg.track_id = t.id), ''),
-	       COALESCE(t.duration, 0.0), COALESCE(t.bitrate, 0), COALESCE(t.track_number, 1), t.file_size, t.file_path,
-	       (t.has_embedded_cover OR al.has_cover)
-	FROM tracks t
-	JOIN albums al ON t.album_id = al.id
-	JOIN artists ar ON t.artist_id = ar.id
-	WHERE (t.id = ? AND ? > 0) OR t.file_hash = ? OR t.file_path = ?
-	LIMIT 1;
-	`
-
-	var t TrackMetadataResponse
-	var rawID int64
-	var rawDur float64
-	var hasCover bool
-
-	row := r.db.QueryRowContext(ctx, query, idNum, idNum, idOrHash, idOrHash)
-	err := row.Scan(
-		&rawID, &t.ID, &t.Title, &t.Artist, &t.Album,
-		&t.Year, &t.Genre,
-		&rawDur, &t.BitrateKbps, &t.TrackNumber, &t.FileSize, &t.FilePath,
-		&hasCover,
-	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrTrackNotFound
-		}
-		return nil, err
-	}
-
-	if t.ID == "" {
-		t.ID = strconv.FormatInt(rawID, 10)
-	}
-	t.DurationSec = int(rawDur)
-	t.HasCover = hasCover
-	t.SampleRate = 44100
-	t.Codec = "mp3"
-	t.StreamURL = fmt.Sprintf("/api/tracks/%s/stream", t.ID)
-	t.CoverURL = fmt.Sprintf("/api/tracks/%s/cover", t.ID)
-
-	return &t, nil
 }
 
 // GetTracksMetadataCache извлекает облегченный кэш метаданных всех треков для мгновенного построения дерева файлов.
@@ -136,7 +67,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("GetTracksMetadataCache: query: %w", err)
 	}
 	defer rows.Close()
 
@@ -159,7 +90,7 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 			&durVal, &bit, &cov, &lyrStatus, &genre,
 			&dzID, &pinnedURL, &albDzID,
 		); err != nil {
-			continue
+			return nil, fmt.Errorf("GetTracksMetadataCache: scan: %w", err)
 		}
 		if !fPath.Valid || fPath.String == "" {
 			continue
@@ -212,111 +143,10 @@ func (r *SQLiteRepository) GetTracksMetadataCache(ctx context.Context) (map[stri
 		cache[cleanPath] = it
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("GetTracksMetadataCache: iterate: %w", err)
+	}
 	return cache, nil
-}
-
-// ListLibraryTracks возвращает пагинированный список треков медиатеки.
-func (r *SQLiteRepository) ListLibraryTracks(ctx context.Context, query string, limit, offset int) ([]LibraryTrackItem, int, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	if offset < 0 {
-		offset = 0
-	}
-
-	var countQuery string
-	var selectQuery string
-	var args []any
-	var countArgs []any
-
-	if strings.TrimSpace(query) != "" {
-		term := textkey.Search(query)
-		countQuery = `
-		SELECT COUNT(*)
-		FROM tracks t
-		JOIN albums al ON t.album_id = al.id
-		JOIN artists ar ON t.artist_id = ar.id
-		WHERE instr(t.search_title, ?) > 0 OR instr(ar.clean_name, ?) > 0 OR instr(al.search_title, ?) > 0;
-		`
-		countArgs = []any{term, term, term}
-
-		selectQuery = `
-		SELECT t.id, COALESCE(t.file_hash, ''), t.title, ar.name AS artist, al.title AS album,
-		       COALESCE(t.duration, 0.0), COALESCE(t.bitrate, 0), t.file_path
-		FROM tracks t
-		JOIN albums al ON t.album_id = al.id
-		JOIN artists ar ON t.artist_id = ar.id
-		WHERE instr(t.search_title, ?) > 0 OR instr(ar.clean_name, ?) > 0 OR instr(al.search_title, ?) > 0
-		ORDER BY ar.name ASC, al.title ASC, t.track_number ASC
-		LIMIT ? OFFSET ?;
-		`
-		args = []any{term, term, term, limit, offset}
-	} else {
-		countQuery = "SELECT COUNT(*) FROM tracks;"
-		selectQuery = `
-		SELECT t.id, COALESCE(t.file_hash, ''), t.title, ar.name AS artist, al.title AS album,
-		       COALESCE(t.duration, 0.0), COALESCE(t.bitrate, 0), t.file_path
-		FROM tracks t
-		JOIN albums al ON t.album_id = al.id
-		JOIN artists ar ON t.artist_id = ar.id
-		ORDER BY t.id DESC
-		LIMIT ? OFFSET ?;
-		`
-		args = []any{limit, offset}
-	}
-
-	var total int
-	if err := r.db.QueryRowContext(ctx, countQuery, countArgs...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-
-	rows, err := r.db.QueryContext(ctx, selectQuery, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items := make([]LibraryTrackItem, 0, limit)
-	for rows.Next() {
-		var it LibraryTrackItem
-		if err := rows.Scan(&it.ID, &it.FileHash, &it.Title, &it.Artist, &it.Album, &it.Duration, &it.Bitrate, &it.FilePath); err != nil {
-			continue
-		}
-		trackIDStr := strconv.FormatInt(it.ID, 10)
-		if it.FileHash != "" {
-			trackIDStr = it.FileHash
-		}
-		it.StreamURL = fmt.Sprintf("/api/tracks/%s/stream", trackIDStr)
-		it.CoverURL = fmt.Sprintf("/api/tracks/%s/cover", trackIDStr)
-		items = append(items, it)
-	}
-
-	return items, total, nil
-}
-
-// SearchLibrary выполняет глобальный поиск по трекам, альбомам и артистам.
-func (r *SQLiteRepository) SearchLibrary(ctx context.Context, query string, limit int) (*SearchLibraryResult, error) {
-	found, err := db.QueryLibrarySearch(ctx, r.db, query, limit, false)
-	if err != nil {
-		return nil, err
-	}
-	result := &SearchLibraryResult{
-		Tracks:  make([]SearchTrackItem, 0, len(found.Tracks)),
-		Albums:  make([]SearchAlbumItem, 0, len(found.Albums)),
-		Artists: make([]SearchArtistItem, 0, len(found.Artists)),
-	}
-	for _, track := range found.Tracks {
-		result.Tracks = append(result.Tracks, SearchTrackItem{ID: track.ID, Title: track.Title, Artist: track.Artist, Album: track.Album, Duration: track.Duration,
-			Bitrate: track.Bitrate, FilePath: track.Path, LyricsStatus: track.LyricsStatus, StreamURL: fmt.Sprintf("/api/tracks/%d/stream", track.ID)})
-	}
-	for _, album := range found.Albums {
-		result.Albums = append(result.Albums, SearchAlbumItem{ID: album.ID, Title: album.Title, Artist: album.PrimaryArtist, AlbumArtist: album.RawAlbumArtist,
-			Year: album.Year, FolderPath: album.Path, HasCover: album.HasCover, TrackCount: album.TrackCount})
-	}
-	for _, artist := range found.Artists {
-		result.Artists = append(result.Artists, SearchArtistItem{ID: artist.ID, Name: artist.Name, TrackCount: artist.TrackCount, FolderPath: artist.CreditFolder, FirstPath: artist.TrackPath})
-	}
-	return result, nil
 }
 
 // DeleteTrackByPath удаляет трек по относительному пути и атомарно очищает осиротевшие альбомы и артистов.
@@ -339,14 +169,72 @@ func (r *SQLiteRepository) UpdateTrackPath(ctx context.Context, oldRelPath, newR
 	return nil
 }
 
-// UpdateAlbumCoverStatus обновляет статус наличия обложки в каталоге.
-func (r *SQLiteRepository) UpdateAlbumCoverStatus(ctx context.Context, folderPath string, hasCover bool) error {
-	val := 0
-	if hasCover {
-		val = 1
+// GetAlbumCoverPath returns the currently indexed sidecar path for a library album.
+func (r *SQLiteRepository) GetAlbumCoverPath(ctx context.Context, folderPath string) (string, error) {
+	var coverPath sql.NullString
+	root := db.AlbumRoot(filepath.ToSlash(folderPath))
+	if err := r.db.QueryRowContext(ctx, "SELECT cover_path FROM albums WHERE folder_path = ?", root).Scan(&coverPath); err != nil {
+		if err == sql.ErrNoRows {
+			return "", nil
+		}
+		return "", fmt.Errorf("GetAlbumCoverPath: %w", err)
 	}
-	_, err := r.db.ExecContext(ctx, "UPDATE albums SET has_cover = ? WHERE folder_path = ?", val, folderPath)
-	return err
+	return coverPath.String, nil
+}
+
+// UpdateAlbumCoverStatus stores the surviving sidecar and recomputes the album
+// aggregate in the same transaction, including covers embedded in any track.
+func (r *SQLiteRepository) UpdateAlbumCoverStatus(ctx context.Context, folderPath, coverPath, coverMime string) error {
+	var tx *sql.Tx
+	ownedTx := false
+	switch pool := r.db.(type) {
+	case *sql.Tx:
+		tx = pool
+	case interface {
+		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+	}:
+		var err error
+		tx, err = pool.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("UpdateAlbumCoverStatus: begin: %w", err)
+		}
+		ownedTx = true
+	default:
+		return fmt.Errorf("UpdateAlbumCoverStatus requires a SQLite transaction")
+	}
+	if ownedTx {
+		defer tx.Rollback()
+	}
+
+	// Acquire the SQLite writer before reading album state. A deferred WAL
+	// transaction must not upgrade from a stale read snapshot after another writer commits.
+	if _, err := tx.ExecContext(ctx, "UPDATE albums SET cover_path = cover_path WHERE 0"); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: acquire writer: %w", err)
+	}
+
+	root := db.AlbumRoot(filepath.ToSlash(folderPath))
+	var albumID int64
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM albums WHERE folder_path = ?", root).Scan(&albumID); err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return fmt.Errorf("UpdateAlbumCoverStatus: find album: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE albums
+		SET cover_path = NULLIF(?1, ''), cover_mime = NULLIF(?2, ''),
+			updated_at = CURRENT_TIMESTAMP
+		WHERE id = ?3`, coverPath, coverMime, albumID); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: save sidecar: %w", err)
+	}
+	if err := db.RefreshLibraryAlbum(ctx, tx, albumID); err != nil {
+		return fmt.Errorf("UpdateAlbumCoverStatus: refresh aggregate: %w", err)
+	}
+	if ownedTx {
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("UpdateAlbumCoverStatus: commit: %w", err)
+		}
+	}
+	return nil
 }
 
 // GetTrackDetailsForRedownload извлекает необходимые метаданные и идентификаторы трека для повторной загрузки.
@@ -371,37 +259,5 @@ func (r *SQLiteRepository) GetTrackDetailsForRedownload(ctx context.Context, rel
 	row := r.db.QueryRowContext(ctx, query, cleanRel, relPath)
 	err = row.Scan(&artist, &title, &album, &deezerID, &pinnedURL, &dur, &albumDeezerID)
 	duration = int(dur)
-	return
-}
-
-// GetAlbumDetailsForRedownload извлекает метаданные и deezer_id альбома по пути к его директории.
-func (r *SQLiteRepository) GetAlbumDetailsForRedownload(ctx context.Context, dirRelPath string) (artist, album, deezerID string, err error) {
-	cleanRel := filepath.ToSlash(filepath.Clean(dirRelPath))
-	// 1. Попытка прямого сопоставления по folder_path альбома
-	query := `
-	SELECT COALESCE(ar.name, al.album_artist, ''), COALESCE(al.title, ''), COALESCE(al.deezer_id, '')
-	FROM albums al
-	JOIN artists ar ON al.artist_id = ar.id
-	WHERE al.folder_path = ? OR al.folder_path = ?
-	LIMIT 1;
-	`
-	row := r.db.QueryRowContext(ctx, query, cleanRel, dirRelPath)
-	err = row.Scan(&artist, &album, &deezerID)
-	if err == nil && (artist != "" || album != "") {
-		return artist, album, deezerID, nil
-	}
-
-	// 2. Фоллбэк: поиск трека внутри этой папки
-	prefix := cleanRel + "/%"
-	query2 := `
-	SELECT COALESCE(ar.name, ''), COALESCE(al.title, ''), COALESCE(al.deezer_id, '')
-	FROM tracks t
-	JOIN albums al ON t.album_id = al.id
-	JOIN artists ar ON t.artist_id = ar.id
-	WHERE t.file_path LIKE ?
-	LIMIT 1;
-	`
-	row2 := r.db.QueryRowContext(ctx, query2, prefix)
-	err = row2.Scan(&artist, &album, &deezerID)
 	return
 }

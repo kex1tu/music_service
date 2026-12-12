@@ -15,8 +15,7 @@ import (
 // SearchCatalog выполняет параллельный опрос Deezer, MusicBrainz и Shazam с ограничением таймаута.
 func (s *Service) SearchCatalog(ctx context.Context, query, audioPath string) (*CatalogSearchResponse, error) {
 	q := strings.TrimSpace(query)
-	audioPath = strings.TrimSpace(audioPath)
-	if q == "" && audioPath == "" {
+	if q == "" && strings.TrimSpace(audioPath) == "" {
 		return nil, errors.New("missing query or audio_path parameter")
 	}
 
@@ -87,7 +86,7 @@ func (s *Service) SearchCatalog(ctx context.Context, query, audioPath string) (*
 			defer wg.Done()
 			var items []CatalogReleaseSummary
 			if audioPath != "" {
-				if fullPath, _, err := s.ResolvePath(audioPath); err == nil {
+				if fullPath, _, err := s.resolveLiteralPath(audioPath); err == nil {
 					if info, statErr := safefs.Stat(fullPath); statErr == nil && !info.IsDir() {
 						rec, recErr := s.shazam.RecognizeAudioFile(searchCtx, fullPath)
 						if recErr == nil && rec != nil {
@@ -275,9 +274,8 @@ func (s *Service) GetCatalogShazamTrack(ctx context.Context, id, query, audioPat
 		return nil, ErrClientNotInitialized
 	}
 
-	audioPath = strings.TrimSpace(audioPath)
-	if audioPath != "" {
-		fullPath, _, err := s.ResolvePath(audioPath)
+	if strings.TrimSpace(audioPath) != "" {
+		fullPath, _, err := s.resolveLiteralPath(audioPath)
 		if err != nil {
 			return nil, err
 		}

@@ -1,4 +1,135 @@
 x-path-items:
+  files-directory:
+    delete:
+      tags: [Files]
+      security:
+      - sessionCookie: []
+      summary: Подтверждённое физическое удаление папки внутри MUSIC_DIR
+      description: Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, confirm_path]
+              properties:
+                path:
+                  type: string
+                  description: Точный относительный путь папки
+                confirm_path:
+                  type: string
+                  description: Тот же путь для явного подтверждения
+      responses:
+        '200':
+          description: Папка и индекс удалены
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/DeleteFileResponse.yaml
+        '400':
+          description: Неверный путь или подтверждение
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия администратора
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Выход за пределы MUSIC_DIR
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: Папка не найдена
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: Папка изменилась или содержит recovery-состояние
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+  files-directories:
+    get:
+      tags:
+      - Files
+      security:
+      - sessionCookie: []
+      summary: Поиск физических папок во всей медиатеке
+      parameters:
+      - name: query
+        in: query
+        description: Поиск по относительному пути без учёта регистра; пустая строка возвращает все папки
+        schema:
+          type: string
+          maxLength: 256
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+      responses:
+        '200':
+          description: Страница реальных папок в стабильном порядке
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, path]
+                      properties:
+                        name:
+                          type: string
+                        path:
+                          type: string
+                          description: Относительный путь папки в MUSIC_DIR
+                  total:
+                    type: integer
+                    minimum: 0
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '400':
+          description: Некорректные query, limit или offset
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Ошибка чтения медиатеки
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   files-redownload-jobID-confirm:
     post:
       tags:
@@ -231,58 +362,13 @@ x-path-items:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
-  files-search:
-    get:
-      tags:
-      - Files
-      security:
-      - sessionCookie: []
-      summary: Глобальный полнотекстовый поиск (Ctrl+K)
-      parameters:
-      - name: q
-        in: query
-        required: false
-        description: Поисковый запрос (имеет приоритет над query; при пустом значении возвращает пустые списки)
-        schema:
-          type: string
-      - name: query
-        in: query
-        required: false
-        description: Резервный параметр поискового запроса
-        schema:
-          type: string
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          default: 50
-      responses:
-        '200':
-          description: Результаты поиска по трекам, альбомам и артистам
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/tracks_lyrics.yaml#/x-schemas/SearchLibraryResult
-        '401':
-          description: Требуется сессия (ответ auth.Middleware в text/plain)
-          content:
-            text/plain:
-              schema:
-                type: string
-        '500':
-          description: Внутренняя ошибка поиска
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/ErrorResponse.yaml
   files:
     delete:
       tags:
       - Files
       security:
       - sessionCookie: []
-      summary: Удаление файла, папки или пакета путей с очисткой БД
+      summary: Удаление файла или пакета файлов с очисткой БД
       parameters:
       - name: path
         in: query
@@ -296,6 +382,12 @@ x-path-items:
         description: Резервный параметр пути для одиночного удаления
         schema:
           type: string
+      - name: library_files
+        in: query
+        required: false
+        description: Только буквальные пути существующих MP3 в MUSIC_DIR, без каталогов и staging.
+        schema:
+          type: boolean
       requestBody:
         required: false
         content:
@@ -328,7 +420,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '404':
-          description: Удаляемый файл или каталог не найден
+          description: Удаляемый файл не найден
           content:
             application/json:
               schema:

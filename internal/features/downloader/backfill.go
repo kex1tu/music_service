@@ -58,7 +58,7 @@ func (r BackfillRequest) selectionCount() int {
 	return 0
 }
 
-func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, selection *BackfillRequest) error {
+func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, selection *BackfillRequest, manualUnverified ...bool) error {
 	seen := make(map[db.TrackPosition]bool)
 	for i := range selection.Positions {
 		position := &selection.Positions[i]
@@ -70,12 +70,38 @@ func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, se
 			position.DeezerID = deezerTrackID(position.DeezerURL)
 		}
 	}
-	if s.repo == nil || folder == "" || len(selection.Positions) > 0 {
+	if s.repo == nil || folder == "" {
 		return nil
+	}
+	// Only the explicitly mapped release-picker flow can target a release
+	// that has never been verified or does not yet exist locally. The audit
+	// queue always requires matching persisted gaps.
+	if len(selection.Positions) > 0 && len(manualUnverified) > 0 && manualUnverified[0] {
+		checked, err := s.repo.albumCatalogChecked(ctx, folder)
+		if err != nil {
+			return err
+		}
+		if !checked {
+			return nil
+		}
 	}
 	missing, err := s.repo.GetMissingTracksForAlbum(ctx, folder)
 	if err != nil {
 		return err
+	}
+	if len(selection.Positions) > 0 {
+		gaps := make(map[db.TrackPosition]db.BackfillSelection, len(missing))
+		for _, gap := range missing {
+			gaps[gap.TrackPosition] = gap.BackfillSelection
+		}
+		for i, selected := range selection.Positions {
+			gap, ok := gaps[selected.TrackPosition]
+			if !ok || selected.DeezerID == "" || selected.DeezerID != gap.DeezerID {
+				return db.ErrCatalogAlbumChanged
+			}
+			selection.Positions[i] = gap
+		}
+		return nil
 	}
 	var positions []db.BackfillSelection
 	numbers := make(map[int]bool)
@@ -93,6 +119,12 @@ func (s *Service) freezeBackfillSelection(ctx context.Context, folder string, se
 		(len(selection.TrackURLs) == 0 || len(positions) == len(selection.TrackURLs)) &&
 		(len(selection.TrackNumbers) == 0 || len(selection.TrackURLs) > 0 || len(positions) == len(selection.TrackNumbers)) {
 		selection.Positions = positions
+	}
+	// The legacy URL/number form cannot silently select an unverified or
+	// already-present position. Manual release-picker mappings use the
+	// explicit path above and keep their separate unverified workflow.
+	if len(selection.Positions) == 0 {
+		return db.ErrCatalogAlbumChanged
 	}
 	return nil
 }

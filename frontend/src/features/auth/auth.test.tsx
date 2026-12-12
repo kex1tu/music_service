@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { App } from '../../app/App'
+import { authApi, getJson } from '../../shared/api'
+import { sanitizeReturnTo, useSessionQuery } from './index'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('account registration', () => {
+  test('creates a user account with the public email registration endpoint', async () => {
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      expect(input).toBe('/api/auth/register')
+      expect(JSON.parse(String(init?.body))).toEqual({
+        email: 'listener@example.test',
+        password: 'a-long-enough-password',
+      })
+      return new Response(JSON.stringify({
+        success: true,
+        message: 'Аккаунт создан',
+        user: { id: 'user-123', email: 'listener@example.test', role: 'user' },
+      }), { headers: { 'Content-Type': 'application/json' } })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await authApi.register({
+      email: 'listener@example.test',
+      password: 'a-long-enough-password',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.user?.email).toBe('listener@example.test')
+      expect(result.data.user?.role).toBe('user')
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('sanitizeReturnTo', () => {
+  test('allows safe internal SPA paths and strips /app prefix', () => {
+    expect(sanitizeReturnTo('/library?path=Artist#track-1')).toBe('/library?path=Artist#track-1')
+    expect(sanitizeReturnTo('/app/audit?tab=paths')).toBe('/audit?tab=paths')
+    expect(sanitizeReturnTo('/radar')).toBe('/radar')
+  })
+
+  test('rejects external URLs, schemes, control chars, dot-segment double slashes, and /account loops', () => {
+    expect(sanitizeReturnTo('https://evil.example/steal')).toBe('/downloads')
+    expect(sanitizeReturnTo('//evil.example/steal')).toBe('/downloads')
+    expect(sanitizeReturnTo('/.//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/downloads/..//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app//evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('javascript:alert(1)')).toBe('/downloads')
+    expect(sanitizeReturnTo('/\\evil.example')).toBe('/downloads')
+    expect(sanitizeReturnTo('/downloads\u0000evil')).toBe('/downloads')
+    expect(sanitizeReturnTo('/account')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app/account')).toBe('/downloads')
+    expect(sanitizeReturnTo('/app/account/')).toBe('/downloads')
+    expect(sanitizeReturnTo('')).toBe('/downloads')
+    expect(sanitizeReturnTo(null)).toBe('/downloads')
+  })
+})
+
+describe('auth cancellation and 401 redirect flow', () => {
+  test('aborts in-flight session request when component unmounts', () => {
+    let capturedSignal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined
+        return new Promise<Response>(() => undefined)
+      }),
+    )
+
+    function Probe() {
+      useSessionQuery()
+      return <div>probe</div>
+    }
+
+    const queryClient = new QueryClient()
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+      </QueryClientProvider>,
+    )
+
+    expect(capturedSignal).toBeDefined()
+    expect(capturedSignal?.aborted).toBe(false)
+
+    view.unmount()
+    expect(capturedSignal?.aborted).toBe(true)
+  })
+
+  test('redirects protected 401 to /account and returns to original route after login', async () => {
+    let authenticated = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/auth/me') {
+          return new Response(JSON.stringify(
+            authenticated
+              ? {
+                  authenticated: true,
+                  email: 'admin@example.test',
+                  login: 'admin@example.test',
+                  role: 'admin',
+                  user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' },
+                }
+              : { authenticated: false, email: '', login: '' },
+          ), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (input === '/files') {
+          return new Response('{"error":"unauthorized"}', {
+            status: 401,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+        }
+        if (input === '/api/auth/login') {
+          authenticated = true
+          return new Response('{"success":true,"message":"Авторизация успешна","user":{"id":"admin-test","email":"admin@example.test","role":"admin"}}', {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/radar']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Радар' })).toBeTruthy()
+
+    await act(async () => {
+      await getJson('/files')
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+    })
+    expect(screen.getByRole('status').textContent).toContain('Требуется авторизация')
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
+    })
+  })
+
+  test('shows 401 invalid credentials inside login form without redirecting and ignores 5xx for redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/auth/me') {
+          return new Response('{"authenticated":false,"email":"","login":""}', {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (input === '/files') {
+          return new Response('service unavailable', { status: 503 })
+        }
+        if (input === '/api/auth/login') {
+          return new Response('{"error":"invalid credentials"}', {
+            status: 401,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+        }
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/radar']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Радар' })).toBeTruthy()
+
+    await act(async () => {
+      await getJson('/files')
+    })
+    // 503 must NOT redirect away from /radar.
+    expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Войти' }))
+    expect(await screen.findByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Неверный email или пароль')
+    })
+    expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+  })
+
+  test('does not cache failed session check as fresh for 30 seconds', async () => {
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1
+        if (calls === 1) {
+          return new Response('unavailable', { status: 503 })
+        }
+        return new Response('{"authenticated":true,"email":"admin@example.test","login":"admin@example.test","role":"admin","user":{"id":"admin-test","email":"admin@example.test","role":"admin"}}', {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }),
+    )
+
+    function SessionProbe() {
+      const { data } = useSessionQuery()
+      if (!data) return <div>loading</div>
+      return <div>{data.ok ? `ok:${data.data.login}` : `err:${data.error.kind}`}</div>
+    }
+
+    const queryClient = new QueryClient()
+    const first = render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProbe />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('err:server')).toBeTruthy()
+    first.unmount()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProbe />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('ok:admin@example.test')).toBeTruthy()
+    expect(calls).toBe(2)
+  })
+})

@@ -698,8 +698,9 @@ func TestUserJourney_DeleteTrackFolderAndBatch(t *testing.T) {
 	_ = id3.WriteTags(nirvTrk, id3.TrackTags{Title: "Smells Like Teen Spirit", Artist: "Nirvana", Album: "Nevermind"}, nil)
 	_, _ = it.scanner.ScanAll(ctx)
 
-	delDirURL := fmt.Sprintf("%s/files?path=%s", it.server.URL, url.QueryEscape("Nirvana - Nevermind"))
-	reqDelDir, _ := http.NewRequest("DELETE", delDirURL, nil)
+	delDirBody, _ := json.Marshal(map[string]string{"path": "Nirvana - Nevermind", "confirm_path": "Nirvana - Nevermind"})
+	reqDelDir, _ := http.NewRequest("DELETE", it.server.URL+"/api/files/directory", bytes.NewReader(delDirBody))
+	reqDelDir.Header.Set("Content-Type", "application/json")
 	reqDelDir.AddCookie(cookie)
 	respDelDir, err := client.Do(reqDelDir)
 	if err != nil {

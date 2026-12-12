@@ -239,14 +239,19 @@ func (s *Service) GetLyricsByYandexID(ctx context.Context, trackID int64) (*Lyri
 
 // GetLyrics reads the local lyric file (.lrc or .txt) adjacent to the MP3 file.
 func (s *Service) GetLyrics(relPath string) (*LyricsResponse, error) {
-	fullPath, err := s.musicSandbox.Resolve(relPath, false)
+	return s.getLyrics(relPath)
+}
+
+// GetLyricsLiteral accepts a path already decoded by the HTTP query parser.
+func (s *Service) GetLyricsLiteral(relPath string) (*LyricsResponse, error) {
+	return s.getLyrics(relPath, sandbox.LiteralPath)
+}
+
+func (s *Service) getLyrics(relPath string, syntax ...sandbox.PathSyntax) (*LyricsResponse, error) {
+	lrcPath, txtPath, err := s.resolveLyricPaths(relPath, syntax...)
 	if err != nil {
 		return nil, err
 	}
-
-	base := strings.TrimSuffix(fullPath, filepath.Ext(fullPath))
-	lrcPath := base + ".lrc"
-	txtPath := base + ".txt"
 
 	if data, err := safefs.ReadFile(lrcPath); err == nil {
 		text := string(data)
@@ -360,43 +365,78 @@ func SaveDownloadedLyrics(staging *sandbox.PathSandbox, mp3Path string, result *
 // SaveLyrics saves lyrics strictly to an external .lrc or .txt file adjacent to the MP3 file.
 // Invariant: Never writes lyrics into ID3 tags.
 func (s *Service) SaveLyrics(relPath string, content string, kind string) error {
-	fullPath, err := s.musicSandbox.Resolve(relPath, false)
+	return s.saveLyrics(relPath, content, kind)
+}
+
+// SaveLyricsLiteral accepts a literal path from a decoded HTTP JSON body.
+func (s *Service) SaveLyricsLiteral(relPath string, content string, kind string) error {
+	return s.saveLyrics(relPath, content, kind, sandbox.LiteralPath)
+}
+
+func (s *Service) saveLyrics(relPath string, content string, kind string, syntax ...sandbox.PathSyntax) error {
+	unlock, err := safefs.TryMediaMutation()
 	if err != nil {
 		return err
 	}
-
-	base := strings.TrimSuffix(fullPath, filepath.Ext(fullPath))
+	defer unlock()
+	full, err := s.musicSandbox.Resolve(relPath, false, syntax...)
+	if err != nil {
+		return err
+	}
+	if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+		return err
+	}
+	lrcPath, txtPath, err := s.resolveLyricPaths(relPath, syntax...)
+	if err != nil {
+		return err
+	}
 
 	targetExt := ".txt"
 	if kind == "lrc" || (kind == "auto" && timestampRegex.MatchString(content)) {
 		targetExt = ".lrc"
 	}
 
-	targetPath := base + targetExt
+	targetPath, alternatePath := txtPath, lrcPath
+	if targetExt == ".lrc" {
+		targetPath, alternatePath = lrcPath, txtPath
+	}
 	if err := safefs.WriteFile(targetPath, []byte(content), 0644); err != nil {
 		return fmt.Errorf("failed to write lyrics file: %w", err)
 	}
 
 	// Clean up alternate format if it exists
-	if targetExt == ".lrc" {
-		_ = safefs.Remove(base + ".txt")
-	} else {
-		_ = safefs.Remove(base + ".lrc")
-	}
+	_ = safefs.Remove(alternatePath)
 
 	return nil
 }
 
 // DeleteLyrics removes any existing .lrc or .txt file next to the MP3.
 func (s *Service) DeleteLyrics(relPath string) (bool, error) {
-	fullPath, err := s.musicSandbox.Resolve(relPath, false)
+	return s.deleteLyrics(relPath)
+}
+
+// DeleteLyricsLiteral accepts a path already decoded by the HTTP query parser.
+func (s *Service) DeleteLyricsLiteral(relPath string) (bool, error) {
+	return s.deleteLyrics(relPath, sandbox.LiteralPath)
+}
+
+func (s *Service) deleteLyrics(relPath string, syntax ...sandbox.PathSyntax) (bool, error) {
+	unlock, err := safefs.TryMediaMutation()
 	if err != nil {
 		return false, err
 	}
-
-	base := strings.TrimSuffix(fullPath, filepath.Ext(fullPath))
-	lrcPath := base + ".lrc"
-	txtPath := base + ".txt"
+	defer unlock()
+	full, err := s.musicSandbox.Resolve(relPath, false, syntax...)
+	if err != nil {
+		return false, err
+	}
+	if err := safefs.CheckAlbumRecovery(filepath.Dir(full)); err != nil {
+		return false, err
+	}
+	lrcPath, txtPath, err := s.resolveLyricPaths(relPath, syntax...)
+	if err != nil {
+		return false, err
+	}
 
 	deleted := false
 	if _, err := safefs.Stat(lrcPath); err == nil {
@@ -411,4 +451,27 @@ func (s *Service) DeleteLyrics(relPath string) (bool, error) {
 	}
 
 	return deleted, nil
+}
+
+// resolveLyricPaths resolves both companion paths before any filesystem call.
+// Derived names are literal filesystem names, including percent signs.
+func (s *Service) resolveLyricPaths(relPath string, syntax ...sandbox.PathSyntax) (string, string, error) {
+	fullPath, err := s.musicSandbox.Resolve(relPath, false, syntax...)
+	if err != nil {
+		return "", "", err
+	}
+	relative, err := s.musicSandbox.ToRelative(fullPath)
+	if err != nil {
+		return "", "", err
+	}
+	base := strings.TrimSuffix(relative, filepath.Ext(relative))
+	lrcPath, err := s.musicSandbox.Resolve(base+".lrc", false, sandbox.LiteralPath)
+	if err != nil {
+		return "", "", err
+	}
+	txtPath, err := s.musicSandbox.Resolve(base+".txt", false, sandbox.LiteralPath)
+	if err != nil {
+		return "", "", err
+	}
+	return lrcPath, txtPath, nil
 }

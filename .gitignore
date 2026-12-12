@@ -135,6 +135,10 @@ Thumbs.db
 .cargo/
 .cache/
 bin/
+frontend/node_modules/
+frontend/playwright-report/
+frontend/test-results/
+.playwright-cli/
 
 # Standalone media tools provisioned separately from source.
 /tools/

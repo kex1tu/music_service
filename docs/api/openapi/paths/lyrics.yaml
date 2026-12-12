@@ -70,13 +70,13 @@ x-path-items:
       - name: path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        description: Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path)
         schema:
           type: string
       - name: track_path
         in: query
         required: false
-        description: Альтернативный query-параметр пути к аудиофайлу
+        description: Альтернативный query-параметр буквального пути к аудиофайлу
         schema:
           type: string
       responses:
@@ -98,6 +98,15 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Мутация медиатеки занята или требуется восстановление дубликатов (JSON)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
         '500':
           description: Ошибка удаления или выход из песочницы (ответ http.Error в text/plain)
           content:
@@ -114,13 +123,13 @@ x-path-items:
       - name: path
         in: query
         required: false
-        description: Относительный путь к аудиофайлу (обязателен path или track_path)
+        description: Буквальный относительный путь к аудиофайлу после однократного декодирования query (обязателен path или track_path)
         schema:
           type: string
       - name: track_path
         in: query
         required: false
-        description: Альтернативный query-параметр пути к аудиофайлу
+        description: Альтернативный query-параметр буквального пути к аудиофайлу
         schema:
           type: string
       responses:
@@ -179,6 +188,15 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '409':
+          description: Мутация медиатеки занята или требуется восстановление дубликатов (JSON)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
         '500':
           description: Ошибка сохранения текста или пути (JSON)
           content:

@@ -16,6 +16,7 @@ x-schemas:
           $ref: DownloadJob.yaml
       total_queued:
         type: integer
+        description: Число новых задач; повторы SoundCloud URL внутри пакета и в очереди не учитываются
   DownloadTracksResponse:
     type: object
     required:

@@ -1,4 +1,50 @@
 x-path-items:
+  api-radar-releases-id:
+    get:
+      tags:
+      - Radar
+      security:
+      - sessionCookie: []
+      summary: Подробности релиза с проверенным сохранённым треклистом
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      responses:
+        '200':
+          description: Релиз; tracks всегда массив, tracklist_status показывает доступность
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/radar.yaml#/x-schemas/RadarReleaseDetail
+        '400':
+          description: Некорректный ID
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: Требуется сессия (auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Релиз не найден
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: Сбой чтения БД
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-radar-artists-name-custom-links:
     post:
       tags:
@@ -310,7 +356,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '409':
-          description: Полное сканирование уже выполняется
+          description: Другое сканирование уже выполняется или сервис останавливается
           content:
             application/json:
               schema:

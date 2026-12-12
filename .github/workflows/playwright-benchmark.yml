@@ -1,0 +1,115 @@
+name: Playwright benchmark (isolated)
+
+on:
+  push:
+    branches: [chore/ci-parallelization]
+    paths:
+      - .github/workflows/playwright-benchmark.yml
+      - scripts/ci_playwright_benchmark.py
+      - scripts/test_ci_playwright_benchmark.py
+      - frontend/playwright-benchmark.config.ts
+      - frontend/tests/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Playwright ${{ matrix.count }} shard(s), index ${{ matrix.index }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {count: 1, index: 0}
+          - {count: 2, index: 0}
+          - {count: 2, index: 1}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/ci-setup
+        with:
+          node: 'true'
+          pnpm: 'true'
+          chrome: 'true'
+          ffmpeg: 'true'
+      - run: pnpm --dir frontend install --frozen-lockfile
+      - name: Run Playwright shard
+        env:
+          SHARD_COUNT: ${{ matrix.count }}
+          SHARD_INDEX: ${{ matrix.index }}
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          cd frontend
+          PLAYWRIGHT_BLOB_OUTPUT_FILE="$RUNNER_TEMP/report.zip" pnpm exec playwright test --config=playwright-benchmark.config.ts --shard "$((SHARD_INDEX + 1))/$SHARD_COUNT" --reporter=blob --forbid-only --retries=0
+          test -s "$RUNNER_TEMP/report.zip"
+          printf 'count=%s\nindex=%s\nsha=%s\nstart=%s\nend=%s\n' "$SHARD_COUNT" "$SHARD_INDEX" "$GITHUB_SHA" "$start" "$(date +%s)" > "$RUNNER_TEMP/identity.txt"
+          (cd "$RUNNER_TEMP" && sha256sum report.zip > blob.sha256)
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() }}
+        with:
+          name: playwright-benchmark-${{ github.run_attempt }}-${{ matrix.count }}-${{ matrix.index }}
+          path: |
+            ${{ runner.temp }}/report.zip
+            ${{ runner.temp }}/identity.txt
+            ${{ runner.temp }}/blob.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: Compare Playwright inventories
+    if: ${{ always() }}
+    needs: run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require every shard
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
+        run: test "$RUN_RESULT" = success
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/ci-setup
+        with:
+          node: 'true'
+          pnpm: 'true'
+          chrome: 'true'
+      - run: pnpm --dir frontend install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: playwright-benchmark-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/benchmark
+          merge-multiple: false
+      - name: Verify blobs and merge reports
+        run: |
+          set -euo pipefail
+          python3 -B scripts/test_ci_playwright_benchmark.py
+          cd "$RUNNER_TEMP/benchmark"
+          test "$(find . -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 3
+          for pair in '1 0' '2 0' '2 1'; do
+            read -r count index <<< "$pair"
+            dir="playwright-benchmark-$GITHUB_RUN_ATTEMPT-$count-$index"
+            test -s "$dir/report.zip"
+            (cd "$dir" && sha256sum --check --strict blob.sha256)
+            grep -Fx "count=$count" "$dir/identity.txt"
+            grep -Fx "index=$index" "$dir/identity.txt"
+            grep -Fx "sha=$GITHUB_SHA" "$dir/identity.txt"
+          done
+          mkdir -p "$RUNNER_TEMP/one" "$RUNNER_TEMP/two"
+          cp "playwright-benchmark-$GITHUB_RUN_ATTEMPT-1-0/report.zip" "$RUNNER_TEMP/one/1.zip"
+          cp "playwright-benchmark-$GITHUB_RUN_ATTEMPT-2-0/report.zip" "$RUNNER_TEMP/two/0.zip"
+          cp "playwright-benchmark-$GITHUB_RUN_ATTEMPT-2-1/report.zip" "$RUNNER_TEMP/two/1.zip"
+          cd "$GITHUB_WORKSPACE/frontend"
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/single.json" pnpm exec playwright merge-reports --reporter=json "$RUNNER_TEMP/one"
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sharded.json" pnpm exec playwright merge-reports --reporter=json "$RUNNER_TEMP/two"
+          pnpm exec playwright test --config=playwright-benchmark.config.ts --list --reporter=json > "$RUNNER_TEMP/discovery.json"
+          python3 -B ../scripts/ci_playwright_benchmark.py "$RUNNER_TEMP/discovery.json" "$RUNNER_TEMP/single.json" "$RUNNER_TEMP/sharded.json"
+          printf '### Playwright experiment\n\n' >> "$GITHUB_STEP_SUMMARY"
+          python3 -B ../scripts/ci_playwright_benchmark.py "$RUNNER_TEMP/discovery.json" "$RUNNER_TEMP/single.json" "$RUNNER_TEMP/sharded.json" >> "$GITHUB_STEP_SUMMARY"

@@ -148,6 +148,12 @@ func (s *Service) executeManualTrack(ctx context.Context, job, snapshot *Job) {
 // SwitchReleaseSource привязывает выбранные аудиоисточники кандидатов ко всем трекам задачи
 // и немедленно перезапускает процесс загрузки.
 func (s *Service) SwitchReleaseSource(ctx context.Context, req SwitchReleaseSourceRequest) (*SwitchReleaseSourceResult, error) {
+	return s.SwitchReleaseSourceForOwner(ctx, req, "")
+}
+
+// SwitchReleaseSourceForOwner assigns ownership when an administrator creates
+// a new release/backfill job. Existing jobs retain their original owner.
+func (s *Service) SwitchReleaseSourceForOwner(ctx context.Context, req SwitchReleaseSourceRequest, ownerID string) (*SwitchReleaseSourceResult, error) {
 	if req.VersionPolicy == "" {
 		req.VersionPolicy = resolver.PolicyRelease
 	}
@@ -233,14 +239,14 @@ func (s *Service) SwitchReleaseSource(ctx context.Context, req SwitchReleaseSour
 				req.Backfill[i] = db.BackfillSelection{TrackPosition: position, DeezerID: id}
 			}
 		}
-		draft = &Job{ID: generateUUID(), Source: "release_picker", URL: cleanURL, Status: StatusQueued, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), UpdatedAt: time.Now().UTC(), Tracks: append([]resolver.ResolvedTrack(nil), req.TargetTracks...)}
+		draft = &Job{ID: generateUUID(), OwnerUserID: ownerID, Source: "release_picker", URL: cleanURL, Status: StatusQueued, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), UpdatedAt: time.Now().UTC(), Tracks: append([]resolver.ResolvedTrack(nil), req.TargetTracks...)}
 		if len(req.Backfill) > 0 {
 			if len(req.Backfill) != len(draft.Tracks) {
 				return nil, errors.New("позиции докачки не соответствуют треклисту")
 			}
 			draft.IsBackfill = true
 			draft.Backfill = &BackfillRequest{Positions: req.Backfill}
-			if err := s.freezeBackfillSelection(ctx, req.TargetPath, draft.Backfill); err != nil {
+			if err := s.freezeBackfillSelection(ctx, req.TargetPath, draft.Backfill, true); err != nil {
 				return nil, err
 			}
 		}

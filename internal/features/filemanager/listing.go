@@ -2,7 +2,9 @@ package filemanager
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +16,7 @@ import (
 
 // ListFiles возвращает список файлов и директорий для навигатора медиатеки.
 func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool) (*DirectoryListingResponse, error) {
-	fullPath, isTmp, err := s.ResolvePath(relPath)
+	fullPath, isTmp, err := s.resolveListingPath(relPath)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +72,10 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 
 	var metadataCache map[string]FileItem
 	if s.repo != nil && !isTmp {
-		metadataCache, _ = s.repo.GetTracksMetadataCache(ctx)
+		metadataCache, err = s.repo.GetTracksMetadataCache(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list files: %w", err)
+		}
 	}
 
 	var items []FileItem
@@ -142,7 +147,7 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 					tHash := TrackHash(cleanItemRel)
 					cached.ID = &tHash
 					cached.TrackHash = tHash
-					sURL := "/api/tracks/" + tHash + "/stream"
+					sURL := "/api/stream?path=" + url.QueryEscape(cleanItemRel)
 					cached.StreamURL = &sURL
 					items = append(items, cached)
 					return nil
@@ -235,7 +240,7 @@ func (s *Service) ListFiles(ctx context.Context, relPath string, recursive bool)
 						tHash := TrackHash(itemRel)
 						cached.ID = &tHash
 						cached.TrackHash = tHash
-						sURL := "/api/tracks/" + tHash + "/stream"
+						sURL := "/api/stream?path=" + url.QueryEscape(itemRel)
 						cached.StreamURL = &sURL
 						items = append(items, cached)
 						continue
@@ -285,9 +290,8 @@ func (s *Service) buildFileItem(absPath, relPath string, info os.FileInfo, isTmp
 	tHash := TrackHash(cleanRel)
 	item.ID = &tHash
 	item.TrackHash = tHash
-	sURL := "/api/tracks/" + tHash + "/stream"
+	sURL := "/api/stream?path=" + url.QueryEscape(cleanRel)
 	item.StreamURL = &sURL
-	s.trackCache.Store(tHash, cleanRel)
 
 	tags, err := id3.ReadTags(absPath, cleanRel)
 	if err == nil && tags != nil {
@@ -343,20 +347,4 @@ func (s *Service) buildFileItem(absPath, relPath string, info os.FileInfo, isTmp
 	}
 
 	return item
-}
-
-// ListLibraryTracks возвращает пагинированный список треков библиотеки.
-func (s *Service) ListLibraryTracks(ctx context.Context, query string, limit, offset int) ([]LibraryTrackItem, int, error) {
-	if s.repo == nil {
-		return nil, 0, nil
-	}
-	return s.repo.ListLibraryTracks(ctx, query, limit, offset)
-}
-
-// SearchLibrary выполняет полнотекстовый поиск по медиатеке.
-func (s *Service) SearchLibrary(ctx context.Context, q string, limit int) (*SearchLibraryResult, error) {
-	if s.repo == nil {
-		return nil, nil
-	}
-	return s.repo.SearchLibrary(ctx, q, limit)
 }

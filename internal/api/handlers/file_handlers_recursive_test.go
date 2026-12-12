@@ -94,7 +94,7 @@ func TestFileHandler_ListFiles_Recursive(t *testing.T) {
 		if item.ID == nil || *item.ID == "" {
 			t.Errorf("expected track ID hash for %s", item.Path)
 		}
-		if item.StreamURL == nil || !strings.HasPrefix(*item.StreamURL, "/api/tracks/") {
+		if item.StreamURL == nil || !strings.HasPrefix(*item.StreamURL, "/api/stream?path=") {
 			t.Errorf("expected valid stream URL for %s", item.Path)
 		}
 		if strings.Contains(item.Path, ".hidden") || strings.Contains(item.Path, "tmp") {

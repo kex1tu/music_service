@@ -44,7 +44,7 @@ type LibraryScanner interface {
 // LyricsService defines the consumer interface for searching and saving lyrics.
 type LyricsService interface {
 	SearchLyrics(ctx context.Context, artist, title, album string, duration int) (*lyrics.LyricsSearchResult, error)
-	SaveLyrics(relPath string, content string, kind string) error
+	SaveLyricsLiteral(relPath string, content string, kind string) error
 }
 
 // LibraryDeletionIndex coordinates a filesystem deletion and SQLite cleanup.

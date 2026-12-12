@@ -6,26 +6,29 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"weak"
 )
 
-// roots locates a live sandbox for legacy services which pass absolute resolved
-// paths. The weak reference does not prolong the lifetime of its os.Root handle.
+// roots retains the descriptor-backed sandbox for services which pass absolute
+// resolved paths. A resolved string must remain usable after its creator is GC'd.
 var roots = struct {
 	sync.RWMutex
-	entries map[string][]weak.Pointer[PathSandbox]
-}{entries: make(map[string][]weak.Pointer[PathSandbox])}
+	entries map[string]*PathSandbox
+}{entries: make(map[string]*PathSandbox)}
 
 func register(s *PathSandbox) {
 	roots.Lock()
 	defer roots.Unlock()
-	refs := roots.entries[s.root][:0]
-	for _, ref := range roots.entries[s.root] {
-		if ref.Value() != nil {
-			refs = append(refs, ref)
-		}
+	roots.entries[s.root] = s
+}
+
+func unregister(s *PathSandbox) {
+	roots.Lock()
+	defer roots.Unlock()
+	if roots.entries[s.root] == s {
+		// Keep the boundary after Close: falling back to os.* for an old
+		// resolved absolute path would bypass the registered sandbox.
+		roots.entries[s.root] = nil
 	}
-	roots.entries[s.root] = append(refs, weak.Make(s))
 }
 
 // OperationRoot validates a resolved path again and returns a descriptor-based
@@ -39,17 +42,11 @@ func OperationRoot(path string) (*os.Root, string, error) {
 	roots.RLock()
 	var chosen string
 	var sb *PathSandbox
-	for base, refs := range roots.entries {
+	for base, registered := range roots.entries {
 		if abs == base || strings.HasPrefix(abs, base+string(os.PathSeparator)) {
 			if len(base) > len(chosen) {
 				chosen = base
-				sb = nil
-				for _, ref := range refs {
-					if live := ref.Value(); live != nil {
-						sb = live
-						break
-					}
-				}
+				sb = registered
 			}
 		}
 	}
@@ -64,7 +61,7 @@ func OperationRoot(path string) (*os.Root, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err = sb.Resolve(filepath.ToSlash(rel), true, LiteralPath); err != nil {
+	if _, err = sb.resolve(filepath.ToSlash(rel), true, true, LiteralPath); err != nil {
 		return nil, "", err
 	}
 	sb.handleMu.Lock()

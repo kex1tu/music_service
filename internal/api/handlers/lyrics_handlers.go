@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/services/lyrics"
 	"music-manager/internal/services/resolver"
 )
@@ -27,7 +29,7 @@ func (h *LyricsHandler) GetLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.service.GetLyrics(trackPath)
+	resp, err := h.service.GetLyricsLiteral(trackPath)
 	if err != nil {
 		http.Error(w, `{"error":"failed to get lyrics"}`, http.StatusInternalServerError)
 		return
@@ -86,9 +88,13 @@ func (h *LyricsHandler) SaveLyrics(w http.ResponseWriter, r *http.Request) {
 		kind = "auto"
 	}
 
-	if err := h.service.SaveLyrics(req.TrackPath, req.Content, kind); err != nil {
+	if err := h.service.SaveLyricsLiteral(req.TrackPath, req.Content, kind); err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		status := http.StatusInternalServerError
+		if errors.Is(err, safefs.ErrMediaMutationBusy) || errors.Is(err, safefs.ErrDuplicateRecovery) {
+			status = http.StatusConflict
+		}
+		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -107,8 +113,14 @@ func (h *LyricsHandler) DeleteLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deleted, err := h.service.DeleteLyrics(trackPath)
+	deleted, err := h.service.DeleteLyricsLiteral(trackPath)
 	if err != nil {
+		if errors.Is(err, safefs.ErrMediaMutationBusy) || errors.Is(err, safefs.ErrDuplicateRecovery) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
 		http.Error(w, `{"error":"failed to delete lyrics"}`, http.StatusInternalServerError)
 		return
 	}

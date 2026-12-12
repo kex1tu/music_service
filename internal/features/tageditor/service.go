@@ -129,17 +129,53 @@ func (s *Service) getDirLock(dir string) *sync.Mutex {
 
 // ResolvePath безопасно разрешает путь сначала в tmpSandbox (если файл там есть), затем в musicSandbox.
 func (s *Service) ResolvePath(relPath string) (string, bool, error) {
-	trimmed := strings.TrimSpace(relPath)
-	if trimmed == "" {
+	return s.resolvePath(relPath, false)
+}
+
+// resolveLiteralPath accepts a decoded HTTP query or a JSON path containing
+// actual filesystem names, including percent signs.
+func (s *Service) resolveLiteralPath(relPath string) (string, bool, error) {
+	if err := s.validateLiteralPath(relPath); err != nil {
+		return "", false, err
+	}
+	return s.resolvePath(relPath, true)
+}
+
+// validateLiteralPath also rejects encoded or alternate-separator traversal
+// spellings without using the decoded result as the filesystem name.
+func (s *Service) validateLiteralPath(relPath string) error {
+	sb := s.musicSandbox
+	if sb == nil {
+		sb = s.tmpSandbox
+	}
+	if sb == nil {
+		return ErrSandboxViolation
+	}
+	if _, err := sb.Resolve(relPath, true); err != nil {
+		return fmt.Errorf("%w: %v", ErrSandboxViolation, err)
+	}
+	return nil
+}
+
+func (s *Service) resolvePath(relPath string, literal bool) (string, bool, error) {
+	trimmed := relPath
+	if !literal {
+		trimmed = strings.TrimSpace(relPath)
+	}
+	if strings.TrimSpace(trimmed) == "" {
 		return "", false, ErrInvalidPath
 	}
 
 	cleanRel := strings.TrimPrefix(trimmed, "tmp_downloads/")
 	cleanRel = strings.TrimPrefix(cleanRel, "tmp/")
+	var syntax []sandbox.PathSyntax
+	if literal {
+		syntax = []sandbox.PathSyntax{sandbox.LiteralPath}
+	}
 
 	// 1. Попытка разрешить во временной песочнице
 	if s.tmpSandbox != nil {
-		if full, err := s.tmpSandbox.Resolve(cleanRel, true); err == nil {
+		if full, err := s.tmpSandbox.Resolve(cleanRel, true, syntax...); err == nil {
 			if st, statErr := safefs.Stat(full); statErr == nil && !st.IsDir() {
 				return full, true, nil
 			}
@@ -150,7 +186,7 @@ func (s *Service) ResolvePath(relPath string) (string, bool, error) {
 	if s.musicSandbox == nil {
 		return "", false, ErrSandboxViolation
 	}
-	full, err := s.musicSandbox.Resolve(trimmed, true)
+	full, err := s.musicSandbox.Resolve(trimmed, true, syntax...)
 	if err != nil {
 		return "", false, fmt.Errorf("%w: %v", ErrSandboxViolation, err)
 	}

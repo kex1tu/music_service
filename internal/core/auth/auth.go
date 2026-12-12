@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,100 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+
+type Principal struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Role  string `json:"role"`
+}
+
+type UserLookup interface {
+	GetUserByID(ctx context.Context, id string) (*Principal, error)
+}
+
+type JobOwnerLookup interface {
+	GetJobOwner(ctx context.Context, id string) (ownerID string, exists bool, err error)
+	GetJobTrackPaths(ctx context.Context, id string) ([]string, error)
+}
+
+// StagingJobID returns the owner-bearing job ID from a canonical staging path.
+func StagingJobID(value string) (string, bool) {
+	value = strings.ReplaceAll(strings.TrimSpace(value), "\\", "/")
+	if strings.HasPrefix(value, "tmp_downloads/") || strings.HasPrefix(value, "tmp/") {
+		value = strings.TrimPrefix(strings.TrimPrefix(value, "tmp_downloads/"), "tmp/")
+		parts := strings.Split(value, "/")
+		if len(parts) == 0 || parts[0] == "" {
+			return "", true
+		}
+		return parts[0], true
+	}
+	value = strings.TrimPrefix(value, "./")
+	parts := strings.Split(value, "/")
+	if len(parts) < 2 || parts[0] == "" || (parts[1] != "raw" && parts[1] != "converted") {
+		return "", false
+	}
+	return parts[0], true
+}
+
+type principalContextKey struct{}
+
+func WithPrincipal(ctx context.Context, principal *Principal) context.Context {
+	return context.WithValue(ctx, principalContextKey{}, principal)
+}
+
+func PrincipalFromContext(ctx context.Context) (*Principal, bool) {
+	principal, ok := ctx.Value(principalContextKey{}).(*Principal)
+	return principal, ok && principal != nil
+}
+
+// DatabaseMiddleware validates the signed user ID against the live account record.
+func DatabaseMiddleware(secretKey string, users UserLookup, ps ...Policy) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token := ""
+			if cookie, err := r.Cookie(policy(ps).Name); err == nil && cookie.Value != "" {
+				token = cookie.Value
+			} else if qToken := r.URL.Query().Get("token"); qToken != "" {
+				token = qToken
+			} else if authHdr := r.Header.Get("Authorization"); strings.HasPrefix(authHdr, "Bearer ") {
+				token = strings.TrimPrefix(authHdr, "Bearer ")
+			}
+			if token == "" {
+				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+				return
+			}
+			userID, valid := ValidateSessionToken(token, secretKey, ps...)
+			if !valid || users == nil {
+				http.Error(w, `{"error":"invalid session"}`, http.StatusUnauthorized)
+				return
+			}
+			principal, err := users.GetUserByID(r.Context(), userID)
+			if err != nil || principal == nil {
+				http.Error(w, `{"error":"invalid session"}`, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), principal)))
+		})
+	}
+}
+
+func RequireRole(role string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			principal, ok := PrincipalFromContext(r.Context())
+			if !ok {
+				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+				return
+			}
+			if principal.Role != role {
+				http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
 
 // CookieName is the HTTP cookie key for session authorization.
 const CookieName = "session_token"

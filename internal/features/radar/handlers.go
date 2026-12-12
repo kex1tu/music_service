@@ -13,6 +13,7 @@ import (
 	"music-manager/internal/core/httputil"
 	"music-manager/internal/core/textkey"
 	"music-manager/internal/db"
+	serviceRadar "music-manager/internal/services/radar"
 )
 
 // GetFeed обрабатывает GET /api/radar/feed.
@@ -27,9 +28,7 @@ func (m *Module) GetFeed(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 30
 	}
-	offset := (page - 1) * limit
-
-	items, total, err := m.service.GetFeed(r.Context(), relType, search, limit, offset)
+	items, total, version, err := m.service.GetFeedSnapshot(r.Context(), relType, search, limit, page)
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -38,12 +37,37 @@ func (m *Module) GetFeed(w http.ResponseWriter, r *http.Request) {
 	unread, _ := m.service.GetUnreadCount(r.Context())
 
 	httputil.RespondJSON(w, http.StatusOK, FeedResponse{
-		Items:  items,
-		Total:  total,
-		Page:   page,
-		Limit:  limit,
-		Unread: unread,
+		Items:   items,
+		Version: version,
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		Unread:  unread,
 	})
+}
+
+// GetReleaseDetail returns stored release metadata and a validated tracklist.
+func (m *Module) GetReleaseDetail(w http.ResponseWriter, r *http.Request) {
+	rawID := chi.URLParam(r, "id")
+	if rawID == "" || strings.Trim(rawID, "0123456789") != "" {
+		httputil.RespondError(w, http.StatusBadRequest, "Некорректный ID релиза")
+		return
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id < 1 {
+		httputil.RespondError(w, http.StatusBadRequest, "Некорректный ID релиза")
+		return
+	}
+	result, err := m.service.GetReleaseDetail(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httputil.RespondError(w, http.StatusNotFound, "Релиз не найден")
+			return
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "Не удалось прочитать релиз")
+		return
+	}
+	httputil.RespondJSON(w, http.StatusOK, result)
 }
 
 // GetLibraryArtists обрабатывает GET /api/radar/artists.
@@ -117,6 +141,10 @@ func (m *Module) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	if req.ArtistID > 0 || strings.TrimSpace(req.Artist) != "" {
 		res, err := m.service.ScanArtist(r.Context(), req.Artist, req.ArtistID)
 		if err != nil {
+			if errors.Is(err, serviceRadar.ErrScanBusy) {
+				httputil.RespondError(w, http.StatusConflict, err.Error())
+				return
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				httputil.RespondError(w, http.StatusNotFound, "Артист не найден")
 				return

@@ -89,6 +89,13 @@ func mergeRadarGroupPlaceholder(ctx context.Context, tx *sql.Tx, r *RadarRelease
 		FROM radar_release_sources WHERE release_id = ?2
 		ON CONFLICT(release_id, provider, external_id) DO UPDATE
 		SET credits_json = COALESCE(radar_release_sources.credits_json, excluded.credits_json);
+		INSERT INTO radar_download_receipts(release_id, job_id, previous_job_id)
+		SELECT ?1, job_id, previous_job_id FROM radar_download_receipts WHERE release_id = ?2
+		ON CONFLICT(release_id) DO NOTHING;
+		INSERT INTO radar_download_receipt_history(release_id, job_id)
+		SELECT ?1, job_id FROM radar_download_receipt_history WHERE release_id = ?2
+		UNION SELECT ?1, job_id FROM radar_download_receipts WHERE release_id = ?2
+		ON CONFLICT DO NOTHING;
 		DELETE FROM radar_releases WHERE id = ?2;
 	`, r.ID, oldID)
 	return err

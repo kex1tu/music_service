@@ -16,8 +16,10 @@ import (
 	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/mediaexec"
+	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
+	"music-manager/internal/features/accounts"
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
@@ -37,6 +39,12 @@ func main() {
 			log.Fatal("usage: music-manager --prepare-sqlite-snapshot DATABASE")
 		}
 		if err := db.PrepareOfflineSnapshot(context.Background(), os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "bootstrap-admin" {
+		if err := runBootstrapAdmin(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -62,10 +70,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("[Main] Failed to initialize MUSIC_DIR sandbox: %v", err)
 	}
+	defer musicSandbox.Close()
 	tmpSandbox, err := sandbox.NewPathSandbox(cfg.TmpDir)
 	if err != nil {
 		log.Fatalf("[Main] Failed to initialize TMP_DIR sandbox: %v", err)
 	}
+	defer tmpSandbox.Close()
 
 	// 3. Initialize SQLite database
 	_ = os.MkdirAll(filepath.Dir(cfg.DatabasePath), 0755)
@@ -74,6 +84,15 @@ func main() {
 		log.Fatalf("[Main] Failed to open SQLite database: %v", err)
 	}
 	defer database.Close()
+
+	accountRepo := accounts.NewRepository(database.Conn())
+	accountCount, err := accountRepo.Count(context.Background())
+	if err != nil {
+		log.Fatalf("[Main] Failed to read account store: %v", err)
+	}
+	if accountCount == 0 {
+		log.Fatal("[Main] No administrator exists. Run: music-manager bootstrap-admin --email admin@example.com")
+	}
 
 	// 4. Initialize services and root context
 	appCtx, appCancel := context.WithCancel(context.Background())
@@ -117,6 +136,13 @@ func main() {
 	defer downloaderFeatureSvc.Close()
 	downloaderModule := featureDownloader.NewModule(downloaderFeatureSvc, deezerClient)
 
+	stages, recoveryErr := safefs.FindDuplicateRecovery(musicSandbox.Root())
+	for _, stage := range stages {
+		log.Printf("[Recovery] ACTION REQUIRED: unfinished duplicate merge at %s; see backup-and-recovery.md", stage)
+	}
+	if recoveryErr != nil {
+		log.Printf("[Recovery] Cannot fully inspect duplicate recovery directories: %v", recoveryErr)
+	}
 	if err := scannerService.RetryPending(appCtx); err != nil {
 		log.Printf("[Main] Pending library index changes will be retried: %v", err)
 	}
@@ -146,7 +172,7 @@ func main() {
 	}()
 
 	// 6. Initialize HTTP Handlers
-	authHandler := handlers.NewAuthHandler(cfg)
+	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
 	tagHandler := handlers.NewTagHandler(musicSandbox, tmpSandbox, organizerService, deezerClient, sourceResolver.Enricher())
 	tagHandler.SetDB(database)
 
@@ -233,6 +259,7 @@ func main() {
 		RedirectURI: cfg.MusicBrainzRedirectURI,
 	})
 	tagEditorModule := featureTagEditor.NewModule(tagFeatureSvc)
+	tagEditorModule.SetJobOwnerLookup(downloaderFeatureSvc)
 
 	// Initialize FileManager Vertical Feature Slice
 	fileManagerRepo := featureFileManager.NewRepository(database.Conn())
@@ -247,6 +274,7 @@ func main() {
 		RedownloadOrganizer: organizerService,
 	})
 	fileManagerModule := featureFileManager.NewModule(fileManagerFeatureSvc)
+	fileManagerModule.SetJobOwnerLookup(downloaderFeatureSvc)
 
 	// 7. Initialize Radar Services
 	discographyAggregator := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
@@ -267,6 +295,7 @@ func main() {
 	router := api.NewRouter(api.RouterParams{
 		Config:            cfg,
 		AuthHandler:       authHandler,
+		Users:             accountRepo,
 		DownloaderModule:  downloaderModule,
 		AuditModule:       auditModule,
 		TagEditorModule:   tagEditorModule,

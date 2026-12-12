@@ -19,6 +19,7 @@ var (
 	ErrBatchAlreadyRunning = errors.New("batch operation is already running")
 	ErrSandboxViolation    = errors.New("path traversal attempt outside sandbox root")
 	ErrInvalidRequest      = errors.New("invalid request parameters")
+	ErrAuditConflict       = errors.New("audit selection is stale; refresh before retrying")
 )
 
 // ServiceConfig defines dependencies for constructing the Audit service.
@@ -64,6 +65,10 @@ type Service struct {
 	ytmusic         *resolver.YouTubeMusicClient
 	itunes          *resolver.ITunesClient
 	httpClient      *http.Client
+
+	// Immutable per-report metadata cache; authorization versions are never cached.
+	tagAuditMu    sync.Mutex
+	tagAuditCache map[string]tagAuditMetadata
 
 	// Lifecycle and concurrency controls
 	ctx    context.Context

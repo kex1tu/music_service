@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"music-manager/internal/core/safefs"
@@ -169,7 +170,15 @@ func copyCoverFromSources(sourceDirs map[string]bool, targetFullDir string) {
 		filepath.Join("converted", "cover.jpg"), filepath.Join("converted", "cover.png"),
 	}
 
-	for sDir := range sourceDirs {
+	orderedDirs := make([]string, 0, len(sourceDirs))
+	for sDir := range sourceDirs { orderedDirs = append(orderedDirs, sDir) }
+	sort.Slice(orderedDirs, func(i, j int) bool {
+		leftDepth := strings.Count(filepath.Clean(orderedDirs[i]), string(filepath.Separator))
+		rightDepth := strings.Count(filepath.Clean(orderedDirs[j]), string(filepath.Separator))
+		if leftDepth != rightDepth { return leftDepth > rightDepth }
+		return orderedDirs[i] < orderedDirs[j]
+	})
+	for _, sDir := range orderedDirs {
 		for _, cand := range candidates {
 			candPath := filepath.Join(sDir, cand)
 			if fileExists(candPath) && !fileExists(targetCover) {

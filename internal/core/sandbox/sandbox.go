@@ -68,13 +68,44 @@ func (s *PathSandbox) Root() string {
 	return s.root
 }
 
+// Close unregisters this instance and releases its descriptor. Callers must
+// finish operations using resolved paths before closing their sandbox.
+func (s *PathSandbox) Close() error {
+	unregister(s)
+	s.handleMu.Lock()
+	defer s.handleMu.Unlock()
+	if s.handle == nil {
+		return nil
+	}
+	err := s.handle.Close()
+	s.handle = nil
+	return err
+}
+
 type PathSyntax int
 
 // LiteralPath tells Resolve that the path already contains actual filesystem names.
 const LiteralPath PathSyntax = 1
 
+const DuplicateRecoveryPrefix = ".duplicate-merge-"
+
+// Recovery directories are private application state, not user-addressable media.
+func IsDuplicateRecoveryPath(path string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
+		if strings.HasPrefix(part, DuplicateRecoveryPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // Resolve разрешает относительный путь внутри песочницы с защитой от выхода за её границы.
 func (s *PathSandbox) Resolve(relativePath string, allowRoot bool, syntax ...PathSyntax) (string, error) {
+	return s.resolve(relativePath, allowRoot, false, syntax...)
+}
+
+// Only descriptor-based internal filesystem operations can access recovery state.
+func (s *PathSandbox) resolve(relativePath string, allowRoot, internal bool, syntax ...PathSyntax) (string, error) {
 	if strings.Contains(relativePath, "\x00") {
 		return "", fmt.Errorf("%w: обнаружен нулевой байт", ErrPathTraversal)
 	}
@@ -106,6 +137,9 @@ func (s *PathSandbox) Resolve(relativePath string, allowRoot bool, syntax ...Pat
 	}
 	cleaned = strings.TrimLeft(cleaned, "/")
 	cleaned = filepath.Clean(cleaned)
+	if !internal && IsDuplicateRecoveryPath(cleaned) {
+		return "", fmt.Errorf("%w: private duplicate recovery path", ErrPathTraversal)
+	}
 
 	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return "", fmt.Errorf("%w: путь '%s' выходит за пределы корня", ErrPathTraversal, relativePath)
@@ -119,6 +153,9 @@ func (s *PathSandbox) Resolve(relativePath string, allowRoot bool, syntax ...Pat
 	for checkPath != s.root && checkPath != "/" && checkPath != "." {
 		if realPath, err := filepath.EvalSymlinks(checkPath); err == nil {
 			relToRoot, err := filepath.Rel(s.root, realPath)
+			if !internal && IsDuplicateRecoveryPath(relToRoot) {
+				return "", fmt.Errorf("%w: private duplicate recovery path", ErrPathTraversal)
+			}
 			if err != nil || strings.HasPrefix(relToRoot, "..") || strings.HasPrefix(relToRoot, "/") {
 				return "", fmt.Errorf("%w: симлинк '%s' ведет за пределы корня ('%s')", ErrPathTraversal, checkPath, realPath)
 			}

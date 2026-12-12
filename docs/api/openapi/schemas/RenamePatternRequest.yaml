@@ -12,8 +12,10 @@ properties:
       properties:
         current_path:
           type: string
+          description: Буквальный относительный путь MP3; URL-кодировать в JSON не нужно.
         new_name:
           type: string
+          description: Буквальное новое имя или относительный путь файла.
   dry_run:
     type: boolean
     default: false

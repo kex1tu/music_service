@@ -134,6 +134,13 @@ func (s *Scanner) reconcileChange(ctx context.Context, p pendingChange) error {
 	if err != nil {
 		return err
 	}
+	// A crash can leave audio absent from its original name but still in
+	// staging. Do not declare the merge complete until recovery is resolved.
+	if p.merged {
+		if err := safefs.CheckAlbumRecovery(filepath.Dir(target)); err != nil {
+			return err
+		}
+	}
 	_, sourceErr := safefs.Lstat(source)
 	if sourceErr != nil && !errors.Is(sourceErr, os.ErrNotExist) {
 		return sourceErr
@@ -302,4 +309,22 @@ func (s *Scanner) reconcileDeletion(ctx context.Context, path string, directory 
 		return 0, err
 	}
 	return count, tx.Commit()
+}
+
+
+// WithStableMedia serializes a read-only evidence check and its database
+// publication with ordinary scanner-mediated track changes. The callback
+// must not invoke another scanner operation or acquire the media gate.
+func (s *Scanner) WithStableMedia(ctx context.Context, read func() error) error {
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
+	unlock, err := safefs.TryMediaMutation()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return read()
 }

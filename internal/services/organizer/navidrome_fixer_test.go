@@ -1,6 +1,7 @@
 package organizer
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -9,7 +10,134 @@ import (
 
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/id3"
+	"music-manager/internal/testkit"
 )
+
+func TestNormalizeNavidromeLibrary_RewritesOnlyLegacySeparators(t *testing.T) {
+	root := t.TempDir()
+	sb, err := sandbox.NewPathSandbox(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(sb, sb)
+	tags := id3.TrackTags{
+		Title:       "Song",
+		Album:       "Album",
+		Artist:      id3.FormatMultiValue([]string{"Lead", "Guest"}),
+		AlbumArtist: id3.FormatMultiValue([]string{"First", "Second"}),
+		Genre:       id3.FormatMultiValue([]string{"Rock", "Pop"}),
+		TrackNumber: 1,
+		TrackTotal:  1,
+		DiscNumber:  1,
+		DiscTotal:   1,
+	}
+	canonical, err := testkit.CreateDummyMP3WithTags(sb, "canonical.mp3", tags, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := testkit.CreateDummyMP3WithTags(sb, "legacy.mp3", tags, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyAudio := original
+	for _, field := range [][2]string{{"Lead", "Guest"}, {"First", "Second"}, {"Rock", "Pop"}} {
+		canonicalValue := []byte(field[0] + "\x00" + field[1])
+		if !bytes.Contains(legacyAudio, canonicalValue) {
+			t.Fatalf("fixture missing %q", canonicalValue)
+		}
+		legacyAudio = bytes.ReplaceAll(legacyAudio, canonicalValue, []byte(field[0]+"\\"+field[1]))
+	}
+	if err := os.WriteFile(legacy, legacyAudio, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	var rewritten []string
+	report, err := service.NormalizeNavidromeLibrary(t.Context(), func(path string) {
+		rewritten = append(rewritten, path)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.TagsNormalized != 1 || len(rewritten) != 1 || rewritten[0] != "legacy.mp3" {
+		t.Fatalf("expected only the legacy track to be rewritten, got %+v and %v", report, rewritten)
+	}
+	for _, path := range []string{canonical, legacy} {
+		actual, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(actual, original) {
+			t.Fatalf("%s: expected canonical frames and unchanged audio", filepath.Base(path))
+		}
+	}
+	report, err = service.NormalizeNavidromeLibrary(t.Context(), nil)
+	if err != nil || report.TagsNormalized != 0 {
+		t.Fatalf("repeat normalization rewrote tags: %+v, %v", report, err)
+	}
+}
+
+func TestNormalizeNavidromeLibraryPreservesLiteralPercentPath(t *testing.T) {
+	root := t.TempDir()
+	sb, err := sandbox.NewPathSandbox(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Close()
+	seed, err := testkit.CreateDummyMP3WithTags(sb, "seed.mp3", id3.TrackTags{
+		Title: "Song", Artist: id3.FormatMultiValue([]string{"Lead", "Guest"}), Album: "Album", TrackNumber: 1,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := os.ReadFile(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := bytes.ReplaceAll(canonical, []byte("Lead\x00Guest"), []byte("Lead\\Guest"))
+	if bytes.Equal(legacy, canonical) {
+		t.Fatal("fixture did not contain a canonical multi-value frame")
+	}
+	if err := os.WriteFile(seed, legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	rel := "Artist %25/Album %2f/01.mp3"
+	dir, err := sb.Resolve("Artist %25/Album %2f", true, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	target, err := sb.Resolve(rel, false, sandbox.LiteralPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(seed, target); err != nil {
+		t.Fatal(err)
+	}
+	var normalized []string
+	report, err := NewService(sb, sb).NormalizeNavidromeLibrary(t.Context(), func(path string) {
+		normalized = append(normalized, path)
+	})
+	if err != nil || report.TagsNormalized != 1 || len(normalized) != 1 || normalized[0] != rel {
+		t.Fatalf("literal path was not normalized: report=%+v paths=%v err=%v", report, normalized, err)
+	}
+	got, err := id3.ReadTags(target, rel)
+	if err != nil || got.Artist != id3.FormatMultiValue([]string{"Lead", "Guest"}) {
+		t.Fatalf("literal file tags changed incorrectly: %+v %v", got, err)
+	}
+	actual, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(actual, []byte("Lead\x00Guest")) || bytes.Contains(actual, []byte("Lead\\Guest")) {
+		t.Fatal("literal file did not regain canonical multi-value frame")
+	}
+}
 
 func TestFixLibraryPermissions(t *testing.T) {
 	tempDir := t.TempDir()

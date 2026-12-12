@@ -1,0 +1,43 @@
+{
+  "source_runs": [
+    48606912588,
+    48612587470
+  ],
+  "source_commits": [
+    "38739f861dbede6907b1c5d921178131291d3810",
+    "f47b1547aa56b01e99bf924419b6fc6c3622e48e"
+  ],
+  "weights": {
+    "music-manager/cmd/passwordhash": 0.0,
+    "music-manager/cmd/server": 0.0,
+    "music-manager/cmd/verify-frontend": 0.0,
+    "music-manager/internal/api": 204.337,
+    "music-manager/internal/api/handlers": 82.70949999999999,
+    "music-manager/internal/config": 2.0839999999999996,
+    "music-manager/internal/core/auth": 4.2105,
+    "music-manager/internal/core/httputil": 6.3865,
+    "music-manager/internal/core/mediaexec": 3.2325,
+    "music-manager/internal/core/safefs": 1.017,
+    "music-manager/internal/core/sandbox": 1.045,
+    "music-manager/internal/core/textkey": 0.0,
+    "music-manager/internal/db": 136.0365,
+    "music-manager/internal/doccheck": 1.6685,
+    "music-manager/internal/features/audit": 160.8395,
+    "music-manager/internal/features/downloader": 267.3875,
+    "music-manager/internal/features/filemanager": 60.1445,
+    "music-manager/internal/features/radar": 29.134999999999998,
+    "music-manager/internal/features/tageditor": 127.901,
+    "music-manager/internal/id3": 10.4085,
+    "music-manager/internal/services/censorcheck": 1.052,
+    "music-manager/internal/services/downloader": 7.398,
+    "music-manager/internal/services/downloadmedia": 5.0145,
+    "music-manager/internal/services/downloadstaging": 0.0,
+    "music-manager/internal/services/lyrics": 1.0365,
+    "music-manager/internal/services/organizer": 14.079,
+    "music-manager/internal/services/radar": 48.369,
+    "music-manager/internal/services/resolver": 18.503999999999998,
+    "music-manager/internal/services/scanner": 77.0845,
+    "music-manager/internal/testkit": 25.564500000000002,
+    "music-manager/web": 3.0445
+  }
+}

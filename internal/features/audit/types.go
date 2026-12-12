@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"time"
 
 	"music-manager/internal/db"
@@ -96,7 +97,21 @@ type DuplicatesResponse struct {
 type FixDuplicatesRequest struct {
 	GroupKey      string   `json:"group_key,omitempty"`
 	AlbumPath     string   `json:"album_path,omitempty"`
-	PathsToDelete []string `json:"paths_to_delete"`
+	PathsToDelete []string `json:"paths_to_delete,omitempty"`
+}
+
+// MarshalJSON preserves the difference between no selection field (automatic
+// group mode) and a non-nil empty selection (which the server rejects).
+func (r FixDuplicatesRequest) MarshalJSON() ([]byte, error) {
+	var paths *[]string
+	if r.PathsToDelete != nil {
+		paths = &r.PathsToDelete
+	}
+	return json.Marshal(struct {
+		GroupKey      string    `json:"group_key,omitempty"`
+		AlbumPath     string    `json:"album_path,omitempty"`
+		PathsToDelete *[]string `json:"paths_to_delete,omitempty"`
+	}{r.GroupKey, r.AlbumPath, paths})
 }
 
 // ResolveDuplicatesRequest — запрос на разрешение конкретной группы дубликатов.
@@ -267,6 +282,7 @@ type ProposedTagChange struct {
 
 // TagIssue представляет трек с обнаруженными дефектами ID3-тегов.
 type TagIssue struct {
+	TagVersion  string            `json:"tag_version,omitempty"`
 	ID          int64             `json:"id"`
 	FilePath    string            `json:"file_path"`
 	Title       string            `json:"title"`
@@ -284,15 +300,19 @@ type TagIssue struct {
 type TagIssuesResponse struct {
 	Issues     []TagIssue `json:"issues"`
 	TotalCount int        `json:"total_count"`
+	SafeCount  int        `json:"safe_count"`
 }
 
 // FixTagIssueRequest — запрос на исправление тегов одного трека.
 type FixTagIssueRequest struct {
-	Path   string `json:"path"`
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
-	Album  string `json:"album"`
-	Year   int    `json:"year"`
+	requireVersion bool
+	ExpectedVersion string `json:"expected_version,omitempty"`
+	Path            string `json:"path"`
+	Title           string `json:"title"`
+	Artist          string `json:"artist"`
+	Album           string `json:"album"`
+	AlbumArtist     string `json:"album_artist,omitempty"`
+	Year            int    `json:"year"`
 }
 
 // FixTagIssueResponse — результат исправления одного трека.
@@ -332,12 +352,14 @@ type CatalogTrackMatch struct {
 
 // TrackCatalogMatchResult — результат сверки трека с каталогами.
 type TrackCatalogMatchResult struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	Current any                 `json:"current"`
 	Matches []CatalogTrackMatch `json:"matches"`
 }
 
 // AlbumCatalogTrackDiff содержит Diff между локальным треком и каталожным источником.
 type AlbumCatalogTrackDiff struct {
+	TagVersion string `json:"tag_version,omitempty"`
 	TrackNumber        int      `json:"track_number"`
 	LocalTitle         string   `json:"local_title"`
 	LocalArtist        string   `json:"local_artist"`
@@ -366,6 +388,8 @@ type AlbumCatalogMatchResponse struct {
 
 // ApplyCatalogTagsRequest — запрос на применение каталожных тегов к файлу.
 type ApplyCatalogTagsRequest struct {
+	requireVersion bool
+	ExpectedVersion string `json:"expected_version,omitempty"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`
@@ -388,6 +412,7 @@ type ApplyCatalogAlbumRequest struct {
 
 // ApplyCatalogAlbumTrackItem — элемент списка треков при обновлении альбома из каталога.
 type ApplyCatalogAlbumTrackItem struct {
+	ExpectedVersion string `json:"expected_version"`
 	Path        string `json:"path"`
 	Title       string `json:"title"`
 	Artist      string `json:"artist"`

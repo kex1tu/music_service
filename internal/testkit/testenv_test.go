@@ -380,9 +380,9 @@ func TestTestEnv_HTTPHelpersAndAuth(t *testing.T) {
 	}
 
 	// 6. SetHandler (без Server)
+	env.SetAuthUser("tester")
 	env.Close()
 	env.SetHandler(handler)
-	env.SetAuthUser("tester")
 	inMemoryResp := env.Get("/in-memory")
 	if inMemoryResp.StatusCode != http.StatusOK {
 		t.Errorf("expected 200 from in-memory handler, got %d", inMemoryResp.StatusCode)
