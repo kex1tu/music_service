@@ -42,18 +42,22 @@ export function TrackItemView({
   const [streamError, setStreamError] = useState<string | null>(null)
   const streamAudioRef = useRef<HTMLAudioElement | null>(null)
   const spotTimerRef = useRef<number | null>(null)
+  const playablePath = track.status === 'ready' ? track.converted_path : null
 
   useEffect(() => {
     const audioEl = streamAudioRef.current
     return () => {
       if (spotTimerRef.current !== null) {
         window.clearTimeout(spotTimerRef.current)
+        spotTimerRef.current = null
       }
       if (audioEl && !audioEl.paused) {
         audioEl.pause()
       }
+      setIsPlayingFull(false)
+      setActiveSpotSec(null)
     }
-  }, [])
+  }, [playablePath])
 
   const sourceState = getTrackSourceState(track)
   const versionBadge = track.version_status ? getVersionBadge(track.version_status) : null
@@ -73,7 +77,7 @@ export function TrackItemView({
   }
 
   function handlePlayStagedTrack() {
-    if (!track.converted_path) {
+    if (!playablePath) {
       return
     }
     const audio = streamAudioRef.current
@@ -103,7 +107,7 @@ export function TrackItemView({
   }
 
   function handlePlaySpot(timeSec: number) {
-    if (!track.converted_path) {
+    if (!playablePath) {
       return
     }
     const audio = streamAudioRef.current
@@ -139,11 +143,11 @@ export function TrackItemView({
 
   return (
     <div className="dl-track-item">
-      {track.converted_path && (
+      {playablePath && (
         <audio
           ref={streamAudioRef}
           preload="none"
-          src={getStreamPathUrl(track.converted_path)}
+          src={getStreamPathUrl(playablePath)}
           onEnded={() => {
             setIsPlayingFull(false)
             setActiveSpotSec(null)
@@ -158,7 +162,7 @@ export function TrackItemView({
 
       <div className="dl-track-main">
         <div className="dl-track-identity">
-          {track.converted_path ? (
+          {playablePath ? (
             <button
               type="button"
               className={`ui-icon-button dl-play-btn ${isPlayingFull ? 'is-playing' : ''}`}
@@ -261,7 +265,7 @@ export function TrackItemView({
         </p>
       )}
 
-      {spots.length > 0 && track.converted_path && (
+      {spots.length > 0 && playablePath && (
         <div className="dl-spots-row">
           <span className="dl-muted-small">Проверить (6с):</span>
           {spots.map((spot) => {

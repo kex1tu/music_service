@@ -12,6 +12,7 @@ import {
   sortQueueJobs,
 } from './index'
 import type { DownloadJob, DownloadTracksResponse } from '../../shared/api'
+import { TrackItemView } from './components/TrackItemView'
 
 afterEach(() => {
   cleanup()
@@ -84,6 +85,34 @@ function renderDownloader(initialEntry = '/downloads') {
     </QueryClientProvider>,
   )
 }
+
+test('hides the old staged audio after a source switch until the replacement is ready', () => {
+  const readyJob = makeJob()
+  const readyTrack = {
+    ...readyJob.tracks![0],
+    quick_listen_spots: [{ time_sec: 10, time_str: '0:10', word: 'test' }],
+  }
+  const props = {
+    job: readyJob,
+    index: 0,
+    isVersionsOpen: false,
+    onToggleVersions: vi.fn(),
+    onOpenSourcePicker: vi.fn(),
+    onSwitchVersion: vi.fn(),
+    switchingTrackId: null,
+    previewingUrl: null,
+    loadingPreviewUrl: null,
+    onTogglePreview: vi.fn(),
+  }
+  const view = render(<TrackItemView {...props} track={readyTrack} />)
+  expect(screen.getByRole('button', { name: 'Слушать трек: One More Time' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Прослушать отрывок/ })).toBeTruthy()
+
+  view.rerender(<TrackItemView {...props} track={{ ...readyTrack, status: 'pending', audio_source_url: 'https://soundcloud.com/new/source' }} />)
+  expect(screen.queryByRole('button', { name: 'Слушать трек: One More Time' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Прослушать отрывок/ })).toBeNull()
+  expect(view.container.querySelector('audio')).toBeNull()
+})
 
 describe('downloader utilities', () => {
   test('normalizes single URL, iframe src, protocol, and multi-URL batch detection', () => {
