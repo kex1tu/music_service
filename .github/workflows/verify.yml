@@ -131,6 +131,7 @@ jobs:
           for script in scripts/verify.sh scripts/resolve-ci-base.sh scripts/build-production.sh scripts/smoke-production-binary.sh scripts/deploy.sh scripts/smoke-docker.sh; do
             bash -n "$script"
           done
+          bash scripts/test_deploy_bootstrap_rollback.sh
           python3 scripts/test_verify.py
           python3 scripts/test_ci_base.py
           python3 -B scripts/test_ci_metrics.py
