@@ -60,9 +60,11 @@ select_server() {
     esac
 }
 remote_run() {
-    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" "$ADMIN_EMAIL" "$RESET_DATABASE" <<'REMOTE'
+    # SSH flattens command arguments, so an empty email would shift the reset flag into $5.
+    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" "${ADMIN_EMAIL:--}" "$RESET_DATABASE" <<'REMOTE'
 set -euo pipefail
 mode="$1"; app_dir="$2"; deploy_id="$3"; expected_sha="$4"; admin_email="${5:-}"; reset_database="${6:-0}"
+[[ "$admin_email" != - ]] || admin_email=""
 [[ "$reset_database" == 0 || "$reset_database" == 1 ]] || exit 2
 [[ "$reset_database" == 0 || -n "$admin_email" ]] || exit 2
 service=music-manager.service
