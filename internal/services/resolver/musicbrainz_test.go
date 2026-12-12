@@ -179,6 +179,30 @@ func TestMusicBrainzClient_GetArtistReleaseGroupsUsesSharedRateLimit(t *testing.
 
 // TestMusicBrainzClient_GetArtistReleaseGroupsCacheDoesNotConsumeRateLimit
 // verifies repeated artist lookups use the client cache.
+
+func TestMusicBrainzClient_WaitRateLimitHonorsContextCancellation(t *testing.T) {
+	client := NewMusicBrainzClient("")
+	client.lastRequest = time.Now()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	started := time.Now()
+	err := client.waitRateLimit(ctx)
+	if err != context.Canceled {
+		t.Fatalf("expected context cancellation while waiting for rate limit, got %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 250*time.Millisecond {
+		t.Fatalf("cancelled rate-limit wait took too long: %s", elapsed)
+	}
+}
+
+func TestMusicBrainzClient_LegacyTokenDoesNotRelaxPublicRateLimit(t *testing.T) {
+	client := NewMusicBrainzClient("legacy-personal-token")
+	if client.minInterval < time.Second {
+		t.Fatalf("legacy personal token relaxed public MusicBrainz rate limit to %s", client.minInterval)
+	}
+}
+
 func TestMusicBrainzClient_GetArtistReleaseGroupsCacheDoesNotConsumeRateLimit(t *testing.T) {
 	var requestCount atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
