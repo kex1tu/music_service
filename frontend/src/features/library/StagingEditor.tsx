@@ -162,7 +162,7 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
     if (!await confirm({
       title: 'Перенести дорожки в медиатеку?',
       message: items.map((row) => row.path).join('\n'),
-      confirmLabel: 'Перенести',
+      confirmLabel: 'Перенести', cancelLabel: 'Отмена',
     })) return
     busyRef.current = true
     setBusy(true)
@@ -268,14 +268,14 @@ function Editor({ all, jobId }: { all: boolean; jobId: string }) {
       return <section key={key} className="tag-side-panel" aria-label={defaults[key]?.label ?? group[0].label}>
         <h2>{defaults[key]?.label ?? group[0].label} · {group.length}</h2>
         <fieldset disabled={!available || !eligible.length}><legend>Метаданные релиза</legend>
-          <label><input type="checkbox" checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label>
+          <label className="tag-fieldset-select-all"><input type="checkbox" checked={eligible.length > 0 && eligible.every((row) => chosen[row.path] === row.identity)} onChange={(event) => select(eligible, event.target.checked)}/> Выбрать релиз</label>
           <div className="tag-inspector-fields">{groupFields.map((field) => <label key={field}>{FIELD_LABELS[field]} (весь релиз)<input value={eligible.length && eligible.every((row) => fieldDisplay(tagsFor(row)[field]) === fieldDisplay(tagsFor(eligible[0])[field])) ? fieldDisplay(tagsFor(eligible[0])[field]) : ''} onChange={(event) => edit(eligible, field, event.target.value)}/></label>)}</div>
           <details><summary>Обложка релиза</summary><CoverPanel staged track={tagsFor(group[0])} selectedCount={picked.length} cover={covers[key] ?? null} onChoose={(cover) => { if (!busyRef.current) setCovers((current) => ({ ...current, [key]: cover })) }}/></details>
         </fieldset>
         {group.map((row) => <details key={row.path}><summary>{row.tags.title} · {row.path}</summary>
           {isStale(row) && <p role="alert">Дорожка изменилась. Отмените старый черновик перед повторным выбором.</p>}
           <fieldset disabled={!available || Boolean(blocked[row.jobId]) || isStale(row)}><legend>Теги дорожки</legend>
-            <label><input type="checkbox" checked={chosen[row.path] === row.identity} onChange={(event) => select([row], event.target.checked)}/> Выбрать {row.tags.title}</label>
+            <label className="tag-fieldset-select-all"><input type="checkbox" checked={chosen[row.path] === row.identity} onChange={(event) => select([row], event.target.checked)}/> Выбрать {row.tags.title}</label>
             <div className="tag-inspector-fields">{EDIT_FIELDS.map((field) => <label key={field}>{FIELD_LABELS[field]}<input value={fieldDisplay(tagsFor(row)[field])} onChange={(event) => edit([row], field, event.target.value)}/></label>)}</div>
           </fieldset>
           <button type="button" disabled={busy || !drafts[row.path] || Boolean(blocked[row.jobId])} onClick={() => setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== row.path)))}>Отменить правки дорожки</button>

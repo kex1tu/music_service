@@ -635,6 +635,29 @@ test('manual catalog mapping changes only the chosen local row and survives relo
   await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
 })
 
+test('mobile library folder rows remain full-width for non-admin users', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    authenticated: true, email: 'member@example.test', login: 'member@example.test', role: 'user',
+    user: { id: 'member-test', email: 'member@example.test', role: 'user' },
+  } }))
+  await page.route(/\/files(?:\?|$)/, (route) => route.fulfill({ json: {
+    current_path: '', parent_path: null, breadcrumbs: [{ name: 'Корень', path: '' }],
+    items: [{ name: 'Ambient', path: 'Ambient', type: 'directory', is_dir: true, size: 0, mod_time: '', has_cover: false, lyrics_status: 'none', track_count: 12 }],
+    total_directories: 1, total_files: 0,
+  } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/library')
+  const folder = page.getByRole('button', { name: /Ambient/ })
+  await expect(folder).toBeVisible()
+  await expect(page.getByRole('button', { name: /Удалить папку/ })).toHaveCount(0)
+  const dimensions = await folder.evaluate((element) => ({
+    width: element.getBoundingClientRect().width,
+    parentWidth: element.parentElement?.getBoundingClientRect().width ?? 0,
+  }))
+  expect(dimensions.width).toBeGreaterThan(dimensions.parentWidth - 48)
+  expect(dimensions.width).toBeGreaterThan(250)
+})
+
 test('MusicBrainz artist search opens discography and finds a release', async ({ page }) => {
   await page.route('**/api/catalog/musicbrainz/artists?*', (route) => route.fulfill({ json: [{ id: 'artist-mbid', name: 'Catalog artist', score: 100 }] }))
   await page.route('**/api/catalog/musicbrainz/artist/artist-mbid/releases', (route) => route.fulfill({ json: [{ id: 'group-mbid', source: 'musicbrainz', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 0 }] }))
