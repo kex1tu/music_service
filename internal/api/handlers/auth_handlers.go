@@ -35,7 +35,7 @@ func NewAuthHandler(cfg *config.Config, repositories ...*accounts.Repository) *A
 	}
 	return &AuthHandler{
 		cfg: cfg, users: users,
-		loginFailures: make(map[string]rateBucket),
+		loginFailures:  make(map[string]rateBucket),
 		registerCounts: make(map[string]rateBucket),
 	}
 }
@@ -49,7 +49,7 @@ type loginRequest struct {
 type authResponse struct {
 	Success bool            `json:"success"`
 	Message string          `json:"message"`
-	User    *auth.Principal  `json:"user,omitempty"`
+	User    *auth.Principal `json:"user,omitempty"`
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -112,8 +112,8 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid email"}`, http.StatusBadRequest)
 		return
 	}
-	if utf8.RuneCountInString(req.Password) < 12 || len([]byte(req.Password)) > 72 {
-		http.Error(w, `{"error":"password must contain at least 12 characters and no more than 72 bytes"}`, http.StatusBadRequest)
+	if count := utf8.RuneCountInString(req.Password); count < 8 || count > 72 {
+		http.Error(w, `{"error":"password must contain 8 to 72 characters"}`, http.StatusBadRequest)
 		return
 	}
 	hash, err := auth.HashPassword(req.Password)

@@ -13,7 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-
 type Principal struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
@@ -130,15 +129,35 @@ func policy(ps []Policy) Policy {
 	return p
 }
 
-// HashPassword generates a bcrypt hash of a password.
-func HashPassword(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	return string(bytes), err
+const passwordHashPrefix = "mm-sha256-bcrypt-v1:"
+
+func bcryptPasswordInput(password string) []byte {
+	sum := sha256.Sum256([]byte("music-manager password v1\x00" + password))
+	return []byte(hex.EncodeToString(sum[:]))
 }
 
-// CheckPasswordHash verifies a plain password against a bcrypt hash.
+// HashPassword hashes a domain-separated digest so Unicode passwords up to
+// 72 characters fit within bcrypt's byte limit.
+func HashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword(bcryptPasswordInput(password), bcrypt.DefaultCost)
+	return passwordHashPrefix + string(hash), err
+}
+
+// ValidPasswordHash rejects pre-change bcrypt hashes before bootstrap or registration.
+func ValidPasswordHash(hash string) bool {
+	if !strings.HasPrefix(hash, passwordHashPrefix) {
+		return false
+	}
+	_, err := bcrypt.Cost([]byte(strings.TrimPrefix(hash, passwordHashPrefix)))
+	return err == nil
+}
+
+// CheckPasswordHash verifies passwords created with HashPassword.
 func CheckPasswordHash(password, hash string) bool {
-	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	if !ValidPasswordHash(hash) {
+		return false
+	}
+	err := bcrypt.CompareHashAndPassword([]byte(strings.TrimPrefix(hash, passwordHashPrefix)), bcryptPasswordInput(password))
 	return err == nil
 }
 

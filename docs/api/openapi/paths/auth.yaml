@@ -24,7 +24,7 @@ x-path-items:
               schema:
                 $ref: ../schemas/RegisterResponse.yaml
         '400':
-          description: Некорректный email или пароль (минимум 12 символов, максимум 72 байта)
+          description: Некорректный email или пароль (от 8 до 72 символов)
           content:
             text/plain:
               schema:

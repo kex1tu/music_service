@@ -60,12 +60,18 @@ test('registers with the current email contract and restores the session after r
   await page.goto('/account')
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
   await page.getByLabel('Email').fill(user.email)
-  await page.getByLabel('Пароль').fill('a-long-enough-password')
+  await page.getByLabel('Пароль').fill('я'.repeat(7))
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(page.getByText('Пароль должен содержать не менее 8 символов')).toBeVisible()
+  await page.getByLabel('Пароль').fill('я'.repeat(73))
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(page.getByText('Пароль должен содержать не более 72 символов')).toBeVisible()
+  await page.getByLabel('Пароль').fill('я'.repeat(72))
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
 
   await expect.poll(() => submitted).toEqual({
     email: user.email,
-    password: 'a-long-enough-password',
+    password: 'я'.repeat(72),
   })
   await expect(page).toHaveURL(/\/downloads$/)
   await expect(page.getByRole('link', { name: 'Аккаунт: ' + user.email })).toBeVisible()

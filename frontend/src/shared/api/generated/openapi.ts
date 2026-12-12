@@ -3107,7 +3107,7 @@ export interface paths {
                         "application/json": components["schemas"]["RegisterResponse"];
                     };
                 };
-                /** @description Некорректный email или пароль (минимум 12 символов, максимум 72 байта) */
+                /** @description Некорректный email или пароль (от 8 до 72 символов) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -15508,7 +15508,7 @@ export interface components {
             email: string;
             /**
              * Format: password
-             * @description Не менее 12 Unicode-символов и не более 72 байт (ограничение bcrypt).
+             * @description От 8 до 72 Unicode-символов; перед bcrypt пароль хешируется SHA-256 с разделением контекста.
              */
             password: string;
         };

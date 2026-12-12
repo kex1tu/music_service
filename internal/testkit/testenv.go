@@ -13,12 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
-	"music-manager/internal/features/accounts"
 	"music-manager/internal/db"
+	"music-manager/internal/features/accounts"
 	"music-manager/internal/id3"
 )
 
@@ -31,9 +29,7 @@ var (
 
 func sharedTestAdminHash() (string, error) {
 	testAdminHashOnce.Do(func() {
-		var hash []byte
-		hash, testAdminHashErr = bcrypt.GenerateFromPassword([]byte("testkit-admin-password"), bcrypt.MinCost)
-		testAdminHash = string(hash)
+		testAdminHash, testAdminHashErr = auth.HashPassword("testkit-admin-password")
 	})
 	return testAdminHash, testAdminHashErr
 }

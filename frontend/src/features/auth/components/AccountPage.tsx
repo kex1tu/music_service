@@ -15,7 +15,7 @@ function formatAuthError(error: ApiError, registering: boolean): string {
     if (error.status === 429) return 'Слишком много попыток. Попробуйте позже.'
     if (error.status === 400) {
       return registering
-        ? 'Проверьте email и требования к паролю: не менее 12 символов, не более 72 байт.'
+        ? 'Проверьте email и пароль: от 8 до 72 символов.'
         : 'Проверьте email и пароль.'
     }
   }
@@ -62,8 +62,10 @@ export function AccountPage() {
     const passwordLength = Array.from(password).length
     const nextPasswordError = !password
       ? 'Введите пароль'
-      : registering && passwordLength < 12
-        ? 'Пароль должен содержать не менее 12 символов'
+      : registering && passwordLength < 8
+        ? 'Пароль должен содержать не менее 8 символов'
+        : registering && passwordLength > 72
+          ? 'Пароль должен содержать не более 72 символов'
         : undefined
     setEmailError(nextEmailError)
     setPasswordError(nextPasswordError)
@@ -186,8 +188,7 @@ export function AccountPage() {
             label="Пароль"
             type="password"
             autoComplete={registering ? 'new-password' : 'current-password'}
-            minLength={registering ? 12 : undefined}
-            maxLength={72}
+            minLength={registering ? 8 : undefined}
             value={password}
             error={passwordError}
             onChange={(event) => {
@@ -195,7 +196,7 @@ export function AccountPage() {
               if (passwordError) setPasswordError(undefined)
             }}
           />
-          {registering && <p className="account-muted">Не менее 12 символов и не более 72 байт. Подтверждение email пока не требуется.</p>}
+          {registering && <p className="account-muted">От 8 до 72 символов. Подтверждение email пока не требуется.</p>}
           {submitError && <p className="account-alert" role="alert">{submitError}</p>}
           <div className="account-actions">
             <Button

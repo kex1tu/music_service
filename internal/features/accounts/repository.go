@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 
 	"music-manager/internal/core/auth"
 )
@@ -22,7 +21,7 @@ const (
 var (
 	ErrEmailAlreadyRegistered = errors.New("email is already registered")
 	ErrBootstrapAlreadyUsed   = errors.New("administrator bootstrap is only available before the first account is created")
-	ErrInvalidEmail            = errors.New("invalid email address")
+	ErrInvalidEmail           = errors.New("invalid email address")
 )
 
 type Repository struct {
@@ -78,8 +77,8 @@ func (r *Repository) CreateUser(ctx context.Context, value, passwordHash string)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := bcrypt.Cost([]byte(passwordHash)); err != nil {
-		return nil, fmt.Errorf("invalid password hash: %w", err)
+	if !auth.ValidPasswordHash(passwordHash) {
+		return nil, fmt.Errorf("invalid password hash format")
 	}
 	user := &auth.Principal{ID: uuid.NewString(), Email: email, Role: RoleUser}
 	_, err = r.db.ExecContext(ctx, `
@@ -107,8 +106,8 @@ func (r *Repository) BootstrapAdmin(ctx context.Context, value, passwordHash str
 	if err != nil {
 		return nil, err
 	}
-	if _, err := bcrypt.Cost([]byte(passwordHash)); err != nil {
-		return nil, fmt.Errorf("invalid ADMIN_PASSWORD_HASH: %w", err)
+	if !auth.ValidPasswordHash(passwordHash) {
+		return nil, fmt.Errorf("invalid ADMIN_PASSWORD_HASH format: regenerate with cmd/passwordhash")
 	}
 	user := &auth.Principal{ID: uuid.NewString(), Email: email, Role: RoleAdmin}
 	tx, err := r.db.BeginTx(ctx, nil)

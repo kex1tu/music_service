@@ -8,8 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestAuth_HashAndCheck(t *testing.T) {
@@ -25,6 +28,30 @@ func TestAuth_HashAndCheck(t *testing.T) {
 
 	if CheckPasswordHash("wrong_password", hash) {
 		t.Errorf("CheckPasswordHash succeeded for wrong password")
+	}
+}
+
+func TestAuth_UnicodePasswordBeyondBcryptByteLimit(t *testing.T) {
+	password := strings.Repeat("я", 72)
+	hash, err := HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !CheckPasswordHash(password, hash) {
+		t.Fatal("72 Unicode characters did not verify")
+	}
+	if CheckPasswordHash(strings.Repeat("я", 71), hash) {
+		t.Fatal("shortened password verified")
+	}
+}
+
+func TestAuth_RejectsPreviousPasswordHashFormat(t *testing.T) {
+	oldHash, err := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ValidPasswordHash(string(oldHash)) || CheckPasswordHash("old-password", string(oldHash)) {
+		t.Fatal("previous password hash format was accepted")
 	}
 }
 
