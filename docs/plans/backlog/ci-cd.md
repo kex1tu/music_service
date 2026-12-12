@@ -21,7 +21,7 @@
 
 ### 1.1. Инварианты
 
-- Pure Go, единый статический бинарник `bin/music-manager`, без Python/Node.js runtime, npm и Docker.
+- Pure Go, единый статический бинарник `bin/music-manager`, без Python/Node.js runtime и npm в production. Штатный деплой остаётся systemd; KEX-41 разрешает дополнительный Docker Compose путь с тем же бинарником.
 - Скачивание через yt-dlp, ffmpeg: MP3 320 kbps CBR / 44100 Hz; теги через `internal/id3`: ID3v2.4 UTF-8, множественные значения `\x00`. Тексты только рядом с MP3.
 - Все пользовательские файловые пути проходят `PathSandbox.Resolve()`, файловые операции — через descriptor-relative `safefs`/`mediaexec`. Существующий `safefs.RemoveAll` принимает один разрешённый путь.
 - Промежуточное аудио остаётся в `TMP_DIR/{job_id}`; эксплуатационная проверка не подтверждает перенос в `MUSIC_DIR`.

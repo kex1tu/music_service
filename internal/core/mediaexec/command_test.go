@@ -3,12 +3,14 @@ package mediaexec
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"music-manager/internal/core/sandbox"
 )
@@ -18,6 +20,9 @@ import (
 func TestYTDLPPostprocessHelper(t *testing.T) {
 	if os.Getenv("MUSIC_MEDIAEXEC_HELPER") != "1" {
 		return
+	}
+	if want := os.Getenv("MUSIC_MEDIAEXEC_EXPECT_TMPDIR"); want != "" && os.Getenv("TMPDIR") != want {
+		t.Fatalf("TMPDIR = %q, want %q", os.Getenv("TMPDIR"), want)
 	}
 	var output string
 	for i, arg := range os.Args {
@@ -56,6 +61,10 @@ func TestYTDLPPostprocessorSurvivesDirectorySwap(t *testing.T) {
 	}
 	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("MUSIC_MEDIAEXEC_HELPER", "1")
+	ytDlpTmp := t.TempDir()
+	t.Setenv("TMPDIR", "/tmp/default")
+	t.Setenv("YTDLP_TMP_DIR", ytDlpTmp)
+	t.Setenv("MUSIC_MEDIAEXEC_EXPECT_TMPDIR", ytDlpTmp)
 	sb, err := sandbox.NewPathSandbox(root)
 	if err != nil {
 		t.Fatal(err)
@@ -176,4 +185,64 @@ func TestPythonLauncherRejectedBeforeExecution(t *testing.T) {
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("launcher executed")
 	}
+}
+
+
+func TestCommandContextCancelsChildProcess(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "started")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cmd := CommandContext(ctx, os.Args[0], "-test.run=^TestCommandContextCancelHelperProcess$")
+	cmd.Env = setEnv(os.Environ(), "MUSIC_MEDIAEXEC_CANCEL_HELPER", "1")
+	cmd.Env = setEnv(cmd.Env, "MUSIC_MEDIAEXEC_CANCEL_MARKER", marker)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatal("helper child process did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	cancel()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("child process exited without a cancellation error")
+		}
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+		t.Fatal("child process remained running after context cancellation")
+	}
+	if ctx.Err() != context.Canceled {
+		t.Fatalf("context error = %v, want %v", ctx.Err(), context.Canceled)
+	}
+}
+
+func TestCommandContextCancelHelperProcess(t *testing.T) {
+	if os.Getenv("MUSIC_MEDIAEXEC_CANCEL_HELPER") != "1" {
+		return
+	}
+	marker := os.Getenv("MUSIC_MEDIAEXEC_CANCEL_MARKER")
+	if marker == "" {
+		t.Fatal("missing helper marker path")
+	}
+	if err := os.WriteFile(marker, []byte("started"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {}
 }

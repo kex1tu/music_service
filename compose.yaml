@@ -1,0 +1,59 @@
+services:
+  music-service:
+    image: music-service:${IMAGE_TAG:-local}
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${IMAGE_TAG:-local}
+        VCS_REF: ${VCS_REF:-local}
+        APP_UID: ${PUID:-10001}
+        APP_GID: ${PGID:-10001}
+    env_file:
+      - ./.env.docker
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8010"
+      DATABASE_PATH: /data/library.db
+      MUSIC_DIR: /music
+      TMP_DIR: /tmp_downloads
+      YTDLP_COOKIES_PATH: /run/secrets/yt-dlp-cookies.txt
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      DENO_DIR: /tmp/deno
+      YTDLP_TMP_DIR: /yt-dlp-tmp
+    ports:
+      - "${APP_PORT:-8010}:8010"
+    volumes:
+      - type: bind
+        source: ${DATA_HOST_DIR:-./data}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MUSIC_HOST_DIR:-./music_library}
+        target: /music
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STAGING_HOST_DIR:-./tmp_downloads}
+        target: /tmp_downloads
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777
+      - /yt-dlp-tmp:rw,nosuid,nodev,exec,size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

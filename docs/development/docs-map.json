@@ -138,13 +138,33 @@
       "scripts/ci_metrics.py",
       "scripts/test_ci_metrics.py",
       "scripts/ci_gate.py",
-      "scripts/test_ci_gate.py"
+      "scripts/test_ci_gate.py",
+      "scripts/smoke-docker.sh",
+      "scripts/smoke-docker-app.sh",
+      "scripts/test_docker_context.py",
+      "scripts/test_docker_compose.py"
     ],
     "documents": [
       "docs/development/testing.md",
       "docs/development/contributing.md",
       "docs/operations/deployment.md",
-      "docs/plans/kex-36-e2e-coverage.md"
+      "docs/plans/kex-36-e2e-coverage.md",
+      "docs/operations/docker.md"
+    ]
+  },
+  {
+    "paths": [
+      "Dockerfile",
+      ".dockerignore",
+      "compose.yaml",
+      "compose.cookies.yaml",
+      ".env.docker.example"
+    ],
+    "documents": [
+      "docs/operations/docker.md",
+      "docs/operations/deployment.md",
+      "docs/operations/installation.md",
+      "docs/operations/backup-and-recovery.md"
     ]
   }
 ]

@@ -1,0 +1,9 @@
+services:
+  music-service:
+    volumes:
+      - type: bind
+        source: "${YTDLP_COOKIES_FILE:?Set YTDLP_COOKIES_FILE in .env.docker}"
+        target: /run/secrets/yt-dlp-cookies.txt
+        read_only: true
+        bind:
+          create_host_path: false
