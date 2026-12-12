@@ -126,13 +126,6 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/shazam/track/{id}", m.GetCatalogShazamTrack)
 	})
 
-	// 4. Защищённые маршруты MusicBrainz OAuth API /api/auth/musicbrainz (3 эндпоинта; публичный callback регистрируется в основном роутере)
-	r.Route("/api/auth/musicbrainz", func(r chi.Router) {
-		r.With(auth.RequireRole("admin")).Get("/login", m.MusicBrainzLogin)
-		r.Get("/status", m.MusicBrainzStatus)
-		r.With(auth.RequireRole("admin")).Post("/disconnect", m.MusicBrainzDisconnect)
-	})
-
 	// 5. Puddletag Workstation и переименование файлов по шаблону (5 эндпоинтов)
 	r.With(auth.RequireRole("admin")).Post("/files/rename-pattern", m.RenamePattern)
 	r.Route("/puddletag", func(r chi.Router) {
