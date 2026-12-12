@@ -143,3 +143,47 @@ test('refreshes an expired preflight before retrying the selected download', asy
   await page.getByRole('button', { name: 'Добавить в очередь' }).click()
   await expect(page).toHaveURL('/downloads?job=new-job')
 })
+
+
+test('shows DRM extraction failures as a concise limitation with collapsed diagnostics', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
+  await page.route((url) => url.pathname === '/downloads', (route) =>
+    route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }),
+  )
+  await page.route('**/downloads/preflight', (route) => route.fulfill({
+    status: 400,
+    json: { error: 'ошибка разрешения источника: yt-dlp extraction failed: exit status 1: ERROR: [soundcloud] 2412118806: This video is DRM protected (HTTP 400)' },
+  }))
+
+  await page.goto(`/soundcloud/details?url=${encodeURIComponent(permalink)}`)
+  const alert = page.getByRole('alert')
+  await expect(alert.locator('strong')).toHaveText('Запись защищена DRM')
+  await expect(alert.locator('.sc-error-copy > p')).toContainText('SoundCloud пометил эту запись')
+  const diagnostics = alert.locator('details')
+  await expect(diagnostics.locator('pre')).toBeHidden()
+  await diagnostics.locator('summary').click()
+  await expect(diagnostics.locator('pre')).toContainText('yt-dlp')
+})
+
+test('replaces placeholder SoundCloud titles and unknown zero durations', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
+  await page.route((url) => url.pathname === '/downloads', (route) =>
+    route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }),
+  )
+  await page.route('**/downloads/preflight', (route) => route.fulfill({ json: {
+    preflight_id: 'pf-placeholders',
+    release: { title: 'CEMETERY', artist: 'DJ DIRTY J', total_tracks: 3, is_playlist: false },
+    tracks: [
+      { index: 0, title: '.', artist: 'AI MUSIC PROJECT', duration: 0, status: 'NEW', default_selected: true },
+      { index: 1, title: '  ', artist: 'DJ DIRTY J', duration: 0, status: 'NEW', default_selected: true },
+      { index: 2, title: 'Known Track', artist: 'DJ DIRTY J', duration: 123, status: 'NEW', default_selected: true },
+    ],
+  } }))
+
+  await page.goto(`/soundcloud/details?url=${encodeURIComponent(permalink)}`)
+  await expect(page.getByText('Дорожка 1')).toBeVisible()
+  await expect(page.getByText('Дорожка 2')).toBeVisible()
+  await expect(page.getByText('Known Track')).toBeVisible()
+  await expect(page.locator('.sc-track-list time')).toHaveText(['—', '—', '2:03'])
+  await expect(page.locator('.sc-track-list')).not.toContainText('0:00')
+})
