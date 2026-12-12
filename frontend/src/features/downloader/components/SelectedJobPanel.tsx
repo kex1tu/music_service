@@ -14,6 +14,7 @@ import { Button } from '../../../shared/ui/Button'
 import {
   getHumanError,
   getHumanStatus,
+  isSourceSelectionBusy,
   getPipelineStepState,
   getSourceLabel,
   getStatusTone,
@@ -83,6 +84,7 @@ export function SelectedJobPanel({
   const unconfirmedRedownload = getUnconfirmedRedownloadTracks(job)
   const canPickReleaseSource =
     job.status !== 'CANCELLED' && (!job.is_redownload || (job.status === 'WAITING_SOURCE' && job.total_tracks > 1))
+  const sourceSelectionBusy = isSourceSelectionBusy(job.status)
 
   const displayTitle = job.album_title
     ? `${job.artist_name ? `${job.artist_name} — ` : ''}${job.album_title}`
@@ -181,8 +183,9 @@ export function SelectedJobPanel({
       )}
 
       <div className="dl-action-row dl-action-row--toolbar">
+        {canPickReleaseSource && sourceSelectionBusy && <span className="dl-muted-small">Источник можно сменить после завершения обработки задачи.</span>}
         {canPickReleaseSource && (
-          <Button size="compact" onClick={() => onOpenReleaseSourcePicker(job)}>
+          <Button size="compact" disabled={sourceSelectionBusy} title={sourceSelectionBusy ? 'Дождитесь завершения обработки задачи' : undefined} onClick={() => onOpenReleaseSourcePicker(job)}>
             <Disc size={14} aria-hidden="true" />
             <span>Источник релиза</span>
           </Button>

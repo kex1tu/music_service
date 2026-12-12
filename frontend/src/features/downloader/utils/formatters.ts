@@ -17,6 +17,14 @@ const TERMINAL_JOB_STATUSES: ReadonlySet<DownloadJobStatus> = new Set([
   'CANCELLED',
 ])
 
+const SOURCE_SELECTION_BUSY_STATUSES: ReadonlySet<DownloadJobStatus> = new Set([
+  'QUEUED', 'RESOLVING', 'DOWNLOADING', 'CONVERTING', 'TAGGING',
+])
+
+export function isSourceSelectionBusy(status: DownloadJobStatus): boolean {
+  return SOURCE_SELECTION_BUSY_STATUSES.has(status)
+}
+
 const CONFLICT_NAMES: Record<string, string> = {
   title_mismatch: 'Другое название',
   artist_mismatch: 'Другой исполнитель',

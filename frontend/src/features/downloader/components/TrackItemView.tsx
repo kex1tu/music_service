@@ -7,6 +7,7 @@ import {
   formatDuration,
   getTrackSourceState,
   getVersionBadge,
+  isSourceSelectionBusy,
 } from '../utils/formatters'
 
 type TrackItemViewProps = {
@@ -214,6 +215,8 @@ export function TrackItemView({
 
           <Button
             size="compact"
+            disabled={isSourceSelectionBusy(job.status)}
+            title={isSourceSelectionBusy(job.status) ? 'Источник можно сменить после завершения обработки задачи' : undefined}
             onClick={() => onOpenSourcePicker(job, track)}
             aria-label={`${sourceState.actionLabel}: ${track.title}`}
           >
@@ -330,7 +333,7 @@ export function TrackItemView({
                         size="compact"
                         variant="primary"
                         loading={switchingTrackId === track.track_id}
-                        disabled={!candUrl || switchingTrackId === track.track_id}
+                        disabled={!candUrl || switchingTrackId === track.track_id || isSourceSelectionBusy(job.status)}
                         onClick={() => onSwitchVersion(track, candUrl, job.id)}
                       >
                         Выбрать

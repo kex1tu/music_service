@@ -225,6 +225,7 @@ test('supports artist discography selection, track/release source picking, and q
   let isPaused = false
   let switchedTrackUrl = ''
   let switchedReleaseMapping: Record<string, string> = {}
+  let releaseSwitchAttempts = 0
   const jobs = [
     {
       id: 'job-wait-1',
@@ -451,6 +452,8 @@ test('supports artist discography selection, track/release source picking, and q
     }),
   )
   await page.route('**/api/downloads/releases/switch-source', (route) => {
+    releaseSwitchAttempts++
+    if (releaseSwitchAttempts === 1) return route.fulfill({ status: 409, json: { error: 'укажите задачу для выбора источника или дождитесь завершения обработки' } })
     const body = route.request().postDataJSON() as { track_mapping: Record<string, string> }
     switchedReleaseMapping = body.track_mapping
     return route.fulfill({
@@ -509,7 +512,35 @@ test('supports artist discography selection, track/release source picking, and q
   const releaseDialog = page.getByRole('dialog', { name: 'Выбор цельного источника релиза' })
   await expect(releaseDialog).toBeVisible()
   await releaseDialog.getByRole('button', { name: 'Применить и скачать релиз' }).click()
+  await expect(releaseDialog.getByText('Задача ещё обрабатывается. Дождитесь её завершения, затем повторите выбор источника.')).toBeVisible()
+  await releaseDialog.getByRole('button', { name: 'Применить и скачать релиз' }).click()
   expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1' })
+})
+
+test('active download explains why source changes must wait', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  const job = {
+    id: 'job-active-source', status: 'DOWNLOADING', source: 'ytmusic',
+    url: 'https://music.youtube.com/playlist?list=fixture',
+    progress: 45, current_step: 'Загрузка трека 7/17', total_tracks: 17, completed_tracks: 7,
+    album_title: 'EROTICA OBSCURA I', artist_name: 'Neverlove', is_backfill: false, is_redownload: false,
+    tracks: [{ track_id: 'track-failed', title: 'Т-666', artist: 'Neverlove', track_number: 8,
+      duration: 206, status: 'waiting_source', audio_source_url: 'https://music.youtube.com/watch?v=fixture',
+      error: 'HTTP Error 403: Forbidden' }],
+  }
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({ json: {
+    active_jobs: 1, queued_jobs: 0, completed_jobs: 0, error_jobs: 0,
+    total_tracks: 17, completed_tracks: 7, overall_progress: 45, is_paused: false,
+  } }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.request().resourceType() === 'document'
+    ? route.continue() : route.fulfill({ json: [job] }))
+  await page.route(/\/downloads\/job-active-source$/, (route) => route.fulfill({ json: job }))
+
+  await page.goto('/downloads?job=' + job.id)
+  await expect(page.getByText('Источник можно сменить после завершения обработки задачи.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Источник релиза' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Сменить источник: Т-666' })).toBeDisabled()
+  await expect(page.getByRole('dialog', { name: 'Выбор цельного источника релиза' })).toHaveCount(0)
 })
 
 test('keeps downloads open after protected 401 and offers an explicit sign-in link', async ({ page }) => {

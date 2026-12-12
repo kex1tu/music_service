@@ -278,7 +278,9 @@ export function ReleaseSourcePickerModal({
     })
 
     if (!res.ok) {
-      setErrorMessage(formatApiError(res.error, 'Не удалось применить источник релиза'))
+      setErrorMessage(res.error.kind === 'http' && res.error.status === 409
+        ? 'Задача ещё обрабатывается. Дождитесь её завершения, затем повторите выбор источника.'
+        : formatApiError(res.error, 'Не удалось применить источник релиза'))
       return
     }
 

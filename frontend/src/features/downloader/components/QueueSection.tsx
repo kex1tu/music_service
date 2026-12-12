@@ -17,6 +17,7 @@ import type { DownloadJob, QueueSummary, ResolvedTrack } from '../../../shared/a
 import { Button } from '../../../shared/ui/Button'
 import {
   getHumanStatus,
+  isSourceSelectionBusy,
   getStatusTone,
   getUnconfirmedRedownloadTracks,
   sortQueueJobs,
@@ -245,7 +246,7 @@ export function QueueSection({
 
                   <div className="dl-action-row">
                     {canPickReleaseSource && (
-                      <Button size="compact" onClick={() => onOpenReleaseSourcePicker(job)}>
+                      <Button size="compact" disabled={isSourceSelectionBusy(job.status)} title={isSourceSelectionBusy(job.status) ? 'Источник можно сменить после завершения обработки задачи' : undefined} onClick={() => onOpenReleaseSourcePicker(job)}>
                         <Disc size={13} aria-hidden="true" />
                         <span>Источник</span>
                       </Button>
