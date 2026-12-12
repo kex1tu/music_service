@@ -37,7 +37,6 @@ func downloadRawStream(ctx context.Context, cookiesPath string, sourceURL, outpu
 		"--no-warnings",
 		"--concurrent-fragments", "4",
 		"--buffer-size", "64k",
-		"--extractor-args", "youtube:player_client=tv_embedded,web_embedded,android,ios",
 		"--add-header", "Accept-Language:ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
 	}
 
