@@ -167,14 +167,6 @@ paths:
     $ref: paths/auth.yaml#/x-path-items/api-auth-me
   /api/auth/register:
     $ref: paths/auth.yaml#/x-path-items/api-auth-register
-  /api/auth/musicbrainz/callback:
-    $ref: paths/auth.yaml#/x-path-items/api-auth-musicbrainz-callback
-  /api/auth/musicbrainz/disconnect:
-    $ref: paths/auth.yaml#/x-path-items/api-auth-musicbrainz-disconnect
-  /api/auth/musicbrainz/login:
-    $ref: paths/auth.yaml#/x-path-items/api-auth-musicbrainz-login
-  /api/auth/musicbrainz/status:
-    $ref: paths/auth.yaml#/x-path-items/api-auth-musicbrainz-status
   /api/catalog/deezer/album/{id}:
     $ref: paths/catalog.yaml#/x-path-items/api-catalog-deezer-album-id
   /api/catalog/musicbrainz/release/{id}:
