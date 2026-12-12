@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { libraryApi, type TrackTags } from '../../shared/api'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackTags | null; onMessage: (message: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const path = track?.path ?? ''
@@ -11,6 +12,7 @@ export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackT
     return () => { activePathRef.current = '' }
   }, [path])
   const client = useQueryClient()
+  const confirm = useConfirm()
   const [content, setContent] = useState('')
   const [kind, setKind] = useState<'lrc' | 'txt'>('txt')
   const [dirty, setDirty] = useState(false)
@@ -40,7 +42,7 @@ export function LyricsPanel({ track, onMessage, onDirtyChange }: { track: TrackT
   }
 
   async function deleteLyrics() {
-    if (!window.confirm('Удалить внешний текст этой дорожки?')) return
+    if (!await confirm({ title: 'Удалить внешний текст?', message: 'Удалить внешний текст этой дорожки?', confirmLabel: 'Удалить', destructive: true })) return
     const result = await remove.mutateAsync()
     if (!result.ok) { onMessage(`Не удалось удалить текст: ${result.error.message}`); return }
     await client.invalidateQueries({ queryKey: ['library', 'lyrics', path] })

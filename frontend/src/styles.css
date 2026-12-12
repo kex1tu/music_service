@@ -618,3 +618,10 @@ a { color: inherit; }
 /* Literal staging paths must wrap even on narrow viewports. */
 .staging-editor summary, .staging-editor h2, .staging-editor p { overflow-wrap: anywhere; min-width: 0; }
 .staging-editor fieldset { min-width: 0; }
+
+
+/* App-owned confirmation dialogs: only browser beforeunload remains native. */
+.ui-confirm-body { display: grid; gap: 20px; }
+.ui-confirm-message { margin: 0; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.ui-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.ui-confirm-actions .ui-button { min-width: 88px; }

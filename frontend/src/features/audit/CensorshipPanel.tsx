@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuditWrite } from './useAuditWrite'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 import {
   auditApi,
   auditError,
@@ -304,6 +305,7 @@ export function CensorshipPanel({ visible }: { visible: boolean }) {
     refetchInterval: (query) =>
       query.state.data?.ok && !query.state.data.data.active ? 15000 : 3000,
   })
+  const confirmAction = useConfirm()
   const data = runs.data?.ok ? runs.data.data : lastRuns.current
   const selected = runID || (data?.runs?.[0]?.id ?? '')
   const items = useQuery({
@@ -324,7 +326,8 @@ export function CensorshipPanel({ visible }: { visible: boolean }) {
     }>,
     confirm?: string,
   ) {
-    if (write.isBusy() || (confirm && !window.confirm(confirm))) return
+    if (write.isBusy()) return
+    if (confirm && !await confirmAction({ title: label, message: confirm, confirmLabel: 'Подтвердить', destructive: true })) return
     await write.execute(async () => {
     setMessage('')
     const result = await request()

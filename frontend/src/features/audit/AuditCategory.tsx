@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useAuditWrite } from './useAuditWrite'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 import {
   auditApi,
   auditError,
@@ -265,6 +266,7 @@ function TagRow({
 export function AuditCategory({ category }: { category: string }) {
   const id = category as Category
   const qc = useQueryClient()
+  const confirm = useConfirm()
   const [message, setMessage] = useState('')
   const write = useAuditWrite()
   const busy = write.busy
@@ -358,7 +360,11 @@ export function AuditCategory({ category }: { category: string }) {
     operation: () => Promise<ApiResult<T>>,
     confirmation?: string,
   ) {
-    if (write.isBusy() || (confirmation && !window.confirm(confirmation))) return
+    if (write.isBusy()) return
+    if (confirmation && !await confirm({
+      title: label, message: confirmation, confirmLabel: 'Подтвердить',
+      destructive: /удал|исправить все|сбор/i.test(label),
+    })) return
     await write.execute(async () => {
     setMessage('')
     const result = await operation()

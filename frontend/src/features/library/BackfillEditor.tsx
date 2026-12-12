@@ -6,6 +6,7 @@ import { useDirectImportMutation } from '../downloader/hooks/useDownloaderQuerie
 import { useSessionQuery } from '../auth'
 import { isTrackReadyForImport, normalizeStagedTrackPath } from '../downloader/utils/formatters'
 import { EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, trackChanged, type EditField } from './model'
+import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type Track = TrackTags & { path: string }
 type Draft = Partial<Pick<TrackTags, EditField>>
@@ -110,6 +111,7 @@ export function BackfillEditor() {
 
 function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetParam: string | null }) {
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [recovery, setRecovery] = useState<RecoveryState>(() => readRecoveryState(jobId))
   const [message, setMessage] = useState('')
@@ -304,7 +306,7 @@ function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetPar
 
   const saveLocal = async () => {
     if (!available || busy || !localChanges.length) return
-    if (!window.confirm(`Сохранить изменения тегов для ${localChanges.length} локальных дорожек?`)) return
+    if (!await confirm({ title: 'Сохранить изменения тегов?', message: `Сохранить изменения тегов для ${localChanges.length} локальных дорожек?`, confirmLabel: 'Сохранить' })) return
     setBusy('local')
     try {
       const savedIdentities = new Set<string>()
@@ -357,7 +359,7 @@ function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetPar
       setMessage('Импорт заблокирован: часть дорожек нельзя однозначно сопоставить с подтверждённым аудио. Требуется ручная проверка.')
       return
     }
-    if (!window.confirm(`Импортировать ${selectedStagedRows.length} выбранных скачанных дорожек?`)) return
+    if (!await confirm({ title: 'Импортировать скачанные дорожки?', message: `Импортировать ${selectedStagedRows.length} выбранных скачанных дорожек?`, confirmLabel: 'Импортировать' })) return
     if (!writeRecoveryState(jobId, nextRecovery)) {
       setStorageError('Не удалось сохранить состояние восстановления. Импорт не запущен.')
       return
@@ -388,7 +390,7 @@ function BackfillEditorForJob({ jobId, targetParam }: { jobId: string; targetPar
 
   const finishJob = async () => {
     if (!canFinish || busy) return
-    if (!window.confirm('Все дорожки этой дозагрузки сопоставлены с локальными файлами. Завершить задачу?')) return
+    if (!await confirm({ title: 'Завершить дозагрузку?', message: 'Все дорожки этой дозагрузки сопоставлены с локальными файлами. Завершить задачу?', confirmLabel: 'Завершить' })) return
     setBusy('finish')
     try {
       const result = await downloadsApi.finishImport(jobId)
