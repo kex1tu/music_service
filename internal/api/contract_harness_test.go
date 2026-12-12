@@ -142,8 +142,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 	t.Cleanup(func() { _ = downloaderSvc.Close() })
 	downloaderMod := featureDownloader.NewModule(downloaderSvc, deezerClient)
 
-	mbClient := resolver.NewMusicBrainzClient(cfg.MusicBrainzUserToken)
-	mbClient.SetOAuthConfig(cfg.MusicBrainzClientID, cfg.MusicBrainzClientSecret, cfg.MusicBrainzRedirectURI)
+	mbClient := resolver.NewMusicBrainzClient("")
 	shazamProvider := resolver.NewShazamProvider(itunesClient)
 
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
@@ -158,9 +157,6 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		Shazam:          shazamProvider,
 		Lyrics:          lyricsSvc,
 		Enricher:        sourceResolver.Enricher(),
-		TokenStore:      tagRepo,
-		MusicBrainzConf: featureTagEditor.MusicBrainzConfig{ClientID: cfg.MusicBrainzClientID, ClientSecret: cfg.MusicBrainzClientSecret, RedirectURI: cfg.MusicBrainzRedirectURI},
-		RedirectURI:     cfg.MusicBrainzRedirectURI,
 	})
 	tagEditorMod := featureTagEditor.NewModule(tagEditorSvc)
 	tagEditorMod.SetJobOwnerLookup(downloaderSvc)
