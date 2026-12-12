@@ -7,6 +7,23 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: false, login: '' } }))
 })
 
+test('guest stays in each section and can choose when to open sign-in', async ({ page }) => {
+  await page.goto('/downloads')
+  const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+  for (const [path, label] of [
+    ['/downloads', 'Загрузки'],
+    ['/soundcloud', 'SoundCloud'],
+    ['/library', 'Медиатека'],
+    ['/radar', 'Радар'],
+    ['/audit', 'Аудит'],
+  ]) {
+    await navigation.getByRole('link', { name: label }).click()
+    await expect(page).toHaveURL(path)
+    await expect(page.getByText(`Для раздела «${label}» требуется вход.`)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Перейти ко входу' })).toBeVisible()
+  }
+})
+
 for (const width of widths) {
   test(`navigation remains usable at ${width} CSS px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })

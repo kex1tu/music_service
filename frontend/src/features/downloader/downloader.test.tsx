@@ -173,7 +173,8 @@ describe('DownloadsPage integration with mocked API', () => {
     renderDownloader('/downloads')
 
     expect(await screen.findByRole('heading', { name: 'Загрузки' })).toBeTruthy()
-    expect(await screen.findByRole('heading', { name: 'Требуется вход' })).toBeTruthy()
+    expect(await screen.findByText('Для раздела «Загрузки» требуется вход.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Перейти ко входу' })).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.anything())
   })
@@ -768,14 +769,14 @@ describe('DownloadsPage integration with mocked API', () => {
     })
     const callsAfterRecovery = summaryCalls
 
-    // Trigger 401 on the next poll: unauthorized handler redirects to /account and polling stops.
+    // Trigger 401 on the next poll: the current route offers sign-in and polling stops.
     mode = '401'
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_500)
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
+      expect(screen.getByText('Для раздела «Загрузки» требуется вход.')).toBeTruthy()
     })
     expect(summaryCalls).toBeGreaterThan(callsAfterRecovery)
 

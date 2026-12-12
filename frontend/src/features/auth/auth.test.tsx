@@ -66,7 +66,7 @@ describe('sanitizeReturnTo', () => {
   })
 })
 
-describe('auth cancellation and 401 redirect flow', () => {
+describe('auth cancellation and 401 access flow', () => {
   test('aborts in-flight session request when component unmounts', () => {
     let capturedSignal: AbortSignal | undefined
     vi.stubGlobal(
@@ -96,8 +96,8 @@ describe('auth cancellation and 401 redirect flow', () => {
     expect(capturedSignal?.aborted).toBe(true)
   })
 
-  test('redirects protected 401 to /account and returns to original route after login', async () => {
-    let authenticated = false
+  test('keeps the route after protected 401 and returns there after an explicit login', async () => {
+    let authenticated = true
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -117,6 +117,7 @@ describe('auth cancellation and 401 redirect flow', () => {
           })
         }
         if (input === '/files') {
+          authenticated = false
           return new Response('{"error":"unauthorized"}', {
             status: 401,
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -147,10 +148,10 @@ describe('auth cancellation and 401 redirect flow', () => {
       await getJson('/files')
     })
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
-    })
-    expect(screen.getByRole('status').textContent).toContain('Требуется авторизация')
+    expect(await screen.findByText('Для раздела «Радар» требуется вход.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: 'Перейти ко входу' }))
+    expect(await screen.findByRole('heading', { name: 'Аккаунт' })).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.test' } })
     fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'secret' } })
@@ -161,7 +162,7 @@ describe('auth cancellation and 401 redirect flow', () => {
     })
   })
 
-  test('shows 401 invalid credentials inside login form without redirecting and ignores 5xx for redirect', async () => {
+  test('shows 401 invalid credentials in the login form and keeps 5xx distinct from sign-out', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -197,7 +198,7 @@ describe('auth cancellation and 401 redirect flow', () => {
     await act(async () => {
       await getJson('/files')
     })
-    // 503 must NOT redirect away from /radar.
+    // 503 must not replace the current page with a sign-in prompt.
     expect(screen.getByRole('heading', { name: 'Радар' })).toBeTruthy()
 
     fireEvent.click(await screen.findByRole('link', { name: 'Войти' }))

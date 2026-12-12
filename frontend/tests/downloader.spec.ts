@@ -512,15 +512,20 @@ test('supports artist discography selection, track/release source picking, and q
   expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1' })
 })
 
-test('redirects 401 from protected queue endpoint to /account', async ({ page }) => {
-  await mockAuthenticatedSession(page)
-  await page.route('**/downloads/queue/summary', (route) =>
-    route.fulfill({
+test('keeps downloads open after protected 401 and offers an explicit sign-in link', async ({ page }) => {
+  let authenticated = true
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: authenticated
+    ? { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin' }
+    : { authenticated: false, login: '' },
+  }))
+  await page.route('**/downloads/queue/summary', (route) => {
+    authenticated = false
+    return route.fulfill({
       status: 401,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       body: '{"error":"unauthorized"}',
-    }),
-  )
+    })
+  })
   await page.route(
     (url) => url.pathname === '/downloads',
     (route) =>
@@ -532,7 +537,11 @@ test('redirects 401 from protected queue endpoint to /account', async ({ page })
   )
 
   await page.goto('/downloads')
+  await expect(page).toHaveURL('/downloads')
+  await expect(page.getByText('Для раздела «Загрузки» требуется вход.')).toBeVisible()
+  await page.getByRole('link', { name: 'Перейти ко входу' }).click()
   await expect(page).toHaveURL('/account')
+  await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
 })
 
 for (const width of VIEWPORT_WIDTHS) {

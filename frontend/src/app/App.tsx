@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import {
   AUTH_QUERY_KEY,
   AccountPage,
   sanitizeReturnTo,
+  useSessionQuery,
 } from '../features/auth'
 import { DownloadsPage } from '../features/downloader'
 import { RadarPage, RadarReleasePage, RadarMonitor } from '../features/radar/RadarPage'
@@ -16,6 +17,7 @@ import { BackfillEditor } from '../features/library/BackfillEditor'
 import { SoundCloudDetailsPage } from '../features/soundcloud/SoundCloudDetailsPage'
 import { SoundCloudPage } from '../features/soundcloud/SoundCloudPage'
 import { registerUnauthorizedHandler, type ApiResult, type AuthSession } from '../shared/api'
+import { Button } from '../shared/ui/Button'
 import { Navigation } from '../shared/ui/Navigation'
 import { AccountStatus } from './AccountStatus'
 import { ComponentPreview } from './ComponentPreview'
@@ -25,8 +27,10 @@ import { sections } from './sections'
 function Shell() {
   const { pathname, search, hash } = useLocation()
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const sessionQuery = useSessionQuery()
+  const sessionResult = sessionQuery.data
+  const signedIn = Boolean(sessionResult?.ok && sessionResult.data.authenticated)
   const isAudit = normalizedPath === '/audit' || normalizedPath.startsWith('/audit/')
   const [visitedAudit, setVisitedAudit] = useState(false)
   useEffect(() => {
@@ -35,7 +39,6 @@ function Shell() {
   }, [isAudit, normalizedPath])
 
   useEffect(() => {
-    const currentPath = `${pathname}${search}${hash}`
     return registerUnauthorizedHandler(() => {
       const clearedSession: ApiResult<AuthSession> = {
         ok: true,
@@ -47,22 +50,35 @@ function Shell() {
         predicate: (query) => query.queryKey[0] !== 'auth',
       })
 
-      if (normalizedPath !== '/account') {
-        navigate('/account', {
-          replace: true,
-          state: { from: sanitizeReturnTo(currentPath), reason: 'unauthorized' },
-        })
-      }
     })
-  }, [hash, navigate, normalizedPath, pathname, queryClient, search])
+  }, [queryClient])
 
   const activeSection = sections.find(({ path }) => normalizedPath === path || normalizedPath.startsWith(`${path}/`))
   const title = activeSection?.label ?? (normalizedPath === '/account' ? 'Аккаунт' : import.meta.env.DEV && normalizedPath === '/components' ? 'Компоненты' : import.meta.env.DEV && normalizedPath === '/grid-lab' ? 'Эксперимент грида' : 'Страница не найдена')
+  const returnTo = sanitizeReturnTo(`${pathname}${search}${hash}`)
+  const sectionContent = !activeSection || signedIn ? <Outlet /> : (
+    <section className="section-page" aria-labelledby="page-title">
+      <div className="section-heading"><h1 id="page-title">{title}</h1></div>
+      {sessionQuery.isPending ? (
+        <div className="account-card" role="status">Проверяем сессию…</div>
+      ) : !sessionResult || !sessionResult.ok ? (
+        <div className="account-card">
+          <p className="account-alert" role="alert">Не удалось проверить статус сессии. {sessionResult && !sessionResult.ok ? sessionResult.error.message : 'Сервер недоступен'}</p>
+          <Button onClick={() => void sessionQuery.refetch()} loading={sessionQuery.isFetching}>Повторить</Button>
+        </div>
+      ) : (
+        <div className="account-card">
+          <p>Для раздела «{title}» требуется вход.</p>
+          <Link className="legacy-link" to="/account" state={{ from: returnTo }}>Перейти ко входу</Link>
+        </div>
+      )}
+    </section>
+  )
 
   return (
     <div className="app-layout">
       <RadarMonitor />
-      <AuditBackgroundMonitor enabled={visitedAudit && !isAudit && normalizedPath !== "/account"} />
+      <AuditBackgroundMonitor enabled={visitedAudit && signedIn && !isAudit && normalizedPath !== "/account"} />
       <a className="skip-link" href="#main-content">К содержимому</a>
       <Navigation variant="sidebar" items={sections} />
       <div className="main-shell">
@@ -70,7 +86,7 @@ function Shell() {
           <div className="header-title"><span className="header-kicker">Music Manager</span><span>{title}</span></div>
           <AccountStatus />
         </header>
-        <main className="main-content" id="main-content" tabIndex={-1}><Outlet /></main>
+        <main className="main-content" id="main-content" tabIndex={-1}>{sectionContent}</main>
       </div>
       <Navigation variant="bottom" items={sections} />
     </div>

@@ -111,12 +111,16 @@ test('opens an existing queued result while SoundCloud preflight is unavailable'
 
 test('refreshes an expired preflight before retrying the selected download', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
+  let firstPreflightID: string | undefined
   await page.route((url) => url.pathname === '/downloads', (route) => {
     if (route.request().resourceType() === 'document') return route.continue()
     if (route.request().method() === 'GET') return route.fulfill({ json: [] })
     const body = route.request().postDataJSON() as { preflight_id?: string }
-    if (body.preflight_id === 'pf-1') return route.fulfill({ status: 409, json: { error: 'Срок проверки истёк' } })
-    expect(body.preflight_id).toBe('pf-2')
+    if (!firstPreflightID) {
+      firstPreflightID = body.preflight_id
+      return route.fulfill({ status: 409, json: { error: 'Срок проверки истёк' } })
+    }
+    expect(body.preflight_id).not.toBe(firstPreflightID)
     return route.fulfill({ json: {
       id: 'new-job', url: permalink, status: 'QUEUED', source: 'soundcloud', progress: 0,
       current_step: 'В очереди', total_tracks: 1, completed_tracks: 0, is_backfill: false,
