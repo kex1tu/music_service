@@ -165,7 +165,6 @@ func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 		want                    int
 	}{
 		{"added guest", "Vega", "Vega & Guest", 0},
-		{"missing guest", "Vega & Guest", "Vega", 0},
 		{"partly matching guests", "Vega & Guest & Another", "Vega & Guest & Different", 0},
 		{"equal credits in different order", "Vega & Guest & Another", "Vega feat. Another, Guest", 1},
 		{"same solo artist", "Vega", "Vega - Topic", 1},
@@ -179,6 +178,36 @@ func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 				t.Fatalf("assigned %d source(s), want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAssignmentAcceptsOmittedGuestOnlyWithExactTrackEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, title, artist string
+		duration            int
+		want                int
+	}{
+		{"exact identity", "КАЧАЛКА", "Дмитрий Уткин", 126, 1},
+		{"near duration", "КАЧАЛКА", "Дмитрий Уткин", 128, 1},
+		{"loose duration", "КАЧАЛКА", "Дмитрий Уткин", 129, 0},
+		{"different version", "КАЧАЛКА remix", "Дмитрий Уткин", 126, 0},
+		{"explicitly different guest", "КАЧАЛКА", "Дмитрий Уткин\\Другой", 126, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, got := assignTracklists(
+				[]ResolvedTrack{{Title: "КАЧАЛКА", Artist: "Дмитрий Уткин\\GAZIK 202", Duration: 126}},
+				[]AlbumTrackCandidate{{Title: tc.title, Artist: tc.artist, Duration: tc.duration, VideoID: "x"}},
+			)
+			if got != tc.want {
+				t.Fatalf("assigned %d source(s), want %d", got, tc.want)
+			}
+		})
+	}
+	if _, got := assignTracklists(
+		[]ResolvedTrack{{Title: "Happy House", Artist: "Vega\\Guest", Duration: 126}},
+		[]AlbumTrackCandidate{{Title: "House Happy", Artist: "Vega", Duration: 126, VideoID: "reordered"}},
+	); got != 0 {
+		t.Fatal("word overlap alone accepted an omitted guest credit")
 	}
 }
 
