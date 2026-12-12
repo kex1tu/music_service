@@ -42,17 +42,18 @@ func (s *Service) GetTags(ctx context.Context, relPath string, asAlbum ...bool) 
 func (s *Service) readSingleFileTags(ctx context.Context, fullPath, relPath string, isTmp bool) (*GetTagsResponse, error) {
 	var tags *id3.TrackTags
 	var err error
-	if isTmp {
+	if isTmp || s.repo == nil {
 		tags, err = id3.ReadTags(fullPath, relPath)
 	} else {
-		// ID3 metadata is sufficient for editing. Duration/bitrate come from the
-		// existing index instead of probing the complete MP3 stream.
+		// Indexed library files need only an ID3 read; duration and bitrate are
+		// copied from SQLite. Unindexed files retain the full-read fallback.
 		tags, err = id3.ReadMetadata(ctx, fullPath, relPath)
-		if err == nil && s.repo != nil {
-			if indexed, indexErr := s.repo.GetTrackByPath(ctx, relPath); indexErr == nil {
-				tags.Duration = indexed.Duration
-				tags.Bitrate = indexed.Bitrate
+		if err == nil {
+			if indexed, indexErr := s.repo.GetTrackByPath(ctx, relPath); indexErr == nil && indexed != nil {
+				tags.Duration, tags.Bitrate = indexed.Duration, indexed.Bitrate
 				tags.HasCover = tags.HasCover || indexed.HasEmbeddedCover
+			} else {
+				tags, err = id3.ReadTags(fullPath, relPath)
 			}
 		}
 	}
@@ -182,16 +183,19 @@ func (s *Service) readDirectoryTags(ctx context.Context, fullPath, relPath strin
 
 		var t *id3.TrackTags
 		var err error
-		if isTmp {
+		record, indexedOK := indexed[filepath.ToSlash(filepath.Clean(fileRel))]
+		if !indexedOK && !isTmp && s.repo != nil {
+			if indexedRecord, indexErr := s.repo.GetTrackByPath(ctx, fileRel); indexErr == nil && indexedRecord != nil {
+				record, indexedOK = *indexedRecord, true
+			}
+		}
+		if isTmp || !indexedOK {
 			t, err = id3.ReadTags(path, fileRel)
 		} else {
 			t, err = id3.ReadMetadata(ctx, path, fileRel)
 			if err == nil {
-				if record, ok := indexed[filepath.ToSlash(filepath.Clean(fileRel))]; ok {
-					t.Duration = record.Duration
-					t.Bitrate = record.Bitrate
-					t.HasCover = t.HasCover || record.HasEmbeddedCover
-				}
+				t.Duration, t.Bitrate = record.Duration, record.Bitrate
+				t.HasCover = t.HasCover || record.HasEmbeddedCover
 			}
 		}
 		if err == nil && t != nil {
