@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { expectNoAutomatedViolations } from './fixtures/accessibility'
 import { expectControlsFit, expectActionReachable } from './fixtures/layout'
 import { settleConfirmation } from './fixtures/confirm'
