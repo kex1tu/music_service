@@ -1,18 +1,31 @@
 #!/usr/bin/env bash
 # Deploy a build (including embedded UI), preserving remote source trees.
-# Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256]
+# Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL]
 set -euo pipefail
 TARGET="${1:-}"
 usage() {
-    echo 'Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256]' >&2
+    echo 'Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL]' >&2
     exit 2
 }
 case "$TARGET" in all|nl_music|server2) ;; *) usage ;; esac
 EXPECTED_SHA=""
-if (( $# != 1 )); then
-    [[ $# == 3 && "$2" == --prebuilt && "$3" =~ ^[0-9a-f]{64}$ ]] || usage
-    EXPECTED_SHA="$3"
-fi
+ADMIN_EMAIL=""
+shift
+while (( $# )); do
+    (( $# >= 2 )) || usage
+    case "$1" in
+        --prebuilt)
+            [[ -z "$EXPECTED_SHA" && "$2" =~ ^[0-9a-f]{64}$ ]] || usage
+            EXPECTED_SHA="$2"
+            ;;
+        --admin-email)
+            [[ -z "$ADMIN_EMAIL" && "$2" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || usage
+            ADMIN_EMAIL="$2"
+            ;;
+        *) usage ;;
+    esac
+    shift 2
+done
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_PATH="$ROOT_DIR/bin/music-manager"
 if [[ -n "$EXPECTED_SHA" ]]; then
@@ -36,9 +49,9 @@ select_server() {
     esac
 }
 remote_run() {
-    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" <<'REMOTE'
+    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" "$ADMIN_EMAIL" <<'REMOTE'
 set -euo pipefail
-mode="$1"; app_dir="$2"; deploy_id="$3"; expected_sha="$4"
+mode="$1"; app_dir="$2"; deploy_id="$3"; expected_sha="$4"; admin_email="${5:-}"
 service=music-manager.service
 bin="$app_dir/bin/music-manager"
 staged="$bin.new.$deploy_id"
@@ -103,6 +116,17 @@ prepare_database() {
         fi
     done
 }
+bootstrap_context() {
+    local service_user service_group
+    service_user="$(systemctl show "$service" -p User --value)"
+    service_group="$(systemctl show "$service" -p Group --value)"
+    bootstrap=(runuser -u "${service_user:-root}")
+    [[ -z "$service_group" ]] || bootstrap+=(-g "$service_group")
+    bootstrap+=(--)
+    "${bootstrap[@]}" test -r .env
+    "${bootstrap[@]}" grep -q '^SECRET_KEY=.' .env
+    "${bootstrap[@]}" grep -q '^ADMIN_PASSWORD_HASH=.' .env
+}
 release_database_guard() {
     if [[ "$db_guard" -ef "$db_guard_owner" ]]; then
         rm -f -- "$db_guard"
@@ -126,6 +150,7 @@ case "$mode" in
         systemctl is-active --quiet "$service"
         runtime_config
         find_running_database
+        if [[ -n "$admin_email" ]]; then bootstrap_context; fi
         curl --noproxy '*' --fail --silent --show-error --max-time 5 "$local_url/api/health"
         echo
         ;;
@@ -134,6 +159,7 @@ case "$mode" in
         [[ "$(sha256sum "$staged" | cut -d ' ' -f1)" == "$expected_sha" ]]
         runtime_config
         find_running_database
+        if [[ -n "$admin_email" ]]; then bootstrap_context; fi
         chmod 755 "$staged"
         printf '%s\0' "$database_path" > "$db_guard_owner"
         chmod 644 "$db_guard_owner"
@@ -147,6 +173,9 @@ case "$mode" in
         sync -- "$db_backup/database" "$db_backup/path" "$db_backup" "$backup" "$(dirname "$backup")"
         chown --reference="$bin" "$staged"
         mv -f "$staged" "$bin"
+        if [[ -n "$admin_email" ]]; then
+            "${bootstrap[@]}" env "DATABASE_PATH=$database_path" "$bin" bootstrap-admin --email "$admin_email"
+        fi
         systemctl restart "$service"
         wait_for_health
         pid="$(systemctl show "$service" -p MainPID --value)"
