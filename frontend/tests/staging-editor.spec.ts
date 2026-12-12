@@ -150,3 +150,31 @@ test('moved file with tag error is not retried automatically or cleaned up', asy
   await expect(page.getByText('Неподтверждённый черновик: ' + pathFor(alpha, 1))).toBeVisible()
   await expect(page.getByRole('button', { name: 'Импортировать выбранные (0)', exact: true })).toBeDisabled()
 })
+
+
+test('release metadata fields follow the prototype layout on mobile and tablet', async ({ page }) => {
+  await mockStaging(page)
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  const fields = group.locator('fieldset .tag-inspector-fields').first()
+  const fieldLabel = fields.locator('label').first()
+  await expect(fieldLabel).toBeVisible()
+
+  for (const width of [390, 832]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await fieldLabel.evaluate((element) => getComputedStyle(element).display)).toBe('grid')
+    const columns = await fields.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+    expect(columns).toBe(width <= 767 ? 1 : 2)
+  }
+
+  const selectRelease = group.locator('fieldset > label.tag-fieldset-select-all').first()
+  expect(await selectRelease.evaluate((element) => getComputedStyle(element).display)).toBe('inline-flex')
+  await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
+  await group.getByRole('button', { name: 'Импортировать выбранные в релизе (1)' }).click()
+  const confirmation = page.getByRole('dialog')
+  await expect(confirmation).toBeVisible()
+  await expect(confirmation.getByRole('button', { name: 'Отмена' })).toBeVisible()
+  await settleConfirmation(page, false)
+  await expect(confirmation).toBeHidden()
+})
