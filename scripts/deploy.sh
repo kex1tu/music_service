@@ -195,16 +195,16 @@ case "$mode" in
         printf '%s\0' "$database_path" > "$db_backup/path"
         cp -p "$bin" "$backup"
         sync -- "$db_backup/database" "$db_backup/path" "$db_backup" "$backup" "$(dirname "$backup")"
+        chown --reference="$bin" "$staged"
+        mv -f "$staged" "$bin"
         if [[ "$reset_database" == 1 ]]; then
             [[ -n "$admin_email" && -f "$database_path" ]]
-            # Only the exact SQLite database file is removed. Music and staging
-            # directories are never traversed or modified by this reset.
+            # Replace only the exact SQLite database file after the new binary
+            # is installed. Music and staging directories are never traversed.
             rm -- "$database_path"
             sync -- "$(dirname "$database_path")"
             echo "SQLite database reset; previous database backup=$db_backup"
         fi
-        chown --reference="$bin" "$staged"
-        mv -f "$staged" "$bin"
         if [[ -n "$admin_email" ]]; then
             SECRET_KEY="$bootstrap_secret_key" ADMIN_PASSWORD_HASH="$bootstrap_admin_hash" \
                 DATABASE_PATH="$database_path" "${bootstrap[@]}" "$bin" bootstrap-admin --email "$admin_email"
