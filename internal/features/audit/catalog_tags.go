@@ -252,11 +252,11 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 
 	type localTrack struct {
 		relPath     string
-		fullPath    string
 		title       string
 		artist      string
+		discNumber  int
 		trackNumber int
-		version string
+		version     string
 	}
 
 	var localTracks []localTrack
@@ -273,41 +273,29 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 
 		tit := e.Name()
 		art := ""
-		num := 1
+		num, disc := 0, 1
 		version := ""
 		if tags != nil {
 			version = tagVersion(tags)
-			if tags.Title != "" {
-				tit = tags.Title
-			}
+			if tags.Title != "" { tit = tags.Title }
 			art = tags.Artist
-			if tags.TrackNumber > 0 {
-				num = tags.TrackNumber
-			}
+			num = tags.TrackNumber
+			disc = db.LocalDiscNumber(filepath.ToSlash(filepath.Dir(rel)), tags.DiscNumber)
 			if detectedAlbum == "" && tags.Album != "" && !strings.EqualFold(tags.Album, "singles") && !strings.EqualFold(tags.Album, "single") {
 				detectedAlbum = tags.Album
 			}
 			if detectedArtist == "" {
-				if tags.AlbumArtist != "" {
-					detectedArtist = tags.AlbumArtist
-				} else if tags.Artist != "" {
-					detectedArtist = resolver.ExtractPrimaryArtist(tags.Artist)
-				}
+				if tags.AlbumArtist != "" { detectedArtist = tags.AlbumArtist
+				} else if tags.Artist != "" { detectedArtist = resolver.ExtractPrimaryArtist(tags.Artist) }
 			}
 		}
-
-		localTracks = append(localTracks, localTrack{
-			relPath:     rel,
-			fullPath:    mp3Path,
-			title:       tit,
-			artist:      art,
-			trackNumber: num,
-			version: version,
-		})
+		localTracks = append(localTracks, localTrack{relPath: rel, title: tit, artist: art, discNumber: disc, trackNumber: num, version: version})
 	}
 
 	sort.Slice(localTracks, func(i, j int) bool {
-		return localTracks[i].trackNumber < localTracks[j].trackNumber
+		if localTracks[i].discNumber != localTracks[j].discNumber { return localTracks[i].discNumber < localTracks[j].discNumber }
+		if localTracks[i].trackNumber != localTracks[j].trackNumber { return localTracks[i].trackNumber < localTracks[j].trackNumber }
+		return localTracks[i].relPath < localTracks[j].relPath
 	})
 
 	if len(localTracks) == 0 {
@@ -318,115 +306,57 @@ func (s *Service) CatalogMatchAlbumDetails(ctx context.Context, folderPath strin
 		detectedAlbum = filepath.Base(fullDir)
 	}
 
-	searchQuery := fmt.Sprintf("%s %s", detectedArtist, detectedAlbum)
-	var matchedDeezerAlbum *resolver.DeezerAlbum
-
-	if s.deezer != nil {
-		albums, sErr := s.deezer.SearchAlbums(ctx, searchQuery)
-		if sErr == nil && len(albums) > 0 {
-			fullAlbum, gErr := s.deezer.GetAlbum(ctx, strconv.FormatInt(albums[0].ID, 10))
-			if gErr == nil {
-				matchedDeezerAlbum = fullAlbum
-			}
-		}
+	searchQuery := strings.TrimSpace(fmt.Sprintf("%s %s", detectedArtist, detectedAlbum))
+	matchedDeezerAlbum, catalogTracks, matchErr := s.findDeezerAlbum(ctx, detectedAlbum, detectedArtist, "", "", len(localTracks))
+	if matchErr != nil {
+		return nil, fmt.Errorf("%w: no confident complete catalog release for %q", ErrAlbumNotFound, searchQuery)
 	}
-
-	if matchedDeezerAlbum == nil || matchedDeezerAlbum.Tracks == nil || len(matchedDeezerAlbum.Tracks.Data) == 0 {
-		return nil, fmt.Errorf("%w: album not found in catalog for %q", ErrAlbumNotFound, searchQuery)
-	}
-
-	catalogTracks := matchedDeezerAlbum.Tracks.Data
 	catalogCover := matchedDeezerAlbum.BestCoverURL()
 	catalogGenre := id3.CanonicalizeGenre(matchedDeezerAlbum.PrimaryGenre())
 	catalogYear := matchedDeezerAlbum.ReleaseYear()
 
-	type detailedTrackInfo struct {
-		contributors []resolver.DeezerArtist
-	}
-	trackDetails := make([]detailedTrackInfo, len(catalogTracks))
-	if s.deezer != nil {
-		var wg sync.WaitGroup
-		sem := make(chan struct{}, 3) // Защита от Rate-Limit: максимум 3 параллельных запроса
-		for i, ct := range catalogTracks {
-			if ct.ID <= 0 {
-				continue
-			}
-			wg.Add(1)
-			go func(idx int, trackID int64) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-
-				tCtx, tCancel := context.WithTimeout(ctx, 3*time.Second)
-				defer tCancel()
-				if tr, trErr := s.deezer.GetTrack(tCtx, strconv.FormatInt(trackID, 10)); trErr == nil && tr != nil {
-					trackDetails[idx] = detailedTrackInfo{contributors: tr.Contributors}
-				}
-			}(i, ct.ID)
-		}
-		wg.Wait()
-	}
-
 	var diffs []AlbumCatalogTrackDiff
-	for i, lt := range localTracks {
-		var matchedCatTrack *resolver.DeezerTrack
-		catTrackIndex := -1
-		for cIdx, ct := range catalogTracks {
-			cPos := ct.TrackPosition
-			if cPos <= 0 {
-				cPos = 1
-			}
-			if cPos == lt.trackNumber {
-				cCopy := ct
-				matchedCatTrack = &cCopy
-				catTrackIndex = cIdx
-				break
-			}
-		}
-
-		if matchedCatTrack == nil && i < len(catalogTracks) {
-			cCopy := catalogTracks[i]
-			matchedCatTrack = &cCopy
-			catTrackIndex = i
-		}
-
+	usedCatalog := make(map[db.TrackPosition]bool)
+	for _, lt := range localTracks {
 		diffItem := AlbumCatalogTrackDiff{
-			TrackNumber: lt.trackNumber,
-			LocalTitle:  lt.title,
-			LocalArtist: lt.artist,
-			LocalPath:   lt.relPath,
-			TagVersion: lt.version,
+			TrackNumber: lt.trackNumber, LocalTitle: lt.title, LocalArtist: lt.artist,
+			LocalPath: lt.relPath, TagVersion: lt.version,
 		}
-
-		if matchedCatTrack != nil {
-			catArt := matchedCatTrack.Artist.Name
-			var catArtists []string
-			var contribs []resolver.DeezerArtist
-			if catTrackIndex >= 0 && catTrackIndex < len(trackDetails) && len(trackDetails[catTrackIndex].contributors) > 0 {
-				contribs = trackDetails[catTrackIndex].contributors
-			} else if len(matchedCatTrack.Contributors) > 0 {
-				contribs = matchedCatTrack.Contributors
-			}
-
-			if len(contribs) > 0 {
-				for _, c := range contribs {
-					if c.Name != "" {
-						catArtists = append(catArtists, c.Name)
-					}
+		localArtist := strings.TrimSpace(lt.artist)
+		if localArtist == "" { localArtist = detectedArtist }
+		bestIndex, bestScore, strongMatch := -1, -1.0, false
+		for i, candidate := range catalogTracks {
+			if usedCatalog[candidate.TrackPosition] { continue }
+			evaluation := resolver.EvaluateTrack(lt.title, localArtist, 0, candidate.Title, candidate.Artist, 0)
+			artistOK := evaluation.ArtistSimilarity >= 0.80
+			if localArtist == "" { artistOK = true }
+			if !evaluation.Compatible || evaluation.TitleSimilarity < 0.85 || !artistOK { continue }
+			score := evaluation.TitleSimilarity*60 + evaluation.ArtistSimilarity*40
+			if candidate.DiscNumber == lt.discNumber && candidate.TrackNumber == lt.trackNumber { score += 5 }
+			if score > bestScore { bestIndex, bestScore, strongMatch = i, score, true }
+		}
+		// If no confident metadata match exists, show the same-position catalog
+		// entry for visual comparison but never claim it is a match.
+		if bestIndex < 0 && lt.trackNumber > 0 {
+			for i, candidate := range catalogTracks {
+				if !usedCatalog[candidate.TrackPosition] && candidate.DiscNumber == lt.discNumber && candidate.TrackNumber == lt.trackNumber {
+					bestIndex = i
+					break
 				}
 			}
-			if len(catArtists) == 0 && catArt != "" {
-				catArtists = []string{catArt}
-			}
-
-			diffItem.CatalogTitle = matchedCatTrack.Title
-			diffItem.CatalogArtist = id3.FormatMultiValue(catArtists)
-			diffItem.CatalogArtists = catArtists
-			diffItem.CatalogDuration = matchedCatTrack.Duration
-			diffItem.CatalogTrackNumber = matchedCatTrack.TrackPosition
-			diffItem.IsMatched = true
 		}
-
+		if bestIndex >= 0 {
+			candidate := catalogTracks[bestIndex]
+			usedCatalog[candidate.TrackPosition] = true
+			artists := id3.ParseMultiValue(candidate.Artist)
+			if len(artists) == 0 && candidate.Artist != "" { artists = []string{candidate.Artist} }
+			diffItem.CatalogTitle = candidate.Title
+			diffItem.CatalogArtist = id3.FormatMultiValue(artists)
+			diffItem.CatalogArtists = artists
+			diffItem.CatalogDuration = candidate.Duration
+			diffItem.CatalogTrackNumber = candidate.TrackNumber
+			diffItem.IsMatched = strongMatch
+		}
 		diffs = append(diffs, diffItem)
 	}
 

@@ -83,108 +83,138 @@ func (s *Service) GetIncompleteAlbumsPage(ctx context.Context, limit, offset int
 	}, nil
 }
 
+
+type scoredDeezerAlbum struct {
+	album     resolver.DeezerAlbum
+	score     float64
+	countDiff int
+}
+
+func scoreCatalogAlbum(title, artist string, expectedCount int, candidate resolver.DeezerAlbum) (float64, bool) {
+	if strings.TrimSpace(title) == "" || strings.TrimSpace(artist) == "" || candidate.ID <= 0 {
+		return 0, false
+	}
+	evaluation := resolver.EvaluateTrack(title, artist, 0, candidate.Title, candidate.Artist.Name, 0)
+	if !evaluation.Compatible || evaluation.TitleSimilarity < 0.80 || evaluation.ArtistSimilarity < 0.80 {
+		return 0, false
+	}
+	score := evaluation.TitleSimilarity*60 + evaluation.ArtistSimilarity*40
+	if expectedCount > 0 && candidate.NbTracks > 0 {
+		diff := candidate.NbTracks - expectedCount
+		if diff < 0 { diff = -diff }
+		score -= min(float64(diff)*0.25, 5)
+	}
+	return score, true
+}
+
+// findDeezerAlbum chooses a release by both title and artist evidence, then
+// accepts only a complete, internally consistent tracklist. Search order is
+// never treated as proof of identity.
+func (s *Service) findDeezerAlbum(ctx context.Context, title, artist, artistID, exactID string, expectedCount int) (*resolver.DeezerAlbum, []db.CatalogTrack, error) {
+	if s.deezer == nil {
+		return nil, nil, ErrAlbumNotFound
+	}
+	if exactID != "" {
+		album, err := s.deezer.GetAlbum(ctx, exactID)
+		if err != nil { return nil, nil, err }
+		if album == nil || strconv.FormatInt(album.ID, 10) != exactID {
+			return nil, nil, ErrAlbumNotFound
+		}
+		if artistID != "" && !album.MatchesArtistID(artistID) {
+			return nil, nil, ErrAlbumNotFound
+		}
+		if _, ok := scoreCatalogAlbum(title, artist, expectedCount, *album); !ok {
+			return nil, nil, ErrAlbumNotFound
+		}
+		tracks, err := resolver.DeezerCatalogTracks(album)
+		if err != nil { return nil, nil, err }
+		return album, tracks, nil
+	}
+	query := strings.TrimSpace(artist + " " + title)
+	if query == "" { return nil, nil, ErrAlbumNotFound }
+	results, err := s.deezer.SearchAlbums(ctx, query)
+	if err != nil { return nil, nil, err }
+	candidates := make([]scoredDeezerAlbum, 0, len(results))
+	seen := make(map[int64]bool)
+	for _, candidate := range results {
+		if seen[candidate.ID] { continue }
+		seen[candidate.ID] = true
+		score, ok := scoreCatalogAlbum(title, artist, expectedCount, candidate)
+		if !ok { continue }
+		if artistID != "" && candidate.MatchesArtistID(artistID) { score += 2 }
+		diff := 0
+		if expectedCount > 0 && candidate.NbTracks > 0 {
+			diff = candidate.NbTracks - expectedCount
+			if diff < 0 { diff = -diff }
+		}
+		candidates = append(candidates, scoredDeezerAlbum{album: candidate, score: score, countDiff: diff})
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].score != candidates[j].score { return candidates[i].score > candidates[j].score }
+		if candidates[i].countDiff != candidates[j].countDiff { return candidates[i].countDiff < candidates[j].countDiff }
+		return candidates[i].album.ID < candidates[j].album.ID
+	})
+	for _, candidate := range candidates[:min(5, len(candidates))] {
+		album, err := s.deezer.GetAlbum(ctx, strconv.FormatInt(candidate.album.ID, 10))
+		if err != nil || album == nil || album.ID != candidate.album.ID { continue }
+		if _, ok := scoreCatalogAlbum(title, artist, expectedCount, *album); !ok { continue }
+		tracks, err := resolver.DeezerCatalogTracks(album)
+		if err != nil { continue }
+		return album, tracks, nil
+	}
+	return nil, nil, ErrAlbumNotFound
+}
+
 func (s *Service) CatalogMatchAlbum(ctx context.Context, albumPath, deezerID string) (map[string]any, error) {
 	meta, err := s.repo.GetAlbumMetadataByPath(ctx, albumPath)
+	if err != nil { meta = &IncompleteAlbumDTO{FolderPath: albumPath} }
+	if deezerID == "" && meta.DeezerAlbumID != nil { deezerID = *meta.DeezerAlbumID }
+
+	matchedAlbum, catalog, err := s.findDeezerAlbum(ctx, meta.Title, meta.Artist, meta.DeezerArtistID, deezerID, meta.ExpectedCount)
 	if err != nil {
-		meta = &IncompleteAlbumDTO{FolderPath: albumPath}
-	}
-
-	if deezerID == "" && meta.DeezerAlbumID != nil {
-		deezerID = *meta.DeezerAlbumID
-	}
-
-	var matchedAlbum *resolver.DeezerAlbum
-	if deezerID != "" && s.deezer != nil {
-		matchedAlbum, _ = s.deezer.GetAlbum(ctx, deezerID)
-	}
-
-	if matchedAlbum == nil && deezerID == "" && s.deezer != nil && meta.Artist != "" && meta.Title != "" {
-		q := fmt.Sprintf(`artist:"%s" album:"%s"`, meta.Artist, meta.Title)
-		albums, _ := s.deezer.SearchAlbums(ctx, q)
-		for _, album := range albums {
-			if album.MatchesArtistID(meta.DeezerArtistID) {
-				matchedAlbum, _ = s.deezer.GetAlbum(ctx, strconv.FormatInt(album.ID, 10))
-				break
-			}
+		if errors.Is(err, ErrAlbumNotFound) {
+			return map[string]any{
+				"path": albumPath, "album": filepath.Base(albumPath),
+				"present_count": meta.PresentCount, "expected_count": 0,
+				"missing_track_numbers": []int{}, "missing_tracks": []any{}, "all_tracks": []any{},
+				"is_catalog_matched": false, "completeness": "unknown",
+			}, nil
 		}
+		return nil, fmt.Errorf("поиск альбома в каталоге: %w", err)
 	}
 
-	if matchedAlbum == nil {
-		return map[string]any{
-			"path":                  albumPath,
-			"album":                 filepath.Base(albumPath),
-			"present_count":         meta.PresentCount,
-			"expected_count":        0,
-			"missing_track_numbers": []int{},
-			"missing_tracks":        []any{},
-			"all_tracks":            []any{},
-			"is_catalog_matched":    false,
-			"completeness":          "unknown",
-		}, nil
-	}
-
-	if deezerID != "" && strconv.FormatInt(matchedAlbum.ID, 10) != deezerID {
-		return nil, ErrAuditConflict
-	}
-	if !matchedAlbum.MatchesArtistID(meta.DeezerArtistID) {
-		return nil, fmt.Errorf("релиз Deezer %d не связан с исполнителем Deezer %s", matchedAlbum.ID, meta.DeezerArtistID)
-	}
 	cover := matchedAlbum.BestCoverURL()
 	year := matchedAlbum.ReleaseYear()
-	catalog, err := resolver.DeezerCatalogTracks(matchedAlbum)
-	if err != nil {
-		return nil, err
-	}
-	s.enrichCatalogArtists(ctx, catalog)
-
 	matched := make(map[db.TrackPosition]bool)
 	if meta.ID > 0 {
 		matched, err = s.repo.VerifyCatalog(ctx, meta.ID, strconv.FormatInt(matchedAlbum.ID, 10), catalog, meta.catalogRevision)
-		if err != nil {
-			return nil, err
-		}
+		if err != nil { return nil, err }
 	}
 
 	allTracks := make([]map[string]any, 0, len(catalog))
 	missingTracks := make([]map[string]any, 0)
 	missingNums := make([]int, 0)
-	for _, t := range catalog {
-		present := matched[t.TrackPosition]
+	for _, track := range catalog {
+		present := matched[track.TrackPosition]
 		info := map[string]any{
-			"track_number": t.TrackNumber, "disc_number": t.DiscNumber, "title": t.Title,
-			"artist": t.Artist, "duration": t.Duration, "deezer_id": t.DeezerID,
-			"deezer_url": t.DeezerURL, "is_present": present, "isrc": t.ISRC,
+			"track_number": track.TrackNumber, "disc_number": track.DiscNumber, "title": track.Title,
+			"artist": track.Artist, "duration": track.Duration, "deezer_id": track.DeezerID,
+			"deezer_url": track.DeezerURL, "is_present": present, "isrc": track.ISRC,
 		}
 		allTracks = append(allTracks, info)
-		if !present {
-			missingNums = append(missingNums, t.TrackNumber)
-			missingTracks = append(missingTracks, info)
-		}
+		if !present { missingNums = append(missingNums, track.TrackNumber); missingTracks = append(missingTracks, info) }
 	}
 	presentCount, expectedCount := len(matched), len(catalog)
 	completeness := "incomplete"
-	if presentCount == expectedCount {
-		completeness = "complete"
-	}
-
+	if presentCount == expectedCount { completeness = "complete" }
 	return map[string]any{
-		"path":                  albumPath,
-		"album":                 matchedAlbum.Title,
-		"artist":                matchedAlbum.Artist.Name,
-		"year":                  year,
-		"has_cover":             cover != "",
-		"cover_url":             cover,
-		"present_count":         presentCount,
-		"expected_count":        expectedCount,
-		"missing_track_numbers": missingNums,
-		"missing_tracks":        missingTracks,
-		"all_tracks":            allTracks,
-		"is_catalog_matched":    true,
-		"completeness":          completeness,
-		"deezer_album_id":       strconv.FormatInt(matchedAlbum.ID, 10),
+		"path": albumPath, "album": matchedAlbum.Title, "artist": matchedAlbum.Artist.Name, "year": year,
+		"has_cover": cover != "", "cover_url": cover, "present_count": presentCount,
+		"expected_count": expectedCount, "missing_track_numbers": missingNums,
+		"missing_tracks": missingTracks, "all_tracks": allTracks, "is_catalog_matched": true,
+		"completeness": completeness, "deezer_album_id": strconv.FormatInt(matchedAlbum.ID, 10),
 	}, nil
 }
-
 func (s *Service) enrichCatalogArtists(ctx context.Context, catalog []db.CatalogTrack) {
 	sem := make(chan struct{}, 3)
 	var wg sync.WaitGroup
