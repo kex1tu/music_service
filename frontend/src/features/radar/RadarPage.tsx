@@ -261,7 +261,7 @@ function RadarContent() {
   const unread = useQuery({ queryKey: ['radar', 'data', 'unread'], queryFn: ({ signal }) => unwrap(radarApi.unread(signal)), retry: false })
   const feedback = useActionFeedback()
   return <section className="section-page radar-page">
-    <div className="section-heading"><h1>Радар</h1><p>Новые релизы артистов медиатеки</p></div>
+    <div className="section-heading"><p>Новые релизы артистов медиатеки</p></div>
     <div className="radar-toolbar">
       <p>Непрочитанные: <strong>{unread.data?.unread ?? '—'}</strong></p>
       {isAdmin && <Button variant="primary" disabled={writes.busy || progress.isPending || progress.isError || progress.data?.is_running}

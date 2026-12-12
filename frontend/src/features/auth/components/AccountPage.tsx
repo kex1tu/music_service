@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import type { ApiError } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
 import { Input } from '../../../shared/ui/Input'
@@ -102,7 +102,6 @@ export function AccountPage() {
     return (
       <section className="section-page" aria-labelledby="page-title">
         <div className="section-heading">
-          <h1 id="page-title">Аккаунт</h1>
           <p>Регистрация и управление учётной записью Music Manager.</p>
         </div>
         <div className="account-card" role="status">
@@ -118,7 +117,6 @@ export function AccountPage() {
     return (
       <section className="section-page" aria-labelledby="page-title">
         <div className="section-heading">
-          <h1 id="page-title">Аккаунт</h1>
           <p>Регистрация и управление учётной записью Music Manager.</p>
         </div>
         <div className="account-card">
@@ -140,7 +138,6 @@ export function AccountPage() {
     return (
       <section className="section-page" aria-labelledby="page-title">
         <div className="section-heading">
-          <h1 id="page-title">Аккаунт</h1>
           <p>Общая музыкальная библиотека с персональными заданиями загрузчика.</p>
         </div>
         <div className="account-card">
@@ -153,7 +150,6 @@ export function AccountPage() {
           {logoutError && <p className="account-alert" role="alert">{logoutError}</p>}
           <div className="account-actions">
             <Button variant="danger" onClick={() => void handleLogout()} loading={logoutMutation.isPending}>Выйти</Button>
-            <Link className="legacy-link" to={returnTo}>Перейти в раздел</Link>
           </div>
         </div>
       </section>
@@ -163,7 +159,6 @@ export function AccountPage() {
   return (
     <section className="section-page" aria-labelledby="page-title">
       <div className="section-heading">
-        <h1 id="page-title">Аккаунт</h1>
         <p>Войдите или создайте аккаунт, чтобы загружать музыку и работать со staging.</p>
       </div>
       <div className="account-card">

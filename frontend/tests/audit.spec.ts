@@ -657,7 +657,7 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
   expect(actions).toEqual(['reorganize', 'normalize-navidrome'])
 })
 
-test('scan indicator remains visible until refresh and summary finish', async ({ page }) => {
+test('scan button remains busy until refresh and summary finish', async ({ page }) => {
   let release = () => {}
   const gate = new Promise<void>((resolve) => { release = resolve })
   let done = false
@@ -670,11 +670,10 @@ test('scan indicator remains visible until refresh and summary finish', async ({
   })
   await page.goto('/audit')
   await page.getByRole('button', { name: 'Обновить индекс' }).click()
-  await expect(page.getByRole('progressbar', { name: 'Сканирование' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Сканирование…' })).toBeDisabled()
   release()
   await expect(page.getByRole('link', { name: /Треков/ }).first().locator('strong')).toHaveText('21')
-  await expect(page.getByRole('progressbar', { name: 'Сканирование' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Обновить индекс' })).toBeEnabled()
 })
 
 

@@ -115,11 +115,9 @@ export function AuditPage() {
     )
 
   return (
-    <section className="audit-page" aria-labelledby="audit-title">
+    <section className="audit-page" aria-labelledby="page-title">
       <header className="audit-heading">
         <div>
-          <p className="audit-kicker">Состояние медиатеки</p>
-          <h1 id="audit-title">Аудит</h1>
           <p>
             Проверка файлов, тегов и релизов. Результаты отражают текущий
             индекс.
@@ -134,7 +132,6 @@ export function AuditPage() {
           {refreshing ? 'Сканирование…' : 'Обновить индекс'}
         </button>}
       </header>
-      {isAdmin && refreshing && <p role="status">Сканирование медиатеки… <progress aria-label="Сканирование" /></p>}
       {message && (
         <p className="audit-message" role="status">
           {message}

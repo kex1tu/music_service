@@ -73,7 +73,7 @@ export function SoundCloudPage() {
   if (!authenticated) return <section className="section-page sc-page"><h1>SoundCloud</h1><p>Для поиска требуется вход.</p><Link className="legacy-link" to="/account">Перейти ко входу</Link></section>
 
   return <section className="section-page sc-page" aria-labelledby="page-title">
-    <div className="section-heading"><h1 id="page-title">SoundCloud</h1><p>Найдите трек, альбом или плейлист и добавьте его в очередь загрузок.</p></div>
+    <div className="section-heading"><p>Найдите трек, альбом или плейлист и добавьте его в очередь загрузок.</p></div>
     <form className="sc-search" onSubmit={submitSearch} role="search">
       <label htmlFor="sc-query">Поиск музыки</label>
       <div className="sc-search-row">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, ChevronRight, Folder, Search, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, Search, Trash2 } from 'lucide-react'
 import { libraryApi, type LibraryItem } from '../../shared/api'
 import { TagEditor } from './TagEditor'
 import { useSessionQuery } from '../auth'
@@ -36,7 +36,6 @@ export function LibraryPage() {
   const queryClient = useQueryClient()
   const path = params.get('path') ?? ''
   const releasePaths = useMemo(() => [...new Set(params.getAll('release').filter(Boolean))], [params])
-  const [pickedReleases, setPickedReleases] = useState<string[]>([])
   const [folderSearch, setFolderSearch] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState<string | null>(null)
   const [folderOffset, setFolderOffset] = useState(0)
@@ -86,15 +85,6 @@ export function LibraryPage() {
   const visiblePaths = useMemo(() => new Set(visibleTracks.map((track) => track.path)), [visibleTracks])
   const directoryPage = directories.data?.ok ? directories.data.data : null
 
-  const folderChoices = [...new Set([...pickedReleases, ...(path ? [path] : []), ...folders.map((folder) => folder.path), ...(directoryPage?.items.map((folder) => folder.path) ?? [])])]
-
-  function openReleases() {
-    const next = new URLSearchParams()
-    if (path) next.set('path', path)
-    for (const release of pickedReleases) next.append('release', release)
-    navigate(`/library?${next}`)
-  }
-
   function open(pathToOpen: string) {
     if (pathToOpen === path) return
     navigate(libraryUrl(pathToOpen))
@@ -114,7 +104,6 @@ export function LibraryPage() {
         setMessage(`Папка не удалена: ${result.ok ? 'сервер не подтвердил удаление' : result.error.message}`)
         return
       }
-      setPickedReleases((paths) => paths.filter((value) => value !== target && !value.startsWith(`${target}/`)))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['library'] }),
         queryClient.invalidateQueries({ queryKey: ['audit'] }),
@@ -134,19 +123,12 @@ export function LibraryPage() {
   </section>
 
   if (releasePaths.length) return <section className="library-page" aria-labelledby="library-title">
-    <header className="library-heading">
-      <div><p className="library-kicker">Файловая медиатека</p><h1 id="library-title">Многорелизный редактор</h1></div>
-      <button type="button" className="library-icon-button" aria-label="Вернуться к папкам" onClick={() => navigate(libraryUrl(path))}><ArrowLeft size={18}/></button>
-    </header>
+    <h1 id="library-title">Многорелизный редактор</h1>
     {releasePaths.length > 20 ? <p role="alert">Откройте не более 20 папок за один раз.</p> : <MultiReleaseEditor key={JSON.stringify(releasePaths)} paths={releasePaths} onDirtyChange={setDirty} onMessage={setMessage}/>}
     {message && <p role="status" className="library-message">{message}</p>}
   </section>
 
-  return <section className="library-page" aria-labelledby="library-title">
-    <header className="library-heading">
-      <div><p className="library-kicker">Файловая медиатека</p><h1 id="library-title">Медиатека</h1></div>
-      <button className="library-icon-button" type="button" onClick={() => open(content?.parent_path ?? '')} disabled={!path} aria-label="Вверх"><ArrowLeft size={18}/></button>
-    </header>
+  return <section className="library-page" aria-labelledby="page-title">
     <nav className="library-crumbs" aria-label="Путь в медиатеке">
       {(content?.breadcrumbs?.length ? content.breadcrumbs : [{ name: 'Корень', path: '' }]).map((crumb, index) => <span key={`${crumb.path}:${index}`}><button type="button" onClick={() => open(crumb.path)}>{crumb.name}</button>{index < (content?.breadcrumbs?.length ?? 1) - 1 && <ChevronRight size={14} aria-hidden="true" />}</span>)}
     </nav>
@@ -161,14 +143,6 @@ export function LibraryPage() {
       {directories.data && !directories.data.ok && <p role="alert">Не удалось найти папки: {directories.data.error.message}</p>}
       {directoryPage && <><p>{directoryPage.total ? `Найдено: ${directoryPage.total}` : 'Папки не найдены'}</p><ul>{directoryPage.items.map((folder) => <li key={folder.path}><button type="button" onClick={() => { open(folder.path); setSubmittedSearch(null) }}><Folder size={17}/><span>{folder.path}</span></button></li>)}</ul><div className="library-pages"><button type="button" disabled={!folderOffset} onClick={() => setFolderOffset(Math.max(0, folderOffset - 50))}>Назад</button><button type="button" disabled={folderOffset + 50 >= directoryPage.total} onClick={() => setFolderOffset(folderOffset + 50)}>Далее</button></div></>}
     </div>}
-
-    {isAdmin && folderChoices.length > 0 && <details className="library-directory-results">
-      <summary>Выбор релизов для совместного редактирования · {pickedReleases.length}</summary>
-      <fieldset><legend>Физические папки релизов</legend>
-        {folderChoices.map((folder) => <label key={folder} className="tag-checkbox"><input type="checkbox" checked={pickedReleases.includes(folder)} disabled={!pickedReleases.includes(folder) && pickedReleases.length >= 20} onChange={(event) => setPickedReleases((current) => event.target.checked ? [...current, folder] : current.filter((value) => value !== folder))}/><span>{folder}</span></label>)}
-      </fieldset>
-      <button type="button" disabled={pickedReleases.length < 2} onClick={openReleases}>Открыть редактор нескольких релизов</button>
-    </details>}
 
     <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span>{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
     {listing.isPending && <p className="library-state">Загружаем папку…</p>}

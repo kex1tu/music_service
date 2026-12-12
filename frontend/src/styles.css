@@ -45,9 +45,10 @@
 .library-search button { display: inline-flex; align-items: center; gap: 6px; }
 .library-directory-results ul, .library-folders, .library-tracks ul, .tag-cover-options, .tag-catalog-results, .tag-diff ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
 .library-directory-results li button, .library-folders li button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; }
-.library-folders li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.library-folders li { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .library-folders li > button:first-child { flex: 1; }
-.library-folders li > button:last-child { flex: 0 0 44px; width: 44px; height: 44px; justify-content: center; color: var(--muted); }
+.library-folders li > button:first-child { min-height: 56px; }
+.library-folders li > button:last-child { flex: 0 0 44px; width: 44px; min-height: 56px; justify-content: center; color: var(--muted); }
 .library-directory-results li span, .library-folders li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .library-folders li small { color: var(--muted); }
 .library-pages, .tag-editor-actions, .tag-panel-actions, .tag-bulk-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -200,6 +201,7 @@ a { color: inherit; }
 .app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 66px; padding: 10px 30px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .header-title { display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 650; line-height: 1.3; }
 .header-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.header-title h1 { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; }
 .header-kicker { color: var(--muted); font-size: 11px; font-weight: 500; }
 .account-sign-in, .account-icon, .account-unknown { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 44px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--fg); text-decoration: none; }
 .account-sign-in { padding: 0 16px; font-weight: 600; }

@@ -82,7 +82,7 @@ for (const width of [390, 1280]) {
     // Navigation completion alone does not guarantee that React has committed
     // the shell. Wait for the real keyboard target before sending the first Tab.
     await expect(skipLink).toBeAttached()
-    await expect(main.getByRole('heading', { name: 'Загрузки', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Загрузки', exact: true })).toBeVisible()
     await page.keyboard.press('Tab')
     await expect(skipLink).toBeFocused()
     await expect(skipLink).toBeInViewport()

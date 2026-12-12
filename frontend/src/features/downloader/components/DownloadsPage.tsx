@@ -552,7 +552,6 @@ export function DownloadsPage() {
   return (
     <section className="section-page dl-page" aria-labelledby="page-title">
       <div className="section-heading">
-        <h1 id="page-title">Загрузки</h1>
         <p>Добавление ссылок, предварительная проверка релиза, выбор источников и управление очередью.</p>
       </div>
 

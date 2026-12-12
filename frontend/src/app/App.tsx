@@ -58,7 +58,6 @@ function Shell() {
   const returnTo = sanitizeReturnTo(`${pathname}${search}${hash}`)
   const sectionContent = !activeSection || signedIn ? <Outlet /> : (
     <section className="section-page" aria-labelledby="page-title">
-      <div className="section-heading"><h1 id="page-title">{title}</h1></div>
       {sessionQuery.isPending ? (
         <div className="account-card" role="status">Проверяем сессию…</div>
       ) : !sessionResult || !sessionResult.ok ? (
@@ -83,7 +82,7 @@ function Shell() {
       <Navigation variant="sidebar" items={sections} />
       <div className="main-shell">
         <header className="app-header">
-          <div className="header-title"><span className="header-kicker">Music Manager</span><span>{title}</span></div>
+          <div className="header-title"><span className="header-kicker">Music Manager</span><h1 id="page-title">{title}</h1></div>
           <AccountStatus />
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>{sectionContent}</main>
