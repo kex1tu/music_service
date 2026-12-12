@@ -12,6 +12,8 @@
 
 `POST /tags/recognize-audio`, `GET /api/catalog/search?audio_path=`, `GET /api/catalog/shazam/track/{id}?audio_path=` и `POST /files/rename-pattern` также принимают буквальные пути. Перед переименованием отдельно проверяются аудиофайл и оба пути `.lrc`/`.txt`; конфликт с существующим целевым sidecar не перезаписывается.
 
+`GET /api/catalog/musicbrainz/artists?query=` ищет исполнителей по имени и возвращает MBID. `GET /api/catalog/musicbrainz/artist/{id}/releases` возвращает их релиз-группы. Поиск работает через публичный API MusicBrainz без OAuth; запросы к `/ws/2` проходят через общий лимитер.
+
 # Поиск физических папок
 
 `GET /files/directories?query=&limit=&offset=` ищет реальные каталоги во всей `MUSIC_DIR` по относительному пути. Возвращает `items[]` с `name` и `path`, а также `total`, `limit`, `offset`. Поиск не зависит от индекса треков, поэтому включает пустые папки. Для навигации по содержимому найденной папки используйте `GET /files?path=`; глобальный поиск по индексу удалён в KEX-38.

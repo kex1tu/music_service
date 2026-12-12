@@ -39,7 +39,7 @@
 
 - **Основание в требованиях:** `SEC-03` (публичный OAuth-колбэк со state-защитой, т.к. `SameSite=Strict` cookie может отсутствовать при внешнем редиректе), `API-01` и `SYS-05` (однозначная регистрация маршрутов).
 - **Было в `2220e82`:** `GET /api/auth/musicbrainz/callback` был зарегистрирован и на верхнем уровне `internal/api/router.go` (публично), и внутри группы `authMiddleware` в `TagEditorModule.RegisterRoutes` (`internal/features/tageditor/feature.go`).
-- **Статус:** **закрыто** (Issue [#32](https://github.com/kex1tu/music_service/issues/32), ветка `fix/musicbrainz-oauth-callback`). Дублирующая регистрация `GET /callback` удалена из `TagEditorModule.RegisterRoutes`; в `internal/api/router.go` сохранены единственный публичный `GET /api/auth/musicbrainz/callback` и `GET /?code=...`, а `/login`, `/status`, `/disconnect` оставлены под `authMiddleware`.
+- **Статус:** **закрыто** (Issue [#32](https://github.com/kex1tu/music_service/issues/32), ветка `fix/musicbrainz-oauth-callback`). В KEX-51 удалены все MusicBrainz OAuth-маршруты, включая callback и legacy root callback; публичный поиск метаданных остался доступен без авторизации MusicBrainz.
 
 ## 7. Неизвестный артист в `POST /api/radar/artists/{name}/custom-links` даёт `500` вместо `404`
 

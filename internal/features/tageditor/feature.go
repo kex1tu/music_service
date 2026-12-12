@@ -77,7 +77,7 @@ func normalizeStagingPath(value string) string {
 	return strings.Trim(value, "/")
 }
 
-// RegisterRoutes регистрирует все 39 защищённых HTTP-маршрутов модуля в Chi-роутере.
+// RegisterRoutes регистрирует защищённые HTTP-маршруты TagEditor и Catalog в Chi-роутере.
 func (m *Module) RegisterRoutes(r chi.Router) {
 	// 1. Канонические маршруты /tags (15 эндпоинтов)
 	r.Route("/tags", func(r chi.Router) {
@@ -118,19 +118,14 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.With(auth.RequireRole("admin")).Post("/rename-pattern", m.RenamePattern)
 	})
 
-	// 3. Единый API поиска по внешним каталогам /api/catalog (4 эндпоинта)
+	// 3. API поиска по внешним каталогам /api/catalog
 	r.Route("/api/catalog", func(r chi.Router) {
 		r.Get("/search", m.SearchCatalog)
 		r.Get("/deezer/album/{id}", m.GetCatalogDeezerAlbum)
 		r.Get("/musicbrainz/release/{id}", m.GetCatalogMusicBrainzRelease)
+		r.Get("/musicbrainz/artists", m.SearchMusicBrainzArtists)
+		r.Get("/musicbrainz/artist/{id}/releases", m.GetMusicBrainzArtistReleases)
 		r.Get("/shazam/track/{id}", m.GetCatalogShazamTrack)
-	})
-
-	// 4. Защищённые маршруты MusicBrainz OAuth API /api/auth/musicbrainz (3 эндпоинта; публичный callback регистрируется в основном роутере)
-	r.Route("/api/auth/musicbrainz", func(r chi.Router) {
-		r.With(auth.RequireRole("admin")).Get("/login", m.MusicBrainzLogin)
-		r.Get("/status", m.MusicBrainzStatus)
-		r.With(auth.RequireRole("admin")).Post("/disconnect", m.MusicBrainzDisconnect)
 	})
 
 	// 5. Puddletag Workstation и переименование файлов по шаблону (5 эндпоинтов)

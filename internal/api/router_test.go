@@ -239,9 +239,7 @@ func TestRouter_RetryDownloadEndpoint(t *testing.T) {
 	}
 }
 
-func TestRouter_MusicBrainzOAuthCallbackRegisteredOnce(t *testing.T) {
-	const callbackPath = "/api/auth/musicbrainz/callback"
-
+func TestRouter_MusicBrainzOAuthRoutesRemoved(t *testing.T) {
 	cfg := &config.Config{}
 	fullRouter := NewRouter(RouterParams{
 		Config:            cfg,
@@ -254,50 +252,21 @@ func TestRouter_MusicBrainzOAuthCallbackRegisteredOnce(t *testing.T) {
 		LyricsHandler:     &handlers.LyricsHandler{},
 	})
 
-	fullCounts := map[string]int{}
+	routes := map[string]int{}
 	if err := chi.Walk(fullRouter.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		key := method + " " + strings.TrimRight(route, "/")
-		fullCounts[key]++
+		routes[method+" "+strings.TrimRight(route, "/")]++
 		return nil
 	}); err != nil {
 		t.Fatalf("chi.Walk on full router failed: %v", err)
 	}
-
-	if got := fullCounts[http.MethodGet+" "+callbackPath]; got != 1 {
-		t.Fatalf("expected %s %s exactly once in full router, got %d", http.MethodGet, callbackPath, got)
-	}
-	for _, protected := range []string{
+	for _, endpoint := range []string{
+		"GET /api/auth/musicbrainz/callback",
 		"GET /api/auth/musicbrainz/login",
 		"GET /api/auth/musicbrainz/status",
 		"POST /api/auth/musicbrainz/disconnect",
 	} {
-		if got := fullCounts[protected]; got != 1 {
-			t.Fatalf("expected %s once in full router, got %d", protected, got)
-		}
-	}
-
-	moduleRouter := chi.NewRouter()
-	(&tageditor.Module{}).RegisterRoutes(moduleRouter)
-
-	moduleCounts := map[string]int{}
-	if err := chi.Walk(moduleRouter, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		key := method + " " + strings.TrimRight(route, "/")
-		moduleCounts[key]++
-		return nil
-	}); err != nil {
-		t.Fatalf("chi.Walk on tageditor.Module failed: %v", err)
-	}
-
-	if got := moduleCounts[http.MethodGet+" "+callbackPath]; got != 0 {
-		t.Fatalf("expected %s %s to be absent from tageditor.Module.RegisterRoutes, got %d", http.MethodGet, callbackPath, got)
-	}
-	for _, protected := range []string{
-		"GET /api/auth/musicbrainz/login",
-		"GET /api/auth/musicbrainz/status",
-		"POST /api/auth/musicbrainz/disconnect",
-	} {
-		if got := moduleCounts[protected]; got != 1 {
-			t.Fatalf("expected %s once in tageditor.Module.RegisterRoutes, got %d", protected, got)
+		if got := routes[endpoint]; got != 0 {
+			t.Errorf("expected removed OAuth route %q to be absent, got %d registrations", endpoint, got)
 		}
 	}
 }

@@ -12,9 +12,8 @@ import (
 	"music-manager/internal/id3"
 )
 
-// TestChallenger2_All39EndpointsRegistration verifies that every single one of the 39+
-// mapped routes actually exists, is reachable, and responds with appropriate status codes (not Chi 404).
-func TestChallenger2_All39EndpointsRegistration(t *testing.T) {
+// TestChallenger2_AllCatalogAndTagEndpointsRegistration verifies active tag and catalog routes are registered.
+func TestChallenger2_AllCatalogAndTagEndpointsRegistration(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
 
 	// Mock external catalog calls to prevent unexpected 500s during GET requests
@@ -67,13 +66,7 @@ func TestChallenger2_All39EndpointsRegistration(t *testing.T) {
 		{"30. GET /api/catalog/musicbrainz/release/{id}", http.MethodGet, "/api/catalog/musicbrainz/release/mb123", nil},
 		{"31. GET /api/catalog/shazam/track/{id}", http.MethodGet, "/api/catalog/shazam/track/sh123", nil},
 
-		// Group 4: /api/auth/musicbrainz (4 routes)
-		{"32. GET /api/auth/musicbrainz/callback", http.MethodGet, "/api/auth/musicbrainz/callback?error=access_denied", nil},
-		{"33. GET /api/auth/musicbrainz/login", http.MethodGet, "/api/auth/musicbrainz/login?format=json", nil},
-		{"34. GET /api/auth/musicbrainz/status", http.MethodGet, "/api/auth/musicbrainz/status", nil},
-		{"35. POST /api/auth/musicbrainz/disconnect", http.MethodPost, "/api/auth/musicbrainz/disconnect", nil},
-
-		// Group 5: Puddletag & file renaming (5 routes)
+		// Group 4: Puddletag & file renaming (5 routes)
 		{"36. POST /files/rename-pattern", http.MethodPost, "/files/rename-pattern", tageditor.RenamePatternRequest{}},
 		{"37. POST /puddletag/rename-pattern", http.MethodPost, "/puddletag/rename-pattern", tageditor.RenamePatternRequest{}},
 		{"38. POST /puddletag/batch", http.MethodPost, "/puddletag/batch", tageditor.BatchSaveRequest{}},
@@ -391,15 +384,10 @@ func TestChallenger2_BoundaryConditions(t *testing.T) {
 		}
 	})
 
-	t.Run("XSS_OAuthCallback", func(t *testing.T) {
-		xssPayload := "<script>alert(1)</script>"
-		resp := env.Get("/api/auth/musicbrainz/callback?error=" + url.QueryEscape(xssPayload))
-		if resp.StatusCode != http.StatusForbidden {
-			t.Errorf("expected 403 for OAuth callback without state, got %d", resp.StatusCode)
-		}
-		body := string(env.ReadBody(resp))
-		if strings.Contains(body, "<script>alert(1)</script>") {
-			t.Errorf("XSS flaw: OAuth error page reflected unescaped script tag!")
+	t.Run("RemovedOAuthCallback", func(t *testing.T) {
+		resp := env.Get("/api/auth/musicbrainz/callback?error=" + url.QueryEscape("access_denied"))
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("expected 404 because MusicBrainz OAuth callback was removed, got %d", resp.StatusCode)
 		}
 	})
 }

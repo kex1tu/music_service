@@ -178,16 +178,8 @@ func main() {
 
 	ytmusicClient := resolver.NewYouTubeMusicClient("")
 	itunesClient := resolver.NewITunesClient(nil)
-	mbClient := resolver.NewMusicBrainzClient(cfg.MusicBrainzUserToken)
-	mbClient.SetOAuthConfig(cfg.MusicBrainzClientID, cfg.MusicBrainzClientSecret, cfg.MusicBrainzRedirectURI)
+	mbClient := resolver.NewMusicBrainzClient("")
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
-	savedAccess, savedRefresh, savedUser, expiresAt, err := tagRepo.LoadMusicBrainzTokens(appCtx)
-	if err != nil {
-		log.Printf("[MusicBrainz] Failed to load persisted OAuth session: %v", err)
-	} else if savedAccess != "" {
-		mbClient.SetTokens(savedAccess, savedRefresh, expiresAt, savedUser)
-		log.Printf("[MusicBrainz] Loaded persisted OAuth session for user: %s", savedUser)
-	}
 	shazamProvider := resolver.NewShazamProvider(itunesClient)
 
 	tagHandler.SetConfig(cfg)
@@ -250,13 +242,6 @@ func main() {
 		Shazam:       shazamProvider,
 		Lyrics:       lyricsService,
 		Enricher:     sourceResolver.Enricher(),
-		TokenStore:   tagRepo,
-		MusicBrainzConf: featureTagEditor.MusicBrainzConfig{
-			ClientID:     cfg.MusicBrainzClientID,
-			ClientSecret: cfg.MusicBrainzClientSecret,
-			RedirectURI:  cfg.MusicBrainzRedirectURI,
-		},
-		RedirectURI: cfg.MusicBrainzRedirectURI,
 	})
 	tagEditorModule := featureTagEditor.NewModule(tagFeatureSvc)
 	tagEditorModule.SetJobOwnerLookup(downloaderFeatureSvc)

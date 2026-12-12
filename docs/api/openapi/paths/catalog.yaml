@@ -1,4 +1,46 @@
 x-path-items:
+  api-catalog-musicbrainz-artists:
+    get:
+      tags: [Catalog]
+      security: [{sessionCookie: []}]
+      summary: Найти исполнителей в публичном каталоге MusicBrainz
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Исполнители с MBID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: ../schemas/catalog.yaml#/x-schemas/MusicBrainzArtist}
+        '400': {description: Не указан query}
+        '401': {description: Требуется сессия}
+        '500': {description: Ошибка MusicBrainz}
+  api-catalog-musicbrainz-artist-releases:
+    get:
+      tags: [Catalog]
+      security: [{sessionCookie: []}]
+      summary: Получить дискографию исполнителя MusicBrainz
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Релиз-группы исполнителя
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: ../schemas/catalog.yaml#/x-schemas/CatalogReleaseSummary}
+        '400': {description: Не указан MBID}
+        '401': {description: Требуется сессия}
+        '500': {description: Ошибка MusicBrainz}
   api-catalog-deezer-album-id:
     get:
       tags:

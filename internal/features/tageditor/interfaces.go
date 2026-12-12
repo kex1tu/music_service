@@ -2,7 +2,7 @@ package tageditor
 
 import (
 	"context"
-	"time"
+	"net/http"
 
 	"music-manager/internal/id3"
 	"music-manager/internal/services/lyrics"
@@ -33,14 +33,13 @@ type DeezerCatalog interface {
 	GetTrack(ctx context.Context, trackID string) (*resolver.DeezerTrack, error)
 }
 
-// MusicBrainzCatalog определяет контракт взаимодействия с базой MusicBrainz и OAuth 2.0.
+// MusicBrainzCatalog определяет контракт взаимодействия с базой MusicBrainz.
 type MusicBrainzCatalog interface {
+	SearchArtists(ctx context.Context, query string) ([]resolver.MusicBrainzArtist, error)
+	GetArtistReleaseGroups(ctx context.Context, id string) ([]resolver.CatalogReleaseSummary, error)
 	SearchReleases(ctx context.Context, query string) ([]resolver.CatalogReleaseSummary, error)
+	SearchReleasesWithClient(ctx context.Context, query string, client *http.Client) ([]resolver.CatalogReleaseSummary, error)
 	GetRelease(ctx context.Context, mbid string) (*resolver.CatalogReleaseDetails, error)
-	GetOAuthStatus() resolver.MusicBrainzOAuthStatus
-	GetAuthorizationURL(state string, overrideRedirectURI ...string) string
-	ExchangeCode(ctx context.Context, code string, redirectURI string) (*resolver.OAuthTokenResponse, error)
-	Disconnect(ctx context.Context) error
 }
 
 // ShazamCatalog определяет контракт взаимодействия с поиском Apple/Shazam и songrec.
@@ -57,10 +56,4 @@ type AcoustIDProvider interface {
 // ArtistEnricher определяет контракт для автоматического парсинга приглашенных исполнителей (feat.).
 type ArtistEnricher interface {
 	EnrichTrackArtists(ctx context.Context, title string, currentArtists []string) []string
-}
-
-// TokenPersistence определяет сохранение токенов авторизации в постоянном хранилище.
-type TokenPersistence interface {
-	SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error
-	ClearTokens(ctx context.Context) error
 }

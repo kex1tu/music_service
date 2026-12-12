@@ -6,7 +6,7 @@
 
 - `GET /` и пользовательские deep links получают React shell. `/app/*` остаётся совместимым alias для старых ссылок; `/assets/*` раздаёт только существующие Vite assets.
 - `/legacy/`, `/legacy/*` и `/static/*` возвращают 404. Параметр `FRONTEND_PRIMARY` удалён.
-- `/?tagEditorJob=<id|all>` открывает React handoff; `/?code=...` остаётся совместимым MusicBrainz OAuth callback. Новый callback использует `/api/auth/musicbrainz/callback`.
+- `/?tagEditorJob=<id|all>` открывает React handoff. Поиск метаданных MusicBrainz использует публичный API без OAuth callback.
 - `GET /downloads` выбирает React document при `Accept: text/html` и JSON API при `Accept: application/json`. API, `/files/*`, `/tags/*`, `/lyrics/*` и маршруты аутентификации не перехватываются SPA fallback.
 - `/api/stream` остаётся общим защищённым аудиотранспортом для предпрослушивания повторной загрузки. Маршруты глобального плеера и глобального поиска удалены; поиск внутри папки и AUD сохраняется.
 

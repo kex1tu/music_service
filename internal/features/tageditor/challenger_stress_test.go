@@ -2,7 +2,6 @@ package tageditor_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -10,7 +9,6 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-	"time"
 
 	"music-manager/internal/features/tageditor"
 	"music-manager/internal/id3"
@@ -438,51 +436,6 @@ func TestChallenger_Puddletag_Traversal_In_NewName(t *testing.T) {
 				t.Errorf("security violation: expected status error for vector %q from %q, got %+v", tc.newName, tc.current, results[0])
 			}
 		})
-	}
-}
-
-// 10. MusicBrainz OAuth Persistence: Token Lifecycle & Concurrency
-func TestChallenger_MusicBrainz_TokenLifecycle(t *testing.T) {
-	env, _ := setupTagEditorTest(t)
-	repo := tageditor.NewRepository(env.DB.Conn())
-	ctx := context.Background()
-
-	// 1. Initially empty
-	access, refresh, user, exp, err := repo.LoadMusicBrainzTokens(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error loading tokens: %v", err)
-	}
-	if access != "" || refresh != "" || user != "" {
-		t.Errorf("expected empty tokens initially, got access=%q user=%q", access, user)
-	}
-
-	// 2. Save tokens
-	futureExp := time.Now().Add(24 * time.Hour).Truncate(time.Second)
-	err = repo.SaveMusicBrainzTokens(ctx, "access_123", "refresh_456", futureExp, "music_fan")
-	if err != nil {
-		t.Fatalf("failed to save MB tokens: %v", err)
-	}
-
-	// 3. Load tokens
-	access, refresh, user, exp, err = repo.LoadMusicBrainzTokens(ctx)
-	if err != nil {
-		t.Fatalf("failed to load tokens: %v", err)
-	}
-	if access != "access_123" || refresh != "refresh_456" || user != "music_fan" {
-		t.Errorf("token mismatch: access=%q refresh=%q user=%q", access, refresh, user)
-	}
-	if exp.Unix() != futureExp.Unix() {
-		t.Errorf("expiration mismatch: expected %v, got %v", futureExp, exp)
-	}
-
-	// 4. Clear tokens
-	err = repo.ClearMusicBrainzTokens(ctx)
-	if err != nil {
-		t.Fatalf("failed to clear tokens: %v", err)
-	}
-	access, _, user, _, _ = repo.LoadMusicBrainzTokens(ctx)
-	if access != "" || user != "" {
-		t.Errorf("tokens not cleared: access=%q user=%q", access, user)
 	}
 }
 
