@@ -7,8 +7,11 @@ trap 'rm -rf -- "$scratch"' EXIT
 sed -n "/<<'REMOTE'/,/^REMOTE$/p" "$root/scripts/deploy.sh" | sed '1d;$d' > "$scratch/remote.sh"
 
 app="$scratch/app"
-mkdir -p "$app/bin" "$app/data" "$scratch/mock"
-export MOCK_APP="$app"
+music="$app/music_library"
+mkdir -p "$app/bin" "$app/data" "$music" "$scratch/mock"
+printf 'music must survive database reset\n' > "$music/keep.mp3"
+music_hash="$(sha256sum "$music/keep.mp3")"
+export MOCK_APP="$app" MOCK_MUSIC="$music"
 cat > "$scratch/mock/systemctl" <<'MOCK'
 #!/usr/bin/env bash
 case "$1" in
@@ -50,7 +53,9 @@ case "$1" in
         [[ "${SECRET_KEY:-}" == "$MOCK_SECRET_KEY" ]]
         [[ "${ADMIN_PASSWORD_HASH:-}" == "$MOCK_ADMIN_HASH" ]]
         [[ "${DATABASE_PATH:-}" == "$MOCK_DB" ]]
-        printf 'failed bootstrap migration\n' >> "$MOCK_DB"
+        [[ ! -e "$MOCK_DB" ]] # reset must happen after backup and before bootstrap
+        [[ -f "$MOCK_MUSIC/keep.mp3" ]]
+        printf 'failed bootstrap migration\n' > "$MOCK_DB"
         exit 42 ;;
 esac
 MOCK
@@ -77,7 +82,7 @@ printf 'SQLite format 3\0old database\n' > "$db"
 printf 'SECRET_KEY=example\nADMIN_PASSWORD_HASH=example\n' > "$app/.env"
 export MOCK_DB="$db"
 export MOCK_SECRET_KEY="$(printf '%032d' 0)"
-export MOCK_ADMIN_HASH="$(printf '$2a$12$%053d' 0)"
+export MOCK_ADMIN_HASH="mm-sha256-bcrypt-v1:$(printf '$2a$12$%053d' 0)"
 
 # Keep the database open as a running service would, so install finds its FD.
 (export SECRET_KEY="$MOCK_SECRET_KEY" ADMIN_PASSWORD_HASH="$MOCK_ADMIN_HASH"; exec 9<"$db"; exec sleep 60) &
@@ -92,7 +97,7 @@ export MOCK_PID="$service_pid"
 expected_sha="$(sha256sum "$staged" | cut -d ' ' -f1)"
 
 set +e
-bash "$scratch/remote.sh" install "$app" "$id" "$expected_sha" admin@example.com
+bash "$scratch/remote.sh" install "$app" "$id" "$expected_sha" admin@example.com 1
 status=$?
 set -e
 if (( status != 42 )); then
@@ -102,11 +107,15 @@ fi
 [[ -f "$backup" && -f "$db_backup/database" ]]
 [[ ! -e "$staged" ]]
 [[ -e "$guard" ]]
+[[ -f "$music/keep.mp3" ]]
+[[ "$(sha256sum "$music/keep.mp3")" == "$music_hash" ]]
 
-bash "$scratch/remote.sh" rollback "$app" "$id" ignored admin@example.com
+bash "$scratch/remote.sh" rollback "$app" "$id" ignored admin@example.com 1
 cmp -s "$bin" "$backup"
 cmp -s "$db" "$db_backup/database"
 [[ ! -e "$guard" ]]
+[[ -f "$music/keep.mp3" ]]
+[[ "$(sha256sum "$music/keep.mp3")" == "$music_hash" ]]
 
 # Preflight must reject an incomplete service environment before stopping it.
 (exec 9<"$db"; exec sleep 60) &
@@ -119,7 +128,7 @@ done
 [[ -e "/proc/$incomplete_pid/fd/9" ]]
 export MOCK_PID="$incomplete_pid"
 set +e
-bash "$scratch/remote.sh" preflight "$app" "$id" ignored admin@example.com >/dev/null 2>&1
+bash "$scratch/remote.sh" preflight "$app" "$id" ignored admin@example.com 1 >/dev/null 2>&1
 status=$?
 set -e
 if (( status == 0 )); then
@@ -128,7 +137,7 @@ if (( status == 0 )); then
 fi
 cmp -s "$bin" "$backup"
 
-# A normal deployment omits the optional fifth argument; parsing must survive it.
+# A normal deployment may omit both optional email and reset arguments.
 set +e
 bash "$scratch/remote.sh" invalid "$app" "$id" ignored >/dev/null 2>&1
 status=$?
