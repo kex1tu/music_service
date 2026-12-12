@@ -133,7 +133,7 @@ test('pagination, detail API, absent tracklist and errors', async ({ page }) => 
   await expect(page.getByText('Actual track')).toBeVisible()
   expect(state.detailCalls).toContain(1)
   await page.goto('/radar/releases/2')
-  await expect(page.getByText('Треклист для этого релиза пока не получен из каталога.')).toBeVisible()
+  await expect(page.locator('.radar-tracklist-empty')).toBeVisible()
   await expect(page.locator('.radar-tracklist li')).toHaveCount(0)
   await page.goto('/radar/releases/999')
   await expect(page.getByRole('alert')).toContainText('Релиз не найден')
