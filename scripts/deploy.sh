@@ -117,15 +117,26 @@ prepare_database() {
     done
 }
 bootstrap_context() {
-    local service_user service_group
+    local service_user service_group key value
     service_user="$(systemctl show "$service" -p User --value)"
     service_group="$(systemctl show "$service" -p Group --value)"
     bootstrap=(runuser -u "${service_user:-root}")
     [[ -z "$service_group" ]] || bootstrap+=(-g "$service_group")
     bootstrap+=(--)
     "${bootstrap[@]}" test -r .env
-    "${bootstrap[@]}" grep -q '^SECRET_KEY=.' .env
-    "${bootstrap[@]}" grep -q '^ADMIN_PASSWORD_HASH=.' .env
+    bootstrap_secret_key=''
+    bootstrap_admin_hash=''
+    while IFS='=' read -r -d '' key value; do
+        case "$key" in
+            SECRET_KEY) bootstrap_secret_key="$value" ;;
+            ADMIN_PASSWORD_HASH) bootstrap_admin_hash="$value" ;;
+        esac
+    done < "/proc/$pid/environ"
+    if (( ${#bootstrap_secret_key} < 32 )) ||
+        [[ ! "$bootstrap_admin_hash" =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+        echo 'Running service does not provide a valid bootstrap secret key and bcrypt hash.' >&2
+        return 1
+    fi
 }
 release_database_guard() {
     if [[ "$db_guard" -ef "$db_guard_owner" ]]; then
@@ -174,7 +185,8 @@ case "$mode" in
         chown --reference="$bin" "$staged"
         mv -f "$staged" "$bin"
         if [[ -n "$admin_email" ]]; then
-            "${bootstrap[@]}" env "DATABASE_PATH=$database_path" "$bin" bootstrap-admin --email "$admin_email"
+            SECRET_KEY="$bootstrap_secret_key" ADMIN_PASSWORD_HASH="$bootstrap_admin_hash" \
+                DATABASE_PATH="$database_path" "${bootstrap[@]}" "$bin" bootstrap-admin --email "$admin_email"
         fi
         systemctl restart "$service"
         wait_for_health
