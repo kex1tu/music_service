@@ -257,6 +257,20 @@ func (s *Service) GetCatalogDeezerAlbum(ctx context.Context, id string) (*Catalo
 }
 
 // GetCatalogMusicBrainzRelease возвращает детальный релиз MusicBrainz с треклистом.
+func (s *Service) SearchMusicBrainzArtists(ctx context.Context, query string) ([]resolver.MusicBrainzArtist, error) {
+	if s.musicbrainz == nil {
+		return nil, ErrClientNotInitialized
+	}
+	return s.musicbrainz.SearchArtists(ctx, query)
+}
+
+func (s *Service) GetMusicBrainzArtistReleases(ctx context.Context, id string) ([]CatalogReleaseSummary, error) {
+	if s.musicbrainz == nil {
+		return nil, ErrClientNotInitialized
+	}
+	return s.musicbrainz.GetArtistReleaseGroups(ctx, id)
+}
+
 func (s *Service) GetCatalogMusicBrainzRelease(ctx context.Context, id string) (*CatalogReleaseDetails, error) {
 	if s.musicbrainz == nil {
 		return nil, ErrClientNotInitialized

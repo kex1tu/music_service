@@ -123,6 +123,8 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Get("/search", m.SearchCatalog)
 		r.Get("/deezer/album/{id}", m.GetCatalogDeezerAlbum)
 		r.Get("/musicbrainz/release/{id}", m.GetCatalogMusicBrainzRelease)
+		r.Get("/musicbrainz/artists", m.SearchMusicBrainzArtists)
+		r.Get("/musicbrainz/artist/{id}/releases", m.GetMusicBrainzArtistReleases)
 		r.Get("/shazam/track/{id}", m.GetCatalogShazamTrack)
 	})
 

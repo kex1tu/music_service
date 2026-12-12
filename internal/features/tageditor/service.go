@@ -11,7 +11,6 @@ import (
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/services/organizer"
-	"music-manager/internal/services/resolver"
 )
 
 var (
@@ -33,21 +32,18 @@ var (
 
 // ServiceConfig определяет конфигурацию и зависимости сервисного слоя TagEditor.
 type ServiceConfig struct {
-	MusicSandbox    *sandbox.PathSandbox
-	TmpSandbox      *sandbox.PathSandbox
-	Repo            TagRepository
-	Organizer       PathOrganizer
-	TrackIndex      organizer.TrackChanger
-	Deezer          DeezerCatalog
-	MusicBrainz     MusicBrainzCatalog
-	Shazam          ShazamCatalog
-	AcoustID        AcoustIDProvider
-	Lyrics          LyricsService
-	Enricher        ArtistEnricher
-	TokenStore      TokenPersistence
-	HTTPClient      *http.Client
-	MusicBrainzConf MusicBrainzConfig
-	RedirectURI     string
+	MusicSandbox *sandbox.PathSandbox
+	TmpSandbox   *sandbox.PathSandbox
+	Repo         TagRepository
+	Organizer    PathOrganizer
+	TrackIndex   organizer.TrackChanger
+	Deezer       DeezerCatalog
+	MusicBrainz  MusicBrainzCatalog
+	Shazam       ShazamCatalog
+	AcoustID     AcoustIDProvider
+	Lyrics       LyricsService
+	Enricher     ArtistEnricher
+	HTTPClient   *http.Client
 }
 
 // Service реализует всю доменную логику управления тегами, обложками, каталогами и переименованиями.
@@ -63,9 +59,7 @@ type Service struct {
 	acoustid     AcoustIDProvider
 	lyrics       LyricsService
 	enricher     ArtistEnricher
-	tokenStore   TokenPersistence
 	httpClient   *http.Client
-	mbConfig     MusicBrainzConfig
 
 	writeMu  sync.Mutex
 	dirLocks map[string]*sync.Mutex
@@ -76,24 +70,6 @@ func NewService(cfg ServiceConfig) *Service {
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
-	}
-
-	mbConf := cfg.MusicBrainzConf
-	if mbConf.RedirectURI == "" && cfg.RedirectURI != "" {
-		mbConf.RedirectURI = cfg.RedirectURI
-	}
-
-	tokStore := cfg.TokenStore
-	if tokStore == nil && cfg.Repo != nil {
-		if ts, ok := cfg.Repo.(TokenPersistence); ok {
-			tokStore = ts
-		}
-	}
-
-	// The real client persists login and refresh before publishing the new session.
-	if client, ok := cfg.MusicBrainz.(*resolver.MusicBrainzClient); ok && tokStore != nil {
-		client.SetPersistence(tokStore)
-		tokStore = nil
 	}
 
 	return &Service{
@@ -108,9 +84,7 @@ func NewService(cfg ServiceConfig) *Service {
 		acoustid:     cfg.AcoustID,
 		lyrics:       cfg.Lyrics,
 		enricher:     cfg.Enricher,
-		tokenStore:   tokStore,
 		httpClient:   client,
-		mbConfig:     mbConf,
 		dirLocks:     make(map[string]*sync.Mutex),
 	}
 }

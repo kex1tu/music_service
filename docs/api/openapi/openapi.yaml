@@ -171,6 +171,10 @@ paths:
     $ref: paths/catalog.yaml#/x-path-items/api-catalog-deezer-album-id
   /api/catalog/musicbrainz/release/{id}:
     $ref: paths/catalog.yaml#/x-path-items/api-catalog-musicbrainz-release-id
+  /api/catalog/musicbrainz/artists:
+    $ref: paths/catalog.yaml#/x-path-items/api-catalog-musicbrainz-artists
+  /api/catalog/musicbrainz/artist/{id}/releases:
+    $ref: paths/catalog.yaml#/x-path-items/api-catalog-musicbrainz-artist-releases
   /api/catalog/search:
     $ref: paths/catalog.yaml#/x-path-items/api-catalog-search
   /api/catalog/shazam/track/{id}:

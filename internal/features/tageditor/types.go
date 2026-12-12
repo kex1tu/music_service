@@ -154,13 +154,6 @@ type DeezerAlbumDetailsResponse struct {
 	Tracks     []DeezerAlbumTrackItem `json:"tracks"`
 }
 
-// MusicBrainzConfig конфигурация параметров OAuth для MusicBrainz.
-type MusicBrainzConfig struct {
-	ClientID     string
-	ClientSecret string
-	RedirectURI  string
-}
-
 // ============================================================================
 // 2. File Pattern Renaming Models
 // ============================================================================
@@ -297,5 +290,3 @@ type CatalogTrackDetail = resolver.CatalogTrackDetail
 type CatalogReleaseDetails = resolver.CatalogReleaseDetails
 type CatalogSourceResult = resolver.CatalogSourceResult
 type CatalogSearchResponse = resolver.CatalogSearchResponse
-type MusicBrainzOAuthStatus = resolver.MusicBrainzOAuthStatus
-type OAuthTokenResponse = resolver.OAuthTokenResponse

@@ -12,6 +12,56 @@ import (
 	"time"
 )
 
+func TestMusicBrainzClient_SearchArtistsPublicAndCached(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/artist" || r.URL.Query().Get("query") != "Queen" || r.Header.Get("Authorization") != "" || r.Header.Get("User-Agent") == "" {
+			t.Errorf("unexpected public artist request: %s %s", r.URL.String(), r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"artists":[{"id":"artist-mbid","name":"Queen","score":100}]}`))
+	}))
+	defer server.Close()
+	client := NewMusicBrainzClient("legacy-token")
+	client.SetBaseURL(server.URL)
+	for i := 0; i < 2; i++ {
+		artists, err := client.SearchArtists(context.Background(), " Queen ")
+		if err != nil || len(artists) != 1 || artists[0].ID != "artist-mbid" || artists[0].Name != "Queen" {
+			t.Fatalf("artists = %+v, %v", artists, err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("cached search made %d requests", got)
+	}
+}
+
+func TestMusicBrainzClient_CoverSearchSharesPublicLimiter(t *testing.T) {
+	var times []time.Time
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		times = append(times, time.Now())
+		if r.Header.Get("Authorization") != "" {
+			t.Error("public search sent Authorization")
+		}
+		if r.URL.Path == "/artist" {
+			_, _ = w.Write([]byte(`{"artists":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"releases":[]}`))
+	}))
+	defer server.Close()
+	client := NewMusicBrainzClient("")
+	client.SetBaseURL(server.URL)
+	if _, err := client.SearchArtists(context.Background(), "Queen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.SearchReleasesWithClient(context.Background(), "release:Queen", server.Client()); err != nil {
+		t.Fatal(err)
+	}
+	if len(times) != 2 || times[1].Sub(times[0]) < time.Second {
+		t.Fatalf("requests were not spaced by one second: %v", times)
+	}
+}
+
 func TestMusicBrainzClient_SearchReleases(t *testing.T) {
 	var requestCount int32
 	var capturedAuth string
@@ -112,7 +162,6 @@ func TestMusicBrainzClient_SearchReleases(t *testing.T) {
 		t.Errorf("expected request count 1 due to cache, got %d", atomic.LoadInt32(&requestCount))
 	}
 }
-
 
 // TestMusicBrainzClient_GetArtistReleaseGroupsUsesSharedRateLimit verifies that
 // concurrent artist discography requests are serialized by the same public API
@@ -370,221 +419,3 @@ func TestMusicBrainzClient_ErrorHandling(t *testing.T) {
 		t.Errorf("expected error containing 503, got %v", err)
 	}
 }
-
-type mockTokenPersistence struct {
-	savedAccess  string
-	savedRefresh string
-	savedExpires time.Time
-	savedUser    string
-	cleared      bool
-}
-
-func (m *mockTokenPersistence) SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error {
-	m.savedAccess = accessToken
-	m.savedRefresh = refreshToken
-	m.savedExpires = expiresAt
-	m.savedUser = username
-	m.cleared = false
-	return nil
-}
-
-func (m *mockTokenPersistence) ClearTokens(ctx context.Context) error {
-	m.savedAccess = ""
-	m.savedRefresh = ""
-	m.savedUser = ""
-	m.cleared = true
-	return nil
-}
-
-func TestMusicBrainzOAuth_AuthorizationURL(t *testing.T) {
-	client := NewMusicBrainzClient("")
-	client.SetOAuthConfig("my-client-id", "my-client-secret", "https://example.com/callback")
-
-	urlStr := client.GetAuthorizationURL("state-random-123")
-	if !strings.Contains(urlStr, "https://musicbrainz.org/oauth2/authorize") {
-		t.Errorf("unexpected authorize URL base: %s", urlStr)
-	}
-	if !strings.Contains(urlStr, "client_id=my-client-id") {
-		t.Errorf("missing client_id in URL: %s", urlStr)
-	}
-	if !strings.Contains(urlStr, "state=state-random-123") {
-		t.Errorf("missing state in URL: %s", urlStr)
-	}
-	if !strings.Contains(urlStr, "redirect_uri=https%3A%2F%2Fexample.com%2Fcallback") {
-		t.Errorf("missing redirect_uri in URL: %s", urlStr)
-	}
-
-	// Test override redirect URI
-	overrideURL := client.GetAuthorizationURL("st2", "https://other.com/oauth")
-	if !strings.Contains(overrideURL, "redirect_uri=https%3A%2F%2Fother.com%2Foauth") {
-		t.Errorf("override redirect_uri failed: %s", overrideURL)
-	}
-}
-
-func TestMusicBrainzOAuth_ExchangeAndUserInfoAndRefresh(t *testing.T) {
-	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/token":
-			if r.Method != "POST" {
-				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-				return
-			}
-			grantType := r.FormValue("grant_type")
-			if grantType == "authorization_code" {
-				code := r.FormValue("code")
-				clientID := r.FormValue("client_id")
-				clientSecret := r.FormValue("client_secret")
-				if code != "auth-code-123" || clientID != "cid" || clientSecret != "csec" {
-					http.Error(w, `{"error":"invalid_request"}`, http.StatusBadRequest)
-					return
-				}
-				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprint(w, `{
-					"access_token": "acc-token-999",
-					"token_type": "Bearer",
-					"expires_in": 3600,
-					"refresh_token": "ref-token-888"
-				}`)
-				return
-			} else if grantType == "refresh_token" {
-				rf := r.FormValue("refresh_token")
-				if rf != "ref-token-888" {
-					http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
-					return
-				}
-				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprint(w, `{
-					"access_token": "acc-token-new",
-					"token_type": "Bearer",
-					"expires_in": 3600,
-					"refresh_token": "ref-token-new"
-				}`)
-				return
-			}
-			http.Error(w, "unknown grant", http.StatusBadRequest)
-
-		case "/userinfo":
-			auth := r.Header.Get("Authorization")
-			if auth != "Bearer acc-token-999" && auth != "Bearer acc-token-new" {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{
-				"sub": "musiclover",
-				"profile": "https://musicbrainz.org/user/musiclover"
-			}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer mockServer.Close()
-
-	client := NewMusicBrainzClient("")
-	client.SetOAuthBaseURL(mockServer.URL)
-	client.SetOAuthConfig("cid", "csec", "https://app.test/cb")
-	client.minInterval = 0
-
-	persistence := &mockTokenPersistence{}
-	client.SetPersistence(persistence)
-
-	ctx := context.Background()
-
-	// Initial status: not connected, configured
-	st := client.GetOAuthStatus()
-	if !st.Configured || st.Connected {
-		t.Fatalf("unexpected initial status: %+v", st)
-	}
-
-	// 1. ExchangeCode
-	resp, err := client.ExchangeCode(ctx, "auth-code-123", "https://app.test/cb")
-	if err != nil {
-		t.Fatalf("ExchangeCode failed: %v", err)
-	}
-	if resp.AccessToken != "acc-token-999" || resp.RefreshToken != "ref-token-888" {
-		t.Errorf("unexpected token response: %+v", resp)
-	}
-
-	// Verify status after exchange
-	st = client.GetOAuthStatus()
-	if !st.Connected || st.Username != "musiclover" {
-		t.Errorf("unexpected status after exchange: %+v", st)
-	}
-	if persistence.savedAccess != "acc-token-999" || persistence.savedUser != "musiclover" {
-		t.Errorf("persistence not updated: %+v", persistence)
-	}
-
-	// 2. RefreshToken
-	rfResp, err := client.RefreshToken(ctx, "")
-	if err != nil {
-		t.Fatalf("RefreshToken failed: %v", err)
-	}
-	if rfResp.AccessToken != "acc-token-new" || rfResp.RefreshToken != "ref-token-new" {
-		t.Errorf("unexpected refresh response: %+v", rfResp)
-	}
-	if persistence.savedAccess != "acc-token-new" {
-		t.Errorf("persistence not updated on refresh: %+v", persistence)
-	}
-
-	// 3. Disconnect
-	if err := client.Disconnect(ctx); err != nil {
-		t.Fatalf("Disconnect failed: %v", err)
-	}
-	st = client.GetOAuthStatus()
-	if st.Connected || st.Username != "" {
-		t.Errorf("status not cleared after disconnect: %+v", st)
-	}
-	if !persistence.cleared {
-		t.Errorf("persistence not cleared after disconnect")
-	}
-}
-
-func TestMusicBrainzOAuth_AutoRefresh(t *testing.T) {
-	var refreshCalled int32
-	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/token":
-			atomic.AddInt32(&refreshCalled, 1)
-			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{
-				"access_token": "auto-refreshed-token",
-				"token_type": "Bearer",
-				"expires_in": 3600
-			}`)
-		case "/release":
-			auth := r.Header.Get("Authorization")
-			if auth != "Bearer auto-refreshed-token" {
-				http.Error(w, "stale or missing token", http.StatusUnauthorized)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"count": 0, "releases": []}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer mockServer.Close()
-
-	client := NewMusicBrainzClient("")
-	client.SetBaseURL(mockServer.URL)
-	client.SetOAuthBaseURL(mockServer.URL)
-	client.SetOAuthConfig("cid", "csec", "https://app.test/cb")
-	client.minInterval = 0
-
-	// Set token expiring in 10 seconds (less than 1 minute)
-	client.SetTokens("almost-expired", "rf-123", time.Now().Add(10*time.Second), "user")
-
-	ctx := context.Background()
-	_, err := client.SearchReleases(ctx, "Test")
-	if err != nil {
-		t.Fatalf("SearchReleases failed: %v", err)
-	}
-
-	if atomic.LoadInt32(&refreshCalled) != 1 {
-		t.Errorf("expected RefreshToken to be called automatically, got %d", refreshCalled)
-	}
-	if client.GetOAuthStatus().Connected != true {
-		t.Errorf("client should remain connected")
-	}
-}
-

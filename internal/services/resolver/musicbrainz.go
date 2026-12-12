@@ -17,66 +17,21 @@ import (
 
 const (
 	defaultMusicBrainzBaseURL  = "https://musicbrainz.org/ws/2"
-	defaultMusicBrainzOAuthURL = "https://musicbrainz.org/oauth2"
 	defaultCoverArtBaseURL     = "https://coverartarchive.org/release"
 	defaultMusicBrainzUserAgnt = "MusicManager/1.0 (contact@verymad.net)"
 )
 
-// OAuthTokenResponse представляет ответ MusicBrainz OAuth 2.0 token endpoint.
-type OAuthTokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int    `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
-	Scope        string `json:"scope,omitempty"`
-}
-
-// MusicBrainzUserInfo представляет профиль пользователя MusicBrainz из userinfo.
-type MusicBrainzUserInfo struct {
-	Sub     string `json:"sub"`
-	Profile string `json:"profile,omitempty"`
-	Email   string `json:"email,omitempty"`
-}
-
-// MusicBrainzOAuthStatus содержит текущий статус подключения к MusicBrainz OAuth 2.0.
-type MusicBrainzOAuthStatus struct {
-	Configured bool      `json:"configured"`
-	Connected  bool      `json:"connected"`
-	Username   string    `json:"username,omitempty"`
-	ExpiresAt  time.Time `json:"expires_at,omitempty"`
-}
-
-// MusicBrainzTokenPersistence интерфейс для сохранения и загрузки OAuth токенов.
-type MusicBrainzTokenPersistence interface {
-	SaveTokens(ctx context.Context, accessToken, refreshToken string, expiresAt time.Time, username string) error
-	ClearTokens(ctx context.Context) error
-}
-
 // MusicBrainzClient осуществляет запросы к MusicBrainz API v2 и Cover Art Archive.
 type MusicBrainzClient struct {
 	baseURL         string
-	oauthBaseURL    string
 	coverArtBaseURL string
 	client          *http.Client
-	token           string
-	refreshToken    string
-	tokenExpiresAt  time.Time
-	username        string
-	clientID        string
-	clientSecret    string
-	redirectURI     string
-	persistence     MusicBrainzTokenPersistence
 	userAgent       string
-
-	mu          sync.Mutex
-	lastRequest time.Time
-	minInterval time.Duration
-
-	oauthMu       sync.RWMutex
-	oauthChangeMu sync.Mutex
-
-	cacheMu sync.RWMutex
-	cache   map[string]mbCacheEntry
+	mu              sync.Mutex
+	lastRequest     time.Time
+	minInterval     time.Duration
+	cacheMu         sync.RWMutex
+	cache           map[string]mbCacheEntry
 }
 
 type mbCacheEntry struct {
@@ -86,13 +41,9 @@ type mbCacheEntry struct {
 
 // NewMusicBrainzClient создает новый экземпляр клиента MusicBrainz.
 func NewMusicBrainzClient(token string) *MusicBrainzClient {
-	// Public MusicBrainz API policy: at most one request per second per client.
-	// The legacy token argument is retained temporarily for source compatibility,
-	// but credentials never relax the public API rate limit.
-	_ = token
+	_ = token // Source compatibility with existing callers; public API is anonymous.
 	return &MusicBrainzClient{
 		baseURL:         defaultMusicBrainzBaseURL,
-		oauthBaseURL:    defaultMusicBrainzOAuthURL,
 		coverArtBaseURL: defaultCoverArtBaseURL,
 		client:          &http.Client{Timeout: 12 * time.Second},
 		userAgent:       defaultMusicBrainzUserAgnt,
@@ -101,315 +52,9 @@ func NewMusicBrainzClient(token string) *MusicBrainzClient {
 	}
 }
 
-// SetBaseURL переопределяет базовый URL (используется для тестов httptest.Server).
-func (c *MusicBrainzClient) SetBaseURL(u string) {
-	c.baseURL = strings.TrimRight(u, "/")
-}
-
-// SetCoverArtBaseURL переопределяет базовый URL архива обложек (для тестов).
+func (c *MusicBrainzClient) SetBaseURL(u string) { c.baseURL = strings.TrimRight(u, "/") }
 func (c *MusicBrainzClient) SetCoverArtBaseURL(u string) {
 	c.coverArtBaseURL = strings.TrimRight(u, "/")
-}
-
-// SetOAuthBaseURL переопределяет базовый URL OAuth 2.0 (используется для тестов httptest.Server).
-func (c *MusicBrainzClient) SetOAuthBaseURL(u string) {
-	c.oauthMu.Lock()
-	defer c.oauthMu.Unlock()
-	c.oauthBaseURL = strings.TrimRight(u, "/")
-}
-
-// SetOAuthConfig конфигурирует параметры OAuth 2.0 Web Application.
-func (c *MusicBrainzClient) SetOAuthConfig(clientID, clientSecret, redirectURI string) {
-	c.oauthMu.Lock()
-	defer c.oauthMu.Unlock()
-	c.clientID = clientID
-	c.clientSecret = clientSecret
-	c.redirectURI = redirectURI
-}
-
-// SetPersistence подключает обработчик персистентного хранения токенов.
-func (c *MusicBrainzClient) SetPersistence(p MusicBrainzTokenPersistence) {
-	c.oauthMu.Lock()
-	defer c.oauthMu.Unlock()
-	c.persistence = p
-}
-
-// SetAccessToken устанавливает активный access token и корректирует rate limit.
-func (c *MusicBrainzClient) SetAccessToken(token string) {
-	c.oauthMu.Lock()
-	c.token = token
-	c.oauthMu.Unlock()
-
-}
-
-// SetRefreshToken устанавливает refresh token.
-func (c *MusicBrainzClient) SetRefreshToken(token string) {
-	c.oauthMu.Lock()
-	defer c.oauthMu.Unlock()
-	c.refreshToken = token
-}
-
-// SetTokens устанавливает полный набор OAuth токенов с временем жизни и именем пользователя.
-func (c *MusicBrainzClient) SetTokens(accessToken, refreshToken string, expiresAt time.Time, username string) {
-	c.oauthMu.Lock()
-	c.token = accessToken
-	c.refreshToken = refreshToken
-	c.tokenExpiresAt = expiresAt
-	c.username = username
-	c.oauthMu.Unlock()
-
-}
-
-// GetOAuthStatus возвращает текущее состояние авторизации.
-func (c *MusicBrainzClient) GetOAuthStatus() MusicBrainzOAuthStatus {
-	c.oauthMu.RLock()
-	defer c.oauthMu.RUnlock()
-	return MusicBrainzOAuthStatus{
-		Configured: c.clientID != "" && c.clientSecret != "",
-		Connected:  c.token != "",
-		Username:   c.username,
-		ExpiresAt:  c.tokenExpiresAt,
-	}
-}
-
-// Disconnect сбрасывает токены авторизации и очищает персистентное хранилище.
-func (c *MusicBrainzClient) Disconnect(ctx context.Context) error {
-	c.oauthChangeMu.Lock()
-	defer c.oauthChangeMu.Unlock()
-	c.oauthMu.RLock()
-	persistence := c.persistence
-	c.oauthMu.RUnlock()
-	if persistence != nil {
-		if err := persistence.ClearTokens(ctx); err != nil {
-			return fmt.Errorf("clear MusicBrainz OAuth session: %w", err)
-		}
-	}
-	c.SetTokens("", "", time.Time{}, "")
-	return nil
-}
-
-// GetAuthorizationURL генерирует ссылку для авторизации пользователя в MusicBrainz OAuth 2.0.
-func (c *MusicBrainzClient) GetAuthorizationURL(state string, overrideRedirectURI ...string) string {
-	c.oauthMu.RLock()
-	clientID := c.clientID
-	redirectURI := c.redirectURI
-	oauthBase := c.oauthBaseURL
-	c.oauthMu.RUnlock()
-
-	if len(overrideRedirectURI) > 0 && overrideRedirectURI[0] != "" {
-		redirectURI = overrideRedirectURI[0]
-	}
-
-	params := url.Values{}
-	params.Set("response_type", "code")
-	params.Set("client_id", clientID)
-	params.Set("redirect_uri", redirectURI)
-	params.Set("scope", "profile tag rating collection")
-	params.Set("access_type", "offline")
-	if state != "" {
-		params.Set("state", state)
-	}
-
-	return fmt.Sprintf("%s/authorize?%s", oauthBase, params.Encode())
-}
-
-// ExchangeCode обменивает authorization code на пару access и refresh токенов.
-func (c *MusicBrainzClient) ExchangeCode(ctx context.Context, code string, redirectURI string) (*OAuthTokenResponse, error) {
-	c.oauthChangeMu.Lock()
-	defer c.oauthChangeMu.Unlock()
-	c.oauthMu.RLock()
-	clientID := c.clientID
-	clientSecret := c.clientSecret
-	defaultRedir := c.redirectURI
-	oauthBase := c.oauthBaseURL
-	c.oauthMu.RUnlock()
-
-	if redirectURI == "" {
-		redirectURI = defaultRedir
-	}
-
-	if clientID == "" || clientSecret == "" {
-		return nil, fmt.Errorf("MusicBrainz OAuth не настроен: отсутствуют client_id или client_secret")
-	}
-
-	form := url.Values{}
-	form.Set("grant_type", "authorization_code")
-	form.Set("client_id", clientID)
-	form.Set("client_secret", clientSecret)
-	form.Set("code", code)
-	form.Set("redirect_uri", redirectURI)
-
-	tokenURL := fmt.Sprintf("%s/token", oauthBase)
-	req, err := http.NewRequestWithContext(ctx, "POST", tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return nil, fmt.Errorf("mb exchange code request: %w", err)
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("mb exchange code http: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return nil, fmt.Errorf("mb token exchange failed (status %d): %s", resp.StatusCode, string(body))
-	}
-
-	var tokenResp OAuthTokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
-		return nil, fmt.Errorf("mb token decode: %w", err)
-	}
-
-	expiresAt := time.Time{}
-	if tokenResp.ExpiresIn > 0 {
-		expiresAt = time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
-	}
-
-	username := ""
-	if userInfo, err := c.fetchUserInfo(ctx, oauthBase, tokenResp.AccessToken); err == nil {
-		username = userInfo.Sub
-	}
-	c.oauthMu.RLock()
-	persistence := c.persistence
-	c.oauthMu.RUnlock()
-	if persistence != nil {
-		if err := persistence.SaveTokens(ctx, tokenResp.AccessToken, tokenResp.RefreshToken, expiresAt, username); err != nil {
-			return nil, fmt.Errorf("save MusicBrainz OAuth session: %w", err)
-		}
-	}
-	c.SetTokens(tokenResp.AccessToken, tokenResp.RefreshToken, expiresAt, username)
-
-	return &tokenResp, nil
-}
-
-// RefreshToken обновляет access token с использованием refresh token.
-func (c *MusicBrainzClient) RefreshToken(ctx context.Context, refreshToken string) (*OAuthTokenResponse, error) {
-	c.oauthChangeMu.Lock()
-	defer c.oauthChangeMu.Unlock()
-	c.oauthMu.RLock()
-	clientID := c.clientID
-	clientSecret := c.clientSecret
-	oauthBase := c.oauthBaseURL
-	currentRefresh := c.refreshToken
-	persistence := c.persistence
-	c.oauthMu.RUnlock()
-
-	rf := refreshToken
-	if rf == "" {
-		rf = currentRefresh
-	}
-	if rf == "" {
-		return nil, fmt.Errorf("отсутствует refresh_token для обновления сессии MusicBrainz")
-	}
-
-	form := url.Values{}
-	form.Set("grant_type", "refresh_token")
-	form.Set("client_id", clientID)
-	form.Set("client_secret", clientSecret)
-	form.Set("refresh_token", rf)
-
-	tokenURL := fmt.Sprintf("%s/token", oauthBase)
-	req, err := http.NewRequestWithContext(ctx, "POST", tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return nil, fmt.Errorf("mb refresh token request: %w", err)
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("mb refresh token http: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return nil, fmt.Errorf("mb refresh token failed (status %d): %s", resp.StatusCode, string(body))
-	}
-
-	var tokenResp OAuthTokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
-		return nil, fmt.Errorf("mb refresh decode: %w", err)
-	}
-
-	expiresAt := time.Time{}
-	if tokenResp.ExpiresIn > 0 {
-		expiresAt = time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
-	}
-
-	newRefresh := tokenResp.RefreshToken
-	if newRefresh == "" {
-		newRefresh = rf
-	}
-	c.oauthMu.RLock()
-	username := c.username
-	c.oauthMu.RUnlock()
-	if persistence != nil {
-		if err := persistence.SaveTokens(ctx, tokenResp.AccessToken, newRefresh, expiresAt, username); err != nil {
-			return nil, fmt.Errorf("save refreshed MusicBrainz OAuth session: %w", err)
-		}
-	}
-	c.SetTokens(tokenResp.AccessToken, newRefresh, expiresAt, username)
-
-	return &tokenResp, nil
-}
-
-// FetchUserInfo запрашивает профиль пользователя MusicBrainz через OAuth 2.0 userinfo.
-func (c *MusicBrainzClient) FetchUserInfo(ctx context.Context) (*MusicBrainzUserInfo, error) {
-	c.oauthMu.RLock()
-	tok := c.token
-	oauthBase := c.oauthBaseURL
-	c.oauthMu.RUnlock()
-
-	return c.fetchUserInfo(ctx, oauthBase, tok)
-}
-
-func (c *MusicBrainzClient) fetchUserInfo(ctx context.Context, oauthBase, tok string) (*MusicBrainzUserInfo, error) {
-	if tok == "" {
-		return nil, fmt.Errorf("MusicBrainz: отсутствует активный токен для userinfo")
-	}
-
-	userInfoURL := fmt.Sprintf("%s/userinfo", oauthBase)
-	req, err := http.NewRequestWithContext(ctx, "GET", userInfoURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("mb userinfo request: %w", err)
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+tok)
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("mb userinfo http: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return nil, fmt.Errorf("mb userinfo failed (status %d): %s", resp.StatusCode, string(body))
-	}
-
-	var info MusicBrainzUserInfo
-	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
-		return nil, fmt.Errorf("mb userinfo decode: %w", err)
-	}
-
-	return &info, nil
-}
-
-func (c *MusicBrainzClient) ensureToken(ctx context.Context) {
-	c.oauthMu.RLock()
-	needRefresh := c.token != "" && c.refreshToken != "" && !c.tokenExpiresAt.IsZero() && time.Until(c.tokenExpiresAt) < 1*time.Minute
-	c.oauthMu.RUnlock()
-
-	if needRefresh {
-		_, _ = c.RefreshToken(ctx, "")
-	}
 }
 
 func (c *MusicBrainzClient) waitRateLimit(ctx context.Context) error {
@@ -418,8 +63,9 @@ func (c *MusicBrainzClient) waitRateLimit(ctx context.Context) error {
 
 	if !c.lastRequest.IsZero() {
 		elapsed := time.Since(c.lastRequest)
-		if elapsed < c.minInterval {
-			waitDur := c.minInterval - elapsed
+		// Leave a small margin for variable request preparation and network scheduling.
+		if elapsed < c.minInterval+10*time.Millisecond {
+			waitDur := c.minInterval + 10*time.Millisecond - elapsed
 			select {
 			case <-time.After(waitDur):
 			case <-ctx.Done():
@@ -432,6 +78,56 @@ func (c *MusicBrainzClient) waitRateLimit(ctx context.Context) error {
 }
 
 // MusicBrainz Raw API Response Types
+
+type MusicBrainzArtist struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Disambiguation string `json:"disambiguation,omitempty"`
+	Score          int    `json:"score"`
+}
+
+// SearchArtists returns public artist identities for discography lookups.
+func (c *MusicBrainzClient) SearchArtists(ctx context.Context, query string) ([]MusicBrainzArtist, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, nil
+	}
+	key := "artists:" + query
+	c.cacheMu.RLock()
+	entry, ok := c.cache[key]
+	c.cacheMu.RUnlock()
+	if ok && time.Now().Before(entry.expiresAt) {
+		return entry.data.([]MusicBrainzArtist), nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		fmt.Sprintf("%s/artist?query=%s&fmt=json&limit=15", c.baseURL, url.QueryEscape(query)), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.setHeaders(req)
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("musicbrainz artist search failed with status %d", resp.StatusCode)
+	}
+	var data struct {
+		Artists []MusicBrainzArtist `json:"artists"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return nil, err
+	}
+	c.cacheMu.Lock()
+	c.cache[key] = mbCacheEntry{data: data.Artists, expiresAt: time.Now().Add(5 * time.Minute)}
+	c.cacheMu.Unlock()
+	return data.Artists, nil
+}
 
 type mbArtistCredit struct {
 	Name       string `json:"name"`
@@ -517,6 +213,15 @@ type mbReleaseDetailsResponse struct {
 
 // SearchReleases ищет релизы по текстовому запросу в каталоге MusicBrainz.
 func (c *MusicBrainzClient) SearchReleases(ctx context.Context, query string) ([]CatalogReleaseSummary, error) {
+	return c.searchReleases(ctx, query, c.client)
+}
+
+// SearchReleasesWithClient uses the shared MusicBrainz limiter with an injected HTTP client.
+func (c *MusicBrainzClient) SearchReleasesWithClient(ctx context.Context, query string, client *http.Client) ([]CatalogReleaseSummary, error) {
+	return c.searchReleases(ctx, query, client)
+}
+
+func (c *MusicBrainzClient) searchReleases(ctx context.Context, query string, client *http.Client) ([]CatalogReleaseSummary, error) {
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return nil, nil
@@ -532,12 +237,6 @@ func (c *MusicBrainzClient) SearchReleases(ctx context.Context, query string) ([
 	}
 	c.cacheMu.RUnlock()
 
-	c.ensureToken(ctx)
-
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
 	reqURL := fmt.Sprintf("%s/release?query=%s&fmt=json&limit=15", c.baseURL, url.QueryEscape(q))
 	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
@@ -546,7 +245,11 @@ func (c *MusicBrainzClient) SearchReleases(ctx context.Context, query string) ([
 
 	c.setHeaders(req)
 
-	resp, err := c.client.Do(req)
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("mb search do: %w", err)
 	}
@@ -620,12 +323,6 @@ func (c *MusicBrainzClient) GetRelease(ctx context.Context, mbid string) (*Catal
 	}
 	c.cacheMu.RUnlock()
 
-	c.ensureToken(ctx)
-
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
 	reqURL := fmt.Sprintf("%s/release/%s?inc=recordings+artist-credits+genres+labels+media&fmt=json", c.baseURL, url.PathEscape(mbid))
 	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
@@ -633,6 +330,10 @@ func (c *MusicBrainzClient) GetRelease(ctx context.Context, mbid string) (*Catal
 	}
 
 	c.setHeaders(req)
+
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -757,12 +458,6 @@ func (c *MusicBrainzClient) GetRelease(ctx context.Context, mbid string) (*Catal
 func (c *MusicBrainzClient) setHeaders(req *http.Request) {
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Accept", "application/json")
-	c.oauthMu.RLock()
-	tok := c.token
-	c.oauthMu.RUnlock()
-	if tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
 }
 
 // formatArtistCredit объединяет имена артистов с разделителем "\\" (инвариант проекта для фронтенда).
@@ -825,16 +520,16 @@ func (c *MusicBrainzClient) GetArtistReleaseGroups(ctx context.Context, mbid str
 	}
 	c.cacheMu.RUnlock()
 
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
 	reqURL := fmt.Sprintf("%s/release-group?artist=%s&type=album|ep|single|compilation&inc=artist-credits+url-rels&limit=100&fmt=json", c.baseURL, url.PathEscape(mbid))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	c.setHeaders(req)
+
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
 
 	resp, err := c.client.Do(req)
 	if err != nil {

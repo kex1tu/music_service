@@ -157,7 +157,7 @@ func (h *TagHandler) SearchCovers(w http.ResponseWriter, r *http.Request) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		items := searchMusicBrainzCoversHandler(r.Context(), client, query, perSourceLimit)
+		items := searchMusicBrainzCoversHandler(r.Context(), client, h.musicbrainz, query, perSourceLimit)
 		addResults("musicbrainz", items)
 	}()
 
@@ -426,66 +426,35 @@ func searchYandexCoversHandler(ctx context.Context, client *http.Client, query s
 	return items
 }
 
-func searchMusicBrainzCoversHandler(ctx context.Context, client *http.Client, query string, limit int) []coverSearchResultItem {
+func searchMusicBrainzCoversHandler(ctx context.Context, client *http.Client, mb *resolver.MusicBrainzClient, query string, limit int) []coverSearchResultItem {
+	if mb == nil {
+		return nil
+	}
 	reqCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-
 	lucene := fmt.Sprintf(`release:"%s" OR artist:"%s" OR "%s"`, query, query, query)
-	u := fmt.Sprintf("https://musicbrainz.org/ws/2/release/?query=%s&limit=%d&fmt=json", url.QueryEscape(lucene), limit)
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u, nil)
+	releases, err := mb.SearchReleasesWithClient(reqCtx, lucene, client)
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "MusicManager/1.0.0 (https://github.com/kex1tu/music-manager)")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil
-	}
-
-	var data struct {
-		Releases []struct {
-			ID           string `json:"id"`
-			Title        string `json:"title"`
-			Date         string `json:"date"`
-			ArtistCredit []struct {
-				Name       string `json:"name"`
-				JoinPhrase string `json:"joinphrase"`
-			} `json:"artist-credit"`
-		} `json:"releases"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil
-	}
-
-	items := make([]coverSearchResultItem, 0, len(data.Releases))
-	for _, r := range data.Releases {
-		if r.ID == "" {
+	items := make([]coverSearchResultItem, 0, len(releases))
+	for _, release := range releases {
+		if release.ID == "" {
 			continue
 		}
-		artist := ""
-		for _, ac := range r.ArtistCredit {
-			artist += ac.Name + ac.JoinPhrase
+		cover := release.CoverURL
+		if cover == "" {
+			cover = fmt.Sprintf("https://coverartarchive.org/release/%s/front-500", release.ID)
 		}
-		var pYear *int
-		if len(r.Date) >= 4 {
-			if yr, err := strconv.Atoi(r.Date[:4]); err == nil && yr > 0 {
-				pYear = &yr
-			}
+		var year *int
+		if release.Year > 0 {
+			y := release.Year
+			year = &y
 		}
-		items = append(items, coverSearchResultItem{
-			Source:   "musicbrainz",
-			Title:    r.Title,
-			Artist:   strings.TrimSpace(artist),
-			CoverURL: fmt.Sprintf("https://coverartarchive.org/release/%s/front-500", r.ID),
-			Width:    1000,
-			Height:   1000,
-			Year:     pYear,
-		})
+		items = append(items, coverSearchResultItem{Source: "musicbrainz", Title: release.Title, Artist: release.Artist, CoverURL: cover, Width: 1000, Height: 1000, Year: year})
+		if len(items) >= limit {
+			break
+		}
 	}
 	return items
 }

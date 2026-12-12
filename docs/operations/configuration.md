@@ -26,4 +26,3 @@ music-manager bootstrap-admin --email admin@example.com
 
 Учётные данные провайдеров, прокси и ограничения задаются через окружение. Проверяйте эффективную конфигурацию каждого сервера отдельно.
 Поиск метаданных MusicBrainz использует публичный анонимный API `/ws/2` и не требует `MUSICBRAINZ_USER_TOKEN`, `MUSICBRAINZ_CLIENT_ID`, `MUSICBRAINZ_CLIENT_SECRET` или `MUSICBRAINZ_REDIRECT_URI`. Клиент отправляет описательный `User-Agent` и ограничивает запросы к MusicBrainz API интервалом не менее одной секунды; кэшированные ответы не создают повторных сетевых запросов. Изображения Cover Art Archive загружаются с отдельного хоста.
-

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -642,30 +641,6 @@ func TestTagEditor_Repository_Operations(t *testing.T) {
 		t.Fatalf("expected 'test_val', got %q, err: %v", val, err)
 	}
 
-	// 3. MusicBrainz token persistence
-	exp := time.Now().Add(1 * time.Hour).Truncate(time.Second)
-	if err := repo.SaveMusicBrainzTokens(ctx, "access123", "refresh123", exp, "testuser"); err != nil {
-		t.Fatalf("failed to save tokens: %v", err)
-	}
-
-	acc, ref, user, expLoaded, err := repo.LoadMusicBrainzTokens(ctx)
-	if err != nil {
-		t.Fatalf("failed to load tokens: %v", err)
-	}
-	if acc != "access123" || ref != "refresh123" || user != "testuser" {
-		t.Errorf("token mismatch: acc=%q ref=%q user=%q", acc, ref, user)
-	}
-	if expLoaded.Unix() != exp.Unix() {
-		t.Errorf("expiry mismatch: got %v, want %v", expLoaded, exp)
-	}
-
-	if err := repo.ClearMusicBrainzTokens(ctx); err != nil {
-		t.Fatalf("failed to clear tokens: %v", err)
-	}
-	accCleared, _, _, _, _ := repo.LoadMusicBrainzTokens(ctx)
-	if accCleared != "" {
-		t.Errorf("expected empty token after clear, got %q", accCleared)
-	}
 }
 
 func TestTagEditor_StagingPartialImportAndReplay(t *testing.T) {
