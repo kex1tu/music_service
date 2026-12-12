@@ -137,6 +137,28 @@ if (( status == 0 )); then
 fi
 cmp -s "$bin" "$backup"
 
+# An absent email is encoded as a placeholder across the SSH command boundary.
+# A normal preflight must not require the bootstrap hash.
+bash "$scratch/remote.sh" preflight "$app" "$id" ignored - 0 > "$scratch/normal-preflight.out"
+
+# A normal deployment must send the placeholder and keep the reset flag in $6.
+cat > "$scratch/mock/ssh" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "$MOCK_SSH_ARGS"
+exit 86
+MOCK
+chmod +x "$scratch/mock/ssh"
+export MOCK_SSH_ARGS="$scratch/ssh-args"
+set +e
+bash "$root/scripts/deploy.sh" server2 >/dev/null 2>&1
+status=$?
+set -e
+[[ "$status" == 86 ]]
+mapfile -d '' -t ssh_args < "$MOCK_SSH_ARGS"
+(( ${#ssh_args[@]} >= 2 ))
+[[ "${ssh_args[${#ssh_args[@]}-2]}" == - ]]
+[[ "${ssh_args[${#ssh_args[@]}-1]}" == 0 ]]
+
 # A normal deployment may omit both optional email and reset arguments.
 set +e
 bash "$scratch/remote.sh" invalid "$app" "$id" ignored >/dev/null 2>&1
