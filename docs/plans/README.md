@@ -17,7 +17,7 @@
 | [KEX-10: Загрузчик (/app/downloads)](frontend-redesign/kex-10-downloader.md) | active | Этап #8: формы, pre-flight, очередь, источники, импорт, redownload |
 | [KEX-11: SoundCloud (/app/soundcloud)](frontend-redesign/kex-11-soundcloud.md) | active | Этап #9: поиск, подробности, очередь, защита от дублей |
 | [Загрузка .torrent](backlog/torrent-upload.md) | proposed | Согласовано: `501` в `ErrorResponse` |
-| [Этапы CI/CD](backlog/ci-cd.md) | proposed | План canary-выпуска |
+| [Этапы CI/CD](backlog/ci-cd.md) | superseded | Canary/promotion отклонены; единственная production-цель — server2 |
 | [Прямой источник Яндекс Музыки](backlog/source-transports.md) | proposed | Исключение AGENTS.md §2.4 согласовано |
 | [Мобильный интерфейс](backlog/mobile.md) | proposed | Критерии MOB-01…MOB-04 |
 | [Пилот цензуры](backlog/censorship-pilot.md) | proposed | Выборка 200 треков |

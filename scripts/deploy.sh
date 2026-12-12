@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Deploy a build (including embedded UI), preserving remote source trees.
-# Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]
+# Usage: ./scripts/deploy.sh server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]
 set -euo pipefail
 TARGET="${1:-}"
 usage() {
-    echo 'Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]' >&2
+    echo 'Usage: ./scripts/deploy.sh server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]' >&2
     exit 2
 }
-case "$TARGET" in all|nl_music|server2) ;; *) usage ;; esac
+case "$TARGET" in server2) ;; *) usage ;; esac
 EXPECTED_SHA=""
 ADMIN_EMAIL=""
 RESET_DATABASE=0
@@ -55,7 +55,6 @@ fi
 select_server() {
     SERVER_ID="$1"
     case "$SERVER_ID" in
-        nl_music) SERVER_HOST=194.76.168.20; APP_DIR=/opt/music-manager; PUBLIC_URL=https://musicdownloader.verymad.net ;;
         server2) SERVER_HOST=13.143.193.207; APP_DIR=/root/music_service; PUBLIC_URL=https://mymusicdownload.verymad.net ;;
     esac
 }
@@ -158,7 +157,7 @@ release_database_guard() {
     rm -f -- "$db_guard_owner"
 }
 wait_for_health() {
-    # SQLite and filesystem initialization on nl_music can take over a minute.
+    # SQLite and filesystem initialization can take over a minute.
     local deadline=$((SECONDS + 180))
     while (( SECONDS < deadline )); do
         if systemctl is-active --quiet "$service" && runtime_config && curl --noproxy '*' --fail --silent --show-error --max-time 5 "$local_url/api/health"; then
@@ -322,9 +321,8 @@ public_check() {
     return 1
 }
 servers=("$TARGET")
-[[ "$TARGET" != all ]] || servers=(nl_music server2)
-echo "Deployment=$DEPLOY_ID target=$TARGET (remote sources preserved)"
-# Verify both targets before changing either installation.
+echo "Deployment=$DEPLOY_ID target=server2 (remote sources preserved)"
+# Verify the only deployment target before changing the installation.
 for server in "${servers[@]}"; do
     select_server "$server"
     echo "Preflight: $SERVER_ID"
@@ -357,4 +355,4 @@ for server in "${servers[@]}"; do
     remote_run finalize
     echo "SUCCESS: $SERVER_ID $PUBLIC_URL SHA256=$BIN_SHA"
 done
-echo 'Deployment completed on all requested servers.'
+echo 'Deployment completed on server2.'

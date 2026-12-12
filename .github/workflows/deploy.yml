@@ -3,12 +3,15 @@ name: Manual Deploy
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: 'Deployment target (server2 is retired)'
-        required: true
-        type: choice
-        options:
-          - nl_music
+      admin_email:
+        description: 'Optional first-admin email; required when resetting SQLite'
+        required: false
+        type: string
+      reset_database:
+        description: 'DANGER: reset all SQLite data on server2; media and staging files are preserved'
+        required: false
+        default: false
+        type: boolean
       base_sha:
         description: 'Optional full ancestor SHA for verification (default: first parent of main)'
         type: string
@@ -23,16 +26,22 @@ concurrency:
 
 jobs:
   guard:
-    name: Require explicit main deployment
+    name: Require explicit main deployment to server2
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Validate branch and target
+      - name: Validate branch and reset request
         env:
-          DEPLOY_TARGET: ${{ inputs.target }}
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
+          RESET_DATABASE: ${{ inputs.reset_database }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
-          test "$DEPLOY_TARGET" = nl_music
+          if [[ -n "$ADMIN_EMAIL" ]]; then
+            [[ "$ADMIN_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]
+          fi
+          if [[ "$RESET_DATABASE" == "true" ]]; then
+            [[ -n "$ADMIN_EMAIL" ]]
+          fi
 
   verify:
     needs: guard
@@ -41,18 +50,15 @@ jobs:
       base_sha: ${{ inputs.base_sha }}
 
   deploy:
-    name: Deploy via scripts/deploy.sh
+    name: Deploy to server2 via scripts/deploy.sh
     needs: verify
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify checked commit and target
+      - name: Verify checked commit
         env:
           VERIFIED_SHA: ${{ needs.verify.outputs.commit_sha }}
-          DEPLOY_TARGET: ${{ inputs.target }}
-        run: |
-          test "$VERIFIED_SHA" = "$GITHUB_SHA"
-          test "$DEPLOY_TARGET" = nl_music
+        run: test "$VERIFIED_SHA" = "$GITHUB_SHA"
 
       - uses: actions/checkout@v5
         with:
@@ -81,6 +87,15 @@ jobs:
 
       - name: Deploy and verify
         env:
-          DEPLOY_TARGET: ${{ inputs.target }}
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
+          RESET_DATABASE: ${{ inputs.reset_database }}
           BINARY_SHA256: ${{ needs.verify.outputs.binary_sha256 }}
-        run: bash scripts/deploy.sh "$DEPLOY_TARGET" --prebuilt "$BINARY_SHA256"
+        run: |
+          args=(server2 --prebuilt "$BINARY_SHA256")
+          if [[ -n "$ADMIN_EMAIL" ]]; then
+            args+=(--admin-email "$ADMIN_EMAIL")
+          fi
+          if [[ "$RESET_DATABASE" == "true" ]]; then
+            args+=(--reset-database)
+          fi
+          bash scripts/deploy.sh "${args[@]}"
