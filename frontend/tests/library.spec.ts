@@ -605,7 +605,6 @@ test('manual catalog mapping changes only the chosen local row and survives relo
   let current = tracks.map((track) => ({ ...track }))
   const writes: unknown[] = []
   const release = { id: 'release-42', source: 'deezer', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 2 }
-  await page.route('**/api/auth/musicbrainz/status', (route) => route.fulfill({ json: { configured: false, connected: false } }))
   await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] }, shazam: { items: [] } } }))
   await page.route('**/api/catalog/deezer/album/release-42', (route) => route.fulfill({ json: { ...release, genre: 'Electronic', tracks: [{ title: 'Wrong catalog row', artist: 'Catalog artist', track_number: 1, disc_number: 1 }, { title: 'Manual catalog row', artist: 'Catalog artist', track_number: 2, disc_number: 2 }] } }))
   await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: current, source_dir: folder, has_cover: false } }))
