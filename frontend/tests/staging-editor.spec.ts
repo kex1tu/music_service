@@ -169,7 +169,12 @@ test('release metadata fields follow the prototype layout on mobile and tablet',
   }
 
   const selectRelease = group.locator('fieldset > label.tag-fieldset-select-all').first()
-  expect(await selectRelease.evaluate((element) => getComputedStyle(element).display)).toBe('inline-flex')
+  const checkboxStyle = await selectRelease.evaluate((element) => ({
+    display: getComputedStyle(element).display,
+    alignItems: getComputedStyle(element).alignItems,
+  }))
+  expect(checkboxStyle.display).toBe('flex')
+  expect(checkboxStyle.alignItems).toBe('center')
   await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
   await group.getByRole('button', { name: 'Импортировать выбранные в релизе (1)' }).click()
   const confirmation = page.getByRole('dialog')
