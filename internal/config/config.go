@@ -39,10 +39,6 @@ type Config struct {
 	YandexMusicToken        string
 	YandexLyricsSignKey     string
 	YandexMusicProxy        string
-	MusicBrainzUserToken    string
-	MusicBrainzClientID     string
-	MusicBrainzClientSecret string
-	MusicBrainzRedirectURI  string
 	Debug                   bool
 
 	// Uncensored SoundCloud Resolver
@@ -119,10 +115,6 @@ func loadEnvironment() (*Config, error) {
 		YandexMusicToken:            getEnv("YANDEX_MUSIC_TOKEN", ""),
 		YandexLyricsSignKey:         getEnv("YANDEX_LYRICS_SIGN_KEY", ""),
 		YandexMusicProxy:            getEnv("YANDEX_MUSIC_PROXY", ""),
-		MusicBrainzUserToken:        getEnv("MUSICBRAINZ_USER_TOKEN", ""),
-		MusicBrainzClientID:         getEnv("MUSICBRAINZ_CLIENT_ID", ""),
-		MusicBrainzClientSecret:     getEnv("MUSICBRAINZ_CLIENT_SECRET", ""),
-		MusicBrainzRedirectURI:      getEnv("MUSICBRAINZ_REDIRECT_URI", ""),
 		Debug:                       debug,
 		UncensoredDurationTolerance: uncensoredTolerance,
 		UncensoredCandidatesLimit:   uncensoredLimit,
