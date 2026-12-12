@@ -1,31 +1,42 @@
 #!/usr/bin/env bash
 # Deploy a build (including embedded UI), preserving remote source trees.
-# Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL]
+# Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]
 set -euo pipefail
 TARGET="${1:-}"
 usage() {
-    echo 'Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL]' >&2
+    echo 'Usage: ./scripts/deploy.sh all|nl_music|server2 [--prebuilt SHA256] [--admin-email EMAIL] [--reset-database]' >&2
     exit 2
 }
 case "$TARGET" in all|nl_music|server2) ;; *) usage ;; esac
 EXPECTED_SHA=""
 ADMIN_EMAIL=""
+RESET_DATABASE=0
 shift
 while (( $# )); do
-    (( $# >= 2 )) || usage
     case "$1" in
-        --prebuilt)
-            [[ -z "$EXPECTED_SHA" && "$2" =~ ^[0-9a-f]{64}$ ]] || usage
-            EXPECTED_SHA="$2"
+        --reset-database)
+            [[ "$RESET_DATABASE" == 0 ]] || usage
+            RESET_DATABASE=1
+            shift
             ;;
-        --admin-email)
-            [[ -z "$ADMIN_EMAIL" && "$2" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || usage
-            ADMIN_EMAIL="$2"
+        --prebuilt|--admin-email)
+            (( $# >= 2 )) || usage
+            case "$1" in
+                --prebuilt)
+                    [[ -z "$EXPECTED_SHA" && "$2" =~ ^[0-9a-f]{64}$ ]] || usage
+                    EXPECTED_SHA="$2"
+                    ;;
+                --admin-email)
+                    [[ -z "$ADMIN_EMAIL" && "$2" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || usage
+                    ADMIN_EMAIL="$2"
+                    ;;
+            esac
+            shift 2
             ;;
         *) usage ;;
     esac
-    shift 2
 done
+[[ "$RESET_DATABASE" == 0 || -n "$ADMIN_EMAIL" ]] || usage
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_PATH="$ROOT_DIR/bin/music-manager"
 if [[ -n "$EXPECTED_SHA" ]]; then
@@ -49,9 +60,11 @@ select_server() {
     esac
 }
 remote_run() {
-    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" "$ADMIN_EMAIL" <<'REMOTE'
+    ssh "${SSH_OPTS[@]}" -p 56924 "root@$SERVER_HOST" bash -s -- "$1" "$APP_DIR" "$DEPLOY_ID" "${BIN_SHA:-preflight}" "$ADMIN_EMAIL" "$RESET_DATABASE" <<'REMOTE'
 set -euo pipefail
-mode="$1"; app_dir="$2"; deploy_id="$3"; expected_sha="$4"; admin_email="${5:-}"
+mode="$1"; app_dir="$2"; deploy_id="$3"; expected_sha="$4"; admin_email="${5:-}"; reset_database="${6:-0}"
+[[ "$reset_database" == 0 || "$reset_database" == 1 ]] || exit 2
+[[ "$reset_database" == 0 || -n "$admin_email" ]] || exit 2
 service=music-manager.service
 bin="$app_dir/bin/music-manager"
 staged="$bin.new.$deploy_id"
@@ -133,8 +146,8 @@ bootstrap_context() {
         esac
     done < "/proc/$pid/environ"
     if (( ${#bootstrap_secret_key} < 32 )) ||
-        [[ ! "$bootstrap_admin_hash" =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
-        echo 'Running service does not provide a valid bootstrap secret key and bcrypt hash.' >&2
+        [[ ! "$bootstrap_admin_hash" =~ ^mm-sha256-bcrypt-v1:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
+        echo 'Running service does not provide a valid bootstrap secret key and mm-sha256-bcrypt-v1 password hash.' >&2
         return 1
     fi
 }
@@ -182,11 +195,20 @@ case "$mode" in
         printf '%s\0' "$database_path" > "$db_backup/path"
         cp -p "$bin" "$backup"
         sync -- "$db_backup/database" "$db_backup/path" "$db_backup" "$backup" "$(dirname "$backup")"
+        if [[ "$reset_database" == 1 ]]; then
+            [[ -n "$admin_email" && -f "$database_path" ]]
+            # Only the exact SQLite database file is removed. Music and staging
+            # directories are never traversed or modified by this reset.
+            rm -- "$database_path"
+            sync -- "$(dirname "$database_path")"
+            echo "SQLite database reset; previous database backup=$db_backup"
+        fi
         chown --reference="$bin" "$staged"
         mv -f "$staged" "$bin"
         if [[ -n "$admin_email" ]]; then
             SECRET_KEY="$bootstrap_secret_key" ADMIN_PASSWORD_HASH="$bootstrap_admin_hash" \
                 DATABASE_PATH="$database_path" "${bootstrap[@]}" "$bin" bootstrap-admin --email "$admin_email"
+            [[ -s "$database_path" ]]
         fi
         systemctl restart "$service"
         wait_for_health
