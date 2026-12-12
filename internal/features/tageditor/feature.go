@@ -118,7 +118,7 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.With(auth.RequireRole("admin")).Post("/rename-pattern", m.RenamePattern)
 	})
 
-	// 3. Единый API поиска по внешним каталогам /api/catalog (4 эндпоинта)
+	// 3. API поиска по внешним каталогам /api/catalog
 	r.Route("/api/catalog", func(r chi.Router) {
 		r.Get("/search", m.SearchCatalog)
 		r.Get("/deezer/album/{id}", m.GetCatalogDeezerAlbum)

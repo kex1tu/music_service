@@ -27,7 +27,7 @@ type MusicBrainzClient struct {
 	coverArtBaseURL string
 	client          *http.Client
 	userAgent       string
-	mu              sync.Mutex
+	requestSlot     chan struct{}
 	lastRequest     time.Time
 	minInterval     time.Duration
 	cacheMu         sync.RWMutex
@@ -48,6 +48,7 @@ func NewMusicBrainzClient(token string) *MusicBrainzClient {
 		client:          &http.Client{Timeout: 12 * time.Second},
 		userAgent:       defaultMusicBrainzUserAgnt,
 		minInterval:     time.Second,
+		requestSlot:     make(chan struct{}, 1),
 		cache:           make(map[string]mbCacheEntry),
 	}
 }
@@ -58,23 +59,38 @@ func (c *MusicBrainzClient) SetCoverArtBaseURL(u string) {
 }
 
 func (c *MusicBrainzClient) waitRateLimit(ctx context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if !c.lastRequest.IsZero() {
-		elapsed := time.Since(c.lastRequest)
-		// Leave a small margin for variable request preparation and network scheduling.
-		if elapsed < c.minInterval+10*time.Millisecond {
-			waitDur := c.minInterval + 10*time.Millisecond - elapsed
-			select {
-			case <-time.After(waitDur):
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
+	if c.lastRequest.IsZero() {
+		return ctx.Err()
 	}
+	wait := c.minInterval - time.Since(c.lastRequest)
+	if wait <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// doRequest holds the shared permit through the HTTP response headers. A
+// cancelled caller can leave the queue without consuming the next slot.
+func (c *MusicBrainzClient) doRequest(ctx context.Context, client *http.Client, req *http.Request) (*http.Response, error) {
+	select {
+	case c.requestSlot <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-c.requestSlot }()
+	if err := c.waitRateLimit(ctx); err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
 	c.lastRequest = time.Now()
-	return nil
+	return resp, err
 }
 
 // MusicBrainz Raw API Response Types
@@ -105,11 +121,7 @@ func (c *MusicBrainzClient) SearchArtists(ctx context.Context, query string) ([]
 		return nil, err
 	}
 	c.setHeaders(req)
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
-	resp, err := c.client.Do(req)
+	resp, err := c.doRequest(ctx, c.client, req)
 	if err != nil {
 		return nil, err
 	}
@@ -245,11 +257,7 @@ func (c *MusicBrainzClient) searchReleases(ctx context.Context, query string, cl
 
 	c.setHeaders(req)
 
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
-	resp, err := client.Do(req)
+	resp, err := c.doRequest(ctx, client, req)
 	if err != nil {
 		return nil, fmt.Errorf("mb search do: %w", err)
 	}
@@ -331,11 +339,7 @@ func (c *MusicBrainzClient) GetRelease(ctx context.Context, mbid string) (*Catal
 
 	c.setHeaders(req)
 
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
-	resp, err := c.client.Do(req)
+	resp, err := c.doRequest(ctx, c.client, req)
 	if err != nil {
 		return nil, fmt.Errorf("mb get release do: %w", err)
 	}
@@ -527,11 +531,7 @@ func (c *MusicBrainzClient) GetArtistReleaseGroups(ctx context.Context, mbid str
 	}
 	c.setHeaders(req)
 
-	if err := c.waitRateLimit(ctx); err != nil {
-		return nil, err
-	}
-
-	resp, err := c.client.Do(req)
+	resp, err := c.doRequest(ctx, c.client, req)
 	if err != nil {
 		return nil, err
 	}
@@ -561,7 +561,7 @@ func (c *MusicBrainzClient) GetArtistReleaseGroups(ctx context.Context, mbid str
 		return nil, err
 	}
 
-	var results []CatalogReleaseSummary
+	results := make([]CatalogReleaseSummary, 0, len(data.ReleaseGroups))
 	for _, rg := range data.ReleaseGroups {
 		artist := formatArtistCredit(rg.ArtistCredit)
 		year := parseYear(rg.FirstReleaseDate)

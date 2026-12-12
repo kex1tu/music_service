@@ -634,3 +634,23 @@ test('manual catalog mapping changes only the chosen local row and survives relo
   await expect(page.getByRole('button', { name: 'Редактировать Название 01.mp3' })).toHaveText('Manual catalog row')
   await expect(page.getByRole('button', { name: 'Редактировать Название 02.mp3' })).toHaveText('First')
 })
+
+test('MusicBrainz artist search opens discography and finds a release', async ({ page }) => {
+  await page.route('**/api/catalog/musicbrainz/artists?*', (route) => route.fulfill({ json: [{ id: 'artist-mbid', name: 'Catalog artist', score: 100 }] }))
+  await page.route('**/api/catalog/musicbrainz/artist/artist-mbid/releases', (route) => route.fulfill({ json: [{ id: 'group-mbid', source: 'musicbrainz', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 0 }] }))
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [] }, musicbrainz: { items: [{ id: 'release-mbid', source: 'musicbrainz', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 2 }] }, shazam: { items: [] } } }))
+  await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
+  await page.getByRole('tab', { name: 'Каталог' }).click()
+  const catalog = page.getByRole('region', { name: 'Сверка каталогов' })
+  await catalog.getByLabel('Артист и релиз').fill('Catalog artist')
+  await catalog.getByRole('button', { name: 'Найти исполнителя' }).click()
+  await catalog.getByRole('button', { name: /Catalog artist.*artist-mbid/ }).click()
+  await expect(catalog.getByText('Дискография Catalog artist')).toBeVisible()
+  await catalog.getByRole('button', { name: /Catalog release.*Найти релиз и треклист/ }).click()
+  await expect(catalog.getByRole('button', { name: /Catalog release.*2 треков/ })).toBeVisible()
+  for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+  }
+})

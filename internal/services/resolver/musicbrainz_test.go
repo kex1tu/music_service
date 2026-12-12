@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +60,77 @@ func TestMusicBrainzClient_CoverSearchSharesPublicLimiter(t *testing.T) {
 	}
 	if len(times) != 2 || times[1].Sub(times[0]) < time.Second {
 		t.Fatalf("requests were not spaced by one second: %v", times)
+	}
+}
+
+type delayedFirstTransport struct {
+	base    http.RoundTripper
+	calls   atomic.Int32
+	entered chan struct{}
+}
+
+func (t *delayedFirstTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.calls.Add(1) == 1 {
+		close(t.entered)
+		select {
+		case <-time.After(1200 * time.Millisecond):
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}
+	return t.base.RoundTrip(req)
+}
+
+func TestMusicBrainzClient_LimiterCountsActualHTTPRequests(t *testing.T) {
+	var mu sync.Mutex
+	var arrived []time.Time
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		arrived = append(arrived, time.Now())
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"artists":[]}`))
+	}))
+	defer server.Close()
+	client := NewMusicBrainzClient("")
+	client.SetBaseURL(server.URL)
+	transport := &delayedFirstTransport{base: server.Client().Transport, entered: make(chan struct{})}
+	client.client = &http.Client{Transport: transport}
+	firstDone := make(chan error, 1)
+	go func() { _, err := client.SearchArtists(context.Background(), "first"); firstDone <- err }()
+	<-transport.entered
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	started := time.Now()
+	if _, err := client.SearchArtists(ctx, "cancelled"); err != context.Canceled || time.Since(started) > 250*time.Millisecond {
+		t.Fatalf("queued cancellation = %v after %s", err, time.Since(started))
+	}
+	if _, err := client.SearchArtists(context.Background(), "second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(arrived) != 2 || arrived[1].Sub(arrived[0]) < time.Second {
+		t.Fatalf("HTTP arrivals were not spaced by one second: %v", arrived)
+	}
+}
+
+func TestMusicBrainzClient_EmptyDiscographyIsArray(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"release-groups":[]}`))
+	}))
+	defer server.Close()
+	client := NewMusicBrainzClient("")
+	client.SetBaseURL(server.URL)
+	releases, err := client.GetArtistReleaseGroups(context.Background(), "artist-mbid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(releases)
+	if err != nil || string(encoded) != "[]" {
+		t.Fatalf("empty discography = %s, %v", encoded, err)
 	}
 }
 
