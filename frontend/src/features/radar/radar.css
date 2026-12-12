@@ -3,6 +3,8 @@
 .radar-toolbar, .radar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .radar-actions > * { min-width: 0; max-width: 100%; }
 .radar-actions button { white-space: normal; overflow-wrap: anywhere; }
+.radar-card-actions { flex-wrap: nowrap; }
+.radar-card-actions > button { flex: 1 1 0; min-width: 0; }
 .radar-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; align-items: end; min-width: 0; }
 .radar-field { display: grid; gap: 6px; min-width: 0; }
 .radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; min-width: 0; }

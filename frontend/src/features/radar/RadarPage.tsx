@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
+import { Download, EyeOff, LayoutGrid, List } from 'lucide-react'
 import { radarApi, type RadarArtist, type RadarFilters, type RadarLinks, type RadarRelease } from '../../shared/api'
 import { Button } from '../../shared/ui/Button'
 import { Input } from '../../shared/ui/Input'
@@ -66,7 +67,7 @@ function Cover({ release }: { release: RadarRelease }) {
     ? <img className="radar-cover" src={release.cover_url} alt="" loading="lazy" onError={() => setFailedUrl(release.cover_url)} />
     : <span className="radar-cover radar-cover-empty" aria-hidden="true">♫</span>
 }
-function ReleaseActions({ release, writes, isAdmin, allowRestore = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; allowRestore?: boolean }) {
+function ReleaseActions({ release, writes, isAdmin, allowRestore = false, compact = false }: { release: RadarRelease; writes: Writes; isAdmin: boolean; allowRestore?: boolean; compact?: boolean }) {
   const feedback = useActionFeedback()
   const [retry, setRetry] = useState<{ jobID: string; url: string } | null>(null)
   const retryTrigger = useRef<HTMLButtonElement>(null)
@@ -88,13 +89,13 @@ function ReleaseActions({ release, writes, isAdmin, allowRestore = false }: { re
       throw error
     }
   }, 'Загрузка подтверждена сервером')
-  return <div className="radar-actions">
+  return <div className={compact ? 'radar-actions radar-card-actions' : 'radar-actions'}>
     {available && <>
-      <Button variant="primary" disabled={writes.busy || feedback.pending || !release.source_url}
+      <Button variant="primary" aria-label={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} title={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} disabled={writes.busy || feedback.pending || !release.source_url}
         onClick={(event) => { if (conflict) { retryTrigger.current = event.currentTarget; void prepareRetry() } else void download() }}>
-        {conflict ? 'Скачать повторно' : 'Скачать'}
+        {compact ? <Download size={18} aria-hidden="true" /> : conflict ? 'Скачать повторно' : 'Скачать'}
       </Button>
-      {release.status === 'new' && <Button disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>Скрыть</Button>}
+      {release.status === 'new' && <Button aria-label={compact ? 'Скрыть' : undefined} title={compact ? 'Скрыть' : undefined} disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>{compact ? <EyeOff size={18} aria-hidden="true" /> : 'Скрыть'}</Button>}
     </>}
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
@@ -128,7 +129,7 @@ function ReleaseCard({ release, writes, isAdmin, list = false }: { release: Rada
         <p>{release.release_date || release.year || 'Дата неизвестна'} · {release.release_type}</p>
         <span className="radar-status">{statuses[release.status]}</span></div>
     </Link>
-    <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} />
+    <ReleaseActions release={release} writes={writes} isAdmin={isAdmin} compact={!list} />
   </article>
 }
 function Feed({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
@@ -162,7 +163,7 @@ function Feed({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
       <label className="radar-field">На странице<select className="ui-select" value={filters.limit} onChange={(e) => changeFilters({ ...filters, limit: Number(e.target.value) })}>
         {[12,24,48].map((limit) => <option key={limit}>{limit}</option>)}
       </select></label>
-      <div className="radar-actions"><Button aria-pressed={!list} onClick={() => setList(false)}>Сетка</Button><Button aria-pressed={list} onClick={() => setList(true)}>Список</Button></div>
+      <div className="radar-actions"><Button aria-label="Сетка" title="Сетка" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={18} aria-hidden="true" /></Button><Button aria-label="Список" title="Список" aria-pressed={list} onClick={() => setList(true)}><List size={18} aria-hidden="true" /></Button></div>
     </div>
     <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {changed && <p role="status">Лента изменилась, загружаем первую страницу…</p>}
@@ -305,7 +306,7 @@ function ReleaseContent() {
         ? <ol className="radar-tracklist">{release.tracks.map((track) => <li key={track.disc_number + ':' + track.track_number}>
           <span>{track.disc_number}.{track.track_number}</span><div><strong>{track.title}</strong>{track.artist && <p>{track.artist}</p>}</div>
           <span>{track.duration > 0 ? Math.floor(track.duration / 60) + ':' + String(track.duration % 60).padStart(2, '0') : '—'}</span>
-        </li>)}</ol> : <p>Треклист недоступен: сервер не располагает подтверждёнными данными.</p>}
+        </li>)}</ol> : <p>Треклист для этого релиза пока не получен из каталога.</p>}
     </>}
   </section>
 }
