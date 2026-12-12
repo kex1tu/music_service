@@ -113,6 +113,8 @@ func (s *Service) collectTagIssues(ctx context.Context, filter string, limit int
 		}
 		var item *TagIssue
 		var full string
+		var metadata tagAuditMetadata
+		var exists bool
 		if s.musicSandbox == nil {
 			item = classifyTagAuditTrack(track, nil, track.Duration)
 		} else {
@@ -123,7 +125,7 @@ func (s *Service) collectTagIssues(ctx context.Context, filter string, limit int
 			if err != nil {
 				return nil, err
 			}
-			metadata, exists, err := readTagAuditMetadata(ctx, full, track.FilePath, previous[track.FilePath])
+			metadata, exists, err = readTagAuditMetadata(ctx, full, track.FilePath, previous[track.FilePath])
 			if err != nil {
 				return nil, fmt.Errorf("tag audit %q: %w", track.FilePath, err)
 			}
