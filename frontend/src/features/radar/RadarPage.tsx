@@ -91,11 +91,11 @@ function ReleaseActions({ release, writes, isAdmin, allowRestore = false, compac
   }, 'Загрузка подтверждена сервером')
   return <div className={compact ? 'radar-actions radar-card-actions' : 'radar-actions'}>
     {available && <>
-      <Button variant="primary" aria-label={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} title={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} disabled={writes.busy || feedback.pending || !release.source_url}
+      <Button size={compact ? 'compact' : 'default'} variant="primary" aria-label={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} title={compact ? (conflict ? 'Скачать повторно' : 'Скачать') : undefined} disabled={writes.busy || feedback.pending || !release.source_url}
         onClick={(event) => { if (conflict) { retryTrigger.current = event.currentTarget; void prepareRetry() } else void download() }}>
         {compact ? <Download size={18} aria-hidden="true" /> : conflict ? 'Скачать повторно' : 'Скачать'}
       </Button>
-      {release.status === 'new' && <Button aria-label={compact ? 'Скрыть' : undefined} title={compact ? 'Скрыть' : undefined} disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>{compact ? <EyeOff size={18} aria-hidden="true" /> : 'Скрыть'}</Button>}
+      {release.status === 'new' && <Button size={compact ? 'compact' : 'default'} aria-label={compact ? 'Скрыть' : undefined} title={compact ? 'Скрыть' : undefined} disabled={writes.busy} onClick={() => void feedback.run(() => writes.setStatus(release, 'ignored'), 'Релиз скрыт')}>{compact ? <EyeOff size={18} aria-hidden="true" /> : 'Скрыть'}</Button>}
     </>}
     {allowRestore && ['ignored', 'downloaded'].includes(release.status) && <Button disabled={writes.busy}
       onClick={() => void feedback.run(() => writes.setStatus(release, 'new'), 'Релиз восстановлен')}>Восстановить</Button>}
@@ -163,7 +163,7 @@ function Feed({ writes, isAdmin }: { writes: Writes; isAdmin: boolean }) {
       <label className="radar-field">На странице<select className="ui-select" value={filters.limit} onChange={(e) => changeFilters({ ...filters, limit: Number(e.target.value) })}>
         {[12,24,48].map((limit) => <option key={limit}>{limit}</option>)}
       </select></label>
-      <div className="radar-actions"><Button aria-label="Сетка" title="Сетка" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={18} aria-hidden="true" /></Button><Button aria-label="Список" title="Список" aria-pressed={list} onClick={() => setList(true)}><List size={18} aria-hidden="true" /></Button></div>
+      <div className="radar-actions radar-view-toggle"><Button size="compact" aria-label="Сетка" title="Сетка" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={18} aria-hidden="true" /></Button><Button size="compact" aria-label="Список" title="Список" aria-pressed={list} onClick={() => setList(true)}><List size={18} aria-hidden="true" /></Button></div>
     </div>
     <QueryNotice pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {changed && <p role="status">Лента изменилась, загружаем первую страницу…</p>}
@@ -306,7 +306,13 @@ function ReleaseContent() {
         ? <ol className="radar-tracklist">{release.tracks.map((track) => <li key={track.disc_number + ':' + track.track_number}>
           <span>{track.disc_number}.{track.track_number}</span><div><strong>{track.title}</strong>{track.artist && <p>{track.artist}</p>}</div>
           <span>{track.duration > 0 ? Math.floor(track.duration / 60) + ':' + String(track.duration % 60).padStart(2, '0') : '—'}</span>
-        </li>)}</ol> : <p>Треклист для этого релиза пока не получен из каталога.</p>}
+        </li>)}</ol> : <div className="radar-tracklist-empty">
+          <p>Сервер пока не располагает подтверждённым треклистом. Для показа дорожек он должен получить полный список из каталога, проверить соответствие релиза и сохранить подтверждённые позиции.</p>
+          {release.deezer_id
+            ? <><p>Связь с Deezer найдена, но подтвердить полный треклист не удалось. Проверьте доступность каталога или повторите запрос.</p>
+              <Button size="compact" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}>Повторить получение</Button></>
+            : <p>У релиза нет подтверждённого Deezer ID. Запустите повторное сканирование артиста или проверьте привязку каталога.</p>}
+        </div>}
     </>}
   </section>
 }

@@ -800,11 +800,19 @@ export function AuditCategory({ category }: { category: string }) {
               Исправить безопасные
             </button>
           </div>
-          <p>
-            Показано {tagReport ? (tagReport.issues?.length ?? 0) : '—'} из{' '}
-            {tagReport?.total_count ?? '—'} треков. Неоднозначные предложения
-            требуют ручной проверки.
-          </p>
+          {tagReport ? (
+            <p>
+              Показано {tagReport.issues?.length ?? 0} из {tagReport.total_count} проблемных дорожек.
+              Неоднозначные предложения требуют ручной проверки.
+            </p>
+          ) : tags.isFetching ? (
+            <p role="status">Проверяем индексированные ID3-метаданные медиатеки…</p>
+          ) : (
+            <div role="alert" className="audit-notice">
+              Список проблемных тегов не загружен.
+              <button type="button" onClick={() => void tags.refetch()}>Повторить</button>
+            </div>
+          )}
           <ul className="audit-list">
             {(tagReport?.issues ?? []).map((item) => (
               <TagRow

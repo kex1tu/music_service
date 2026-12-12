@@ -625,3 +625,23 @@ a { color: inherit; }
 .ui-confirm-message { margin: 0; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .ui-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .ui-confirm-actions .ui-button { min-width: 88px; }
+
+
+/* Restore the compact geometry and wide work area of docs/design/prototype.html. */
+:root {
+  --prototype-radius: 10px;
+}
+.app-header { min-height: 56px; height: 56px; }
+.section-page { width: min(100%, 1600px); padding: 30px 28px 56px; }
+.panel, .metric, .audit-row, .radar-card, .library-panel, .library-card {
+  border-radius: var(--prototype-radius);
+}
+.ui-button { border-radius: 7px; }
+.ui-button--compact { min-height: 32px; }
+.ui-input, .ui-select, input, select, textarea { border-radius: 6px; }
+.ui-dialog-content { border-radius: 13px; }
+.radar-card { padding: 12px; }
+@media (max-width: 760px) {
+  .section-page { padding: 22px 16px 40px; }
+  .radar-card-actions { justify-content: flex-start; }
+}

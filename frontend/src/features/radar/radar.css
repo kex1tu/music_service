@@ -26,3 +26,13 @@
 .radar-tracklist { padding: 0; margin: 0; display: grid; gap: 6px; list-style: none; min-width: 0; }
 .radar-tracklist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px; border-bottom: 1px solid var(--border); }
 @media (min-width: 630px) { .radar-artist { grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; } }
+
+
+/* Compact icon controls mirror the prototype's toolbar and card actions. */
+.radar-view-toggle { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.radar-view-toggle .ui-button { width: 36px; min-width: 36px; height: 36px; padding: 0; justify-content: center; }
+.radar-view-toggle .ui-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.radar-card-actions { display: flex; flex-flow: row nowrap; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; }
+.radar-card-actions > .ui-button { width: 36px; min-width: 36px; height: 36px; flex: 0 0 36px; padding: 0; justify-content: center; }
+.radar-tracklist-empty { display: grid; justify-items: start; gap: 8px; max-width: 760px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.radar-tracklist-empty p { margin: 0; color: var(--muted); line-height: 1.55; }
