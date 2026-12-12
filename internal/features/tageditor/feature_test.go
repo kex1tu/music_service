@@ -36,8 +36,6 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 	orgSvc.SetTrackChanger(index)
 	deezerClient := resolver.NewDeezerClient(env.MockHTTP)
 	mbClient := resolver.NewMusicBrainzClient("")
-	mbClient.SetOAuthConfig("test_client_id", "test_client_secret", "http://localhost:8080/api/auth/musicbrainz/callback")
-	mbClient.SetPersistence(repo)
 	shazamProvider := resolver.NewShazamProvider(nil)
 
 	svc := tageditor.NewService(tageditor.ServiceConfig{
@@ -50,20 +48,12 @@ func setupTagEditorTest(t *testing.T) (*testkit.TestEnv, *tageditor.Module) {
 		MusicBrainz:  mbClient,
 		Shazam:       shazamProvider,
 		HTTPClient:   env.Client,
-		MusicBrainzConf: tageditor.MusicBrainzConfig{
-			ClientID:     "test_client_id",
-			ClientSecret: "test_client_secret",
-			RedirectURI:  "http://localhost:8080/api/auth/musicbrainz/callback",
-		},
 	})
 
 	mod := tageditor.NewModule(svc)
 
 	r := chi.NewRouter()
 	authMiddleware := auth.DatabaseMiddleware(env.SecretKey, env.Accounts)
-
-	// Public callback
-	r.Get("/api/auth/musicbrainz/callback", mod.MusicBrainzCallback)
 
 	// Protected routes
 	r.Group(func(r chi.Router) {
@@ -93,7 +83,6 @@ func TestTagEditor_UnauthorizedAccess(t *testing.T) {
 		{http.MethodGet, "/tags/covers/search?query=test"},
 		{http.MethodGet, "/tags/deezer/albums?query=test"},
 		{http.MethodGet, "/api/catalog/search?query=test"},
-		{http.MethodGet, "/api/auth/musicbrainz/status"},
 		{http.MethodPost, "/files/rename-pattern"},
 		{http.MethodGet, "/api/tags?path=song.mp3"},
 	}
@@ -617,25 +606,23 @@ func TestTagEditor_GoldenJSON_Snapshots(t *testing.T) {
 	env.AssertGoldenJSON(body, goldenPath)
 }
 
-// 12. MusicBrainz OAuth Status and Persistence
-func TestTagEditor_MusicBrainz_OAuthStatus(t *testing.T) {
+// 12. MusicBrainz OAuth endpoints are intentionally not part of the public metadata workflow.
+func TestTagEditor_MusicBrainzOAuthRoutesRemoved(t *testing.T) {
 	env, _ := setupTagEditorTest(t)
-
-	resp := env.Get("/api/auth/musicbrainz/status")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
-	}
-
-	var status resolver.MusicBrainzOAuthStatus
-	env.DecodeJSON(resp, &status)
-	if !status.Configured {
-		t.Errorf("expected MusicBrainz to be configured")
-	}
-
-	// Disconnect
-	discResp := env.PostJSON("/api/auth/musicbrainz/disconnect", nil)
-	if discResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK on disconnect, got %d", discResp.StatusCode)
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/auth/musicbrainz/login"},
+		{http.MethodGet, "/api/auth/musicbrainz/status"},
+		{http.MethodPost, "/api/auth/musicbrainz/disconnect"},
+		{http.MethodGet, "/api/auth/musicbrainz/callback"},
+	} {
+		resp := env.NewRequest(tc.method, tc.path, nil)
+		got := env.Do(resp)
+		if got.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: expected 404 after OAuth removal, got %d", tc.method, tc.path, got.StatusCode)
+		}
 	}
 }
 
