@@ -551,8 +551,8 @@ test('individual genre mutation targets one assignment and rejects stale selecti
   await expect.poll(() => requests).toEqual([[path, 'Рок']])
   await expect(page.getByRole('button', { name: 'Исправить жанр' })).toBeEnabled()
   stale = true
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Исправить жанр' }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('status').filter({ hasText: /Запись жанра изменилась/ })).toBeVisible()
   await expectNoAutomatedViolations(page)
   expect(requests).toHaveLength(2)
@@ -644,8 +644,8 @@ test('artist conflicts and maintenance require explicit choice and confirmation'
     const before = actions.length
     await button.click()
     expect(actions).toHaveLength(before)
-    page.once('dialog', (dialog) => void dialog.accept())
     await button.click()
+    await settleConfirmation(page, true)
     await expect.poll(() => actions.length).toBe(before + 1)
     await expect(button).toBeEnabled()
   }
@@ -830,8 +830,8 @@ test('pending mutation remains blocked across category navigation', async ({ pag
   await page.goto('/audit/paths')
   const button = page.getByRole('button', { name: 'Исправить', exact: true })
   await expect(button).toBeEnabled()
-  page.once('dialog', (dialog) => void dialog.accept())
   await button.click()
+  await settleConfirmation(page, true)
   await expect.poll(() => calls).toBe(1)
   const filter = page.getByRole('combobox', { name: 'Категория', exact: true })
   await filter.selectOption('maintenance')
@@ -858,8 +858,8 @@ test('global safe tag count enables correction beyond first page', async ({ page
   await page.goto('/audit/tags')
   const button = page.getByRole('button', { name: 'Исправить безопасные' })
   await expect(button).toBeEnabled()
-  page.once('dialog', (dialog) => void dialog.accept())
   await button.click()
+  await settleConfirmation(page, true)
   await expect.poll(() => called).toBe(true)
 })
 
@@ -1003,8 +1003,8 @@ test('backfill resumes a partial import by audio identity without moving process
     const state = JSON.parse(raw)
     return state.identities?.includes(identity) && state.drafts?.[identity]?.title === 'Edited 2'
   }, { jobId, identity: identity2 })
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await settleConfirmation(page, true)
   await expect(page.getByRole('status').filter({ hasText: 'Импорт не завершён' })).toBeVisible()
   expect(importCalls).toBe(1)
   expect(finishCalls).toBe(0)
@@ -1026,13 +1026,13 @@ test('backfill resumes a partial import by audio identity without moving process
   expect(importCalls).toBe(1)
 
   await moved2Row.getByRole('checkbox').check()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Сохранить выбранные локальные (1)' }).click()
+  await settleConfirmation(page, true)
   await expect.poll(() => saveCalls).toBe(1)
   await expect(moved2Row.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited 2')
 
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Импортировать выбранные скачанные (1)' }).click()
+  await settleConfirmation(page, true)
   await expect.poll(() => importCalls).toBe(2)
   await expect.poll(() => finishCalls).toBe(1)
   expect(importPaths).toEqual([[staged2Path], [staged3Path]])
