@@ -91,7 +91,8 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 				// Some catalog tracklists omit guest credits. Only an exact title and
 				// near-identical duration can substitute for that missing evidence.
 				if !missingGuestCredits || !e.Compatible || !e.DurationKnown || len(e.Unknown) != 0 ||
-					e.TitleSimilarity != 1 || e.Score < 85 || math.Abs(float64(t.Duration-c.Duration)) > 2 {
+					ParseTrackIdentity(t.Title).Title != ParseTrackIdentity(c.Title).Title ||
+					e.Score < 85 || math.Abs(float64(t.Duration-c.Duration)) > 2 {
 					continue
 				}
 			}

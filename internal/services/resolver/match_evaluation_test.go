@@ -203,6 +203,12 @@ func TestAssignmentAcceptsOmittedGuestOnlyWithExactTrackEvidence(t *testing.T) {
 			}
 		})
 	}
+	if _, got := assignTracklists(
+		[]ResolvedTrack{{Title: "Happy House", Artist: "Vega\\Guest", Duration: 126}},
+		[]AlbumTrackCandidate{{Title: "House Happy", Artist: "Vega", Duration: 126, VideoID: "reordered"}},
+	); got != 0 {
+		t.Fatal("word overlap alone accepted an omitted guest credit")
+	}
 }
 
 // Exercise the release assignment itself, not just its individual score.
