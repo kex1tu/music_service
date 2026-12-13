@@ -67,6 +67,7 @@
 .tag-grid-row.is-selected { background: #1d2328; }
 .tag-grid-row > div { min-width: 0; overflow: hidden; }
 .library-page .library-cell-button { width: 100%; min-width: 0; min-height: 36px; padding: 6px 0; border: 0; background: transparent; color: var(--fg); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-page .library-cell-button.is-draft-change, .tag-metric.is-draft-change { font-weight: 700; }
 .tag-grid-row input:not([type="checkbox"]) { min-height: 36px !important; }
 .tag-editor-tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid var(--border); padding-bottom: 7px; }
 .tag-editor-tabs button[aria-selected="true"] { background: #303942; border-color: #59697a; }

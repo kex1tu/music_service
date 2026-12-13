@@ -165,7 +165,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
 
   const columns: ColumnDef<TrackTags>[] = [
     { id: 'select', header: 'Выбор', cell: ({ row }) => <input type="checkbox" aria-label={`Выбрать ${nameFromPath(row.id)}`} checked={Boolean(selection[row.id])} onChange={(event) => { const checked = event.target.checked; const target = event.currentTarget; void (async () => { if (checked && !await activateTrack(row.id)) return; setSelection((current) => ({ ...current, [row.id]: checked })); if (checked) { returnFocusRef.current = target; if (window.matchMedia('(max-width: 767px)').matches) setMobileOpen(true) } else if (activeTrackPath === row.id) setActiveTrackPath(null) })() }}/> },
-    { accessorKey: 'track_number', header: '№', cell: ({ row }) => <span className="tag-metric">{row.original.track_number ?? '—'}</span> },
+    { accessorKey: 'track_number', header: '№', cell: ({ row }) => <span className={`tag-metric${fieldDisplay(byPath.get(row.id)?.track_number) !== fieldDisplay(row.original.track_number) ? ' is-draft-change' : ''}`}>{row.original.track_number ?? '—'}</span> },
     ...(['title', 'artist', 'genre'] as EditField[]).map((key) => ({
       accessorKey: key,
       header: FIELD_LABELS[key],
@@ -177,7 +177,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
               if (event.key === 'Enter') { event.preventDefault(); finishEditing(true) }
               if (event.key === 'Escape') { event.preventDefault(); cancelBlurRef.current = true; finishEditing(false) }
             }}/>
-          : <button type="button" className="library-cell-button" aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}: ${displayed || '—'}`} disabled={!selection[trackPath]} onClick={() => { void startEditing(trackPath, key, displayed) }}>{displayed || '—'}</button>
+          : <button type="button" className={`library-cell-button${fieldDisplay(byPath.get(trackPath)?.[key]) !== displayed ? ' is-draft-change' : ''}`} aria-label={`Редактировать ${FIELD_LABELS[key]} ${nameFromPath(trackPath)}: ${displayed || '—'}`} disabled={!selection[trackPath]} onClick={() => { void startEditing(trackPath, key, displayed) }}>{displayed || '—'}</button>
       },
     })),
     { accessorKey: 'bitrate', header: 'Кбит/с', cell: ({ row }) => <span className="tag-metric">{row.original.bitrate ?? '—'}</span> },

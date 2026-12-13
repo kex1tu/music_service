@@ -70,7 +70,7 @@ export function CatalogPanel({ tracks, onApply, onClose, applyBlocked }: {
             updates[track.path] = { title: candidate.title, artist: candidate.artist || track.artist, album: detail.title, album_artist: detail.artist, year: detail.year || track.year, genre: detail.genre || track.genre, track_number: candidate.track_number, disc_number: candidate.disc_number }
           }
           onApply(updates)
-        }}>Применить к черновикам ({selectedCount})</button>
+        }}>Перенести теги в редактор ({selectedCount})</button>
       </>}
     </div>}
     {!release && <p>Выберите найденный релиз для сравнения дорожек.</p>}
