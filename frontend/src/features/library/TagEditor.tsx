@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router'
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { downloadsApi, libraryApi, type LibraryItem, type TrackTags } from '../../shared/api'
-import { cleanTrackMetadata, EDIT_FIELDS, FIELD_LABELS, fieldDisplay, hasMixedValues, parseField, replaceInSelection, selectedValue, trackChanged, type EditField } from './model'
+import { cleanTrackMetadata, EDIT_FIELDS, FIELD_LABELS, fieldDisplay, parseField, replaceInSelection, trackChanged, type EditField } from './model'
+import { TagInspectorFields } from './TagInspectorFields'
 import { CoverPanel } from './CoverPanel'
 import { LyricsPanel } from './LyricsPanel'
 import { CatalogPanel } from './CatalogPanel'
@@ -388,10 +389,10 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
       }}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст' })[tab]}</button>)}</div>
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-tags`} aria-labelledby={`${tabId}-tab-tags`} hidden={activeTab !== 'tags'}>
       {activeTab === 'tags' && <div className="tag-editor-panel">
-        <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : `Весь релиз · ${data.length} дорожек`}</p>{!selectedPaths.length && filteredData.length !== data.length && <p>Снимите фильтр, чтобы изменить весь релиз.</p>}<div className="tag-inspector-fields">{EDIT_FIELDS.map((key) => <label key={key}>{FIELD_LABELS[key]}<input value={selectedValue(inspectorTracks, key)} placeholder={hasMixedValues(inspectorTracks, key) ? 'Смешанные значения' : undefined} onChange={(event) => {
-          if (selectedTracks.length) applySelected((tracks) => tracks.map((track) => ({ ...track, [key]: parseField(key, event.target.value) })))
-          else { setDrafts((current) => { const next = { ...current }; for (const track of data) if (track.path) next[track.path] = { ...track, [key]: parseField(key, event.target.value) }; return next }); setSelection(Object.fromEntries(data.map((track) => [track.path!, true]))); setShowDiff(true) }
-        }} disabled={!inspectorTracks.length || (!selectedPaths.length && filteredData.length !== data.length)} type={['year', 'track_number', 'track_total', 'disc_number', 'disc_total'].includes(key) ? 'number' : 'text'}/></label>)}</div></div>
+        <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : `Весь релиз · ${data.length} дорожек`}</p>{!selectedPaths.length && filteredData.length !== data.length && <p>Снимите фильтр, чтобы изменить весь релиз.</p>}<TagInspectorFields tracks={inspectorTracks} disabled={!selectedPaths.length && filteredData.length !== data.length} onChange={(key, value) => {
+          if (selectedTracks.length) applySelected((tracks) => tracks.map((track) => ({ ...track, [key]: parseField(key, value) })))
+          else { setDrafts((current) => { const next = { ...current }; for (const track of data) if (track.path) next[track.path] = { ...track, [key]: parseField(key, value) }; return next }); setSelection(Object.fromEntries(data.map((track) => [track.path!, true]))); setShowDiff(true) }
+        }}/></div>
       </div>}
       </div>
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-cover`} aria-labelledby={`${tabId}-tab-cover`} hidden={activeTab !== 'cover'}>{activeTab === 'cover' && <CoverPanel track={selectedTracks[0] ?? data[0] ?? null} selectedCount={selectedPaths.length || data.length} cover={cover} onChoose={(choice) => { if (choice && !selectedPaths.length) setSelection(Object.fromEntries(data.map((track) => [track.path!, true]))); setCover(choice) }} />}</div>

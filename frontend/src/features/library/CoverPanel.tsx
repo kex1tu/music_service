@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { libraryApi, type TrackTags } from '../../shared/api'
+import { Modal } from '../../shared/ui/Dialog'
 
 export type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 
@@ -16,6 +17,7 @@ export function CoverPanel({ track, selectedCount, cover, onChoose, staged = fal
   const [submitted, setSubmitted] = useState('')
   const [scope, setScope] = useState<'tracks' | 'release'>(staged ? 'release' : 'tracks')
   const [sourceFilter, setSourceFilter] = useState('all')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [error, setError] = useState('')
   const currentCover = useQuery({ queryKey: ['library', 'cover', track?.path], queryFn: ({ signal }) => libraryApi.cover(track?.path ?? '', signal), enabled: Boolean(track?.path), retry: false })
   const candidates = useQuery({ queryKey: ['library', 'cover-search', submitted], queryFn: ({ signal }) => libraryApi.searchCovers(submitted, signal), enabled: Boolean(submitted), retry: false })
@@ -62,14 +64,17 @@ export function CoverPanel({ track, selectedCount, cover, onChoose, staged = fal
     <p>{staged ? 'Обложка применяется к выбранным дорожкам этого релиза при импорте.' : 'Обложка меняется только после сохранения выбранных дорожек. При удалении отдельных обложек общая обложка релиза сохраняется.'}</p>
     {preview && <img className="tag-cover-preview" src={preview} alt={`Текущая обложка: ${track?.title ?? 'трек'}`}/>}
     {!preview && <p>У выбранной дорожки нет обложки.</p>}
-    {!staged && <fieldset><legend>Область применения</legend><label><input type="radio" name={scopeName} checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label><input type="radio" name={scopeName} checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз в открытой папке</label></fieldset>}
+    {!staged && <fieldset className="tag-cover-scope"><legend>Область применения</legend><label className={scope === 'tracks' ? 'is-selected' : ''}><input type="radio" name={scopeName} checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label className={scope === 'release' ? 'is-selected' : ''}><input type="radio" name={scopeName} checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз</label></fieldset>}
     {!staged && <button type="button" disabled={!selectedCount} onClick={() => onChoose({ scope, remove: true, label: 'Удалить обложку' })}>Удалить обложку</button>}
     <label>Файл JPEG/PNG <input type="file" accept="image/jpeg,image/png" onChange={(event) => void fileChosen(event.target.files?.[0])}/></label>
-    <button type="button" disabled={!track || !`${track.album_artist || track.artist || ''} ${track.album || track.title || ''}`.trim()} onClick={() => { const next = `${track?.album_artist || track?.artist || ''} ${track?.album || track?.title || ''}`.trim(); setSubmitted(next); if (next === submitted) void candidates.refetch() }}>Найти обложки</button>
-    {candidates.isPending && submitted && <p>Ищем варианты…</p>}
-    {candidates.data && !candidates.data.ok && <p role="alert">{candidates.data.error.message}</p>}
-    {sources.length > 1 && <label>Источник <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">Все источники</option>{sources.map((source) => <option key={source} value={source}>{source}</option>)}</select></label>}
-    {candidates.data?.ok && <ul className="tag-cover-options">{filteredCovers.map((item) => <li key={`${item.source}:${item.cover_url}`}><img src={item.cover_url} alt="" loading="lazy"/><div><strong>{item.title}</strong><small>{item.source} · {item.width}×{item.height}</small><button type="button" onClick={() => onChoose({ scope, url: item.cover_url, label: `${item.source}: ${item.title}` })}>Выбрать</button></div></li>)}</ul>}
+    <button type="button" disabled={!track || !`${track.album_artist || track.artist || ''} ${track.album || track.title || ''}`.trim()} onClick={() => { const next = `${track?.album_artist || track?.artist || ''} ${track?.album || track?.title || ''}`.trim(); setSearchOpen(true); setSubmitted(next); if (next === submitted) void candidates.refetch() }}>Найти обложки</button>
+    <Modal open={searchOpen} onOpenChange={setSearchOpen} title="Выбор обложки" description={`${track?.album_artist || track?.artist || ''} — ${track?.album || track?.title || ''}`} size="large"><div className="tag-cover-dialog">
+      {candidates.isPending && submitted && <p role="status">Ищем обложки…</p>}
+      {candidates.data && !candidates.data.ok && <p role="alert">{candidates.data.error.message}</p>}
+      {sources.length > 1 && <div className="tag-cover-sources" aria-label="Источник обложек"><button type="button" aria-pressed={sourceFilter === 'all'} onClick={() => setSourceFilter('all')}>Все ({uniqueCovers.length})</button>{sources.map((source) => <button key={source} type="button" aria-pressed={sourceFilter === source} onClick={() => setSourceFilter(source)}>{source} ({uniqueCovers.filter((item) => item.source === source).length})</button>)}</div>}
+      {candidates.data?.ok && !filteredCovers.length && <p>Обложки не найдены.</p>}
+      {candidates.data?.ok && <ul className="tag-cover-options">{filteredCovers.map((item) => <li key={`${item.source}:${item.cover_url}`}><img src={item.cover_url} alt="" loading="lazy"/><div><strong>{item.title}</strong><small>{item.source} · {item.width}×{item.height}</small><button type="button" onClick={() => { onChoose({ scope, url: item.cover_url, label: `${item.source}: ${item.title}` }); setSearchOpen(false) }}>Выбрать</button></div></li>)}</ul>}
+    </div></Modal>
     {cover && <p role="status">Выбрана: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : `${selectedCount} дорожек`}. <button type="button" onClick={() => onChoose(null)}>Сбросить</button></p>}
     {error && <p role="alert">{error}</p>}
   </section>

@@ -248,7 +248,7 @@ test('a late lyrics search result cannot enter another track draft', async ({ pa
   await expect(page.getByRole('button', { name: 'Сохранить текст' })).toBeDisabled()
 })
 
-test('saving a cover refetches the displayed artwork', async ({ page }) => {
+test('saving a cover refetches the displayed artwork', async ({ page }, testInfo) => {
   let coverReads = 0
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==', 'base64')
   await page.route('**/tags/cover?*', (route) => { coverReads++; return route.fulfill({ contentType: 'image/png', body: png }) })
@@ -259,6 +259,8 @@ test('saving a cover refetches the displayed artwork', async ({ page }) => {
   await page.getByRole('tab', { name: 'Обложка' }).click()
   await expect.poll(() => coverReads).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Найти обложки' }).click()
+  await expect(page.getByRole('dialog', { name: 'Выбор обложки' })).toBeVisible()
+  for (const width of [390, 1440]) { await page.setViewportSize({ width, height: 900 }); await page.screenshot({ path: testInfo.outputPath(`cover-${width}.png`) }) }
   await page.getByRole('button', { name: 'Выбрать', exact: true }).click()
   await page.getByRole('button', { name: 'Сохранить выбранные' }).click()
   await expect.poll(() => coverReads).toBeGreaterThan(1)

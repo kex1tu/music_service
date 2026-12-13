@@ -91,6 +91,25 @@
 .tag-cover-preview { width: min(180px, 100%); aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
 .tag-cover-options li { display: flex; gap: 12px; padding: 9px; border: 1px solid var(--border); border-radius: 9px; min-width: 0; }
 .tag-cover-options img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; }
+.tag-cover-scope { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; padding: 0 !important; border: 0 !important; }
+.tag-cover-scope legend { grid-column: 1 / -1; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
+.tag-cover-scope label { display: flex !important; align-items: center; gap: 8px; min-height: 46px; padding: 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--fg) !important; cursor: pointer; }
+.tag-cover-scope label.is-selected { border-color: var(--progress); background: #1d2328; }
+.tag-cover-scope input { flex: none; }
+.ui-dialog-content--large:has(.tag-cover-dialog) { width: min(calc(100vw - 32px), 1120px); max-height: min(94dvh, 960px); }
+.tag-cover-dialog { display: grid; gap: 16px; min-width: 0; }
+.tag-cover-dialog button { min-height: 38px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--fg); }
+.tag-cover-dialog button:hover { border-color: var(--progress); }
+.tag-cover-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-cover-sources button[aria-pressed='true'] { border-color: var(--progress); background: #1d2328; }
+.tag-cover-dialog .tag-cover-options { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.tag-cover-dialog .tag-cover-options li { display: grid; align-content: start; gap: 10px; padding: 12px; }
+.tag-cover-dialog .tag-cover-options img { width: 100%; aspect-ratio: 1; height: auto; }
+.tag-cover-dialog .tag-cover-options li div { display: grid; align-content: start; gap: 5px; }
+.tag-cover-dialog .tag-cover-options strong { overflow-wrap: anywhere; }
+.tag-cover-dialog .tag-cover-options small { font-size: 12px; }
+.tag-cover-dialog .tag-cover-options li button { margin-top: 6px; background: var(--primary); border-color: var(--primary); color: var(--bg); font-weight: 650; }
+@media (max-width: 767px) { .tag-cover-scope { grid-template-columns: minmax(0, 1fr); } .ui-dialog-content--large:has(.tag-cover-dialog) { width: 100%; max-height: 100dvh; } }
 .tag-cover-options li div, .tag-catalog-results li button { display: grid; gap: 4px; min-width: 0; }
 .tag-cover-options small, .tag-catalog-results small { color: var(--muted); }
 .tag-catalog-results li button { width: 100%; text-align: left; }
@@ -648,6 +667,7 @@ a { color: inherit; }
 .staging-release { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow: hidden; }
 .staging-release-head { padding: 20px; border-bottom: 1px solid var(--border); }
 .staging-release-head h2 { margin-top: 5px; font-size: 20px; letter-spacing: -.025em; }
+.staging-release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .staging-editor label.staging-select, .staging-editor label.staging-track-select { display: flex; align-items: center; gap: 9px; color: var(--fg); font-size: 13px; cursor: pointer; }
 .staging-select { min-height: 44px; }
 .staging-workspace { display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); min-width: 0; }
@@ -661,6 +681,7 @@ a { color: inherit; }
 .staging-table-row.is-selected { background: #1d2328; }
 .staging-table-row > span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
 .staging-table-row input[type='checkbox'] { width: 18px; height: 18px; }
+.staging-table-row input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: 36px; }
 .library-page .staging-table-title { width: 100%; min-height: 36px; padding: 4px 0; border: 0; background: transparent; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .library-page .staging-table-title:disabled { opacity: .7; }
 .library-page .staging-table-title.is-draft-change { font-weight: 700; }

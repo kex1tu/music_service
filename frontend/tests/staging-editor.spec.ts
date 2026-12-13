@@ -133,6 +133,46 @@ test('no staging selection edits shared release tags and selects its tracks for 
   await expect(group.getByRole('grid', { name: 'Теги дорожек: Artist — Alpha' })).toContainText('Electronic')
 })
 
+test('staging catalog comparison writes only to the import draft', async ({ page }) => {
+  const mock = await mockStaging(page)
+  const release = { id: 'release-1', source: 'deezer', title: 'Alpha', artist: 'Artist', year: 2020, track_count: 1 }
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-1', (route) => route.fulfill({ json: { ...release, genre: 'Electronic', tracks: [{ title: 'Changed first', artist: 'Artist', track_number: 1, disc_number: 1 }] } }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'Базы · сверить релиз' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сверка релиза с каталогами' })
+  await dialog.getByLabel('Каталожная дорожка для First').selectOption('0')
+  await dialog.getByRole('button', { name: 'Перенести теги в редактор (1)' }).click()
+  await expect(group.getByRole('button', { name: 'Changed first' })).toHaveClass(/is-draft-change/)
+  expect(mock.payloads).toHaveLength(0)
+})
+
+test('selected staging row supports the same inline title edit as the library table', async ({ page }) => {
+  await mockStaging(page)
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('checkbox', { name: 'Выбрать First' }).check()
+  await group.getByRole('button', { name: 'First', exact: true }).click()
+  await group.getByRole('textbox', { name: 'Правка Название First' }).fill('Edited inline')
+  await page.keyboard.press('Enter')
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited inline')
+  await expect(group.getByRole('button', { name: 'Edited inline' })).toHaveClass(/is-draft-change/)
+})
+
+test('staging cover search uses the shared selection dialog', async ({ page }) => {
+  await mockStaging(page)
+  await page.route('**/tags/covers/search?*', (route) => route.fulfill({ json: [{ source: 'deezer', title: 'Alpha', artist: 'Artist', cover_url: 'https://example.test/cover.jpg', width: 1400, height: 1400 }] }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'Обложка' }).click()
+  await group.getByRole('button', { name: 'Найти обложки' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выбор обложки' })
+  await expect(dialog.getByText('deezer · 1400×1400')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Выбрать' }).click()
+  await expect(group.getByText('Выбрана: deezer: Alpha')).toBeVisible()
+})
+
 test('changed source and foreign path cannot be imported from a stale draft', async ({ page }) => {
   const mock = await mockStaging(page)
   mock.files[alpha].push({ ...track(alpha, 3, 'Foreign', 'Alpha'), converted_path: beta + '/converted/99.mp3' })
@@ -168,7 +208,7 @@ test('release metadata fields use the same inspector on mobile and tablet', asyn
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
-  const fields = group.locator('fieldset .tag-inspector-fields').first()
+  const fields = group.locator('.tag-inspector-fields').first()
   const fieldLabel = fields.locator('label').first()
   await expect(fieldLabel).toBeVisible()
 
