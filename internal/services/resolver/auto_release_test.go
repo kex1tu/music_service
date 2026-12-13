@@ -101,8 +101,6 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 		targets[i] = ResolvedTrack{Title: title, Artist: "Vega", Duration: duration}
 		candidates[i] = AlbumTrackCandidate{Title: title, Artist: "Vega", Duration: duration, VideoID: fmt.Sprintf("video%d", i)}
 	}
-	searcher := NewSoundCloudSetSearcher("")
-	matcher := &FullReleaseMatcher{scSearcher: searcher}
 	for _, tc := range []struct {
 		name  string
 		count int
@@ -117,6 +115,7 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 		{"one source for two equivalent positions", 19, "shared_source", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			searcher := NewSoundCloudSetSearcher("")
 			searcher.SetCustomSearchFunc(func(context.Context, string, string, int) ([]AlbumReleaseCandidate, error) {
 				candidate := AlbumReleaseCandidate{Title: "Night", Artist: "Vega", PlaylistID: "https://soundcloud.com/vega/sets/night", Tracks: candidates[:tc.count]}
 				switch tc.mode {
@@ -136,6 +135,7 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 				}
 				return []AlbumReleaseCandidate{candidate}, nil
 			})
+			matcher := &FullReleaseMatcher{scSearcher: searcher}
 			selectedTracks := targets
 			if tc.mode == "shared_source" {
 				selectedTracks = append([]ResolvedTrack(nil), targets...)
