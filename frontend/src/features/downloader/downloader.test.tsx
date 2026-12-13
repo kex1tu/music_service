@@ -188,11 +188,11 @@ describe('downloader utilities', () => {
   })
 })
 
-test('shows supported audio sources separately from catalog metadata providers', () => {
+test.each(['single', 'batch'] as const)('shows advertised audio and catalog sources without Yandex in %s mode', (mode) => {
   render(
     <DownloadForm
       isAdmin={false}
-      mode="single"
+      mode={mode}
       onModeChange={vi.fn()}
       url=""
       onUrlChange={vi.fn()}
@@ -220,10 +220,12 @@ test('shows supported audio sources separately from catalog metadata providers',
   expect(audioSources?.textContent).toContain('YouTube / YT Music')
   expect(audioSources?.textContent).toContain('Bandcamp')
   expect(catalogSources?.textContent).toContain('Deezer')
-  expect(catalogSources?.textContent).toContain('Яндекс Музыка')
+  expect(screen.queryByRole('option', { name: 'Яндекс Музыка' })).toBeNull()
+  expect(sourceSelect.querySelector('option[value="yandex"]')).toBeNull()
   expect(screen.queryByRole('option', { name: 'Spotify' })).toBeNull()
   expect(screen.queryByRole('option', { name: 'Apple Music' })).toBeNull()
-  expect(screen.getByPlaceholderText(/Bandcamp, Deezer, Яндекс Музыка/)).toBeTruthy()
+  expect(screen.getByPlaceholderText(mode === 'single' ? /Bandcamp, Deezer/ : /artist\.bandcamp\.com/)).toBeTruthy()
+  expect(screen.queryByPlaceholderText(/Яндекс Музыка|music\.yandex\.ru/)).toBeNull()
 })
 
 describe('DownloadsPage integration with mocked API', () => {

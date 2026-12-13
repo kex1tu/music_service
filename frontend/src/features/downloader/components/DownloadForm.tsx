@@ -41,7 +41,6 @@ const SOURCE_GROUPS: Array<{
     label: 'Каталоги (треклист и метаданные)',
     options: [
       { value: 'deezer', label: 'Deezer' },
-      { value: 'yandex', label: 'Яндекс Музыка' },
     ],
   },
 ]
@@ -191,7 +190,7 @@ export function DownloadForm({
                 className="ui-input dl-url-input"
                 value={url}
                 onChange={(event) => onUrlChange(event.target.value)}
-                placeholder="Вставьте ссылку на трек, альбом, плейлист или артиста (SoundCloud, YouTube / YT Music, Bandcamp, Deezer, Яндекс Музыка)"
+                placeholder="Вставьте ссылку на трек, альбом, плейлист или артиста (SoundCloud, YouTube / YT Music, Bandcamp, Deezer)"
               />
               <div className="dl-url-tools">
                 {url && (
@@ -277,7 +276,7 @@ export function DownloadForm({
                 value={batchText}
                 onChange={(event) => onBatchTextChange(event.target.value)}
                 placeholder={
-                  'Вставьте по одной ссылке на строку:\nhttps://www.deezer.com/album/...\nhttps://music.yandex.ru/album/...\nhttps://soundcloud.com/artist/track\nhttps://music.youtube.com/playlist?list=...\nhttps://artist.bandcamp.com/album/...'
+                  'Вставьте по одной ссылке на строку:\nhttps://www.deezer.com/album/...\nhttps://soundcloud.com/artist/track\nhttps://music.youtube.com/playlist?list=...\nhttps://artist.bandcamp.com/album/...'
                 }
               />
               <div className="dl-textarea-tools">
