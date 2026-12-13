@@ -344,3 +344,55 @@ func (r *SourceResolver) BindAutomaticRelease(ctx context.Context, rawURL string
 	}
 	return match, nil
 }
+
+// BindAutomaticSingleTrack searches individual audio sources when a catalog
+// single has no suitable whole-release match.
+func (r *SourceResolver) BindAutomaticSingleTrack(ctx context.Context, rawURL string, meta *ReleaseMetadata, tracks []ResolvedTrack) (*CandidateTrackItem, error) {
+	if r == nil || r.audioMatcher == nil || meta == nil || meta.IsPlaylist || len(tracks) != 1 {
+		return nil, nil
+	}
+	source, err := r.DetectSource(rawURL)
+	if err != nil || (source != "deezer" && source != "yandex") {
+		return nil, nil
+	}
+	track := &tracks[0]
+	if track.AudioSourceURL != "" || track.VersionStatus == "manual" || track.VersionStatus == AutoReleaseVersionStatus ||
+		strings.TrimSpace(track.Title) == "" || strings.TrimSpace(track.Artist) == "" || track.Duration <= 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	items, err := r.audioMatcher.SearchMultiCandidates(ctx, track.Artist, track.Title, track.Duration)
+	if err != nil {
+		return nil, err
+	}
+	match := selectAutomaticSingleTrack(items, *track)
+	if match == nil {
+		return nil, nil
+	}
+	track.AudioSourceURL = match.URL
+	track.VersionStatus = AutoReleaseVersionStatus
+	track.MatchScore = float64(match.Evaluation.Score)
+	return match, nil
+}
+
+func selectAutomaticSingleTrack(items []CandidateTrackItem, track ResolvedTrack) *CandidateTrackItem {
+	var best *CandidateTrackItem
+	desiredClaim := desiredVersionClaim(track.Title, PolicyRelease)
+	for i := range items {
+		candidate := &items[i]
+		evaluation := candidate.Evaluation
+		if !evaluation.strongIdentity() || !IsAllowedURL(candidate.URL) ||
+			(desiredClaim != "unknown" && evaluation.VersionClaim != desiredClaim) {
+			continue
+		}
+		if best == nil {
+			best = candidate
+			continue
+		}
+		if best.Score-candidate.Score <= 2 && !SameAudioSource(best.URL, candidate.URL) {
+			return nil
+		}
+	}
+	return best
+}

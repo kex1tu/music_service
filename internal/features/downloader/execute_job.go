@@ -90,6 +90,12 @@ func (s *Service) executeRegular(ctx context.Context, job *Job) {
 		}
 		if match != nil {
 			step = fmt.Sprintf("Источник релиза выбран автоматически (%d/%d)", match.MatchedCount, match.TotalCount)
+		} else if len(tracks) == 1 {
+			job.UpdateProgress(8.0, "Поиск источника трека")
+			trackMatch, _ := s.resolver.BindAutomaticSingleTrack(ctx, snapshot.URL, meta, tracks)
+			if trackMatch != nil {
+				step = "Источник трека выбран автоматически"
+			}
 		}
 	}
 	job.SetMetadata(*meta, tracks)
