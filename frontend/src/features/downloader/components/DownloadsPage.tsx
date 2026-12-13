@@ -497,6 +497,10 @@ export function DownloadsPage() {
   }
 
   function handleOpenReleaseSourcePicker(job: DownloadJob) {
+    if (!job.is_backfill && !job.is_redownload && job.tracks?.length === 1) {
+      handleOpenTrackSourcePicker(job, job.tracks[0])
+      return
+    }
     setReleasePickerContext({
       jobId: job.id,
       artist: job.artist_name ?? '',

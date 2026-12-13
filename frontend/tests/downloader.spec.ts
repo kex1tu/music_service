@@ -219,6 +219,49 @@ test('runs preflight, polls progress to READY, shows tracks, and imports directl
   expect(importedCalled).toBe(true)
 })
 
+test('single waiting-source job searches tracks instead of whole releases', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  const job = {
+    id: 'single-waiting', status: 'WAITING_SOURCE', source: 'youtube',
+    url: 'https://music.youtube.com/watch?v=original', progress: 10,
+    current_step: 'Выберите источник вручную', total_tracks: 1, completed_tracks: 0,
+    is_backfill: false, is_redownload: false, album_title: '5орка', artist_name: 'Русский Канье',
+    created_at: '2026-12-13T10:00:00Z',
+    tracks: [{ track_id: 'single-track', track_number: 1, disc_number: 1, title: '5орка',
+      artist: 'Русский Канье', album: '5орка', album_artist: 'Русский Канье', duration: 180,
+      audio_source_url: '', status: 'waiting_source' }],
+  }
+  await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: {
+    active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0,
+    total_tracks: 1, completed_tracks: 0, overall_progress: 10, is_paused: false,
+  } }))
+  await page.route((url) => url.pathname === '/downloads', (route) =>
+    route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [job] }))
+  let releaseSearches = 0
+  await page.route('**/api/downloads/release-candidates**', (route) => {
+    releaseSearches++
+    return route.fulfill({ json: { candidates: [] } })
+  })
+  let trackSearches = 0
+  await page.route('**/api/downloads/candidates**', (route) => {
+    trackSearches++
+    expect(route.request().url()).toContain('title=5%D0%BE%D1%80%D0%BA%D0%B0')
+    return route.fulfill({ json: { candidates: [{ id: 'replacement', source: 'ytmusic',
+      title: '5орка', uploader: 'Русский Канье', url: 'https://music.youtube.com/watch?v=replacement',
+      duration: 180, score: 95, evaluation: { score: 95, compatible: true, conflicts: [], unknown: [] },
+    }] } })
+  })
+
+  await page.goto('/downloads')
+  await page.getByRole('button', { name: 'Источник', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('5орка', { exact: true }).first()).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Выбрать', exact: true })).toBeVisible()
+  expect(trackSearches).toBe(1)
+  expect(releaseSearches).toBe(0)
+})
+
 test('supports artist discography selection, track/release source picking, and queue controls', async ({ page }) => {
   await mockAuthenticatedSession(page)
 
@@ -234,7 +277,7 @@ test('supports artist discography selection, track/release source picking, and q
       url: 'https://www.deezer.com/album/302127',
       progress: 0,
       current_step: 'Выберите источник вручную',
-      total_tracks: 1,
+      total_tracks: 2,
       completed_tracks: 0,
       is_backfill: false,
       album_title: 'Homework',
@@ -254,6 +297,19 @@ test('supports artist discography selection, track/release source picking, and q
           status: 'waiting_source',
           version_status: 'unverified',
         },
+        {
+          track_id: 'tr-wait-2',
+          track_number: 2,
+          disc_number: 1,
+          title: 'Around the World',
+          artist: 'Daft Punk',
+          album: 'Homework',
+          album_artist: 'Daft Punk',
+          duration: 430,
+          audio_source_url: '',
+          status: 'waiting_source',
+          version_status: 'unverified',
+        },
       ],
     },
   ]
@@ -265,7 +321,7 @@ test('supports artist discography selection, track/release source picking, and q
         queued_jobs: 1,
         completed_jobs: 0,
         error_jobs: 0,
-        total_tracks: 1,
+        total_tracks: 2,
         completed_tracks: 0,
         overall_progress: 0,
         is_paused: isPaused,
@@ -416,7 +472,7 @@ test('supports artist discography selection, track/release source picking, and q
               evidence: 'exact',
             },
             track_evaluations: {},
-            version_matches: 1,
+            version_matches: 2,
             mean_track_score: 95,
             weakest_track_score: 95,
             missing_tracks: 0,
@@ -426,7 +482,7 @@ test('supports artist discography selection, track/release source picking, and q
             title: 'Homework',
             artist: 'Daft Punk',
             url: 'https://music.youtube.com/playlist?list=OLAK123',
-            track_count: 1,
+            track_count: 2,
             cover_url: '',
             tracks: [
               {
@@ -437,11 +493,19 @@ test('supports artist discography selection, track/release source picking, and q
                 duration: 328,
                 index: 1,
               },
+              {
+                video_id: 'vid-2',
+                direct_url: 'https://music.youtube.com/watch?v=vid-2',
+                title: 'Around the World',
+                artist: 'Daft Punk',
+                duration: 430,
+                index: 2,
+              },
             ],
-            matched_count: 1,
-            total_count: 1,
+            matched_count: 2,
+            total_count: 2,
             matched_ratio: 1,
-            track_mapping: { '0': 'https://music.youtube.com/watch?v=vid-1' },
+            track_mapping: { '0': 'https://music.youtube.com/watch?v=vid-1', '1': 'https://music.youtube.com/watch?v=vid-2' },
             is_cyrillic: false,
             censor_status: 'recommended',
             censor_badge: 'Без цензуры',
@@ -459,8 +523,8 @@ test('supports artist discography selection, track/release source picking, and q
     return route.fulfill({
       json: {
         job_id: 'job-wait-1',
-        updated_count: 1,
-        total_tracks: 1,
+        updated_count: 2,
+        total_tracks: 2,
         status: 'queued',
       },
     })
@@ -488,7 +552,7 @@ test('supports artist discography selection, track/release source picking, and q
   await discoDialog.getByRole('button', { name: 'Закрыть' }).click()
 
   // Expand inline tracks & open Track Source Picker
-  await page.getByRole('button', { name: 'Треки (1)' }).click()
+  await page.getByRole('button', { name: 'Треки (2)' }).click()
   await page.getByRole('button', { name: 'Выбрать источник: Da Funk' }).click()
 
   const trackDialog = page.getByRole('dialog', { name: 'Выбор источника дорожки' })
@@ -514,7 +578,7 @@ test('supports artist discography selection, track/release source picking, and q
   await releaseDialog.getByRole('button', { name: 'Применить и скачать релиз' }).click()
   await expect(releaseDialog.getByText('Задача ещё обрабатывается. Дождитесь её завершения, затем повторите выбор источника.')).toBeVisible()
   await releaseDialog.getByRole('button', { name: 'Применить и скачать релиз' }).click()
-  expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1' })
+  expect(switchedReleaseMapping).toEqual({ '0': 'https://music.youtube.com/watch?v=vid-1', '1': 'https://music.youtube.com/watch?v=vid-2' })
 })
 
 test('active download explains why source changes must wait', async ({ page }) => {
@@ -538,7 +602,7 @@ test('active download explains why source changes must wait', async ({ page }) =
 
   await page.goto('/downloads?job=' + job.id)
   await expect(page.getByText('Источник можно сменить после завершения обработки задачи.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Источник релиза' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Источник трека' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Сменить источник: Т-666' })).toBeDisabled()
   await expect(page.getByRole('dialog', { name: 'Выбор цельного источника релиза' })).toHaveCount(0)
 })

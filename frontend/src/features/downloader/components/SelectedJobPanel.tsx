@@ -187,7 +187,7 @@ export function SelectedJobPanel({
         {canPickReleaseSource && (
           <Button size="compact" disabled={sourceSelectionBusy} title={sourceSelectionBusy ? 'Дождитесь завершения обработки задачи' : undefined} onClick={() => onOpenReleaseSourcePicker(job)}>
             <Disc size={14} aria-hidden="true" />
-            <span>Источник релиза</span>
+            <span>{!job.is_backfill && !job.is_redownload && job.tracks?.length === 1 ? 'Источник трека' : 'Источник релиза'}</span>
           </Button>
         )}
 
