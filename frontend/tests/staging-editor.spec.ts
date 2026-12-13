@@ -148,6 +148,31 @@ test('staging catalog comparison writes only to the import draft', async ({ page
   expect(mock.payloads).toHaveLength(0)
 })
 
+test('staging preserves a known year when the track or catalog year is zero', async ({ page }) => {
+  const mock = await mockStaging(page)
+  await page.route('**/downloads/' + alpha + '/tracks', (route) => route.fulfill({ json: {
+    job_id: alpha, album: 'Alpha', album_artist: 'Artist', year: 2017, track_total: 1, disc_total: 1,
+    tracks: [{ ...mock.files[alpha][0], year: 0 }],
+  } }))
+  const release = { id: 'release-1', source: 'deezer', title: 'Alpha', artist: 'Artist', year: 0, track_count: 1 }
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-1', (route) => route.fulfill({ json: {
+    ...release, tracks: [{ title: 'First', artist: 'Artist', track_number: 1, disc_number: 1 }],
+  } }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('spinbutton', { name: 'Год', exact: true })).toHaveValue('2017')
+  await group.getByRole('button', { name: 'Базы · сверить релиз' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сверка релиза с каталогами' })
+  await dialog.getByLabel('Каталожная дорожка для First').selectOption('0')
+  await dialog.getByRole('button', { name: 'Перенести теги в редактор (1)' }).click()
+  await expect(group.getByRole('spinbutton', { name: 'Год', exact: true })).toHaveValue('2017')
+  await group.getByRole('button', { name: 'Импортировать выбранные в релизе (1)', exact: true }).click()
+  await settleConfirmation(page, true)
+  await expect.poll(() => mock.payloads.length).toBe(1)
+  expect(mock.payloads[0].tracks).toMatchObject([{ path: pathFor(alpha, 1), year: 2017 }])
+})
+
 test('selected staging row supports the same inline title edit as the library table', async ({ page }) => {
   await mockStaging(page)
   await page.setViewportSize({ width: 1920, height: 900 })

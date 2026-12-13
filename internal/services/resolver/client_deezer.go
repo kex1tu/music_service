@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,6 +29,7 @@ type DeezerTrack struct {
 	Title          string         `json:"title"`
 	TitleShort     string         `json:"title_short"`
 	Duration       int            `json:"duration"`
+	ReleaseDate    string         `json:"release_date"`
 	TrackPosition  int            `json:"track_position"`
 	DiskNumber     int            `json:"disk_number"`
 	ISRC           string         `json:"isrc"`
@@ -271,10 +273,13 @@ func (c *DeezerClient) GetAlbum(ctx context.Context, albumID string) (*DeezerAlb
 // GetTrack retrieves track metadata by track ID.
 func (c *DeezerClient) GetTrack(ctx context.Context, trackID string) (*DeezerTrack, error) {
 	var track DeezerTrack
-	if err := c.fetchDeezerJSON(ctx, fmt.Sprintf("/track/%s", trackID), &track); err == nil && track.ID > 0 {
-		return &track, nil
+	if err := c.fetchDeezerJSON(ctx, fmt.Sprintf("/track/%s", trackID), &track); err != nil {
+		return nil, fmt.Errorf("get deezer track %s: %w", trackID, err)
 	}
-	return nil, fmt.Errorf("deezer api returned status 403 (доступ заблокирован Cloudflare/Akamai; настройте DEEZER_PROXY в .env)")
+	if track.ID <= 0 {
+		return nil, fmt.Errorf("deezer track %s: missing track ID", trackID)
+	}
+	return &track, nil
 }
 
 // GetArtist retrieves artist metadata by artist ID.
@@ -482,13 +487,71 @@ func (a *DeezerAlbum) BestCoverURL() string {
 	return a.CoverMedium
 }
 
-// ReleaseYear parses the release year from ReleaseDate (YYYY-MM-DD).
+// releaseYear parses a catalog date, including the ISO timestamp used by iTunes.
+// Zero and malformed years are unknown, not valid tag values.
+func releaseYear(date string) int {
+	date = strings.TrimSpace(date)
+	if len(date) < 4 || (len(date) > 4 && date[4] != '-') {
+		return 0
+	}
+	for _, digit := range date[:4] {
+		if digit < '0' || digit > '9' {
+			return 0
+		}
+	}
+	year, _ := strconv.Atoi(date[:4])
+	return year
+}
+
+// ReleaseYear returns the album's catalog year, or zero when absent.
 func (a *DeezerAlbum) ReleaseYear() int {
-	if len(a.ReleaseDate) >= 4 {
-		year, _ := strconv.Atoi(a.ReleaseDate[:4])
+	return releaseYear(a.ReleaseDate)
+}
+
+// ReleaseYear prefers the track's own date over its embedded album summary.
+func (t *DeezerTrack) ReleaseYear() int {
+	if year := releaseYear(t.ReleaseDate); year > 0 {
 		return year
 	}
+	if t.Album != nil {
+		return t.Album.ReleaseYear()
+	}
 	return 0
+}
+
+// TrackYearAndGenre fills missing track metadata from its exact Deezer album.
+// Only the album metadata is needed: do not paginate tracks or use a Deezer ID
+// as an iTunes ID. A failed enrichment must not discard known metadata.
+func (c *DeezerClient) TrackYearAndGenre(ctx context.Context, track *DeezerTrack) (int, string) {
+	year := track.ReleaseYear()
+	genre := ""
+	if track.Album == nil {
+		return year, genre
+	}
+	genre = track.Album.PrimaryGenre()
+	if track.Album.ID <= 0 || (year > 0 && genre != "") {
+		return year, genre
+	}
+
+	albumCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	var album DeezerAlbum
+	err := c.fetchDeezerJSON(albumCtx, fmt.Sprintf("/album/%d", track.Album.ID), &album)
+	if err != nil {
+		log.Printf("[Deezer] track %d: album %d metadata unavailable: %v", track.ID, track.Album.ID, err)
+		return year, genre
+	}
+	if album.ID != track.Album.ID {
+		log.Printf("[Deezer] track %d: unexpected album ID %d (expected %d)", track.ID, album.ID, track.Album.ID)
+		return year, genre
+	}
+	if year == 0 {
+		year = album.ReleaseYear()
+	}
+	if genre == "" {
+		genre = album.PrimaryGenre()
+	}
+	return year, genre
 }
 
 // PrimaryGenre returns the first genre name if available.

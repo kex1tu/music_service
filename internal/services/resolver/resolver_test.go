@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -201,5 +202,102 @@ func TestFindBestMatch_MaloletkaRemix(t *testing.T) {
 	url, _, err := m.FindYouTubeMatchWithScore(context.Background(), "Малолетка (Розочка Remix)", "Макс Корж", 196)
 	if err != nil || url != "https://www.youtube.com/watch?v=fixture_remix" || calls == 0 {
 		t.Fatalf("match=%q calls=%d err=%v", url, calls, err)
+	}
+}
+
+func TestResolve_DeezerTrackReleaseYear(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		trackDate string
+		albumDate string
+		fullDate  string
+		albumID   int
+		albumErr  error
+		want      int
+	}{
+		{name: "track date wins", trackDate: "2017-06-02", albumDate: "2020-01-01", fullDate: "2021-01-01", albumID: 42, want: 2017},
+		{name: "embedded album", albumDate: "2018-01-01", fullDate: "2020-01-01", albumID: 42, want: 2018},
+		{name: "full album", trackDate: "0000-00-00", fullDate: "2019-10-04", albumID: 42, want: 2019},
+		{name: "timeout preserves track", trackDate: "2017-01-01", albumErr: context.DeadlineExceeded, want: 2017},
+		{name: "timeout leaves year unknown", albumErr: context.DeadlineExceeded},
+		{name: "wrong album ignored", albumID: 99, fullDate: "2024-01-01"},
+		{name: "malformed date", trackDate: "20xx-01-01", albumID: 42, fullDate: "0000-00-00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			albumRequests := 0
+			client := NewDeezerClient(roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				var body string
+				switch req.URL.Path {
+				case "/track/7":
+					body = fmt.Sprintf(`{"id":7,"title":"Track","artist":{"name":"Artist"},"release_date":%q,"album":{"id":42,"title":"Album","release_date":%q}}`, tc.trackDate, tc.albumDate)
+				case "/album/42":
+					albumRequests++
+					if tc.albumErr != nil {
+						return nil, tc.albumErr
+					}
+					body = fmt.Sprintf(`{"id":%d,"release_date":%q,"genres":{"data":[{"name":"Rock"}]},"tracks":{"next":"https://unexpected.invalid/tracks"}}`, tc.albumID, tc.fullDate)
+				default:
+					t.Errorf("unexpected request: %s", req.URL)
+					return nil, fmt.Errorf("unexpected request")
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+			}))
+			client.SetBaseURL("https://deezer.test")
+			r := NewSourceResolver(client, nil, "")
+			r.featEnricher = nil
+			meta, tracks, err := r.resolveDeezer(context.Background(), "https://www.deezer.com/track/7")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if meta.Year != tc.want || len(tracks) != 1 {
+				t.Fatalf("metadata year = %d, tracks = %d; want %d, 1", meta.Year, len(tracks), tc.want)
+			}
+			if tc.want == 0 {
+				if tracks[0].Year != nil {
+					t.Fatalf("unknown year must be nil: %v", *tracks[0].Year)
+				}
+			} else if tracks[0].Year == nil || *tracks[0].Year != tc.want {
+				t.Fatalf("track year does not match %d: %+v", tc.want, tracks[0])
+			}
+			if albumRequests != 1 {
+				t.Fatalf("expected one metadata request, got %d", albumRequests)
+			}
+		})
+	}
+}
+
+func TestResolve_DeezerAlbumYearFallback(t *testing.T) {
+	for _, tc := range []struct {
+		albumDate string
+		want      int
+	}{
+		{albumDate: "2020-01-01", want: 2020},
+		{albumDate: "", want: 2017},
+	} {
+		t.Run(fmt.Sprint(tc.want), func(t *testing.T) {
+			client := NewDeezerClient(roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				var body string
+				switch req.URL.Path {
+				case "/album/42":
+					body = fmt.Sprintf(`{"id":42,"title":"Album","artist":{"name":"Artist"},"release_date":%q,"nb_tracks":1,"tracks":{"data":[{"id":7,"title":"Track","track_position":1,"disk_number":1}]}}`, tc.albumDate)
+				case "/track/7":
+					body = `{"id":7,"title":"Track","release_date":"2017-02-01"}`
+				default:
+					t.Errorf("unexpected request: %s", req.URL)
+					return nil, fmt.Errorf("unexpected request")
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+			}))
+			client.SetBaseURL("https://deezer.test")
+			r := NewSourceResolver(client, nil, "")
+			r.featEnricher = nil
+			_, tracks, err := r.resolveDeezer(context.Background(), "https://www.deezer.com/album/42")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tracks) != 1 || tracks[0].Year == nil || *tracks[0].Year != tc.want {
+				t.Fatalf("expected track year %d, got %+v", tc.want, tracks)
+			}
+		})
 	}
 }

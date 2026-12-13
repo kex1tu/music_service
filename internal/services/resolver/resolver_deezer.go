@@ -50,6 +50,7 @@ func (r *SourceResolver) resolveDeezer(ctx context.Context, rawURL string) (*Rel
 				contributors []DeezerArtist
 				isrc         string
 				explicit     bool
+				year         int
 			}
 			details := make([]trackDetail, total)
 
@@ -75,6 +76,7 @@ func (r *SourceResolver) resolveDeezer(ctx context.Context, rawURL string) (*Rel
 							contributors: tr.Contributors,
 							isrc:         tr.ISRC,
 							explicit:     tr.ExplicitLyrics,
+							year:         tr.ReleaseYear(),
 						}
 					}
 				}(i, t.ID)
@@ -132,8 +134,15 @@ func (r *SourceResolver) resolveDeezer(ctx context.Context, rawURL string) (*Rel
 				if t.ExplicitLyrics || details[i].explicit {
 					tr.VersionClaim = string(PolicyUncensored)
 				}
-				if year > 0 {
-					tr.Year = &year
+				trackYear := year
+				if trackYear == 0 {
+					trackYear = details[i].year
+					if trackYear == 0 {
+						trackYear = t.ReleaseYear()
+					}
+				}
+				if trackYear > 0 {
+					tr.Year = &trackYear
 				}
 				if genre != "" {
 					tr.Genre = &genre
@@ -163,22 +172,11 @@ func (r *SourceResolver) resolveDeezer(ctx context.Context, rawURL string) (*Rel
 
 		albumTitle := ""
 		coverURL := ""
-		year := 0
-		genre := ""
+		year, genre := r.deezerClient.TrackYearAndGenre(ctx, track)
+		genre = id3.CanonicalizeGenre(genre)
 		if track.Album != nil {
 			albumTitle = track.Album.Title
 			coverURL = track.Album.BestCoverURL()
-			year = track.Album.ReleaseYear()
-			if track.Album.ID > 0 {
-				albCtx, albCancel := context.WithTimeout(ctx, 3*time.Second)
-				if alb, albErr := r.deezerClient.GetAlbum(albCtx, strconv.FormatInt(track.Album.ID, 10)); albErr == nil && alb != nil {
-					genre = id3.CanonicalizeGenre(alb.PrimaryGenre())
-					if year == 0 {
-						year = alb.ReleaseYear()
-					}
-				}
-				albCancel()
-			}
 		}
 
 		var artists []string
@@ -197,9 +195,6 @@ func (r *SourceResolver) resolveDeezer(ctx context.Context, rawURL string) (*Rel
 			artists = enriched.Artists
 			if genre == "" && enriched.Genre != "" {
 				genre = enriched.Genre
-			}
-			if year == 0 && enriched.Year > 0 {
-				year = enriched.Year
 			}
 		}
 		formattedArtist := id3.FormatMultiValue(artists)

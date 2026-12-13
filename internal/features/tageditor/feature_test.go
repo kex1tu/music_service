@@ -570,6 +570,28 @@ func TestTagEditor_DeezerCatalogSearch_WithContributors(t *testing.T) {
 	}
 }
 
+func TestTagEditor_DeezerTrackYearFromAlbum(t *testing.T) {
+	env, _ := setupTagEditorTest(t)
+	env.MockHTTP.RegisterJSON("api.deezer.com/track/7", http.StatusOK, map[string]any{
+		"id": 7, "title": "Track", "artist": map[string]any{"name": "Artist"},
+		"release_date": "0000-00-00", "album": map[string]any{"id": 42, "title": "Album"},
+	})
+	env.MockHTTP.RegisterJSON("api.deezer.com/album/42", http.StatusOK, map[string]any{
+		"id": 42, "release_date": "2019-10-04",
+	})
+	resp := env.Get("/tags/deezer/tracks/7")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	var details struct {
+		Year int `json:"year"`
+	}
+	env.DecodeJSON(resp, &details)
+	if details.Year != 2019 {
+		t.Fatalf("expected 2019, got %d", details.Year)
+	}
+}
+
 // 11. Golden JSON Snapshot Assertion
 func TestTagEditor_GoldenJSON_Snapshots(t *testing.T) {
 	env, _ := setupTagEditorTest(t)

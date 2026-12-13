@@ -67,7 +67,7 @@ export function CatalogPanel({ tracks, onApply, onClose, applyBlocked }: {
           for (const track of tracks) {
             const candidate = catalogTracks[choiceFor(track)]
             if (!track.path || !candidate) continue
-            updates[track.path] = { title: candidate.title, artist: candidate.artist || track.artist, album: detail.title, album_artist: detail.artist, year: detail.year || track.year, genre: detail.genre || track.genre, track_number: candidate.track_number, disc_number: candidate.disc_number }
+            updates[track.path] = { title: candidate.title, artist: candidate.artist || track.artist, album: detail.title, album_artist: detail.artist, year: detail.year && detail.year > 0 ? detail.year : track.year && track.year > 0 ? track.year : undefined, genre: detail.genre || track.genre, track_number: candidate.track_number, disc_number: candidate.disc_number }
           }
           onApply(updates)
         }}>Перенести теги в редактор ({selectedCount})</button>
