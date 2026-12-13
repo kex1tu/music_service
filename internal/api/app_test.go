@@ -9,8 +9,9 @@ import (
 
 func TestAppHandler(t *testing.T) {
 	app := appHandler(fstest.MapFS{
-		"index.html":           &fstest.MapFile{Data: []byte("<div id=\"root\"></div>")},
-		"assets/app-abc123.js": &fstest.MapFile{Data: []byte("const app = true")},
+		"index.html":                 &fstest.MapFile{Data: []byte("<div id=\"root\"></div>")},
+		"music-assets/app-abc123.js": &fstest.MapFile{Data: []byte("const app = true")},
+		"music-assets/app.css":       &fstest.MapFile{Data: []byte("body {}")},
 	})
 	cases := []struct {
 		path        string
@@ -22,11 +23,18 @@ func TestAppHandler(t *testing.T) {
 		{"/downloads", 200, "no-cache", "text/html; charset=utf-8"},
 		{"/app/", 200, "no-cache", "text/html; charset=utf-8"},
 		{"/app/example", 200, "no-cache", "text/html; charset=utf-8"},
-		{"/assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
-		{"/app/assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
-		{"/assets/missing.js", 404, "", ""},
-		{"/app/assets/missing.js", 404, "", ""},
+		{"/music-assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{"/app/music-assets/app-abc123.js", 200, "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{"/music-assets/missing.js", 404, "", ""},
+		{"/app/music-assets/missing.js", 404, "", ""},
 		{"/app/missing.js", 404, "", ""},
+		{"/music-assets/app.css", 200, "public, max-age=31536000, immutable", "text/css; charset=utf-8"},
+		{"/music-assets", 404, "", ""},
+		{"/music-assets/", 404, "", ""},
+		{"/music-assets/missing", 404, "", ""},
+		{"/assets", 404, "", ""},
+		{"/assets/old.js", 404, "", ""},
+		{"/app/assets/old", 404, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
@@ -41,6 +49,14 @@ func TestAppHandler(t *testing.T) {
 			}
 			if tc.contentType != "" && response.Header().Get("Content-Type") != tc.contentType {
 				t.Fatalf("content type %q", response.Header().Get("Content-Type"))
+			}
+			head := httptest.NewRecorder()
+			app.ServeHTTP(head, httptest.NewRequest(http.MethodHead, tc.path, nil))
+			if head.Code != tc.status {
+				t.Fatalf("HEAD status %d, want %d", head.Code, tc.status)
+			}
+			if tc.status == http.StatusOK && head.Body.Len() != 0 {
+				t.Fatal("successful HEAD returned a body")
 			}
 		})
 	}

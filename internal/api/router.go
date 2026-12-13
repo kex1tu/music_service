@@ -96,10 +96,10 @@ func NewRouter(p RouterParams) http.Handler {
 	r.Head("/", rootHandler)
 
 	// Keep the former React mount as a compatibility alias. The application
-	// detects this basename at startup; Vite assets themselves live at /assets.
+	// detects this basename at startup; Vite assets themselves live at /music-assets.
 	if app != nil {
-		r.Get("/assets/*", app.ServeHTTP)
-		r.Head("/assets/*", app.ServeHTTP)
+		r.Get("/music-assets/*", app.ServeHTTP)
+		r.Head("/music-assets/*", app.ServeHTTP)
 		appRedirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			target := "/app/"
 			if r.URL.RawQuery != "" {
@@ -302,7 +302,7 @@ func isDownloadsDocumentRequest(r *http.Request) bool {
 }
 
 func isReservedBackendPath(requestPath string) bool {
-	for _, prefix := range []string{"/api", "/downloads", "/files", "/tags", "/lyrics", "/auth", "/login", "/logout", "/static", "/legacy", "/app"} {
+	for _, prefix := range []string{"/api", "/downloads", "/files", "/tags", "/lyrics", "/auth", "/login", "/logout", "/static", "/legacy", "/assets", "/music-assets", "/app"} {
 		if requestPath == prefix || strings.HasPrefix(requestPath, prefix+"/") {
 			return true
 		}
@@ -322,7 +322,12 @@ func appHandler(assets fs.FS) http.Handler {
 			name = ""
 		}
 
-		if name == "" || (name != "assets" && !strings.HasPrefix(name, "assets/") && !strings.Contains(path.Base(name), ".")) {
+		// The retired asset namespace must never fall through to the SPA shell.
+		if name == "assets" || strings.HasPrefix(name, "assets/") {
+			http.NotFound(w, r)
+			return
+		}
+		if name == "" || (name != "music-assets" && !strings.HasPrefix(name, "music-assets/") && !strings.Contains(path.Base(name), ".")) {
 			index, err := fs.ReadFile(assets, "index.html")
 			if err != nil {
 				http.Error(w, "frontend unavailable", http.StatusInternalServerError)
@@ -335,11 +340,11 @@ func appHandler(assets fs.FS) http.Handler {
 			}
 			return
 		}
-		if name == "assets" || !strings.HasPrefix(name, "assets/") || !fs.ValidPath(name) {
+		if !strings.HasPrefix(name, "music-assets/") || !fs.ValidPath(name) {
 			http.NotFound(w, r)
 			return
 		}
-		if _, err := fs.Stat(assets, name); err != nil {
+		if info, err := fs.Stat(assets, name); err != nil || !info.Mode().IsRegular() {
 			http.NotFound(w, r)
 			return
 		}

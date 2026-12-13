@@ -100,19 +100,24 @@ curl --silent --show-error --fail -D "$TMP_ROOT/downloads-html.headers" -H 'Acce
 grep -q 'id="root"' "$TMP_ROOT/downloads.html"
 grep -qi '^Vary:.*Accept' "$TMP_ROOT/downloads-html.headers"
 
-ASSET_PATH="$(grep -oE '/assets/[^"]+\.js' "$TMP_ROOT/root.html" | head -n 1 || true)"
+ASSET_PATH="$(grep -oE '/music-assets/[^"]+\.js' "$TMP_ROOT/root.html" | head -n 1 || true)"
 if [[ -z "$ASSET_PATH" ]]; then
   echo "React entry bundle was not referenced from the production index" >&2
   exit 1
 fi
-curl --silent --show-error --fail "$BASE_URL$ASSET_PATH" >/dev/null
+CSS_PATH="$(grep -oE '/music-assets/[^"]+\.css' "$TMP_ROOT/root.html" | head -n 1 || true)"
+[[ -n "$CSS_PATH" ]]
+JS_RESPONSE="$(curl --silent --show-error --fail -o /dev/null -w '%{http_code} %{content_type}' "$BASE_URL$ASSET_PATH")"
+[[ "$JS_RESPONSE" == '200 text/javascript'* || "$JS_RESPONSE" == '200 application/javascript'* ]]
+CSS_RESPONSE="$(curl --silent --show-error --fail -o /dev/null -w '%{http_code} %{content_type}' "$BASE_URL$CSS_PATH")"
+[[ "$CSS_RESPONSE" == '200 text/css'* ]]
 while IFS= read -r asset; do
   curl --silent --show-error --fail "$BASE_URL$asset" >/dev/null
-done < <(grep -oE '/assets/[^" ]+\.(js|css)' "$TMP_ROOT/root.html" | sort -u)
-test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/assets/missing-kex38.js")" = 404
+done < <(grep -oE '/music-assets/[^" ]+\.(js|css)' "$TMP_ROOT/root.html" | sort -u)
+test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/music-assets/missing-kex38.js")" = 404
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/missing-kex38")" = 404
 
-for removed_path in /legacy /legacy/ /legacy/old /static/js/downloader/soundcloud_search.js; do
+for removed_path in /assets /assets/old.js /music-assets /music-assets/missing /app/assets/old.js /legacy /legacy/ /legacy/old /static/js/downloader/soundcloud_search.js; do
   status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$BASE_URL$removed_path")"
   if [[ "$status" != 404 ]]; then
     echo "Removed frontend route $removed_path returned $status instead of 404" >&2

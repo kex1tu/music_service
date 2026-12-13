@@ -194,8 +194,7 @@ if [[ -z "$JS_ASSET" || -z "$CSS_ASSET" ]]; then
   echo "Embedded React index does not reference both JS and CSS assets." >&2
   exit 1
 fi
-[[ "$JS_ASSET" == /* ]] || JS_ASSET="/$JS_ASSET"
-[[ "$CSS_ASSET" == /* ]] || CSS_ASSET="/$CSS_ASSET"
+[[ "$JS_ASSET" == /music-assets/* && "$CSS_ASSET" == /music-assets/* ]]
 curl -fsS "$BASE_URL$JS_ASSET" -o "$SMOKE_TMP_DIR/app.js"
 curl -fsS "$BASE_URL$CSS_ASSET" -o "$SMOKE_TMP_DIR/app.css"
 test -s "$SMOKE_TMP_DIR/app.js"

@@ -4,7 +4,7 @@
 
 ## Маршрутизация
 
-- `GET /` и пользовательские deep links получают React shell. `/app/*` остаётся совместимым alias для старых ссылок; `/assets/*` раздаёт только существующие Vite assets.
+- `GET /` и пользовательские deep links получают React shell. `/app/*` остаётся совместимым alias для старых ссылок; `/music-assets/*` раздаёт только существующие Vite assets; прежний `/assets/` зарезервирован для других сервисов reverse proxy и в Go возвращает 404.
 - `/legacy/`, `/legacy/*` и `/static/*` возвращают 404. Параметр `FRONTEND_PRIMARY` удалён.
 - `/?tagEditorJob=<id|all>` открывает React handoff. Поиск метаданных MusicBrainz использует публичный API без OAuth callback.
 - `GET /downloads` выбирает React document при `Accept: text/html` и JSON API при `Accept: application/json`. API, `/files/*`, `/tags/*`, `/lyrics/*` и маршруты аутентификации не перехватываются SPA fallback.

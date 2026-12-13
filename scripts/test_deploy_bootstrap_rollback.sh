@@ -169,3 +169,27 @@ if (( status != 2 )); then
     exit 1
 fi
 echo 'Bootstrap failure rollback restored the previous binary and database.'
+
+# Public gate must reject the wrong upstream, even if it returns HTTP 200.
+sed -n '/^public_check() {$/,/^}$/p' "$root/scripts/deploy.sh" > "$scratch/public-check.sh"
+# shellcheck source=/dev/null
+source "$scratch/public-check.sh"
+cat > "$scratch/mock/curl" <<'MOCK'
+#!/usr/bin/env bash
+case "${@: -1}" in
+    */api/health) printf '{"status":"ok"}\n' ;;
+    */) printf '<div id="root"></div><script src="/music-assets/index-test.js"></script><link href="/music-assets/index-test.css">' ;;
+    */music-assets/index-test.js) printf '%s' "${MOCK_JS_RESPONSE:-200 text/javascript; charset=utf-8}" ;;
+    */music-assets/index-test.css) printf '%s' "${MOCK_CSS_RESPONSE:-200 text/css; charset=utf-8}" ;;
+    *) exit 22 ;;
+esac
+MOCK
+chmod +x "$scratch/mock/curl"
+sleep() { :; }
+PUBLIC_URL=https://example.test
+SERVER_ID=mock
+public_check >/dev/null
+MOCK_JS_RESPONSE='200 text/html' public_check >/dev/null && exit 1
+MOCK_CSS_RESPONSE='200 text/html' public_check >/dev/null && exit 1
+MOCK_JS_RESPONSE='404 text/javascript' public_check >/dev/null && exit 1
+echo 'Public asset gate rejects wrong status and MIME type.'
