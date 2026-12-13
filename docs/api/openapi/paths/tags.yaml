@@ -1,10 +1,13 @@
 x-path-items:
   tags-batch-edit:
     post:
+      x-required-role: admin
       tags:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Сохранение выбранных MP3 на месте без реорганизации
       description: Путь каждого трека — буквальный относительный путь MUSIC_DIR. Успешные записи не откатываются при частичном сбое.
       requestBody:
@@ -39,17 +42,22 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Путь выходит за пределы песочницы или указывает на внешний симлинк
+          description: "Требуется роль admin (text/plain); Путь выходит за пределы песочницы или указывает на внешний симлинк"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
   tags-batch:
     post:
       tags:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пакетное сохранение тегов и перемещение в медиатеку
       requestBody:
         required: true
@@ -77,7 +85,19 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы
+          description: Выход за пределы песочницы или нарушение прав импорта
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: "Staging-задание не найдено или принадлежит другому пользователю"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: "Задание не готово к импорту"
           content:
             application/json:
               schema:
@@ -93,6 +113,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пакетное обновление тегов (алиас POST)
       requestBody:
         required: true
@@ -120,7 +142,19 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы
+          description: Выход за пределы песочницы или нарушение прав импорта
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: "Staging-задание не найдено или принадлежит другому пользователю"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: "Задание не готово к импорту"
           content:
             application/json:
               schema:
@@ -137,6 +171,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получение изображения обложки (APIC или cover.jpg)
       parameters:
       - name: path
@@ -202,6 +238,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск обложек высокого разрешения
       parameters:
       - name: query
@@ -244,6 +282,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Детальная информация об альбоме Deezer по query-параметру id
       parameters:
       - name: id
@@ -282,6 +322,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Детальная информация об альбоме Deezer по ID
       parameters:
       - name: id
@@ -320,6 +362,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск альбомов в каталоге Deezer
       parameters:
       - name: query
@@ -360,6 +404,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Детальная информация о треке Deezer по query-параметру id
       parameters:
       - name: id
@@ -398,6 +444,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Детальная информация о треке Deezer по ID
       parameters:
       - name: id
@@ -436,6 +484,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск треков в каталоге Deezer
       parameters:
       - name: query
@@ -476,6 +526,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Акустическое распознавание звука через Shazam (songrec)
       description: 'При невалидном JSON, пустом path или ошибке распознавания безопасно возвращает 200 (recognized=false).'
       requestBody:
@@ -497,12 +549,26 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '404':
+          description: "Staging-задание не найдено или принадлежит другому пользователю"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '500':
+          description: "Ошибка проверки владельца staging-задания"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   tags:
     get:
       tags:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Чтение ID3v2.4 тегов файла или альбома
       parameters:
       - name: path
@@ -560,6 +626,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Сохранение тегов одного трека
       requestBody:
         required: true
@@ -587,7 +655,7 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы
+          description: Выход за пределы песочницы или попытка user изменить опубликованный файл
           content:
             application/json:
               schema:

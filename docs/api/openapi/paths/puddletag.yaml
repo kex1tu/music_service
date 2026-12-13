@@ -5,6 +5,8 @@ x-path-items:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пакетное сохранение тегов и перемещение альбома в медиатеку (Puddletag)
       requestBody:
         required: true
@@ -32,7 +34,19 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы
+          description: Выход за пределы песочницы или нарушение прав импорта
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '404':
+          description: "Staging-задание не найдено или принадлежит другому пользователю"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '409':
+          description: "Задание не готово к импорту"
           content:
             application/json:
               schema:
@@ -45,10 +59,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   puddletag-rename-pattern:
     post:
+      x-required-role: admin
       tags:
       - Tags
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пакетное переименование файлов по шаблону с синхронизацией .lrc/.txt
       description: Пути JSON трактуются буквально. Проверка аудио и сопутствующих файлов через PathSandbox выполняется до переименования; существующий целевой sidecar не перезаписывается.
       requestBody:
@@ -79,11 +96,14 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы
+          description: "Требуется роль admin (text/plain); Выход за пределы песочницы"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
         '500':
           description: Внутренняя ошибка переименования
           content:

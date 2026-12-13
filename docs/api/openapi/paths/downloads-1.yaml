@@ -1,10 +1,13 @@
 x-path-items:
   downloads-backfill-bind-source:
     post:
+      x-required-role: admin
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Привязка ручного источника к недостающему треку релиза (backfill)
       requestBody:
         required: true
@@ -27,6 +30,12 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:
@@ -55,6 +64,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пакетное создание задач скачивания
       requestBody:
         required: true
@@ -105,6 +116,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск альтернативных аудиокандидатов для трека
       parameters:
       - name: q
@@ -173,10 +186,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   downloads-completed:
     delete:
+      x-required-role: admin
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Удаление завершённых задач
       responses:
         '200':
@@ -191,12 +207,20 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-discography:
     get:
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получение дискографии артиста по внешней ссылке
       parameters:
       - name: url
@@ -247,6 +271,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Повторный запуск упавшей или отменённой задачи
       parameters:
       - name: id
@@ -274,7 +300,7 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Задача не найдена
+          description: Задача не найдена или недоступна текущему пользователю
           content:
             application/json:
               schema:
@@ -297,6 +323,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получение треков и метаданных задачи
       parameters:
       - name: id
@@ -318,7 +346,7 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Задача не найдена
+          description: Задача не найдена или недоступна текущему пользователю
           content:
             application/json:
               schema:
@@ -329,6 +357,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Отмена/удаление задачи или завершение импорта
       parameters:
       - name: id
@@ -344,7 +374,7 @@ x-path-items:
           type: boolean
       responses:
         '200':
-          description: Задача удалена (идемпотентно при отсутствии задачи) или ожидает импорта оставшихся треков
+          description: Задача удалена или ожидает импорта оставшихся треков
           content:
             application/json:
               schema:
@@ -355,6 +385,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '404':
+          description: "Задача не найдена или недоступна текущему пользователю"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '500':
           description: Внутренняя ошибка удаления задачи в хранилище очереди или незавершённая очистка временных файлов (`cleanup_pending`)
           content:
@@ -366,6 +402,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получение статуса задачи
       parameters:
       - name: id
@@ -387,17 +425,20 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Задача не найдена
+          description: Задача не найдена или недоступна текущему пользователю
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
   downloads-queue-clear:
     post:
+      x-required-role: admin
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Очистка завершённых и упавших задач из очереди
       responses:
         '200':
@@ -412,12 +453,20 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-queue-summary:
     get:
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Сводка состояния очереди
       responses:
         '200':
@@ -438,6 +487,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Разбор произвольной ссылки на релиз и сопоставление с целевым треклистом
       requestBody:
         required: true
@@ -470,6 +521,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск кандидатов цельных релизов (альбомов/сетов/плейлистов)
       parameters:
       - name: artist
@@ -565,10 +618,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   downloads-releases-switch-source:
     post:
+      x-required-role: admin
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Применение выбранного цельного источника релиза и перезапуск очереди
       requestBody:
         required: true
@@ -595,6 +651,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Задача не найдена в очереди
           content:
@@ -615,10 +677,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   downloads-retry-failed:
     post:
+      x-required-role: admin
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Массовый перезапуск всех упавших и отменённых задач
       responses:
         '200':
@@ -635,6 +700,12 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:

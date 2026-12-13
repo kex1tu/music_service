@@ -5,6 +5,8 @@ x-path-items:
       - Audit
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: История запусков аудита цензуры и квота провайдеров
       parameters:
       - name: limit
@@ -97,10 +99,13 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
     post:
+      x-required-role: admin
       tags:
       - Audit
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Запустить постоянный аудит MP3 без изменения медиатеки
       requestBody:
         required: true
@@ -148,6 +153,12 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:

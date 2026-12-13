@@ -2,7 +2,7 @@ x-path-items:
   api-catalog-musicbrainz-artists:
     get:
       tags: [Catalog]
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {sessionBearer: []}, {sessionQuery: []}]
       summary: Найти исполнителей в публичном каталоге MusicBrainz
       parameters:
       - name: query
@@ -17,13 +17,28 @@ x-path-items:
               schema:
                 type: array
                 items: {$ref: ../schemas/catalog.yaml#/x-schemas/MusicBrainzArtist}
-        '400': {description: Не указан query}
-        '401': {description: Требуется сессия}
-        '500': {description: Ошибка MusicBrainz}
+        '400':
+          description: "Не указан query"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: "Требуется сессия"
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: "Ошибка MusicBrainz"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-catalog-musicbrainz-artist-releases:
     get:
       tags: [Catalog]
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {sessionBearer: []}, {sessionQuery: []}]
       summary: Получить дискографию исполнителя MusicBrainz
       parameters:
       - name: id
@@ -38,15 +53,32 @@ x-path-items:
               schema:
                 type: array
                 items: {$ref: ../schemas/catalog.yaml#/x-schemas/CatalogReleaseSummary}
-        '400': {description: Не указан MBID}
-        '401': {description: Требуется сессия}
-        '500': {description: Ошибка MusicBrainz}
+        '400':
+          description: "Не указан MBID"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
+        '401':
+          description: "Требуется сессия"
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: "Ошибка MusicBrainz"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
   api-catalog-deezer-album-id:
     get:
       tags:
       - Catalog
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получить полные метаданные и треклист альбома из Deezer
       parameters:
       - name: id
@@ -92,6 +124,8 @@ x-path-items:
       - Catalog
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получить полные метаданные и треклист релиза из MusicBrainz
       parameters:
       - name: id
@@ -137,6 +171,8 @@ x-path-items:
       - Catalog
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Параллельный поиск метаданных в Deezer, MusicBrainz и Shazam
       parameters:
       - name: query
@@ -182,6 +218,8 @@ x-path-items:
       - Catalog
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получить данные трека из Shazam по ID, запросу или аудиофайлу
       parameters:
       - name: id
