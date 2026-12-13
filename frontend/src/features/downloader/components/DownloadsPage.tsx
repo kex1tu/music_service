@@ -65,6 +65,7 @@ export function DownloadsPage() {
   const [batchText, setBatchText] = useState('')
   const [source, setSource] = useState<SourceOption>('auto')
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
+  const [clearCompletedFeedback, setClearCompletedFeedback] = useState<FeedbackMessage | null>(null)
 
   const [openVersionTrackId, setOpenVersionTrackId] = useState<string | null>(null)
   const [switchingTrackId, setSwitchingTrackId] = useState<string | null>(null)
@@ -377,15 +378,24 @@ export function DownloadsPage() {
   }
 
   async function handleClearCompleted() {
+    setClearCompletedFeedback(null)
     const res = await clearCompletedMutation.mutateAsync()
     if (!res.ok) {
-      showFeedback('error', formatApiError(res.error, 'Ошибка очистки очереди'))
+      setClearCompletedFeedback({ kind: 'error', text: formatApiError(res.error, 'Ошибка очистки очереди') })
       return
     }
-    if (selectedJob && isTerminalJobStatus(selectedJob.status)) {
-      selectJobInUrl(null)
+    if (selectedJobId && selectedJob && isTerminalJobStatus(selectedJob.status)) {
+      const refreshedJobs = await jobsQuery.refetch()
+      if (refreshedJobs.data?.ok && !refreshedJobs.data.data.some((job) => job.id === selectedJobId)) {
+        selectJobInUrl(null)
+      }
     }
-    showFeedback('info', `Очищено завершённых задач: ${res.data.cleared}`)
+    setClearCompletedFeedback({
+      kind: 'info',
+      text: res.data.cleared > 0
+        ? `Очищено завершённых задач: ${res.data.cleared}. Задачи с файлами для импорта остаются в очереди.`
+        : 'Очищено задач: 0. Задачи с файлами для импорта остаются в очереди: примите их в медиатеку или удалите по одной.',
+    })
   }
 
   async function handleRetryJob(jobId: string) {
@@ -688,6 +698,7 @@ export function DownloadsPage() {
             isRetryingFailed={retryFailedMutation.isPending}
             onClearCompleted={() => void handleClearCompleted()}
             isClearingCompleted={clearCompletedMutation.isPending}
+            clearCompletedFeedback={clearCompletedFeedback}
             onAcceptAllReady={() => void handleAcceptAllReady()}
             isAcceptingAll={isAcceptingAll}
             importingJobId={importingJobId}

@@ -897,6 +897,21 @@ test('download queue cancellation, retry and completed cleanup remain independen
   await expect(page.getByRole('button', { name: 'Artist — Failed release' })).toBeVisible()
 })
 
+test('completed cleanup explains retained staged files and keeps the selected job', async ({ page }) => {
+  await mockAuthenticatedSession(page)
+  const job = { id: 'job-ready', url: 'https://example.test/ready', status: 'READY', progress: 100, album_title: 'Pending release', artist_name: 'Artist', total_tracks: 1, tracks: [], is_backfill: false, is_redownload: false }
+  await page.route(/\/downloads\/queue\/summary$/, (route) => route.fulfill({ json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 1, error_jobs: 0, total_jobs: 1, total_tracks: 1, completed_tracks: 1, overall_progress: 100, is_paused: false } }))
+  await page.route(/\/downloads(?:\?.*)?$/, (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [job] }))
+  await page.route(/\/downloads\/job-ready(?:\/tracks)?$/, (route) => route.fulfill({ json: route.request().url().endsWith('/tracks') ? { tracks: [] } : job }))
+  await page.route(/\/downloads\/clear-completed$/, (route) => route.fulfill({ json: { cleared: 0 } }))
+
+  await page.goto('/downloads?job=job-ready')
+  await page.getByRole('button', { name: 'Очистить завершённые', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Очищено задач: 0')
+  await expect(page).toHaveURL(/job=job-ready/)
+  await expect(page.getByRole('button', { name: 'Artist — Pending release' })).toBeVisible()
+})
+
 test('redownload confirmation remains recoverable after replacement API failure', async ({ page }) => {
   await mockAuthenticatedSession(page)
   let attempts = 0

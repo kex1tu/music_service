@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { DownloadJob, QueueSummary, ResolvedTrack } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
+import type { FeedbackMessage } from '../types'
 import {
   getHumanStatus,
   isSourceSelectionBusy,
@@ -40,6 +41,7 @@ type QueueSectionProps = {
   isRetryingFailed: boolean
   onClearCompleted: () => void
   isClearingCompleted: boolean
+  clearCompletedFeedback: FeedbackMessage | null
   onAcceptAllReady: () => void
   isAcceptingAll: boolean
   importingJobId: string | null
@@ -76,6 +78,7 @@ export function QueueSection({
   isRetryingFailed,
   onClearCompleted,
   isClearingCompleted,
+  clearCompletedFeedback,
   onAcceptAllReady,
   isAcceptingAll,
   importingJobId,
@@ -157,12 +160,18 @@ export function QueueSection({
             </>
           )}
 
-          {isAdmin && <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted}>
+          {isAdmin && <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted} title="Задачи с файлами для импорта останутся в очереди">
             <Trash2 size={14} aria-hidden="true" />
             <span>Очистить завершённые</span>
           </Button>}
         </div>
       </div>
+
+      {clearCompletedFeedback && (
+        <div className={clearCompletedFeedback.kind === 'error' ? 'dl-alert-box' : 'dl-notice-box'} role={clearCompletedFeedback.kind === 'error' ? 'alert' : 'status'}>
+          {clearCompletedFeedback.text}
+        </div>
+      )}
 
       {errorMessage ? (
         <div className="dl-alert-box" role="alert">
