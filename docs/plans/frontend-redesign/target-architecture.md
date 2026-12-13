@@ -66,7 +66,7 @@ Production deployment не должен требовать:
 ### Целевая схема после Task #14 (KEX-16)
 
 - Production по умолчанию отдаёт React на `GET /`; Vite использует `base: '/'`, React Router — `basename: '/'`.
-- `/assets/*` обслуживает только существующие Vite-файлы. HTML index имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`.
+- `/music-assets/*` обслуживает только существующие Vite-файлы. HTML index имеет `Cache-Control: no-cache`, хешированные assets — `public, max-age=31536000, immutable`.
 - React Router сохраняет поддержку прежнего basename `/app`; `/app/*` остаётся compatibility alias, а его старые ссылки продолжают работать.
 - `/legacy/`, `/legacy/*` и `/static/*` удалены. Переключателя `FRONTEND_PRIMARY` нет.
 - Root query `/?tagEditorJob=<id|all>` обрабатывает React handoff; `/?code=...` сохраняет совместимый MusicBrainz callback.

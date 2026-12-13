@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [tailwindcss()],
   build: {
     outDir: fileURLToPath(new URL('../web/dist', import.meta.url)),
+    assetsDir: 'music-assets',
     emptyOutDir: true,
     manifest: true,
   },

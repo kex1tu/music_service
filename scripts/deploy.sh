@@ -218,9 +218,13 @@ case "$mode" in
         [[ "$(sha256sum "/proc/$pid/exe" | cut -d ' ' -f1)" == "$expected_sha" ]]
         page="$(curl --noproxy '*' --fail --silent --show-error --max-time 10 "$local_url/")"
         [[ "$page" == *'id="root"'* ]]
-        asset="$(printf '%s' "$page" | grep -oE '/assets/[^" ]+\.js' | head -n 1)"
-        [[ -n "$asset" ]]
-        curl --noproxy '*' --fail --silent --show-error --max-time 10 "$local_url$asset" >/dev/null
+        asset="$(printf '%s' "$page" | grep -oE '/music-assets/[^" ]+\.js' | head -n 1)"
+        css_asset="$(printf '%s' "$page" | grep -oE '/music-assets/[^" ]+\.css' | head -n 1)"
+        [[ -n "$asset" && -n "$css_asset" ]]
+        js_response="$(curl --noproxy '*' --fail --silent --show-error --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$local_url$asset")"
+        [[ "$js_response" == '200 text/javascript'* || "$js_response" == '200 application/javascript'* ]]
+        css_response="$(curl --noproxy '*' --fail --silent --show-error --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$local_url$css_asset")"
+        [[ "$css_response" == '200 text/css'* ]]
         echo "Installed SHA256=$expected_sha backup=$backup"
         ;;
     rollback)
@@ -308,15 +312,19 @@ esac
 REMOTE
 }
 public_check() {
-    local i page asset
+    local i page asset css_asset js_response css_response
     for i in {1..15}; do
         echo "Public health attempt $i: $SERVER_ID"
         if curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL/api/health" &&
             page="$(curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL/")" &&
             [[ "$page" == *'id="root"'* ]] &&
-            asset="$(printf '%s' "$page" | grep -oE '/assets/[^" ]+\.js' | head -n 1)" &&
-            [[ -n "$asset" ]] &&
-            curl --fail --silent --show-error --max-time 10 "$PUBLIC_URL$asset" >/dev/null; then
+            asset="$(printf '%s' "$page" | grep -oE '/music-assets/[^" ]+\.js' | head -n 1)" &&
+            css_asset="$(printf '%s' "$page" | grep -oE '/music-assets/[^" ]+\.css' | head -n 1)" &&
+            [[ -n "$asset" && -n "$css_asset" ]] &&
+            js_response="$(curl --fail --silent --show-error --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$PUBLIC_URL$asset")" &&
+            [[ "$js_response" == '200 text/javascript'* || "$js_response" == '200 application/javascript'* ]] &&
+            css_response="$(curl --fail --silent --show-error --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$PUBLIC_URL$css_asset")" &&
+            [[ "$css_response" == '200 text/css'* ]]; then
             echo; return 0
         fi
         sleep 2

@@ -5,6 +5,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -59,11 +60,31 @@ func TestProductionAppRoutes(t *testing.T) {
 		}
 	}
 
-	for _, route := range []string{"/assets/missing.js", "/app/assets/missing.js"} {
+	for _, route := range []string{"/music-assets", "/music-assets/", "/music-assets/missing.js", "/music-assets/missing", "/app/music-assets/missing.js", "/assets", "/assets/old.js", "/app/assets/old"} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, route, nil))
 		if response.Code != http.StatusNotFound {
 			t.Fatalf("%s: missing asset status=%d", route, response.Code)
+		}
+	}
+
+	// Verify the actual embedded build, not only synthetic handler fixtures.
+	root := httptest.NewRecorder()
+	router.ServeHTTP(root, httptest.NewRequest(http.MethodGet, "/", nil))
+	for _, asset := range []struct{ ext, mime string }{{"js", "text/javascript"}, {"css", "text/css"}} {
+		reference := regexp.MustCompile(`/music-assets/[^" ]+\.` + asset.ext).FindString(root.Body.String())
+		if reference == "" {
+			t.Fatalf("missing embedded %s reference", asset.ext)
+		}
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(method, reference, nil))
+			if response.Code != http.StatusOK || !strings.HasPrefix(response.Header().Get("Content-Type"), asset.mime) || response.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+				t.Fatalf("%s %s: status=%d type=%q cache=%q", method, reference, response.Code, response.Header().Get("Content-Type"), response.Header().Get("Cache-Control"))
+			}
+			if (method == http.MethodHead && response.Body.Len() != 0) || (method == http.MethodGet && response.Body.Len() == 0) {
+				t.Fatalf("%s %s: unexpected response body length %d", method, reference, response.Body.Len())
+			}
 		}
 	}
 
