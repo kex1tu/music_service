@@ -59,9 +59,6 @@ func TestBackfillReservationThroughReadyRetryAndCleanup(t *testing.T) {
 					if finished, err := svc.FinishImport(ctx, job.ID); err != nil || finished {
 						t.Fatalf("finish accepted pending imports: %v, %v", finished, err)
 					}
-					if n := svc.ClearCompletedJobs(ctx); n != 0 {
-						t.Fatalf("bulk clear discarded pending import: %d", n)
-					}
 					for _, file := range []string{audio, lyrics} {
 						if got, err := safefs.ReadFile(file); err != nil || string(got) != "keep" {
 							t.Fatalf("staging changed: %q, %v", got, err)

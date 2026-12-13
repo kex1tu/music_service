@@ -302,7 +302,7 @@ func TestQueueCleanupWaitsForWorkerAndIgnoresLateProgress(t *testing.T) {
 	}
 }
 
-func TestQueueCleanupRetainsPendingImportsAfterRestart(t *testing.T) {
+func TestQueueBulkClearDeletesPendingImportsAfterRestart(t *testing.T) {
 	for _, ext := range []string{"mp3", "lrc", "txt"} {
 		for _, status := range []JobStatus{StatusReady, StatusPartialReady, StatusError, StatusCancelled} {
 			t.Run(ext+"/"+string(status), func(t *testing.T) {
@@ -321,16 +321,45 @@ func TestQueueCleanupRetainsPendingImportsAfterRestart(t *testing.T) {
 				if finished, err := svc.FinishImport(t.Context(), "job"); err != nil || finished {
 					t.Fatalf("finish discarded import: %v, %v", finished, err)
 				}
-				if count := svc.ClearCompletedJobs(t.Context()); count != 0 {
-					t.Fatalf("bulk cleanup discarded import: %d", count)
+				if count := svc.ClearCompletedJobs(t.Context()); count != 1 {
+					t.Fatalf("bulk cleanup removed %d jobs, want 1", count)
 				}
-				if saved, err := repo.GetJob(t.Context(), "job"); err != nil || saved == nil || saved.CleanupPending != "" {
-					t.Fatalf("job lost: %+v, %v", saved, err)
+				if saved, err := repo.GetJob(t.Context(), "job"); err != nil || saved != nil {
+					t.Fatalf("job remained: %+v, %v", saved, err)
 				}
-				if got, err := safefs.ReadFile(file); err != nil || string(got) != "keep" {
-					t.Fatalf("pending import changed: %q, %v", got, err)
+				if _, err := safefs.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("staging remained: %v", err)
 				}
 			})
+		}
+	}
+}
+
+func TestQueueBulkClearKeepsActiveJobs(t *testing.T) {
+	svc, repo, sb := cleanupFixture(t)
+	for _, status := range []JobStatus{StatusReady, StatusPartialReady, StatusError, StatusCancelled, StatusQueued, StatusWaitingSource, StatusDownloading} {
+		id := string(status)
+		job := &Job{ID: id, Status: status}
+		if err := repo.CreateJob(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+		svc.AddJob(job)
+		stageCleanupFile(t, sb, id+"/converted/song.mp3")
+	}
+	if got := svc.ClearCompletedJobs(t.Context()); got != 4 {
+		t.Fatalf("cleared %d jobs, want 4", got)
+	}
+	for _, status := range []JobStatus{StatusQueued, StatusWaitingSource, StatusDownloading} {
+		id := string(status)
+		if job, err := repo.GetJob(t.Context(), id); err != nil || job == nil {
+			t.Fatalf("active job %s removed: %+v, %v", id, job, err)
+		}
+		path, err := sb.Resolve(id+"/converted/song.mp3", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := safefs.Stat(path); err != nil {
+			t.Fatalf("active job %s lost staging: %v", id, err)
 		}
 	}
 }

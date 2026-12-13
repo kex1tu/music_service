@@ -392,9 +392,7 @@ export function DownloadsPage() {
     }
     setClearCompletedFeedback({
       kind: 'info',
-      text: res.data.cleared > 0
-        ? `Очищено завершённых задач: ${res.data.cleared}. Задачи с файлами для импорта остаются в очереди.`
-        : 'Очищено задач: 0. Задачи с файлами для импорта остаются в очереди: примите их в медиатеку или удалите по одной.',
+      text: `Очищено завершённых задач: ${res.data.cleared}`,
     })
   }
 

@@ -160,7 +160,7 @@ export function QueueSection({
             </>
           )}
 
-          {isAdmin && <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted} title="Задачи с файлами для импорта останутся в очереди">
+          {isAdmin && <Button size="compact" loading={isClearingCompleted} onClick={onClearCompleted}>
             <Trash2 size={14} aria-hidden="true" />
             <span>Очистить завершённые</span>
           </Button>}
@@ -300,7 +300,7 @@ export function QueueSection({
                       </Button>
                     )}
 
-                    {(job.status === 'ERROR' || job.status === 'CANCELLED') && (
+                    {(isReadyLike || job.status === 'ERROR' || job.status === 'CANCELLED') && (
                       <Button
                         size="compact"
                         variant="danger"
@@ -312,7 +312,7 @@ export function QueueSection({
                       </Button>
                     )}
 
-                    {job.status !== 'READY' && job.status !== 'ERROR' && job.status !== 'CANCELLED' && (
+                    {!isReadyLike && job.status !== 'ERROR' && job.status !== 'CANCELLED' && (
                       <Button
                         size="compact"
                         variant="danger"

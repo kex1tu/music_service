@@ -226,7 +226,7 @@ export function SelectedJobPanel({
           </>
         )}
 
-        {job.status === 'ERROR' || job.status === 'CANCELLED' ? (
+        {isReadyLike || job.status === 'ERROR' || job.status === 'CANCELLED' ? (
           <>
             {job.status === 'ERROR' && (
               <Button size="compact" loading={isRetrying} onClick={() => onRetryJob(job.id)}>
@@ -239,12 +239,12 @@ export function SelectedJobPanel({
               <span>Удалить</span>
             </Button>
           </>
-        ) : job.status !== 'READY' ? (
+        ) : (
           <Button size="compact" variant="danger" loading={isDeleting} onClick={() => onCancelOrDeleteJob(job.id)}>
             <X size={14} aria-hidden="true" />
             <span>Отменить</span>
           </Button>
-        ) : null}
+        )}
       </div>
 
       {isLoadingTracks && tracks.length === 0 ? (
