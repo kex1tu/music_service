@@ -13,7 +13,6 @@ export function CoverPanel({ track, selectedCount, cover, onChoose, staged = fal
 }) {
   const scopeName = useId()
   const [preview, setPreview] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [scope, setScope] = useState<'tracks' | 'release'>(staged ? 'release' : 'tracks')
   const [sourceFilter, setSourceFilter] = useState('all')
@@ -66,7 +65,7 @@ export function CoverPanel({ track, selectedCount, cover, onChoose, staged = fal
     {!staged && <fieldset><legend>Область применения</legend><label><input type="radio" name={scopeName} checked={scope === 'tracks'} onChange={() => { setScope('tracks'); if (cover) onChoose({ ...cover, scope: 'tracks' }) }}/> Выбранные дорожки</label><label><input type="radio" name={scopeName} checked={scope === 'release'} onChange={() => { setScope('release'); if (cover) onChoose({ ...cover, scope: 'release' }) }}/> Весь релиз в открытой папке</label></fieldset>}
     {!staged && <button type="button" disabled={!selectedCount} onClick={() => onChoose({ scope, remove: true, label: 'Удалить обложку' })}>Удалить обложку</button>}
     <label>Файл JPEG/PNG <input type="file" accept="image/jpeg,image/png" onChange={(event) => void fileChosen(event.target.files?.[0])}/></label>
-    <form onSubmit={(event) => { event.preventDefault(); setSubmitted(query.trim()) }}><label>Поиск в каталогах <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Артист и релиз"/></label><button type="submit" disabled={!query.trim()}>Найти обложки</button></form>
+    <button type="button" disabled={!track || !`${track.album_artist || track.artist || ''} ${track.album || track.title || ''}`.trim()} onClick={() => { const next = `${track?.album_artist || track?.artist || ''} ${track?.album || track?.title || ''}`.trim(); setSubmitted(next); if (next === submitted) void candidates.refetch() }}>Найти обложки</button>
     {candidates.isPending && submitted && <p>Ищем варианты…</p>}
     {candidates.data && !candidates.data.ok && <p role="alert">{candidates.data.error.message}</p>}
     {sources.length > 1 && <label>Источник <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">Все источники</option>{sources.map((source) => <option key={source} value={source}>{source}</option>)}</select></label>}

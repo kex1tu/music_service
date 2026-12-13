@@ -9,7 +9,7 @@ function ReleaseFolder({ path, onDirty, onMessage }: {
   onMessage: (message: string) => void
 }) {
   const listing = useQuery({ queryKey: ['library', 'listing', path], queryFn: ({ signal }) => libraryApi.list(path, signal), retry: false })
-  const tracks = useMemo(() => listing.data?.ok ? (listing.data.data.items ?? []).filter((item) => item.type === 'file') : [], [listing.data])
+  const tracks = useMemo(() => listing.data?.ok ? (listing.data.data.items ?? []).filter((item) => item.type === 'file' && (item.extension ?? item.name.slice(-4)).toLocaleLowerCase() === '.mp3') : [], [listing.data])
   const visible = useMemo(() => new Set(tracks.map((track) => track.path)), [tracks])
   const reportDirty = useCallback((dirty: boolean) => onDirty(path, dirty), [onDirty, path])
   const reportMessage = useCallback((message: string) => onMessage(`${path}: ${message}`), [onMessage, path])

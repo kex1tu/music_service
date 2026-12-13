@@ -14,6 +14,11 @@ function itemName(item: LibraryItem): string {
   return item.title?.trim() || item.name
 }
 
+function trackCountLabel(count: number): string {
+  const form = new Intl.PluralRules('ru').select(count)
+  return `${count} ${form === 'one' ? 'трек' : form === 'few' ? 'трека' : 'треков'}`
+}
+
 function sortItems(items: LibraryItem[], sort: SortKey): LibraryItem[] {
   return [...items].sort((a, b) => {
     if (a.type !== b.type) return a.type === 'directory' ? -1 : 1
@@ -92,7 +97,7 @@ export function LibraryPage() {
   const content = listing.data?.ok ? listing.data.data : null
   const items = content?.items ?? []
   const folders = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'directory'), sort), [content?.items, sort])
-  const tracks = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'file'), sort), [content?.items, sort])
+  const tracks = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'file' && (item.extension ?? item.name.slice(-4)).toLocaleLowerCase() === '.mp3'), sort), [content?.items, sort])
   const visibleTracks = useMemo(() => tracks.filter((item) => `${item.name} ${item.title ?? ''} ${item.artist ?? ''}`.toLocaleLowerCase().includes(trackSearch.toLocaleLowerCase())), [tracks, trackSearch])
   const visiblePaths = useMemo(() => new Set(visibleTracks.map((track) => track.path)), [visibleTracks])
   const directoryPage = directories.data?.ok ? directories.data.data : null
@@ -160,7 +165,7 @@ export function LibraryPage() {
       {directoryPage && <><p>{directoryPage.total ? `Найдено: ${directoryPage.total}` : 'Папки не найдены'}</p><ul>{directoryPage.items.map((folder) => <li key={folder.path}><button type="button" onClick={() => { open(folder.path); setSubmittedSearch(null) }}><Folder size={17}/><span>{folder.path}</span></button></li>)}</ul><div className="library-pages"><button type="button" disabled={!folderOffset} onClick={() => setFolderOffset(Math.max(0, folderOffset - 50))}>Назад</button><button type="button" disabled={folderOffset + 50 >= directoryPage.total} onClick={() => setFolderOffset(folderOffset + 50)}>Далее</button></div></>}
     </div>}
 
-    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${content.total_files} треков` : ''}</span>{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
+    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${trackCountLabel(tracks.length)}` : ''}</span>{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
     {listing.isPending && <p className="library-state">Загружаем папку…</p>}
     {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
     {content && <>
