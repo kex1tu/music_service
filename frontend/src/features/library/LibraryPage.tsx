@@ -46,7 +46,6 @@ export function LibraryPage() {
   const [folderSearch, setFolderSearch] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState<string | null>(null)
   const [folderOffset, setFolderOffset] = useState(0)
-  const [trackSearch, setTrackSearch] = useState('')
   const [sort, setSort] = useState<SortKey>('name')
   const [dirty, setDirty] = useState(false)
   const [message, setMessage] = useState('')
@@ -80,7 +79,7 @@ export function LibraryPage() {
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
   }, [])
-  useEffect(() => { setTrackSearch(''); setMessage('') }, [path])
+  useEffect(() => { setMessage('') }, [path])
 
   const listing = useQuery({
     queryKey: ['library', 'listing', path],
@@ -98,8 +97,7 @@ export function LibraryPage() {
   const items = content?.items ?? []
   const folders = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'directory'), sort), [content?.items, sort])
   const tracks = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'file' && (item.extension ?? item.name.slice(-4)).toLocaleLowerCase() === '.mp3'), sort), [content?.items, sort])
-  const visibleTracks = useMemo(() => tracks.filter((item) => `${item.name} ${item.title ?? ''} ${item.artist ?? ''}`.toLocaleLowerCase().includes(trackSearch.toLocaleLowerCase())), [tracks, trackSearch])
-  const visiblePaths = useMemo(() => new Set(visibleTracks.map((track) => track.path)), [visibleTracks])
+  const visiblePaths = useMemo(() => new Set(tracks.map((track) => track.path)), [tracks])
   const directoryPage = directories.data?.ok ? directories.data.data : null
 
   function open(pathToOpen: string) {
@@ -165,17 +163,16 @@ export function LibraryPage() {
       {directoryPage && <><p>{directoryPage.total ? `Найдено: ${directoryPage.total}` : 'Папки не найдены'}</p><ul>{directoryPage.items.map((folder) => <li key={folder.path}><button type="button" onClick={() => { open(folder.path); setSubmittedSearch(null) }}><Folder size={17}/><span>{folder.path}</span></button></li>)}</ul><div className="library-pages"><button type="button" disabled={!folderOffset} onClick={() => setFolderOffset(Math.max(0, folderOffset - 50))}>Назад</button><button type="button" disabled={folderOffset + 50 >= directoryPage.total} onClick={() => setFolderOffset(folderOffset + 50)}>Далее</button></div></>}
     </div>}
 
-    <div className="library-toolbar"><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label><span>{content ? `${content.total_directories} папок · ${trackCountLabel(tracks.length)}` : ''}</span>{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
+    <div className={`library-toolbar${tracks.length ? ' has-release' : ''}`}><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label>{tracks.length ? <div className="library-toolbar-release"><span className="library-kicker">Релиз</span><strong>{tracks[0]?.album || path.split('/').pop() || 'Треки'}</strong><span>{tracks[0]?.artist || 'Исполнитель не указан'} · {trackCountLabel(tracks.length)}</span></div> : <span>{content ? `${content.total_directories} папок · ${trackCountLabel(tracks.length)}` : ''}</span>}{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
     {listing.isPending && <p className="library-state">Загружаем папку…</p>}
     {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
     {content && <>
       {!items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
       {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button>{isAdmin && <button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button>}</li>)}</ul>}
-      {tracks.length > 0 && <div className="library-tracks"><div className="library-subhead"><div><span className="library-kicker">Релиз</span><h2>{tracks[0]?.album || path.split("/").pop() || "Треки"}</h2><p>{tracks[0]?.artist || "Исполнитель не указан"} · {tracks.length} треков</p></div><label>Поиск в этой папке <input value={trackSearch} onChange={(event) => setTrackSearch(event.target.value)} placeholder="Название или артист"/></label></div>{!visibleTracks.length && <p className="library-state">В открытой папке нет совпадений.</p>}</div>}
       {tracks.length > 0 && (isAdmin
         ? <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage}/>
         : <div className="library-tracks" aria-label="Список дорожек">
-            <ul className="library-track-list">{visibleTracks.map((track) => <li key={track.path}>
+            <ul className="library-track-list">{tracks.map((track) => <li key={track.path}>
               <strong>{track.title || track.name}</strong>
               <small>{[track.artist, track.album].filter(Boolean).join(' · ') || track.name}</small>
             </li>)}</ul>

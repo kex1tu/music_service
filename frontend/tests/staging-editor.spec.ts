@@ -79,8 +79,7 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/library/backfill?job=job-backfill')
   await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
-  await group.getByRole('button', { name: 'Весь релиз' }).click()
-  await group.getByRole('textbox', { name: 'Жанр (весь релиз)', exact: true }).fill('Electronic')
+  await group.getByRole('textbox', { name: 'Жанр', exact: true }).fill('Electronic')
   await group.getByRole('button', { name: 'Обложка', exact: true }).click()
   await group.getByLabel('Файл JPEG/PNG').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8kAAAAASUVORK5CYII=', 'base64') })
   await expect(group.getByText(/Выбрана: cover.png/)).toBeVisible()
@@ -122,6 +121,18 @@ test('single job retains a failed draft, does not clean up until all confirmed t
   expect(mock.payloads.at(-1)?.tracks).toMatchObject([{ path: pathFor(alpha, 2), title: 'Edited second' }])
 })
 
+test('no staging selection edits shared release tags and selects its tracks for import', async ({ page }) => {
+  await mockStaging(page)
+  await page.goto('/library/staging?all=1')
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('')
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveAttribute('placeholder', 'Смешанные значения')
+  await group.getByRole('textbox', { name: 'Жанр', exact: true }).fill('Electronic')
+  await expect(group.getByRole('checkbox', { name: 'Выбрать First' })).toBeChecked()
+  await expect(group.getByRole('checkbox', { name: 'Выбрать Third' })).toBeChecked()
+  await expect(group.getByRole('grid', { name: 'Теги дорожек: Artist — Alpha' })).toContainText('Electronic')
+})
+
 test('changed source and foreign path cannot be imported from a stale draft', async ({ page }) => {
   const mock = await mockStaging(page)
   mock.files[alpha].push({ ...track(alpha, 3, 'Foreign', 'Alpha'), converted_path: beta + '/converted/99.mp3' })
@@ -152,12 +163,11 @@ test('moved file with tag error is not retried automatically or cleaned up', asy
 })
 
 
-test('release metadata fields follow the prototype layout on mobile and tablet', async ({ page }) => {
+test('release metadata fields use the same inspector on mobile and tablet', async ({ page }) => {
   await mockStaging(page)
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
-  await group.getByRole('button', { name: 'Весь релиз' }).click()
   const fields = group.locator('fieldset .tag-inspector-fields').first()
   const fieldLabel = fields.locator('label').first()
   await expect(fieldLabel).toBeVisible()
@@ -166,7 +176,7 @@ test('release metadata fields follow the prototype layout on mobile and tablet',
     await page.setViewportSize({ width, height: 900 })
     expect(await fieldLabel.evaluate((element) => getComputedStyle(element).display)).toBe('grid')
     const columns = await fields.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
-    expect(columns).toBe(width <= 767 ? 1 : 2)
+    expect(columns).toBe(1)
   }
 
   const selectRelease = group.locator('label.staging-select').first()
@@ -185,7 +195,7 @@ test('release metadata fields follow the prototype layout on mobile and tablet',
   await expect(confirmation).toBeHidden()
 })
 
-test('staging inspector keeps the release list and actions within target widths', async ({ page }) => {
+test('staging inspector keeps the release list and actions within target widths', async ({ page }, testInfo) => {
   await mockStaging(page)
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
@@ -194,6 +204,7 @@ test('staging inspector keeps the release list and actions within target widths'
     await page.setViewportSize({ width, height: 900 })
     await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`staging-${width}.png`) })
   }
 })
 
@@ -201,6 +212,7 @@ test('switching tracks in one release keeps each draft with its original track',
   await mockStaging(page)
   await page.goto('/library/staging?all=1')
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'First', exact: true }).click()
   await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited first')
   await group.getByRole('button', { name: /Third/ }).click()
   await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Third')
