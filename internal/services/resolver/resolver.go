@@ -389,7 +389,7 @@ func selectAutomaticSingleTrack(items []CandidateTrackItem, track ResolvedTrack)
 			AreArtistsEquivalent(targetCredits[0], candidateCredits[0]) &&
 			evaluation.Compatible && evaluation.DurationKnown && len(evaluation.Unknown) == 0 &&
 			ParseTrackIdentity(track.Title).Title == ParseTrackIdentity(candidate.Title).Title &&
-			evaluation.Score >= 85 && math.Abs(float64(track.Duration-candidate.Duration)) <= 2
+			evaluation.Score >= 85 && math.Abs(float64(track.Duration-candidate.Duration)) <= trackDurationTolerance
 		if (!evaluation.strongIdentity() && !missingGuest) || !IsAllowedURL(candidate.URL) ||
 			(desiredClaim != "unknown" && evaluation.VersionClaim != desiredClaim) {
 			continue

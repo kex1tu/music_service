@@ -140,14 +140,10 @@ func RankCandidates(
 	validDurations []int,
 	earlyDur int,
 	referenceMissing bool,
-	tolerance int,
 	candidatesLimit int,
 	preferYear int,
 	distributors []string,
 ) []db.SoundCloudCandidateItem {
-	if tolerance <= 0 {
-		tolerance = 2
-	}
 	if candidatesLimit <= 0 {
 		candidatesLimit = 10
 	}
@@ -200,19 +196,15 @@ func RankCandidates(
 
 		// Иерархия статусов согласно ТЗ с обязательной верификацией соответствия трека:
 		// 1. Маркер-спаситель есть + совпадение трека + эталона нет -> marked
-		// 2. Маркер-спаситель есть + совпадение трека + дельта <= tolerance (<= 2с) -> marked
-		// 3. Маркера нет + совпадение трека + дельта <= tolerance -> likely
-		// 4. Близкие альтернативы (дельта 3-5с при подтвержденном совпадении трека) -> unverified
+		// Совпадение длительности требует расхождения не более пяти секунд.
 		var status string
 		if hasSavior && match && referenceMissing {
 			status = "marked"
-		} else if hasSavior && match && deltaMin <= tolerance {
+		} else if hasSavior && match && deltaMin <= trackDurationTolerance {
 			status = "marked"
-		} else if !hasSavior && match && deltaMin <= tolerance {
+		} else if !hasSavior && match && deltaMin <= trackDurationTolerance {
 			status = "likely"
-		} else if hasSavior && deltaMin <= 5 {
-			status = "unverified"
-		} else if match && deltaMin >= 3 && deltaMin <= 5 {
+		} else if hasSavior && deltaMin <= trackDurationTolerance {
 			status = "unverified"
 		} else {
 			// Отбраковываем кандидата при слишком большой дельте или несоответствии

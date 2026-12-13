@@ -91,7 +91,7 @@ func TestComputeCatalogMatchScore_Ranking(t *testing.T) {
 	deltaCand := CatalogCandidate{
 		Title:    "Starboy",
 		Artist:   "The Weeknd",
-		Duration: 215,
+		Duration: 225,
 	}
 	remixCand := CatalogCandidate{
 		Title:    "Starboy Remix",

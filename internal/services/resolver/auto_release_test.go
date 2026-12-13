@@ -162,8 +162,8 @@ func TestAutoSelectReleaseUsesFixedDurationTolerance(t *testing.T) {
 		duration  int
 		wantMatch bool
 	}{
-		{"exact 12-second difference", 312, true},
-		{"13-second difference", 313, false},
+		{"exact 5-second difference", 305, true},
+		{"6-second difference", 306, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			searcher := NewSoundCloudSetSearcher("")

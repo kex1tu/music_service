@@ -69,7 +69,7 @@ func TestAssignmentSkipsMissingURLAndWrongVersion(t *testing.T) {
 func TestGlobalAssignmentAvoidsGreedyTrap(t *testing.T) {
 	// First target can use either candidate; the second has just one compatible edge.
 	targets := []ResolvedTrack{{Title: "Song One", Artist: "Vega", Duration: 180}, {Title: "Song One", Artist: "Vega", Duration: 190}}
-	candidates := []AlbumTrackCandidate{{Title: "Song One", Artist: "Vega", Duration: 181, VideoID: "both"}, {Title: "Song One", Artist: "Vega", Duration: 170, VideoID: "first_only"}}
+	candidates := []AlbumTrackCandidate{{Title: "Song One", Artist: "Vega", Duration: 185, VideoID: "both"}, {Title: "Song One", Artist: "Vega", Duration: 175, VideoID: "first_only"}}
 	mapping, n := assignTracklists(targets, candidates)
 	if n != 2 || mapping[0] != "https://music.youtube.com/watch?v=first_only" {
 		t.Fatalf("not a global assignment: %v %d", mapping, n)
@@ -117,12 +117,12 @@ func TestEvaluateTrackDurationBoundary(t *testing.T) {
 		compatible bool
 		known      bool
 	}{
-		{"short track below threshold", 150, 161, true, true},
-		{"short track at threshold", 150, 162, true, true},
-		{"short track above threshold", 150, 163, false, true},
-		{"long track below threshold", 300, 323, true, true},
-		{"long track at threshold", 300, 324, true, true},
-		{"long track above threshold", 300, 325, false, true},
+		{"short track below threshold", 150, 154, true, true},
+		{"short track at threshold", 150, 155, true, true},
+		{"short track above threshold", 150, 156, false, true},
+		{"long track below threshold", 300, 296, true, true},
+		{"long track at threshold", 300, 295, true, true},
+		{"long track above threshold", 300, 294, false, true},
 		{"unknown duration", 150, 0, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,12 +143,12 @@ func TestEvaluateReleaseTrackUsesFixedDurationTolerance(t *testing.T) {
 		candidate int
 		want      bool
 	}{
-		{"short track at 12 seconds", 150, 162, true},
-		{"short track at 13 seconds", 150, 163, false},
-		{"long track at 12 seconds", 300, 312, true},
-		{"long track at 13 seconds", 300, 313, false},
-		{"long track shorter by 12 seconds", 300, 288, true},
-		{"long track shorter by 13 seconds", 300, 287, false},
+		{"short track at 5 seconds", 150, 155, true},
+		{"short track at 6 seconds", 150, 156, false},
+		{"long track at 5 seconds", 300, 305, true},
+		{"long track at 6 seconds", 300, 306, false},
+		{"long track shorter by 5 seconds", 300, 295, true},
+		{"long track shorter by 6 seconds", 300, 294, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := EvaluateReleaseTrack("Song", "Artist", tc.target, "Song", "Artist", tc.candidate)
@@ -188,8 +188,8 @@ func TestAssignmentAcceptsOmittedGuestOnlyWithExactTrackEvidence(t *testing.T) {
 		want                int
 	}{
 		{"exact identity", "КАЧАЛКА", "Дмитрий Уткин", 126, 1},
-		{"near duration", "КАЧАЛКА", "Дмитрий Уткин", 128, 1},
-		{"loose duration", "КАЧАЛКА", "Дмитрий Уткин", 129, 0},
+		{"five seconds", "КАЧАЛКА", "Дмитрий Уткин", 131, 1},
+		{"six seconds", "КАЧАЛКА", "Дмитрий Уткин", 132, 0},
 		{"different version", "КАЧАЛКА remix", "Дмитрий Уткин", 126, 0},
 		{"explicitly different guest", "КАЧАЛКА", "Дмитрий Уткин\\Другой", 126, 0},
 	} {
@@ -219,14 +219,14 @@ func TestFullReleaseMatcher_DurationBoundary(t *testing.T) {
 		target, candidate int
 		accepted          bool
 	}{
-		{"short track shorter by 12", 150, 138, true},
-		{"short track longer by 12", 150, 162, true},
-		{"short track shorter by 13", 150, 137, false},
-		{"short track longer by 13", 150, 163, false},
-		{"long track shorter by 12", 300, 288, true},
-		{"long track longer by 12", 300, 312, true},
-		{"long track shorter by 13", 300, 287, false},
-		{"long track longer by 13", 300, 313, false},
+		{"short track shorter by 5", 150, 145, true},
+		{"short track longer by 5", 150, 155, true},
+		{"short track shorter by 6", 150, 144, false},
+		{"short track longer by 6", 150, 156, false},
+		{"long track shorter by 5", 300, 295, true},
+		{"long track longer by 5", 300, 305, true},
+		{"long track shorter by 6", 300, 294, false},
+		{"long track longer by 6", 300, 306, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			targets := []ResolvedTrack{

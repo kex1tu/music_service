@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"math"
 	"strings"
 	"testing"
 )
@@ -25,22 +24,22 @@ func TestDeadBlonde_RejectRemixesAndSlowed(t *testing.T) {
 		{
 			cand:        AlbumTrackCandidate{VideoID: "slow1", Title: "Мальчик на девятке (slowed + reverb)", Artist: "DEAD BLONDE", Duration: 235},
 			shouldMatch: false,
-			reason:      "Slowed версия с искаженной длительностью должна отсекаться (дельта 48с > 12с)",
+			reason:      "Slowed версия с искаженной длительностью должна отсекаться (дельта 48с > 5с)",
 		},
 		{
 			cand:        AlbumTrackCandidate{VideoID: "sped1", Title: "Мальчик на девятке [Sped Up]", Artist: "DEAD BLONDE", Duration: 130},
 			shouldMatch: false,
-			reason:      "Sped Up версия с ускоренным хронометражем должна отсекаться (дельта 57с > 12с)",
+			reason:      "Sped Up версия с ускоренным хронометражем должна отсекаться (дельта 57с > 5с)",
 		},
 		{
 			cand:        AlbumTrackCandidate{VideoID: "remix1", Title: "Мальчик на девятке (DJ Club Remix)", Artist: "DEAD BLONDE", Duration: 220},
 			shouldMatch: false,
-			reason:      "Клубный ремикс должен отсекаться (дельта 33с > 12с)",
+			reason:      "Клубный ремикс должен отсекаться (дельта 33с > 5с)",
 		},
 		{
 			cand:        AlbumTrackCandidate{VideoID: "official", Title: "Мальчик на девятке", Artist: "DEAD BLONDE", Duration: 188},
 			shouldMatch: true,
-			reason:      "Официальная альбомная дорожка (дельта 1с <= 12с) должна успешно сопоставляться",
+			reason:      "Официальная альбомная дорожка (дельта 1с <= 5с) должна успешно сопоставляться",
 		},
 	}
 
@@ -142,31 +141,6 @@ func TestDeadBlonde_SoundCloudSet_Parsing(t *testing.T) {
 		}
 		if tit != tr.wantTit {
 			t.Errorf("Для заголовка %q: название=%q, ожидалось %q", tr.title, tit, tr.wantTit)
-		}
-	}
-}
-
-// TestDeadBlonde_DurationToleranceDelta12s проверяет строгое соблюдение допуска дельты хронометража <= 12 секунд
-func TestDeadBlonde_DurationToleranceDelta12s(t *testing.T) {
-	testCases := []struct {
-		targetDur int
-		candDur   int
-		allowed   bool
-	}{
-		{200, 200, true},  // дельта 0с
-		{200, 205, true},  // дельта 5с
-		{200, 212, true},  // дельта 12с (ровно граница)
-		{200, 213, false}, // дельта 13с > 12с
-		{200, 188, true},  // дельта 12с
-		{200, 187, false}, // дельта 13с > 12с
-		{187, 235, false}, // дельта 48с (slowed)
-	}
-
-	for _, tc := range testCases {
-		diff := math.Abs(float64(tc.targetDur - tc.candDur))
-		isAllowed := diff <= 12.0
-		if isAllowed != tc.allowed {
-			t.Errorf("Дельта между %d и %d (%f): получено allowed=%v, ожидалось %v", tc.targetDur, tc.candDur, diff, isAllowed, tc.allowed)
 		}
 	}
 }

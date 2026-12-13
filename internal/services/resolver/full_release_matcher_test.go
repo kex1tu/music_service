@@ -133,14 +133,14 @@ func TestFullReleaseMatcher_DurationMismatchReject(t *testing.T) {
 		{TrackID: "dz_1", TrackNumber: 1, Title: "Банкомат", Artist: "DEAD BLONDE", Duration: 200},
 	}
 
-	// Candidate has same title but slowed version (250s, delta 50s > 12s)
+	// Candidate has same title but slowed version (250s, delta 50s > 5s)
 	candTracks := []AlbumTrackCandidate{
 		{VideoID: "v1_slow", Title: "Банкомат", Artist: "DEAD BLONDE", Duration: 250, Index: 1},
 	}
 
 	_, matched := matcher.MatchTracklists(targetTracks, candTracks)
 	if matched != 0 {
-		t.Fatalf("expected 0 matches due to duration delta > 12s, got %d", matched)
+		t.Fatalf("expected 0 matches due to duration delta > 5s, got %d", matched)
 	}
 }
 

@@ -75,11 +75,11 @@ func TestRankCandidates_StatusesAndDeltas(t *testing.T) {
 	validDurations := []int{180}
 	distributors := []string{"distrokid", "believe"}
 
-	// Спаситель + совпадение <= 2с -> marked
+	// Спаситель + совпадение <= 5с -> marked
 	c1 := []YtCandidate{
 		{ID: "1", Title: "Track (до цензуры)", Duration: 181, UploadDate: "20220101"},
 	}
-	r1 := RankCandidates(c1, "Artist", "Track", validDurations, 180, false, 2, 10, 2023, distributors)
+	r1 := RankCandidates(c1, "Artist", "Track", validDurations, 180, false, 10, 2023, distributors)
 	if len(r1) != 1 || r1[0].Status != "marked" {
 		t.Fatalf("expected marked status, got %+v", r1)
 	}
@@ -88,44 +88,44 @@ func TestRankCandidates_StatusesAndDeltas(t *testing.T) {
 	c2 := []YtCandidate{
 		{ID: "2", Title: "Track (до цензуры)", Duration: 250, UploadDate: "20220101"},
 	}
-	r2 := RankCandidates(c2, "Artist", "Track", nil, 0, true, 2, 10, 2023, distributors)
+	r2 := RankCandidates(c2, "Artist", "Track", nil, 0, true, 10, 2023, distributors)
 	if len(r2) != 1 || r2[0].Status != "marked" {
 		t.Fatalf("expected marked status when reference missing, got %+v", r2)
 	}
 
-	// Спаситель + дельта 4с -> unverified (сохраняется в альтернативах)
+	// Спаситель + дельта 4с -> marked
 	c3 := []YtCandidate{
 		{ID: "3", Title: "Track (до цензуры)", Duration: 184, UploadDate: "20220101"},
 	}
-	r3 := RankCandidates(c3, "Artist", "Track", validDurations, 180, false, 2, 10, 2023, distributors)
-	if len(r3) != 1 || r3[0].Status != "unverified" {
-		t.Fatalf("expected unverified status for delta 4s with savior, got %+v", r3)
+	r3 := RankCandidates(c3, "Artist", "Track", validDurations, 180, false, 10, 2023, distributors)
+	if len(r3) != 1 || r3[0].Status != "marked" {
+		t.Fatalf("expected marked status for delta 4s with savior, got %+v", r3)
 	}
 
-	// Нет спасителя + совпадение <= 2с -> likely
+	// Нет спасителя + совпадение <= 5с -> likely
 	c4 := []YtCandidate{
 		{ID: "4", Title: "Track", Duration: 182, UploadDate: "20220101"},
 	}
-	r4 := RankCandidates(c4, "Artist", "Track", validDurations, 180, false, 2, 10, 2023, distributors)
+	r4 := RankCandidates(c4, "Artist", "Track", validDurations, 180, false, 10, 2023, distributors)
 	if len(r4) != 1 || r4[0].Status != "likely" {
 		t.Fatalf("expected likely status, got %+v", r4)
 	}
 
-	// Нет спасителя + дельта 4с -> unverified (сохраняется как близкая альтернатива)
+	// Нет спасителя + дельта 5с -> likely
 	c5 := []YtCandidate{
-		{ID: "5", Title: "Track", Duration: 184, UploadDate: "20220101"},
+		{ID: "5", Title: "Track", Duration: 185, UploadDate: "20220101"},
 	}
-	r5 := RankCandidates(c5, "Artist", "Track", validDurations, 180, false, 2, 10, 2023, distributors)
-	if len(r5) != 1 || r5[0].Status != "unverified" {
-		t.Fatalf("expected unverified status for delta 4s without savior, got %+v", r5)
+	r5 := RankCandidates(c5, "Artist", "Track", validDurations, 180, false, 10, 2023, distributors)
+	if len(r5) != 1 || r5[0].Status != "likely" {
+		t.Fatalf("expected likely status for delta 5s without savior, got %+v", r5)
 	}
 
-	// Нет спасителя + дельта 10с -> отбраковывается
+	// Нет спасителя + дельта 6с -> отбраковывается
 	c6 := []YtCandidate{
-		{ID: "6", Title: "Track", Duration: 190, UploadDate: "20220101"},
+		{ID: "6", Title: "Track", Duration: 186, UploadDate: "20220101"},
 	}
-	r6 := RankCandidates(c6, "Artist", "Track", validDurations, 180, false, 2, 10, 2023, distributors)
+	r6 := RankCandidates(c6, "Artist", "Track", validDurations, 180, false, 10, 2023, distributors)
 	if len(r6) != 0 {
-		t.Fatalf("expected candidate with delta 10s and no savior to be dropped, got %+v", r6)
+		t.Fatalf("expected candidate with delta 6s and no savior to be dropped, got %+v", r6)
 	}
 }

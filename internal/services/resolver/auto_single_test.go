@@ -67,9 +67,10 @@ func TestSelectAutomaticSingleTrackMissingGuestCredit(t *testing.T) {
 		want     bool
 	}{
 		{"same recording", "СЕКЦИЯ БОКСА", "Turbosh", 178, true},
+		{"five seconds", "СЕКЦИЯ БОКСА", "Turbosh", 182, true},
 		{"different title", "Бокс", "Turbosh", 178, false},
 		{"different artist", "СЕКЦИЯ БОКСА", "Other", 178, false},
-		{"different duration", "СЕКЦИЯ БОКСА", "Turbosh", 181, false},
+		{"different duration", "СЕКЦИЯ БОКСА", "Turbosh", 183, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := RankCandidateItems([]CandidateTrackItem{{Title: tc.title, Uploader: tc.artist, Duration: tc.duration, URL: "https://soundcloud.com/turbosh/boxing", Source: "soundcloud"}}, target.Title, target.Artist, target.Duration, PolicyRelease)

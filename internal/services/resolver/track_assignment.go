@@ -92,7 +92,7 @@ func evaluateTracklists(targets []ResolvedTrack, candidates []AlbumTrackCandidat
 				// near-identical duration can substitute for that missing evidence.
 				if !missingGuestCredits || !e.Compatible || !e.DurationKnown || len(e.Unknown) != 0 ||
 					ParseTrackIdentity(t.Title).Title != ParseTrackIdentity(c.Title).Title ||
-					e.Score < 85 || math.Abs(float64(t.Duration-c.Duration)) > 2 {
+					e.Score < 85 || math.Abs(float64(t.Duration-c.Duration)) > trackDurationTolerance {
 					continue
 				}
 			}
