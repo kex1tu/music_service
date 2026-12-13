@@ -80,7 +80,9 @@
     "documents": [
       "docs/architecture/overview.md",
       "docs/requirements/constraints.md",
-      "docs/api/openapi/openapi.yaml"
+      "docs/api/openapi/openapi.yaml",
+      "docs/architecture/backend.md",
+      "docs/architecture/http-api.md"
     ]
   },
   {
@@ -107,7 +109,8 @@
       "docs/requirements/constraints.md",
       "docs/architecture/frontend.md",
       "docs/plans/frontend-redesign/migration-plan.md",
-      "docs/plans/kex-36-e2e-coverage.md"
+      "docs/plans/kex-36-e2e-coverage.md",
+      "docs/architecture/http-api.md"
     ]
   },
   {
@@ -130,7 +133,8 @@
     "documents": [
       "docs/requirements/operations.md",
       "docs/operations/deployment.md",
-      "docs/operations/configuration.md"
+      "docs/operations/configuration.md",
+      "docs/architecture/deployment.md"
     ]
   },
   {
@@ -171,7 +175,8 @@
       "docs/operations/docker.md",
       "docs/operations/deployment.md",
       "docs/operations/installation.md",
-      "docs/operations/backup-and-recovery.md"
+      "docs/operations/backup-and-recovery.md",
+      "docs/architecture/deployment.md"
     ]
   }
 ]
