@@ -13,6 +13,7 @@ import {
 } from './index'
 import type { DownloadJob, DownloadTracksResponse } from '../../shared/api'
 import { TrackItemView } from './components/TrackItemView'
+import { DownloadForm } from './components/DownloadForm'
 
 afterEach(() => {
   cleanup()
@@ -185,6 +186,44 @@ describe('downloader utilities', () => {
     expect(backfill.payload.source_dir).toBeUndefined()
     expect(backfill.payload.tracks?.[0]?.path).toBe('tmp_downloads/job-1/converted/01.mp3')
   })
+})
+
+test('shows supported audio sources separately from catalog metadata providers', () => {
+  render(
+    <DownloadForm
+      isAdmin={false}
+      mode="single"
+      onModeChange={vi.fn()}
+      url=""
+      onUrlChange={vi.fn()}
+      batchText=""
+      onBatchTextChange={vi.fn()}
+      source="auto"
+      onSourceChange={vi.fn()}
+      isSubmitting={false}
+      isLoadingPreflight={false}
+      isLoadingDiscography={false}
+      onSubmitSingle={vi.fn()}
+      onSubmitBatch={vi.fn()}
+      onOpenPreflight={vi.fn()}
+      onOpenDiscography={vi.fn()}
+      onOpenRedownload={vi.fn()}
+      onFeedback={vi.fn()}
+    />,
+  )
+
+  const sourceSelect = screen.getByRole('combobox', { name: 'Тип ссылки' })
+  const audioSources = sourceSelect.querySelector('optgroup[label="Прямые аудиоисточники"]')
+  const catalogSources = sourceSelect.querySelector('optgroup[label="Каталоги (треклист и метаданные)"]')
+
+  expect(audioSources?.textContent).toContain('SoundCloud')
+  expect(audioSources?.textContent).toContain('YouTube / YT Music')
+  expect(audioSources?.textContent).toContain('Bandcamp')
+  expect(catalogSources?.textContent).toContain('Deezer')
+  expect(catalogSources?.textContent).toContain('Яндекс Музыка')
+  expect(screen.queryByRole('option', { name: 'Spotify' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Apple Music' })).toBeNull()
+  expect(screen.getByPlaceholderText(/Bandcamp, Deezer, Яндекс Музыка/)).toBeTruthy()
 })
 
 describe('DownloadsPage integration with mocked API', () => {

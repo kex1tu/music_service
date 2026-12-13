@@ -17,9 +17,8 @@ export type SourceOption =
   | 'soundcloud'
   | 'deezer'
   | 'yandex'
-  | 'spotify'
-  | 'applemusic'
   | 'youtube'
+  | 'bandcamp'
 
 export type DiscographyFilter = 'all' | 'album' | 'single' | 'compilation'
 
