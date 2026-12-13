@@ -21,7 +21,7 @@
 | censorship_items | idx_censorship_queue, idx_censorship_current_file, idx_censorship_current_reference, idx_censorship_manual_audio | Очередь анализа, текущие пути, решения |
 | censorship_runs / censorship_cache | idx_censorship_history, idx_censorship_active, idx_censorship_cache_last_used | История, состояние, очистка |
 
-Это основные прикладные индексы, не полный список sqlite_schema. Включая индексы PK/UNIQUE, частичные и expression indexes, полный список проверяется на свежей базе по [процедуре](migrations.md).
+На чистой БД версии 17 проверено 48 явно созданных индексов и 13 триггеров. Таблица выше перечисляет основные прикладные индексы, а не все объекты. В число 48 не включены системные autoindex для PK/UNIQUE. Полный список, включая внутренние индексы, можно исследовать через pragma_index_list и pragma_index_xinfo; DDL явно созданных индексов выводится по [процедуре](migrations.md).
 
 ## Поиск
 

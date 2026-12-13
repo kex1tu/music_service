@@ -83,4 +83,4 @@ go run "$work/main.go" "$work" > "$work/schema.txt"
 cat "$work/schema.txt"
 ```
 
-Ожидается version=17, foreign_key_violations=0, tables=25. Это ожидаемый результат анализа исходников, не отчёт о запуске. Для проверки конкретных колонок и связей дополнительно используйте pragma_table_info, pragma_foreign_key_list, pragma_index_list и pragma_index_xinfo на соединении приложения.
+Ожидается version=17, foreign_key_violations=0, tables=25. Этот результат подтверждён локальным запуском владельцем проекта на ветке PR #90 (коммит b2cc8daa5d55): version=17, foreign_key_violations=0, tables=25. По полученному DDL подтверждены 20 FK, 48 явно созданных индексов и 13 триггеров. Локальные go test ./internal/db (4,645 с), TestDocumentation и TestOpenAPIRoutes завершились PASS; git diff --check не вывел ошибок. Проверка не затрагивала production. Это снимок чистой БД, а не утверждение о составе дополнительных исторических индексов на существующих экземплярах. Для проверки конкретных колонок и связей дополнительно используйте pragma_table_info, pragma_foreign_key_list, pragma_index_list и pragma_index_xinfo на соединении приложения.
