@@ -62,7 +62,14 @@
     "documents": [
       "docs/requirements/constraints.md",
       "docs/architecture/storage.md",
-      "docs/operations/backup-and-recovery.md"
+      "docs/operations/backup-and-recovery.md",
+      "docs/database/README.md",
+      "docs/database/schema.md",
+      "docs/database/erd.md",
+      "docs/database/relationships.md",
+      "docs/database/migrations.md",
+      "docs/database/indexes-and-search.md",
+      "docs/database/data-lifecycle.md"
     ]
   },
   {
