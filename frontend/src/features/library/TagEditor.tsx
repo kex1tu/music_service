@@ -12,7 +12,7 @@ import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type CoverChoice = { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean; label: string }
 type EditingCell = { path: string; field: EditField }
-const editorTabs = ['tags', 'cover', 'lyrics', 'catalog'] as const
+const editorTabs = ['tags', 'cover', 'lyrics'] as const
 
 function safeTracks(tracks: TrackTags[] | null | undefined): TrackTags[] {
   return (tracks ?? []).filter((track) => Boolean(track.path))
@@ -48,7 +48,8 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const [showDiff, setShowDiff] = useState(false)
   const [cover, setCover] = useState<CoverChoice | null>(null)
   const [lyricsDirty, setLyricsDirty] = useState(false)
-  const [activeTab, setActiveTab] = useState<'tags' | 'cover' | 'lyrics' | 'catalog'>('tags')
+  const [activeTab, setActiveTab] = useState<'tags' | 'cover' | 'lyrics'>('tags')
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [activeTrackPath, setActiveTrackPath] = useState<string | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
@@ -88,7 +89,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const data = useMemo(() => originals.map((track) => drafts[track.path!] ?? track), [originals, drafts])
   const filteredData = useMemo(() => data.filter((track) => track.path && visiblePaths.has(track.path)), [data, visiblePaths])
   const selectedPaths = Object.keys(selection).filter((key) => selection[key] && visiblePaths.has(key))
-  const availableTabs = editorTabs.filter((tab) => tab !== 'lyrics' || selectedPaths.length <= 1)
+  const availableTabs = editorTabs.filter((tab) => tab !== 'lyrics' || selectedPaths.length === 1)
   const draftByPath = useMemo(() => new Map(data.map((track) => [track.path, track])), [data])
   const changedPaths = Object.keys(drafts).filter((key) => byPath.has(key) && trackChanged(byPath.get(key)!, drafts[key]))
   const pendingTags = changedPaths.length > 0 || cover !== null
@@ -104,7 +105,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   }, [activeTrackPath])
 
   useEffect(() => onDirtyChange(pending || deleting || saving), [onDirtyChange, pending, deleting, saving])
-  useEffect(() => { if (selectedPaths.length > 1 && activeTab === 'lyrics') setActiveTab('tags') }, [activeTab, selectedPaths.length])
+  useEffect(() => { if (selectedPaths.length !== 1 && activeTab === 'lyrics') setActiveTab('tags') }, [activeTab, selectedPaths.length])
   useEffect(() => {
     if (!mobileOpen) return
     inspectorRef.current?.focus()
@@ -186,6 +187,7 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
   const table = useReactTable({ data: filteredData, columns, getRowId: (row) => row.path ?? '', state: { rowSelection: selection, sorting }, onRowSelectionChange: setSelection, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), enableRowSelection: true })
   const rows = table.getRowModel().rows
   const selectedTracks = rows.filter((row) => selection[row.id]).map((row) => row.original)
+  const inspectorTracks = selectedTracks.length ? selectedTracks : data
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, getItemKey: (index) => rows[index]?.id ?? index, estimateSize: () => 55, overscan: 8, useFlushSync: false })
 
   const saveMutation = useMutation({ mutationFn: (body: { tracks: TrackTags[]; cover?: { scope: 'tracks' | 'release'; base64?: string; url?: string; remove?: boolean } }) => libraryApi.save(body) })
@@ -332,12 +334,12 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
 
   return <section className="tag-editor" aria-labelledby={`${tabId}-editor-title`} aria-busy={deleting} inert={deleting}>
     <div className="library-subhead"><div><h2 id={`${tabId}-editor-title`}>Редактор тегов</h2><p>{rows.length} дорожек · выбрано {selectedPaths.length} · изменений {changedPaths.length}</p></div><div className={`tag-editor-actions${actionsOpen ? ' is-open' : ''}`}>
-      <button type="button" className="tag-open-mobile" disabled={!selectedPaths.length} onClick={() => { returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMobileOpen(true) }}>Открыть редактор</button>
+      <button type="button" className="tag-open-mobile" disabled={!data.length} onClick={() => { returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMobileOpen(true) }}>Открыть редактор</button>
       <button type="button" className="tag-actions-toggle" aria-expanded={actionsOpen} onClick={() => setActionsOpen((value) => !value)}>Действия</button>
       <button type="button" className="tag-action-item" onClick={() => setSelection(Object.fromEntries(filteredData.map((track) => [track.path!, true])))}>Выбрать все</button>
       <button type="button" className="tag-action-item" onClick={() => setSelection({})}>Снять выбор</button>
       <button type="button" className="tag-action-item" disabled={redownloading || pending || saving || deleting} onClick={() => void redownloadSelection()}>{redownloading ? 'Создаём задачу…' : 'Перескачать'}</button>
-      <button type="button" className="tag-action-item" onClick={() => { setActiveTab('catalog'); if (window.matchMedia('(max-width: 767px)').matches) setMobileOpen(true) }}>Базы · сверить релиз</button>
+      <button type="button" className="tag-action-item" disabled={!data.length} onClick={() => setCatalogOpen(true)}>Базы · сверить релиз</button>
       <button type="button" className="tag-action-item" disabled={!data.length} onClick={cleanSelection}>Очистка</button>
       <button type="button" className="tag-action-item" aria-expanded={replaceOpen} onClick={() => setReplaceOpen((value) => !value)}>Замена</button>
       <button type="button" className="tag-action-item" disabled={!selectedPaths.length || pending || saving || deleting} onClick={() => void deleteSelected()}>Удалить выбранные файлы</button>
@@ -383,20 +385,20 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
         event.preventDefault()
         setActiveTab(availableTabs[next]!)
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
-      }}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст', catalog: 'Каталог' })[tab]}</button>)}</div>
+      }}>{({ tags: 'Правка', cover: 'Обложка', lyrics: 'Текст' })[tab]}</button>)}</div>
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-tags`} aria-labelledby={`${tabId}-tab-tags`} hidden={activeTab !== 'tags'}>
       {activeTab === 'tags' && <div className="tag-editor-panel">
-        <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : activeTrack ? nameFromPath(activeTrack.path ?? '') : 'Выберите дорожку'}</p><div className="tag-inspector-fields">{EDIT_FIELDS.map((key) => <label key={key}>{FIELD_LABELS[key]}<input value={selectedTracks.length ? selectedValue(selectedTracks, key) : fieldDisplay(activeTrack?.[key])} placeholder={hasMixedValues(selectedTracks, key) ? 'Смешанные значения' : undefined} onChange={(event) => {
+        <div className="tag-inspector"><h3>Инспектор</h3><p>{selectedPaths.length ? `Выбрано ${selectedPaths.length}` : `Весь релиз · ${data.length} дорожек`}</p>{!selectedPaths.length && filteredData.length !== data.length && <p>Снимите фильтр, чтобы изменить весь релиз.</p>}<div className="tag-inspector-fields">{EDIT_FIELDS.map((key) => <label key={key}>{FIELD_LABELS[key]}<input value={selectedValue(inspectorTracks, key)} placeholder={hasMixedValues(inspectorTracks, key) ? 'Смешанные значения' : undefined} onChange={(event) => {
           if (selectedTracks.length) applySelected((tracks) => tracks.map((track) => ({ ...track, [key]: parseField(key, event.target.value) })))
-          else if (activeTrack?.path) updateTrack(activeTrack.path, key, event.target.value)
-        }} disabled={!selectedTracks.length} type={['year', 'track_number', 'track_total', 'disc_number', 'disc_total'].includes(key) ? 'number' : 'text'}/></label>)}</div></div>
+          else { setDrafts((current) => { const next = { ...current }; for (const track of data) if (track.path) next[track.path] = { ...track, [key]: parseField(key, event.target.value) }; return next }); setSelection(Object.fromEntries(data.map((track) => [track.path!, true]))); setShowDiff(true) }
+        }} disabled={!inspectorTracks.length || (!selectedPaths.length && filteredData.length !== data.length)} type={['year', 'track_number', 'track_total', 'disc_number', 'disc_total'].includes(key) ? 'number' : 'text'}/></label>)}</div></div>
       </div>}
       </div>
       <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-cover`} aria-labelledby={`${tabId}-tab-cover`} hidden={activeTab !== 'cover'}>{activeTab === 'cover' && <CoverPanel track={selectedTracks[0] ?? data[0] ?? null} selectedCount={selectedPaths.length || data.length} cover={cover} onChoose={(choice) => { if (choice && !selectedPaths.length) setSelection(Object.fromEntries(data.map((track) => [track.path!, true]))); setCover(choice) }} />}</div>
-      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-lyrics`} aria-labelledby={`${tabId}-tab-lyrics`} hidden={activeTab !== 'lyrics'}>{selectedPaths.length <= 1 && <LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} />}</div>
-      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-catalog`} aria-labelledby={`${tabId}-tab-catalog`} hidden={activeTab !== 'catalog'}>{activeTab === 'catalog' && (filteredData.length !== data.length ? <p role="alert">Снимите фильтр дорожек, чтобы сверить и сохранить весь релиз.</p> : <CatalogPanel key={path} tracks={data} onApply={(updates) => { setDrafts((current) => { const next = { ...current }; for (const [trackPath, patch] of Object.entries(updates)) { const original = draftByPath.get(trackPath); if (original) next[trackPath] = { ...original, ...patch } } return next }); setSelection((current) => ({ ...current, ...Object.fromEntries(Object.keys(updates).map((trackPath) => [trackPath, true])) })); setShowDiff(true) }} />)}</div>
+      <div role="tabpanel" className="tag-tab-panel" id={`${tabId}-panel-lyrics`} aria-labelledby={`${tabId}-tab-lyrics`} hidden={activeTab !== 'lyrics'}>{selectedPaths.length === 1 && <LyricsPanel key={activeTrack?.path ?? 'none'} track={activeTrack} onMessage={onMessage} onDirtyChange={setLyricsDirty} />}</div>
       <div className="tag-save-bar"><button type="button" onClick={() => setShowDiff((value) => !value)} disabled={!pendingTags}>Предпросмотр изменений</button><button type="button" onClick={() => { setDrafts({}); setCover(null); setShowDiff(false) }} disabled={!pendingTags}>Отменить черновик</button><button type="button" className="tag-save-primary" onClick={() => void saveSelected()} disabled={!pendingTags || !selectedPaths.length || saving}>{saving ? 'Сохраняем…' : 'Сохранить выбранные'}</button></div>
       {showDiff && <div className="tag-diff" aria-label="Предпросмотр изменений"><h3>Изменения до сохранения</h3>{changedPaths.length ? <ul>{changedPaths.map((changedPath) => <li key={changedPath}><strong>{nameFromPath(changedPath)}</strong>{EDIT_FIELDS.filter((key) => (byPath.get(changedPath)?.[key] ?? '') !== (drafts[changedPath]?.[key] ?? '')).map((key) => <span key={key}>{FIELD_LABELS[key]}: {fieldDisplay(byPath.get(changedPath)?.[key]) || '—'} → {fieldDisplay(drafts[changedPath]?.[key]) || '—'}</span>)}</li>)}</ul> : <p>Теги не менялись.</p>}{cover && <p>Обложка: {cover.label} · {cover.scope === 'release' ? 'весь релиз' : 'выбранные дорожки'}</p>}</div>}
     </div></aside></div></>}
+    {catalogOpen && <CatalogPanel key={path} tracks={data} applyBlocked={filteredData.length !== data.length} onClose={() => setCatalogOpen(false)} onApply={(updates) => { setDrafts((current) => { const next = { ...current }; for (const [trackPath, patch] of Object.entries(updates)) { const original = draftByPath.get(trackPath); if (original) next[trackPath] = { ...original, ...patch } } return next }); setSelection((current) => ({ ...current, ...Object.fromEntries(Object.keys(updates).map((trackPath) => [trackPath, true])) })); setShowDiff(true); setCatalogOpen(false) }} />}
   </section>
 }
