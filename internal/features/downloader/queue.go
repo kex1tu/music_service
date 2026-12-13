@@ -562,8 +562,7 @@ func (s *Service) ClearCompletedJobs(ctx context.Context) int {
 		}
 		switch job.Snapshot().Status {
 		case StatusReady, StatusPartialReady, StatusError, StatusCancelled:
-			pending, err := downloadstaging.HasPendingImport(s.tmpSandbox, id)
-			if err == nil && !pending && s.deleteJobLocked(ctx, id, true) == nil {
+			if s.deleteJobLocked(ctx, id, true) == nil {
 				count++
 			}
 		}

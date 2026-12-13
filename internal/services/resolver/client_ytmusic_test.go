@@ -217,6 +217,47 @@ func TestYouTubeMusicClient_Search(t *testing.T) {
 	}
 }
 
+func TestYouTubeMusicClient_SearchDuration(t *testing.T) {
+	cases := []struct {
+		name, item string
+		want       int
+	}{
+		{
+			name: "card subtitle",
+			item: `{"musicCardShelfRenderer":{"title":{"runs":[{"text":"Song"}]},"subtitle":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{}}},{"text":" • "},{"text":"3:17"}]}}}`,
+			want: 197,
+		},
+		{
+			name: "fixed column",
+			item: `{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{}}}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"3:17"}]}}}]}}]}}`,
+			want: 197,
+		},
+		{
+			name: "inline metadata",
+			item: `{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{}}},{"text":" • "},{"text":"2:34"}]}}}]}}]}}`,
+			want: 154,
+		},
+		{
+			name: "list duration fills card duplicate",
+			item: `{"musicCardShelfRenderer":{"title":{"runs":[{"text":"Song"}]},"subtitle":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{}}}]}}},{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{}}}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"3:17"}]}}}]}}]}}`,
+			want: 197,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[` + tc.item + `]}}}}]}}}`))
+			}))
+			defer server.Close()
+			tracks, err := NewYouTubeMusicClient(server.URL).Search(t.Context(), "Artist Song")
+			if err != nil || len(tracks) != 1 || tracks[0].Duration != tc.want {
+				t.Fatalf("tracks=%+v err=%v, want duration %d", tracks, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestYouTubeMusicClient_EmptyAndError(t *testing.T) {
 	client := NewYouTubeMusicClient("")
 	ctx := context.Background()

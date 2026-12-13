@@ -16,6 +16,24 @@ Docker Compose добавлен как **дополнительный спосо
 
 [Проверки](../development/testing.md) · [Порядок работы](../development/contributing.md) · [План canary](../plans/backlog/ci-cd.md)
 
+## Изолированный namespace frontend
+
+Production Vite JS/CSS и связанные ресурсы находятся под `/music-assets/`. Reverse proxy должен передавать этот префикс Go без изменения URI. Для `nl_music` существующие маршруты `/assets/` сервиса подписок сохраняются без изменений.
+
+Перед выкладкой нового бинарника на каждом сервере проверьте фактический порт Go и добавьте в соответствующий HTTPS server block (или в его подключаемый snippet, если он относится только к этому виртуальному хосту):
+
+```nginx
+location ^~ /music-assets/ {
+    proxy_pass http://127.0.0.1:8010;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+}
+```
+
+Пример для `nl_music`: порт 8010; для `server2` подтвердите порт (обычно 3000) и замените upstream. Если location / уже проксирует новый namespace без перехвата, отдельный блок не нужен. Сделайте резервную копию Nginx-конфигурации вне include glob, проверьте `nginx -t`, затем выполните reload. Сначала подготовьте proxy, затем разверните проверенный артефакт на server2 и после его приёмки на nl_music. Скрипт проверяет JS и CSS по новому пути локально и публично, включая HTTP 200 и MIME, до завершения обновления. Сохраните старую маршрутизацию и временные точные правила старых assets на период возможного rollback; старый бинарник по-прежнему использует старые URL. Новая версия не требует изменения SQLite, аккаунтов или .env.
+
 ## Первоначальная установка и полный сброс SQLite
 
 Для новой базы создайте первого администратора командой `music-manager bootstrap-admin --email admin@example.com` до запуска HTTP-сервера. Команда использует тот же `DATABASE_PATH` и `ADMIN_PASSWORD_HASH`, что и сервис. Хеш должен быть получен через `go run ./cmd/passwordhash` и иметь формат `mm-sha256-bcrypt-v1:`; старые bcrypt-хеши без префикса не принимаются.

@@ -25,15 +25,42 @@ type DownloadFormProps = {
   onFeedback: (kind: 'info' | 'error', text: string) => void
 }
 
-const SOURCE_OPTIONS: Array<{ value: SourceOption; label: string }> = [
-  { value: 'auto', label: 'Автоопределение' },
-  { value: 'soundcloud', label: 'SoundCloud' },
-  { value: 'deezer', label: 'Deezer' },
-  { value: 'yandex', label: 'Яндекс Музыка' },
-  { value: 'spotify', label: 'Spotify' },
-  { value: 'applemusic', label: 'Apple Music' },
-  { value: 'youtube', label: 'YouTube / YT Music' },
+const SOURCE_GROUPS: Array<{
+  label: string
+  options: Array<{ value: SourceOption; label: string }>
+}> = [
+  {
+    label: 'Прямые аудиоисточники',
+    options: [
+      { value: 'soundcloud', label: 'SoundCloud' },
+      { value: 'youtube', label: 'YouTube / YT Music' },
+      { value: 'bandcamp', label: 'Bandcamp' },
+    ],
+  },
+  {
+    label: 'Каталоги (треклист и метаданные)',
+    options: [
+      { value: 'deezer', label: 'Deezer' },
+    ],
+  },
 ]
+
+function SourceSelectOptions() {
+  return (
+    <>
+      <option value="auto">Автоопределение</option>
+      {SOURCE_GROUPS.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  )
+}
 
 export function DownloadForm({
   isAdmin,
@@ -163,7 +190,7 @@ export function DownloadForm({
                 className="ui-input dl-url-input"
                 value={url}
                 onChange={(event) => onUrlChange(event.target.value)}
-                placeholder="Вставьте ссылку на трек, альбом, плейлист или артиста (SoundCloud, Deezer, YT Music, ЯМ, Spotify, Apple Music)"
+                placeholder="Вставьте ссылку на трек, альбом, плейлист или артиста (SoundCloud, YouTube / YT Music, Bandcamp, Deezer)"
               />
               <div className="dl-url-tools">
                 {url && (
@@ -202,20 +229,16 @@ export function DownloadForm({
 
             <div className="dl-source-wrap">
               <label htmlFor="dl-single-source" className="sr-only">
-                Источник загрузки
+                Тип ссылки
               </label>
               <select
                 id="dl-single-source"
                 className="ui-select"
                 value={source}
                 onChange={(event) => onSourceChange(event.target.value as SourceOption)}
-                aria-label="Выбор музыкального источника"
+                aria-label="Тип ссылки"
               >
-                {SOURCE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
+                <SourceSelectOptions />
               </select>
             </div>
 
@@ -253,7 +276,7 @@ export function DownloadForm({
                 value={batchText}
                 onChange={(event) => onBatchTextChange(event.target.value)}
                 placeholder={
-                  'Вставьте по одной ссылке на строку:\nhttps://www.deezer.com/album/...\nhttps://soundcloud.com/artist/track\nhttps://music.youtube.com/playlist?list=...'
+                  'Вставьте по одной ссылке на строку:\nhttps://www.deezer.com/album/...\nhttps://soundcloud.com/artist/track\nhttps://music.youtube.com/playlist?list=...\nhttps://artist.bandcamp.com/album/...'
                 }
               />
               <div className="dl-textarea-tools">
@@ -281,20 +304,16 @@ export function DownloadForm({
             <div className="dl-batch-actions">
               <div className="dl-source-wrap">
                 <label htmlFor="dl-batch-source" className="sr-only">
-                  Источник для списка ссылок
+                  Тип ссылки
                 </label>
                 <select
                   id="dl-batch-source"
                   className="ui-select"
                   value={source}
                   onChange={(event) => onSourceChange(event.target.value as SourceOption)}
-                  aria-label="Выбор источника для списка ссылок"
+                  aria-label="Тип ссылки"
                 >
-                  {SOURCE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
+                  <SourceSelectOptions />
                 </select>
               </div>
               <Button type="submit" variant="primary" loading={isSubmitting}>

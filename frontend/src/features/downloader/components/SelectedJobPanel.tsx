@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import {
+  ArrowLeft,
   Check,
   Disc,
   ExternalLink,
@@ -14,6 +15,7 @@ import { Button } from '../../../shared/ui/Button'
 import {
   getHumanError,
   getHumanStatus,
+  isSourceSelectionBusy,
   getPipelineStepState,
   getSourceLabel,
   getStatusTone,
@@ -83,6 +85,7 @@ export function SelectedJobPanel({
   const unconfirmedRedownload = getUnconfirmedRedownloadTracks(job)
   const canPickReleaseSource =
     job.status !== 'CANCELLED' && (!job.is_redownload || (job.status === 'WAITING_SOURCE' && job.total_tracks > 1))
+  const sourceSelectionBusy = isSourceSelectionBusy(job.status)
 
   const displayTitle = job.album_title
     ? `${job.artist_name ? `${job.artist_name} — ` : ''}${job.album_title}`
@@ -110,10 +113,9 @@ export function SelectedJobPanel({
           size="compact"
           variant="ghost"
           onClick={onCloseSelection}
-          aria-label="Скрыть детали выбранной задачи"
         >
-          <X size={15} aria-hidden="true" />
-          <span>Скрыть</span>
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>К очереди</span>
         </Button>
       </div>
 
@@ -181,10 +183,11 @@ export function SelectedJobPanel({
       )}
 
       <div className="dl-action-row dl-action-row--toolbar">
+        {canPickReleaseSource && sourceSelectionBusy && <span className="dl-muted-small">Источник можно сменить после завершения обработки задачи.</span>}
         {canPickReleaseSource && (
-          <Button size="compact" onClick={() => onOpenReleaseSourcePicker(job)}>
+          <Button size="compact" disabled={sourceSelectionBusy} title={sourceSelectionBusy ? 'Дождитесь завершения обработки задачи' : undefined} onClick={() => onOpenReleaseSourcePicker(job)}>
             <Disc size={14} aria-hidden="true" />
-            <span>Источник релиза</span>
+            <span>{!job.is_backfill && !job.is_redownload && job.tracks?.length === 1 ? 'Источник трека' : 'Источник релиза'}</span>
           </Button>
         )}
 
@@ -223,7 +226,7 @@ export function SelectedJobPanel({
           </>
         )}
 
-        {job.status === 'ERROR' || job.status === 'CANCELLED' ? (
+        {isReadyLike || job.status === 'ERROR' || job.status === 'CANCELLED' ? (
           <>
             {job.status === 'ERROR' && (
               <Button size="compact" loading={isRetrying} onClick={() => onRetryJob(job.id)}>
@@ -236,12 +239,12 @@ export function SelectedJobPanel({
               <span>Удалить</span>
             </Button>
           </>
-        ) : job.status !== 'READY' ? (
+        ) : (
           <Button size="compact" variant="danger" loading={isDeleting} onClick={() => onCancelOrDeleteJob(job.id)}>
             <X size={14} aria-hidden="true" />
             <span>Отменить</span>
           </Button>
-        ) : null}
+        )}
       </div>
 
       {isLoadingTracks && tracks.length === 0 ? (

@@ -69,7 +69,7 @@ func TestAssignmentSkipsMissingURLAndWrongVersion(t *testing.T) {
 func TestGlobalAssignmentAvoidsGreedyTrap(t *testing.T) {
 	// First target can use either candidate; the second has just one compatible edge.
 	targets := []ResolvedTrack{{Title: "Song One", Artist: "Vega", Duration: 180}, {Title: "Song One", Artist: "Vega", Duration: 190}}
-	candidates := []AlbumTrackCandidate{{Title: "Song One", Artist: "Vega", Duration: 181, VideoID: "both"}, {Title: "Song One", Artist: "Vega", Duration: 170, VideoID: "first_only"}}
+	candidates := []AlbumTrackCandidate{{Title: "Song One", Artist: "Vega", Duration: 185, VideoID: "both"}, {Title: "Song One", Artist: "Vega", Duration: 175, VideoID: "first_only"}}
 	mapping, n := assignTracklists(targets, candidates)
 	if n != 2 || mapping[0] != "https://music.youtube.com/watch?v=first_only" {
 		t.Fatalf("not a global assignment: %v %d", mapping, n)
@@ -117,12 +117,12 @@ func TestEvaluateTrackDurationBoundary(t *testing.T) {
 		compatible bool
 		known      bool
 	}{
-		{"short track below threshold", 150, 161, true, true},
-		{"short track at threshold", 150, 162, true, true},
-		{"short track above threshold", 150, 163, false, true},
-		{"long track below threshold", 300, 323, true, true},
-		{"long track at threshold", 300, 324, true, true},
-		{"long track above threshold", 300, 325, false, true},
+		{"short track below threshold", 150, 154, true, true},
+		{"short track at threshold", 150, 155, true, true},
+		{"short track above threshold", 150, 156, false, true},
+		{"long track below threshold", 300, 296, true, true},
+		{"long track at threshold", 300, 295, true, true},
+		{"long track above threshold", 300, 294, false, true},
 		{"unknown duration", 150, 0, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,13 +136,35 @@ func TestEvaluateTrackDurationBoundary(t *testing.T) {
 	}
 }
 
+func TestEvaluateReleaseTrackUsesFixedDurationTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		target    int
+		candidate int
+		want      bool
+	}{
+		{"short track at 5 seconds", 150, 155, true},
+		{"short track at 6 seconds", 150, 156, false},
+		{"long track at 5 seconds", 300, 305, true},
+		{"long track at 6 seconds", 300, 306, false},
+		{"long track shorter by 5 seconds", 300, 295, true},
+		{"long track shorter by 6 seconds", 300, 294, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := EvaluateReleaseTrack("Song", "Artist", tc.target, "Song", "Artist", tc.candidate)
+			if got.Compatible != tc.want || slices.Contains(got.Conflicts, "duration_mismatch") == tc.want {
+				t.Fatalf("duration %d vs %d: %+v, want compatible=%v", tc.target, tc.candidate, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 	for _, tc := range []struct {
 		name, target, candidate string
 		want                    int
 	}{
 		{"added guest", "Vega", "Vega & Guest", 0},
-		{"missing guest", "Vega & Guest", "Vega", 0},
 		{"partly matching guests", "Vega & Guest & Another", "Vega & Guest & Different", 0},
 		{"equal credits in different order", "Vega & Guest & Another", "Vega feat. Another, Guest", 1},
 		{"same solo artist", "Vega", "Vega - Topic", 1},
@@ -159,26 +181,60 @@ func TestAssignmentRequiresSameGuestCredits(t *testing.T) {
 	}
 }
 
+func TestAssignmentAcceptsOmittedGuestOnlyWithExactTrackEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, title, artist string
+		duration            int
+		want                int
+	}{
+		{"exact identity", "КАЧАЛКА", "Дмитрий Уткин", 126, 1},
+		{"five seconds", "КАЧАЛКА", "Дмитрий Уткин", 131, 1},
+		{"six seconds", "КАЧАЛКА", "Дмитрий Уткин", 132, 0},
+		{"different version", "КАЧАЛКА remix", "Дмитрий Уткин", 126, 0},
+		{"explicitly different guest", "КАЧАЛКА", "Дмитрий Уткин\\Другой", 126, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, got := assignTracklists(
+				[]ResolvedTrack{{Title: "КАЧАЛКА", Artist: "Дмитрий Уткин\\GAZIK 202", Duration: 126}},
+				[]AlbumTrackCandidate{{Title: tc.title, Artist: tc.artist, Duration: tc.duration, VideoID: "x"}},
+			)
+			if got != tc.want {
+				t.Fatalf("assigned %d source(s), want %d", got, tc.want)
+			}
+		})
+	}
+	if _, got := assignTracklists(
+		[]ResolvedTrack{{Title: "Happy House", Artist: "Vega\\Guest", Duration: 126}},
+		[]AlbumTrackCandidate{{Title: "House Happy", Artist: "Vega", Duration: 126, VideoID: "reordered"}},
+	); got != 0 {
+		t.Fatal("word overlap alone accepted an omitted guest credit")
+	}
+}
+
 // Exercise the release assignment itself, not just its individual score.
 func TestFullReleaseMatcher_DurationBoundary(t *testing.T) {
 	m := &FullReleaseMatcher{}
-	targets := []ResolvedTrack{
-		{Title: "Song One", Artist: "Vega", Duration: 150},
-		{Title: "Song Two", Artist: "Vega", Duration: 140},
-	}
 	for _, tc := range []struct {
-		name     string
-		duration int
-		accepted bool
+		name              string
+		target, candidate int
+		accepted          bool
 	}{
-		{"shorter by 12", 138, true},
-		{"longer by 12", 162, true},
-		{"shorter by 13", 137, false},
-		{"longer by 13", 163, false},
+		{"short track shorter by 5", 150, 145, true},
+		{"short track longer by 5", 150, 155, true},
+		{"short track shorter by 6", 150, 144, false},
+		{"short track longer by 6", 150, 156, false},
+		{"long track shorter by 5", 300, 295, true},
+		{"long track longer by 5", 300, 305, true},
+		{"long track shorter by 6", 300, 294, false},
+		{"long track longer by 6", 300, 306, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			targets := []ResolvedTrack{
+				{Title: "Song One", Artist: "Vega", Duration: tc.target},
+				{Title: "Song Two", Artist: "Vega", Duration: 140},
+			}
 			candidates := []AlbumTrackCandidate{
-				{Title: "Song One", Artist: "Vega", Duration: tc.duration, VideoID: "boundary"},
+				{Title: "Song One", Artist: "Vega", Duration: tc.candidate, VideoID: "boundary"},
 				{Title: "Song Two", Artist: "Vega", Duration: 140, VideoID: "unaffected"},
 			}
 			mapping, count := m.MatchTracklists(targets, candidates)

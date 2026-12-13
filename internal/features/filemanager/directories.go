@@ -1,13 +1,14 @@
 package filemanager
 
 import (
-	"container/heap"
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
@@ -15,8 +16,9 @@ import (
 
 // DirectorySearchItem names one physical directory below MUSIC_DIR.
 type DirectorySearchItem struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	TrackCount int    `json:"track_count"`
 }
 
 // DirectorySearchResponse is a stable page of matching physical directories.
@@ -27,19 +29,10 @@ type DirectorySearchResponse struct {
 	Offset int                   `json:"offset"`
 }
 
-type directoryMaxHeap []DirectorySearchItem
-
-func (h directoryMaxHeap) Len() int { return len(h) }
-func (h directoryMaxHeap) Less(i, j int) bool {
-	return compareDirectoryPaths(h[i], h[j]) > 0
-}
-func (h directoryMaxHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *directoryMaxHeap) Push(x any)   { *h = append(*h, x.(DirectorySearchItem)) }
-func (h *directoryMaxHeap) Pop() any {
-	last := len(*h) - 1
-	item := (*h)[last]
-	*h = (*h)[:last]
-	return item
+type directoryMatch struct {
+	item    DirectorySearchItem
+	modTime time.Time
+	size    int64
 }
 
 func compareDirectoryPaths(a, b DirectorySearchItem) int {
@@ -52,6 +45,13 @@ func compareDirectoryPaths(a, b DirectorySearchItem) int {
 // SearchDirectories searches the filesystem rather than the metadata index, so
 // empty directories are included and every returned path exists on disk.
 func (s *Service) SearchDirectories(ctx context.Context, query string, limit, offset int) (*DirectorySearchResponse, error) {
+	return s.searchDirectories(ctx, query, limit, offset, "name")
+}
+
+// searchDirectories sorts all matches before pagination. The existing filesystem
+// walk also gathers recursive MP3 counts, so no additional directory walks or
+// per-result API requests are needed. Size means the total bytes of those MP3s.
+func (s *Service) searchDirectories(ctx context.Context, query string, limit, offset int, sortKey string) (*DirectorySearchResponse, error) {
 	if s.musicSandbox == nil {
 		return nil, ErrSandboxViolation
 	}
@@ -63,9 +63,10 @@ func (s *Service) SearchDirectories(ctx context.Context, query string, limit, of
 		return nil, err
 	}
 	needle := strings.ToLower(query)
-	keep := offset + limit
-	matches := make(directoryMaxHeap, 0, min(keep, 1000))
-	total := 0
+	if sortKey != "name" && sortKey != "date" && sortKey != "size" {
+		return nil, errors.New("invalid directory search sort")
+	}
+	matches := make(map[string]*directoryMatch)
 	err = safefs.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -77,6 +78,34 @@ func (s *Service) SearchDirectories(ctx context.Context, query string, limit, of
 			return nil
 		}
 		if !entry.IsDir() {
+			if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") || !strings.EqualFold(filepath.Ext(entry.Name()), ".mp3") {
+				return nil
+			}
+			rel, err := s.musicSandbox.ToRelative(path)
+			if err != nil {
+				return nil
+			}
+			// A file outside matching directories cannot affect the result.
+			if !strings.Contains(strings.ToLower(filepath.ToSlash(filepath.Dir(rel))), needle) {
+				return nil
+			}
+			if _, err := s.musicSandbox.Resolve(rel, false, sandbox.LiteralPath); err != nil {
+				return nil
+			}
+			var size int64
+			if sortKey == "size" {
+				info, err := entry.Info()
+				if err != nil {
+					return err
+				}
+				size = info.Size()
+			}
+			for dir := filepath.Dir(rel); dir != "." && dir != "" && dir != "/"; dir = filepath.Dir(dir) {
+				if match := matches[filepath.ToSlash(dir)]; match != nil {
+					match.item.TrackCount++
+					match.size += size
+				}
+			}
 			return nil
 		}
 		name := entry.Name()
@@ -92,25 +121,44 @@ func (s *Service) SearchDirectories(ctx context.Context, query string, limit, of
 			return filepath.SkipDir
 		}
 		if strings.Contains(strings.ToLower(rel), needle) {
-			total++
-			item := DirectorySearchItem{Name: name, Path: rel}
-			if len(matches) < keep {
-				heap.Push(&matches, item)
-			} else if compareDirectoryPaths(item, matches[0]) < 0 {
-				matches[0] = item
-				heap.Fix(&matches, 0)
+			match := &directoryMatch{item: DirectorySearchItem{Name: name, Path: rel}}
+			if sortKey == "date" {
+				info, err := entry.Info()
+				if err != nil {
+					return err
+				}
+				match.modTime = info.ModTime()
 			}
+			matches[filepath.ToSlash(rel)] = match
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(matches, compareDirectoryPaths)
-	resp := &DirectorySearchResponse{Items: []DirectorySearchItem{}, Total: total, Limit: limit, Offset: offset}
-	if offset >= total {
+	ordered := make([]*directoryMatch, 0, len(matches))
+	for _, match := range matches {
+		ordered = append(ordered, match)
+	}
+	slices.SortFunc(ordered, func(a, b *directoryMatch) int {
+		switch sortKey {
+		case "date":
+			if c := b.modTime.Compare(a.modTime); c != 0 {
+				return c
+			}
+		case "size":
+			if c := cmp.Compare(b.size, a.size); c != 0 {
+				return c
+			}
+		}
+		return compareDirectoryPaths(a.item, b.item)
+	})
+	resp := &DirectorySearchResponse{Items: []DirectorySearchItem{}, Total: len(ordered), Limit: limit, Offset: offset}
+	if offset >= len(ordered) {
 		return resp, nil
 	}
-	resp.Items = matches[offset:]
+	for _, match := range ordered[offset:min(offset+limit, len(ordered))] {
+		resp.Items = append(resp.Items, match.item)
+	}
 	return resp, nil
 }

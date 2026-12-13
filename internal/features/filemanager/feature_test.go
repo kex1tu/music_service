@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -195,8 +196,9 @@ func TestFileManager_SearchDirectories(t *testing.T) {
 
 	type result struct {
 		Items []struct {
-			Name string `json:"name"`
-			Path string `json:"path"`
+			Name       string `json:"name"`
+			Path       string `json:"path"`
+			TrackCount int    `json:"track_count"`
 		} `json:"items"`
 		Total  int `json:"total"`
 		Limit  int `json:"limit"`
@@ -220,6 +222,34 @@ func TestFileManager_SearchDirectories(t *testing.T) {
 	}
 	if got.Items[0].Path != "Артист/Релиз A" || got.Items[1].Path != "Артист/Релиз B" || got.Items[2].Path != "Процент %25 релиз" || got.Items[3].Path != "Процент %2f релиз" || got.Items[4].Path != "Пустой релиз" {
 		t.Fatalf("unexpected paths/order: %+v", got.Items)
+	}
+	for i, item := range got.Items {
+		want := 0
+		if i < 2 {
+			want = 1
+		}
+		if item.TrackCount != want {
+			t.Fatalf("unexpected track count for %q: got %d, want %d", item.Path, item.TrackCount, want)
+		}
+	}
+	// Set directory dates in the isolated test library; sorting must precede pagination.
+	for i, path := range []string{"Артист", "Артист/Релиз A", "Артист/Релиз B"} {
+		full, err := env.MusicSandbox.Resolve(path, true, sandbox.LiteralPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		date := time.Unix(int64(1700000000+i*60), 0)
+		if err := os.Chtimes(full, date, date); err != nil {
+			t.Fatal(err)
+		}
+	}
+	byDate := read("/files/directories?query=" + url.QueryEscape("артист") + "&sort=date&limit=1&offset=1")
+	if byDate.Total != 3 || len(byDate.Items) != 1 || byDate.Items[0].Path != "Артист/Релиз A" {
+		t.Fatalf("unexpected page sorted by date: %+v", byDate)
+	}
+	bySize := read("/files/directories?query=" + url.QueryEscape("артист") + "&sort=size&limit=1")
+	if bySize.Total != 3 || len(bySize.Items) != 1 || bySize.Items[0].Path != "Артист" || bySize.Items[0].TrackCount != 2 {
+		t.Fatalf("expected parent with two tracks to sort first by total MP3 size: %+v", bySize)
 	}
 	for _, item := range got.Items[2:4] {
 		resp := env.Get("/files?path=" + url.QueryEscape(item.Path))
@@ -252,7 +282,7 @@ func TestFileManager_SearchDirectories(t *testing.T) {
 			t.Fatalf("%s: expected 403, got %d: %s", rawURL, resp.StatusCode, env.ReadBody(resp))
 		}
 	}
-	for _, rawURL := range []string{"/files/directories?limit=0", "/files/directories?offset=-1", "/files/directories?query=%00"} {
+	for _, rawURL := range []string{"/files/directories?limit=0", "/files/directories?offset=-1", "/files/directories?query=%00", "/files/directories?sort=unknown"} {
 		resp := env.Get(rawURL)
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("%s: expected 400, got %d", rawURL, resp.StatusCode)

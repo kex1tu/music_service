@@ -114,17 +114,21 @@ func (c *YouTubeMusicClient) Search(ctx context.Context, query string) ([]YtMusi
 	}
 
 	var tracks []YtMusicTrack
-	seenKeys := make(map[string]bool)
+	seenKeys := make(map[string]int)
 
 	addTrack := func(t YtMusicTrack) {
 		if t.Title == "" || len(t.Artists) == 0 {
 			return
 		}
 		key := strings.ToLower(fmt.Sprintf("%s|%s", t.Artists[0], t.Title))
-		if !seenKeys[key] {
-			seenKeys[key] = true
-			tracks = append(tracks, t)
+		if i, ok := seenKeys[key]; ok {
+			if tracks[i].Duration == 0 && t.Duration > 0 {
+				tracks[i].Duration = t.Duration
+			}
+			return
 		}
+		seenKeys[key] = len(tracks)
+		tracks = append(tracks, t)
 	}
 
 	tabs := root.Contents.TabbedSearchResultsRenderer.Tabs
@@ -187,8 +191,12 @@ func (c *YouTubeMusicClient) Search(ctx context.Context, query string) ([]YtMusi
 			}
 
 			var artists []string
+			duration := 0
 			for _, r := range cardContainer.MusicCardShelfRenderer.Subtitle.Runs {
 				txt := strings.TrimSpace(r.Text)
+				if strings.Contains(txt, ":") {
+					duration = parseDurationSec(txt)
+				}
 				if txt == "" || txt == "•" || txt == "Композиция" || txt == "Песня" || txt == "Видео" {
 					continue
 				}
@@ -211,6 +219,7 @@ func (c *YouTubeMusicClient) Search(ctx context.Context, query string) ([]YtMusi
 					Artists:  artists,
 					Artist:   id3.FormatMultiValue(artists),
 					CoverURL: bestThumb,
+					Duration: duration,
 					VideoID:  videoID,
 				})
 			}
@@ -249,6 +258,15 @@ func (c *YouTubeMusicClient) Search(ctx context.Context, query string) ([]YtMusi
 }
 
 type ytResponsiveListItem struct {
+	FixedColumns []struct {
+		MusicResponsiveListItemFixedColumnRenderer struct {
+			Text struct {
+				Runs []struct {
+					Text string `json:"text"`
+				} `json:"runs"`
+			} `json:"text"`
+		} `json:"musicResponsiveListItemFixedColumnRenderer"`
+	} `json:"fixedColumns"`
 	FlexColumns []struct {
 		MusicResponsiveListItemFlexColumnRenderer struct {
 			Text struct {
@@ -331,6 +349,10 @@ func parseYtResponsiveListItem(r ytResponsiveListItem, addTrack func(YtMusicTrac
 	var artists []string
 	album := ""
 	year := 0
+	duration := 0
+	if len(r.FixedColumns) > 0 && len(r.FixedColumns[0].MusicResponsiveListItemFixedColumnRenderer.Text.Runs) > 0 {
+		duration = parseDurationSec(r.FixedColumns[0].MusicResponsiveListItemFixedColumnRenderer.Text.Runs[0].Text)
+	}
 
 	if len(r.FlexColumns) > 1 {
 		runs1 := r.FlexColumns[1].MusicResponsiveListItemFlexColumnRenderer.Text.Runs
@@ -340,6 +362,9 @@ func parseYtResponsiveListItem(r ytResponsiveListItem, addTrack func(YtMusicTrac
 			t := strings.TrimSpace(run.Text)
 			if t == "" || t == "•" {
 				continue
+			}
+			if duration == 0 && strings.Contains(t, ":") {
+				duration = parseDurationSec(t)
 			}
 			if t == "Композиция" || t == "Песня" || t == "Сингл" {
 				isSongOrTrack = true
@@ -392,6 +417,7 @@ func parseYtResponsiveListItem(r ytResponsiveListItem, addTrack func(YtMusicTrac
 			Album:    album,
 			Year:     year,
 			CoverURL: bestThumb,
+			Duration: duration,
 			VideoID:  videoID,
 		})
 	}

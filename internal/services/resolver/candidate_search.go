@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +28,17 @@ type CandidateTrackItem struct {
 	Policy           VersionPolicy   `json:"version_policy"`
 }
 
+type candidateSearchKey struct {
+	query, artist, title string
+	duration, limit      int
+	timeout              time.Duration
+}
+
+type candidateCacheEntry struct {
+	items     []CandidateTrackItem
+	expiresAt time.Time
+}
+
 // SearchMultiCandidates выполняет параллельный Fast Fan-Out поиск кандидатов
 // по YouTube Music (нативный API), SoundCloud (scsearch) и YouTube (ytsearch).
 func (m *AudioMatcher) SearchMultiCandidates(ctx context.Context, artist, title string, expectedDuration int, customQuery ...string) ([]CandidateTrackItem, error) {
@@ -34,10 +46,14 @@ func (m *AudioMatcher) SearchMultiCandidates(ctx context.Context, artist, title 
 	if len(customQuery) > 0 && strings.TrimSpace(customQuery[0]) != "" {
 		query = customQuery[0]
 	}
-	return m.SearchMultiCandidatesWithLimit(ctx, artist, title, expectedDuration, query, 30)
+	return m.searchMultiCandidates(ctx, artist, title, expectedDuration, query, 30, 25*time.Second)
 }
 
 func (m *AudioMatcher) SearchMultiCandidatesWithLimit(ctx context.Context, artist, title string, expectedDuration int, query string, soundCloudLimit int) ([]CandidateTrackItem, error) {
+	return m.searchMultiCandidates(ctx, artist, title, expectedDuration, query, soundCloudLimit, 12*time.Second)
+}
+
+func (m *AudioMatcher) searchMultiCandidates(ctx context.Context, artist, title string, expectedDuration int, query string, soundCloudLimit int, timeout time.Duration) ([]CandidateTrackItem, error) {
 	q := strings.TrimSpace(fmt.Sprintf("%s - %s", artist, title))
 	if strings.TrimSpace(query) != "" {
 		q = strings.TrimSpace(query)
@@ -45,8 +61,19 @@ func (m *AudioMatcher) SearchMultiCandidatesWithLimit(ctx context.Context, artis
 	if q == "" || q == "-" {
 		return nil, fmt.Errorf("empty query for candidate search")
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	key := candidateSearchKey{q, artist, title, expectedDuration, SoundCloudCandidateLimit(soundCloudLimit), timeout}
+	m.candidateMu.Lock()
+	if entry, ok := m.candidateCache[key]; ok && time.Now().Before(entry.expiresAt) {
+		items := slices.Clone(entry.items)
+		m.candidateMu.Unlock()
+		return items, nil
+	}
+	m.candidateMu.Unlock()
 
-	searchCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	searchCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var wg sync.WaitGroup
@@ -218,7 +245,27 @@ func (m *AudioMatcher) SearchMultiCandidatesWithLimit(ctx context.Context, artis
 		return math.Abs(float64(allCandidates[i].DeltaSec)) < math.Abs(float64(allCandidates[j].DeltaSec))
 	})
 
-	return RankCandidateItems(allCandidates, title, artist, expectedDuration, PolicyRelease), nil
+	items := RankCandidateItems(allCandidates, title, artist, expectedDuration, PolicyRelease)
+	ttl := 5 * time.Minute
+	if incomplete {
+		ttl = 30 * time.Second
+	}
+	m.candidateMu.Lock()
+	if m.candidateCache == nil {
+		m.candidateCache = make(map[candidateSearchKey]candidateCacheEntry)
+	}
+	if len(m.candidateCache) >= 100 {
+		var oldest candidateSearchKey
+		for k, entry := range m.candidateCache {
+			if oldest == (candidateSearchKey{}) || entry.expiresAt.Before(m.candidateCache[oldest].expiresAt) {
+				oldest = k
+			}
+		}
+		delete(m.candidateCache, oldest)
+	}
+	m.candidateCache[key] = candidateCacheEntry{slices.Clone(items), time.Now().Add(ttl)}
+	m.candidateMu.Unlock()
+	return items, nil
 }
 
 // calculateCandidateScore вычисляет оценку соответствия кандидата от 0 до 100.

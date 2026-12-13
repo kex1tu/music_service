@@ -59,6 +59,8 @@ var censorshipSuffix = regexp.MustCompile(`(?i)\s*(?:[-–—|:]\s*|\s+)(?:(?:ex
 var brackets = regexp.MustCompile(`[\(\[]([^\)\]]*)[\)\]]`)
 var artistSep = regexp.MustCompile(`(?i)\s+(?:feat\.?|ft\.?|featuring|with|при уч\.?)\s+|\x00|\\+|\s*[,&;]\s*|\s+/\s+`)
 
+const trackDurationTolerance = 5
+
 func matchText(s string) string { return strings.ToLower(CleanQueryTextFull(s)) }
 
 // Both arguments are already normalized. Avoid repeating regexp normalization
@@ -206,7 +208,17 @@ func (e MatchEvaluation) strongIdentity() bool {
 		e.TitleSimilarity >= 0.85 && e.ArtistSimilarity >= 0.85 && e.Score >= 85
 }
 
+// EvaluateTrack uses the same fixed duration tolerance for every track search.
 func EvaluateTrack(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, uploaderOnly ...bool) MatchEvaluation {
+	return evaluateTrack(targetTitle, targetArtist, targetDuration, candidateTitle, candidateArtist, candidateDuration, uploaderOnly...)
+}
+
+// EvaluateReleaseTrack applies the shared five-second duration tolerance.
+func EvaluateReleaseTrack(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, uploaderOnly ...bool) MatchEvaluation {
+	return EvaluateTrack(targetTitle, targetArtist, targetDuration, candidateTitle, candidateArtist, candidateDuration, uploaderOnly...)
+}
+
+func evaluateTrack(targetTitle, targetArtist string, targetDuration int, candidateTitle, candidateArtist string, candidateDuration int, uploaderOnly ...bool) MatchEvaluation {
 	for _, s := range []string{targetTitle, targetArtist, candidateTitle, candidateArtist} {
 		if len(s) > 4096 {
 			return MatchEvaluation{Conflicts: []string{"metadata_too_long"}, Unknown: []string{}, Evidence: "metadata_only", VersionClaim: "unknown"}
@@ -277,9 +289,9 @@ func EvaluateTrack(targetTitle, targetArtist string, targetDuration int, candida
 	d := 0.0
 	if e.DurationKnown {
 		delta := math.Abs(float64(targetDuration - candidateDuration))
-		scale := math.Max(3, float64(targetDuration)*0.015)
+		scale := math.Max(8, float64(targetDuration)*0.04)
 		d = math.Exp(-delta / scale)
-		if delta > math.Max(12, float64(targetDuration)*0.08) {
+		if delta > trackDurationTolerance {
 			e.Conflicts = append(e.Conflicts, "duration_mismatch")
 		}
 	} else {

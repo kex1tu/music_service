@@ -101,8 +101,6 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 		targets[i] = ResolvedTrack{Title: title, Artist: "Vega", Duration: duration}
 		candidates[i] = AlbumTrackCandidate{Title: title, Artist: "Vega", Duration: duration, VideoID: fmt.Sprintf("video%d", i)}
 	}
-	searcher := NewSoundCloudSetSearcher("")
-	matcher := &FullReleaseMatcher{scSearcher: searcher}
 	for _, tc := range []struct {
 		name  string
 		count int
@@ -117,6 +115,7 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 		{"one source for two equivalent positions", 19, "shared_source", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			searcher := NewSoundCloudSetSearcher("")
 			searcher.SetCustomSearchFunc(func(context.Context, string, string, int) ([]AlbumReleaseCandidate, error) {
 				candidate := AlbumReleaseCandidate{Title: "Night", Artist: "Vega", PlaylistID: "https://soundcloud.com/vega/sets/night", Tracks: candidates[:tc.count]}
 				switch tc.mode {
@@ -136,6 +135,7 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 				}
 				return []AlbumReleaseCandidate{candidate}, nil
 			})
+			matcher := &FullReleaseMatcher{scSearcher: searcher}
 			selectedTracks := targets
 			if tc.mode == "shared_source" {
 				selectedTracks = append([]ResolvedTrack(nil), targets...)
@@ -151,6 +151,37 @@ func TestAutoSelectReleaseCoverageAndAmbiguity(t *testing.T) {
 			}
 			if match != nil && len(match.TrackMapping) != tc.count {
 				t.Fatalf("unexpected coverage: %+v", match.TrackMapping)
+			}
+		})
+	}
+}
+
+func TestAutoSelectReleaseUsesFixedDurationTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		duration  int
+		wantMatch bool
+	}{
+		{"exact 5-second difference", 305, true},
+		{"6-second difference", 306, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			searcher := NewSoundCloudSetSearcher("")
+			searcher.SetCustomSearchFunc(func(context.Context, string, string, int) ([]AlbumReleaseCandidate, error) {
+				return []AlbumReleaseCandidate{{
+					Title: "Night", Artist: "Vega", PlaylistID: "https://soundcloud.com/vega/sets/night",
+					Tracks: []AlbumTrackCandidate{{
+						Title: "Song", Artist: "Vega", Duration: tc.duration,
+						DirectURL: "https://soundcloud.com/vega/song",
+					}},
+				}}, nil
+			})
+			matcher := &FullReleaseMatcher{scSearcher: searcher}
+			match, err := matcher.AutoSelectRelease(context.Background(), "Vega", "Night", []ResolvedTrack{{
+				Title: "Song", Artist: "Vega", Duration: 300,
+			}})
+			if err != nil || (match != nil) != tc.wantMatch {
+				t.Fatalf("auto selection: match=%+v err=%v, want match=%v", match, err, tc.wantMatch)
 			}
 		})
 	}

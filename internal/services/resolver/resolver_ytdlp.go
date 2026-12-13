@@ -17,6 +17,61 @@ import (
 	"music-manager/internal/id3"
 )
 
+type ytDlpEntry struct {
+	ID            string  `json:"id"`
+	Title         string  `json:"title"`
+	Uploader      string  `json:"uploader"`
+	Channel       string  `json:"channel"`
+	Duration      float64 `json:"duration"`
+	WebpageURL    string  `json:"webpage_url"`
+	URL           string  `json:"url"`
+	Thumbnail     string  `json:"thumbnail"`
+	TrackNumber   any     `json:"track_number"`
+	PlaylistIndex any     `json:"playlist_index"`
+	Album         string  `json:"album"`
+	AlbumArtist   string  `json:"album_artist"`
+	Artist        string  `json:"artist"`
+	Track         string  `json:"track"`
+	Playlist      string  `json:"playlist"`
+	PlaylistTitle string  `json:"playlist_title"`
+	ReleaseYear   int     `json:"release_year"`
+	Genre         string  `json:"genre"`
+}
+
+func youtubeEntryArtists(entry ytDlpEntry, isYouTubeMusic bool) (string, []string) {
+	parsed := ParseYouTubeTitle(entry.Title, entry.Channel, entry.Uploader)
+	if !isYouTubeMusic || strings.TrimSpace(entry.Artist) == "" {
+		return parsed.Title, parsed.Artists
+	}
+	artists := make([]string, 0)
+	for _, artist := range id3.ParseMultiValue(entry.Artist) {
+		primary, featured := ExtractFeatFromText(artist)
+		if primary != "" {
+			artists = append(artists, primary)
+		}
+		artists = append(artists, featured...)
+	}
+	artists = append(artists, parsed.Featured...)
+	return parsed.Title, id3.ParseMultiValue(id3.FormatMultiValue(artists))
+}
+
+func youtubeAlbumArtist(entry ytDlpEntry, fallback string, isYouTubeMusic bool) string {
+	if isYouTubeMusic && strings.TrimSpace(entry.AlbumArtist) != "" {
+		return strings.TrimSpace(entry.AlbumArtist)
+	}
+	return fallback
+}
+
+func keepYouTubeMusicArtists(entry ytDlpEntry, artists, enriched []string, isYouTubeMusic bool) []string {
+	if !isYouTubeMusic || strings.TrimSpace(entry.Artist) == "" {
+		return enriched
+	}
+	if len(artists) == 0 || len(enriched) == 0 || !AreArtistsEquivalent(artists[0], enriched[0]) {
+		return artists
+	}
+	return id3.ParseMultiValue(id3.FormatMultiValue(append(artists, enriched...)))
+}
+
 // fetchYouTubeOEmbed запрашивает метаданные видео через открытый YouTube oEmbed API
 // (работает публично, без авторизации и без возрастных ограничений).
 func fetchYouTubeOEmbed(ctx context.Context, rawURL string) (*ParsedYouTubeTrack, string, error) {
@@ -97,27 +152,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 
 	runErr := cmd.Run()
 
-	type YtEntry struct {
-		ID            string  `json:"id"`
-		Title         string  `json:"title"`
-		Uploader      string  `json:"uploader"`
-		Channel       string  `json:"channel"`
-		Duration      float64 `json:"duration"`
-		WebpageURL    string  `json:"webpage_url"`
-		URL           string  `json:"url"`
-		Thumbnail     string  `json:"thumbnail"`
-		TrackNumber   any     `json:"track_number"`
-		PlaylistIndex any     `json:"playlist_index"`
-		Album         string  `json:"album"`
-		Artist        string  `json:"artist"`
-		Track         string  `json:"track"`
-		Playlist      string  `json:"playlist"`
-		PlaylistTitle string  `json:"playlist_title"`
-		ReleaseYear   int     `json:"release_year"`
-		Genre         string  `json:"genre"`
-	}
-
-	var entries []YtEntry
+	var entries []ytDlpEntry
 	if stdout.Len() > 0 {
 		scanner := bufio.NewScanner(&stdout)
 		buf := make([]byte, 1024*1024)
@@ -128,7 +163,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 			if len(line) == 0 {
 				continue
 			}
-			var e YtEntry
+			var e ytDlpEntry
 			if err := json.Unmarshal(line, &e); err == nil && (e.ID != "" || e.URL != "") {
 				entries = append(entries, e)
 			}
@@ -164,7 +199,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 					if len(line) == 0 {
 						continue
 					}
-					var e YtEntry
+					var e ytDlpEntry
 					if err := json.Unmarshal(line, &e); err == nil && (e.ID != "" || e.URL != "") {
 						entries = append(entries, e)
 					}
@@ -196,7 +231,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 					albArt := parsed.Artist
 					if len(artists) > 0 {
 						fmtArt = id3.FormatMultiValue(artists)
-						albArt = artists[0]
+						albArt = fmtArt
 					}
 					meta := &ReleaseMetadata{
 						AlbumTitle:  parsed.Title,
@@ -232,6 +267,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 	}
 
 	isSoundCloud := strings.Contains(rawURL, "soundcloud.com")
+	isYouTubeMusic := strings.Contains(rawURL, "music.youtube.com")
 	if !isSoundCloud && len(entries) > 0 {
 		isSoundCloud = strings.Contains(entries[0].WebpageURL, "soundcloud.com") || strings.Contains(entries[0].URL, "soundcloud.com")
 	}
@@ -255,13 +291,8 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 		firstArtists = []string{cleanArt}
 		firstArtists = append(firstArtists, feats...)
 	} else {
-		firstParsed := ParseYouTubeTitle(entries[0].Title, entries[0].Channel, entries[0].Uploader)
-		firstArtists = firstParsed.Artists
-		firstTitle = firstParsed.Title
+		firstTitle, firstArtists = youtubeEntryArtists(entries[0], isYouTubeMusic)
 		artistName = entries[0].Artist
-		if artistName == "" || (entries[0].Uploader != "" && strings.EqualFold(artistName, entries[0].Uploader) && firstParsed.Artist != "" && firstParsed.Artist != "Unknown Artist") {
-			artistName = firstParsed.Artist
-		}
 		if len(firstArtists) == 0 && artistName != "" {
 			firstArtists = []string{artistName}
 		}
@@ -272,7 +303,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 
 	if r.featEnricher != nil {
 		enriched := r.featEnricher.EnrichTrackDetails(ctx, firstTitle, firstArtists)
-		firstArtists = enriched.Artists
+		firstArtists = keepYouTubeMusicArtists(entries[0], firstArtists, enriched.Artists, isYouTubeMusic)
 		if genre == "" && enriched.Genre != "" {
 			genre = enriched.Genre
 		}
@@ -282,6 +313,9 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 	}
 	if len(firstArtists) > 0 {
 		artistName = id3.FormatMultiValue(firstArtists)
+	}
+	if isYouTubeMusic {
+		artistName = youtubeAlbumArtist(entries[0], artistName, true)
 	}
 
 	isArtistPage := strings.Contains(rawURL, "/channel/") || strings.Contains(rawURL, "/releases")
@@ -359,20 +393,15 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 			artists = []string{artClean}
 			artists = append(artists, feats...)
 		} else {
-			parsed := ParseYouTubeTitle(e.Title, e.Channel, e.Uploader)
-			cleanTit = parsed.Title
-			cleanArt = parsed.Artist
-			if e.Artist != "" && (e.Uploader == "" || !strings.EqualFold(e.Artist, e.Uploader) || parsed.Artist == "Unknown Artist") {
-				cleanArt = e.Artist
-			}
-			artists = parsed.Artists
-			if len(artists) == 0 && cleanArt != "" {
-				artists = []string{cleanArt}
+			cleanTit, artists = youtubeEntryArtists(e, isYouTubeMusic)
+			if len(artists) > 0 {
+				cleanArt = id3.FormatMultiValue(artists)
 			}
 		}
 
 		if r.featEnricher != nil {
-			artists = r.featEnricher.EnrichTrackArtists(ctx, cleanTit, artists)
+			enriched := r.featEnricher.EnrichTrackArtists(ctx, cleanTit, artists)
+			artists = keepYouTubeMusicArtists(e, artists, enriched, isYouTubeMusic)
 		}
 		if len(artists) > 0 {
 			cleanArt = id3.FormatMultiValue(artists)
@@ -414,6 +443,7 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 		if total == 1 {
 			albArt = cleanArt
 		}
+		albArt = youtubeAlbumArtist(e, albArt, isYouTubeMusic)
 
 		tr := ResolvedTrack{
 			TrackID:        fmt.Sprintf("yt_%s", trID),
@@ -443,6 +473,9 @@ func (r *SourceResolver) resolveYtDlp(ctx context.Context, rawURL string) (*Rele
 			tr.Genre = &g
 		}
 		tracks = append(tracks, tr)
+	}
+	if isYouTubeMusic && total == 1 {
+		meta.AlbumArtist = tracks[0].AlbumArtist
 	}
 
 	return meta, tracks, nil

@@ -6,8 +6,40 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+func TestSearchReleaseCandidatesPagedCachesProviderResults(t *testing.T) {
+	var youtubeCalls, soundcloudCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		youtubeCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	sc := NewSoundCloudSetSearcher("")
+	sc.SetCustomSearchFunc(func(context.Context, string, string, int) ([]AlbumReleaseCandidate, error) {
+		soundcloudCalls.Add(1)
+		return []AlbumReleaseCandidate{{BrowseID: "set", PlaylistID: "https://soundcloud.com/artist/sets/album", Title: "Album", Artist: "Artist", Tracks: []AlbumTrackCandidate{{Title: "Song", Artist: "Artist", Duration: 180, DirectURL: "https://soundcloud.com/artist/song"}}}}, nil
+	})
+	matcher := NewFullReleaseMatcher(NewYouTubeMusicClient(server.URL), sc)
+	first, err := matcher.SearchReleaseCandidatesPaged(t.Context(), "Artist", "Album", []ResolvedTrack{{Title: "Song", Artist: "Artist", Duration: 180}}, 0, 0, "", "", 30)
+	if err != nil || len(first.Candidates) != 1 || first.Candidates[0].MatchedCount != 1 {
+		t.Fatalf("first search: %+v, %v", first, err)
+	}
+	second, err := matcher.SearchReleaseCandidatesPaged(t.Context(), "Artist", "Album", []ResolvedTrack{{Title: "Other", Artist: "Artist", Duration: 180}}, 0, 0, "", "", 30, PolicyClean)
+	if err != nil || len(second.Candidates) != 1 || second.Candidates[0].MatchedCount != 0 || second.Candidates[0].Policy != PolicyClean {
+		t.Fatalf("cached results not reranked: %+v, %v", second, err)
+	}
+	if youtubeCalls.Load() != 1 || soundcloudCalls.Load() != 1 {
+		t.Fatalf("repeat search reached providers: youtube=%d soundcloud=%d", youtubeCalls.Load(), soundcloudCalls.Load())
+	}
+	_, err = matcher.SearchReleaseCandidatesPaged(t.Context(), "Artist", "Album", nil, 0, 0, "", "", 10)
+	if err != nil || youtubeCalls.Load() != 2 || soundcloudCalls.Load() != 2 {
+		t.Fatalf("different limit reused cache: %v, youtube=%d soundcloud=%d", err, youtubeCalls.Load(), soundcloudCalls.Load())
+	}
+}
 
 func TestFullReleaseMatcher_MatchTracklists_Perfect(t *testing.T) {
 	matcher := NewFullReleaseMatcher(nil)
@@ -133,14 +165,14 @@ func TestFullReleaseMatcher_DurationMismatchReject(t *testing.T) {
 		{TrackID: "dz_1", TrackNumber: 1, Title: "Банкомат", Artist: "DEAD BLONDE", Duration: 200},
 	}
 
-	// Candidate has same title but slowed version (250s, delta 50s > 12s)
+	// Candidate has same title but slowed version (250s, delta 50s > 5s)
 	candTracks := []AlbumTrackCandidate{
 		{VideoID: "v1_slow", Title: "Банкомат", Artist: "DEAD BLONDE", Duration: 250, Index: 1},
 	}
 
 	_, matched := matcher.MatchTracklists(targetTracks, candTracks)
 	if matched != 0 {
-		t.Fatalf("expected 0 matches due to duration delta > 12s, got %d", matched)
+		t.Fatalf("expected 0 matches due to duration delta > 5s, got %d", matched)
 	}
 }
 

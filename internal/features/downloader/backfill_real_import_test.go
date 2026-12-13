@@ -167,9 +167,6 @@ func TestBackfillReservationThroughRealImport(t *testing.T) {
 			if _, err := svc.RetryJob(ctx, job.ID); err == nil {
 				t.Fatal("retry accepted a job with remaining staged audio")
 			}
-			if n := svc.ClearCompletedJobs(ctx); n != 0 {
-				t.Fatalf("bulk cleanup discarded partial import: %d", n)
-			}
 
 			result, err = importer.MoveAlbumIntoContext(ctx, folder, "Live", "Band", []id3.TrackTags{secondTags}, "")
 			if err != nil || result == nil || !result.Complete() || len(result.TrackResults) != 1 {

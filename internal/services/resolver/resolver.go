@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -281,7 +282,9 @@ func (r *SourceResolver) Resolve(ctx context.Context, rawURL, explicitSource str
 		return r.resolveDeezer(ctx, cleanURL)
 	case "yandex":
 		return r.resolveYandex(ctx, cleanURL)
-	case "youtube", "soundcloud", "bandcamp":
+	case "bandcamp":
+		return r.resolveBandcamp(ctx, cleanURL)
+	case "youtube", "soundcloud":
 		return r.resolveYtDlp(ctx, cleanURL)
 	case "torrent":
 		return r.resolveTorrentOrDeezer(ctx, cleanURL)
@@ -343,4 +346,63 @@ func (r *SourceResolver) BindAutomaticRelease(ctx context.Context, rawURL string
 		track.MatchScore = float64(match.TrackEvaluations[idx].Score)
 	}
 	return match, nil
+}
+
+// BindAutomaticSingleTrack searches individual audio sources when a catalog
+// single has no suitable whole-release match.
+func (r *SourceResolver) BindAutomaticSingleTrack(ctx context.Context, rawURL string, meta *ReleaseMetadata, tracks []ResolvedTrack) (*CandidateTrackItem, error) {
+	if r == nil || r.audioMatcher == nil || meta == nil || meta.IsPlaylist || len(tracks) != 1 {
+		return nil, nil
+	}
+	source, err := r.DetectSource(rawURL)
+	if err != nil || (source != "deezer" && source != "yandex") {
+		return nil, nil
+	}
+	track := &tracks[0]
+	if track.AudioSourceURL != "" || track.VersionStatus == "manual" || track.VersionStatus == AutoReleaseVersionStatus ||
+		strings.TrimSpace(track.Title) == "" || strings.TrimSpace(track.Artist) == "" || track.Duration <= 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	items, err := r.audioMatcher.SearchMultiCandidates(ctx, track.Artist, track.Title, track.Duration)
+	if err != nil {
+		return nil, err
+	}
+	match := selectAutomaticSingleTrack(items, *track)
+	if match == nil {
+		return nil, nil
+	}
+	track.AudioSourceURL = match.URL
+	track.VersionStatus = AutoReleaseVersionStatus
+	track.MatchScore = float64(match.Evaluation.Score)
+	return match, nil
+}
+
+func selectAutomaticSingleTrack(items []CandidateTrackItem, track ResolvedTrack) *CandidateTrackItem {
+	var best *CandidateTrackItem
+	desiredClaim := desiredVersionClaim(track.Title, PolicyRelease)
+	targetCredits := artistSep.Split(track.Artist, -1)
+	for i := range items {
+		candidate := &items[i]
+		evaluation := candidate.Evaluation
+		candidateCredits := artistSep.Split(CleanChannelName(candidate.Uploader), -1)
+		missingGuest := len(targetCredits) > 1 && len(candidateCredits) == 1 &&
+			AreArtistsEquivalent(targetCredits[0], candidateCredits[0]) &&
+			evaluation.Compatible && evaluation.DurationKnown && len(evaluation.Unknown) == 0 &&
+			ParseTrackIdentity(track.Title).Title == ParseTrackIdentity(candidate.Title).Title &&
+			evaluation.Score >= 85 && math.Abs(float64(track.Duration-candidate.Duration)) <= trackDurationTolerance
+		if (!evaluation.strongIdentity() && !missingGuest) || !IsAllowedURL(candidate.URL) ||
+			(desiredClaim != "unknown" && evaluation.VersionClaim != desiredClaim) {
+			continue
+		}
+		if best == nil {
+			best = candidate
+			continue
+		}
+		if best.Score-candidate.Score <= 2 && !SameAudioSource(best.URL, candidate.URL) {
+			return nil
+		}
+	}
+	return best
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"strings"
+	"sync"
 	"time"
 
 	"music-manager/internal/config"
@@ -35,11 +36,13 @@ const EarlyExitMatchThreshold = 85.0
 type AudioMatcher struct {
 	cookiesPath string
 
-	cfg           *config.Config
-	deezerClient  *DeezerClient
-	itunesClient  *ITunesClient
-	ytmusicClient *YouTubeMusicClient
-	searchFn      func(ctx context.Context, query string) ([]YtCandidate, error)
+	cfg            *config.Config
+	deezerClient   *DeezerClient
+	itunesClient   *ITunesClient
+	ytmusicClient  *YouTubeMusicClient
+	searchFn       func(ctx context.Context, query string) ([]YtCandidate, error)
+	candidateMu    sync.Mutex
+	candidateCache map[candidateSearchKey]candidateCacheEntry
 }
 
 // MatchResult содержит детальные сведения о подобранном аудио-источнике.
@@ -150,14 +153,10 @@ func (m *AudioMatcher) FindUncensoredSoundCloudMatch(ctx context.Context, title,
 	validDurs, earlyDur, refMissing := DetermineValidDurations(ctx, m.deezerClient, m.itunesClient, artist, title, duration)
 
 	// Конфигурационные параметры
-	tolerance := 2
 	limit := 10
 	preferYear := 2023
 	var distributors []string
 	if m.cfg != nil {
-		if m.cfg.UncensoredDurationTolerance > 0 {
-			tolerance = m.cfg.UncensoredDurationTolerance
-		}
 		if m.cfg.UncensoredCandidatesLimit > 0 {
 			limit = m.cfg.UncensoredCandidatesLimit
 		}
@@ -170,7 +169,7 @@ func (m *AudioMatcher) FindUncensoredSoundCloudMatch(ctx context.Context, title,
 		distributors = []string{"distrokid", "believe", "zvonko", "the orchard", "tunecore", "warner", "universal", "sony"}
 	}
 
-	ranked := RankCandidates(allCandidates, artist, title, validDurs, earlyDur, refMissing, tolerance, limit, preferYear, distributors)
+	ranked := RankCandidates(allCandidates, artist, title, validDurs, earlyDur, refMissing, limit, preferYear, distributors)
 	if len(ranked) == 0 {
 		return nil, fmt.Errorf("all soundcloud candidates rejected for '%s - %s'", artist, title)
 	}

@@ -33,7 +33,8 @@ function rowFor(jobId: string, track: ResolvedTrack, data: DownloadTracksRespons
   const group = JSON.stringify([artist.toLowerCase(), single ? 'singles' : 'album', single ? '' : album.toLowerCase()])
   const tags = {
     path, title: track.title, artist: track.artist, album: title, album_artist: artist,
-    year: track.year ?? data.year ?? undefined, genre: track.genre ?? data.genre ?? '',
+    year: track.year && track.year > 0 ? track.year : data.year && data.year > 0 ? data.year : undefined,
+    genre: track.genre ?? data.genre ?? '',
     track_number: track.track_number || 1, track_total: track.track_total ?? data.track_total,
     disc_number: track.disc_number || 1, disc_total: track.disc_total ?? data.disc_total,
     duration: track.duration, lyrics_status: 'none' as const,

@@ -28,7 +28,7 @@ func TestUncensoredMatcher_H8Hood_And_Apologiya(t *testing.T) {
 			},
 		}
 
-		ranked := RankCandidates(candidates, "h8.hood", "Дым", validDurations, 150, false, 2, 10, 2023, distributors)
+		ranked := RankCandidates(candidates, "h8.hood", "Дым", validDurations, 150, false, 10, 2023, distributors)
 		if len(ranked) == 0 {
 			t.Fatalf("expected at least 1 valid candidate, got 0")
 		}
@@ -77,7 +77,7 @@ func TestUncensoredMatcher_H8Hood_And_Apologiya(t *testing.T) {
 			},
 		}
 
-		ranked := RankCandidates(candidates, "апология", "Внутри", validDurations, 190, false, 2, 10, 2023, distributors)
+		ranked := RankCandidates(candidates, "апология", "Внутри", validDurations, 190, false, 10, 2023, distributors)
 		if len(ranked) < 2 {
 			t.Fatalf("expected at least 2 valid candidates, got %d", len(ranked))
 		}

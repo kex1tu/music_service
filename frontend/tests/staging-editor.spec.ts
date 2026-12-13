@@ -74,13 +74,13 @@ test('queue all opens React, groups by album metadata across jobs, and imports o
   await expect(page).toHaveURL(/\/library\/staging\?all=1$/)
   await expect(page.getByRole('heading', { name: 'Редактор скачанных релизов' })).toBeVisible()
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
-  await expect(group.getByRole('heading')).toHaveText('Artist — Alpha · 2')
+  await expect(group.getByRole('heading')).toHaveText('Artist — Alpha')
   await expect(page.getByRole('region', { name: 'Artist — Beta', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Синглы — Artist', exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: /job-backfill.*редактор полного релиза/ })).toHaveAttribute('href', '/library/backfill?job=job-backfill')
   await group.getByRole('checkbox', { name: 'Выбрать релиз' }).check()
-  await group.getByRole('textbox', { name: 'Жанр (весь релиз)', exact: true }).fill('Electronic')
-  await group.getByText('Обложка релиза', { exact: true }).click()
+  await group.getByRole('textbox', { name: 'Жанр', exact: true }).fill('Electronic')
+  await group.getByRole('button', { name: 'Обложка', exact: true }).click()
   await group.getByLabel('Файл JPEG/PNG').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8kAAAAASUVORK5CYII=', 'base64') })
   await expect(group.getByText(/Выбрана: cover.png/)).toBeVisible()
   await group.getByRole('button', { name: 'Импортировать выбранные в релизе (2)' }).click()
@@ -105,7 +105,6 @@ test('single job retains a failed draft, does not clean up until all confirmed t
   mock.fail(pathFor(alpha, 2))
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Beta', exact: true })
-  await group.getByText('Second · ' + pathFor(alpha, 2), { exact: true }).click()
   await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited second')
   await page.getByRole('button', { name: 'Выбрать всё', exact: true }).click()
   await page.getByRole('button', { name: 'Импортировать выбранные (2)', exact: true }).click()
@@ -120,6 +119,98 @@ test('single job retains a failed draft, does not clean up until all confirmed t
   await expect(page.getByText('Импортировано: 1', { exact: true })).toBeVisible()
   expect(mock.finished).toEqual([alpha])
   expect(mock.payloads.at(-1)?.tracks).toMatchObject([{ path: pathFor(alpha, 2), title: 'Edited second' }])
+})
+
+test('no staging selection edits shared release tags and selects its tracks for import', async ({ page }) => {
+  await mockStaging(page)
+  await page.goto('/library/staging?all=1')
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('')
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveAttribute('placeholder', 'Смешанные значения')
+  await group.getByRole('textbox', { name: 'Жанр', exact: true }).fill('Electronic')
+  await expect(group.getByRole('checkbox', { name: 'Выбрать First' })).toBeChecked()
+  await expect(group.getByRole('checkbox', { name: 'Выбрать Third' })).toBeChecked()
+  await expect(group.getByRole('grid', { name: 'Теги дорожек: Artist — Alpha' })).toContainText('Electronic')
+})
+
+test('staging catalog comparison writes only to the import draft', async ({ page }) => {
+  const mock = await mockStaging(page)
+  const release = { id: 'release-1', source: 'deezer', title: 'Alpha', artist: 'Artist', year: 2020, track_count: 1 }
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-1', (route) => route.fulfill({ json: { ...release, genre: 'Electronic', tracks: [{ title: 'Changed first', artist: 'Artist', track_number: 1, disc_number: 1 }] } }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'Базы · сверить релиз' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сверка релиза с каталогами' })
+  await dialog.getByLabel('Каталожная дорожка для First').selectOption('0')
+  await dialog.getByRole('button', { name: 'Перенести теги в редактор (1)' }).click()
+  await expect(group.getByRole('button', { name: 'Changed first' })).toHaveClass(/is-draft-change/)
+  expect(mock.payloads).toHaveLength(0)
+})
+
+test('staging preserves a known year when the track or catalog year is zero', async ({ page }) => {
+  const mock = await mockStaging(page)
+  await page.route('**/downloads/' + alpha + '/tracks', (route) => route.fulfill({ json: {
+    job_id: alpha, album: 'Alpha', album_artist: 'Artist', year: 2017, track_total: 1, disc_total: 1,
+    tracks: [{ ...mock.files[alpha][0], year: 0 }],
+  } }))
+  const release = { id: 'release-1', source: 'deezer', title: 'Alpha', artist: 'Artist', year: 0, track_count: 1 }
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [release] }, musicbrainz: { items: [] } } }))
+  await page.route('**/api/catalog/deezer/album/release-1', (route) => route.fulfill({ json: {
+    ...release, tracks: [{ title: 'First', artist: 'Artist', track_number: 1, disc_number: 1 }],
+  } }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('spinbutton', { name: 'Год', exact: true })).toHaveValue('2017')
+  await group.getByRole('button', { name: 'Базы · сверить релиз' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сверка релиза с каталогами' })
+  await dialog.getByLabel('Каталожная дорожка для First').selectOption('0')
+  await dialog.getByRole('button', { name: 'Перенести теги в редактор (1)' }).click()
+  await expect(group.getByRole('spinbutton', { name: 'Год', exact: true })).toHaveValue('2017')
+  await group.getByRole('button', { name: 'Импортировать выбранные в релизе (1)', exact: true }).click()
+  await settleConfirmation(page, true)
+  await expect.poll(() => mock.payloads.length).toBe(1)
+  expect(mock.payloads[0].tracks).toMatchObject([{ path: pathFor(alpha, 1), year: 2017 }])
+})
+
+test('selected staging row supports the same inline title edit as the library table', async ({ page }) => {
+  await mockStaging(page)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  const cells = group.locator('.staging-table-row button.staging-table-title')
+  await expect(cells).toHaveCount(3)
+  async function expectPlainCells() {
+    for (const cell of await cells.all()) {
+      await expect(cell).toBeVisible()
+      await expect(cell).toHaveCSS('border-top-width', '0px')
+      await expect(cell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(cell).toHaveCSS('padding-left', '0px')
+    }
+  }
+  await expectPlainCells()
+  await group.getByRole('checkbox', { name: 'Выбрать First' }).check()
+  await expectPlainCells()
+  await group.getByRole('button', { name: 'First', exact: true }).click()
+  await group.getByRole('textbox', { name: 'Правка Название First' }).fill('Edited inline')
+  await page.keyboard.press('Enter')
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited inline')
+  await expect(group.getByRole('button', { name: 'Edited inline' })).toHaveClass(/is-draft-change/)
+  await expect(group.getByRole('button', { name: 'Edited inline' })).toHaveCSS('font-weight', '700')
+  await expectPlainCells()
+})
+
+test('staging cover search uses the shared selection dialog', async ({ page }) => {
+  await mockStaging(page)
+  await page.route('**/tags/covers/search?*', (route) => route.fulfill({ json: [{ source: 'deezer', title: 'Alpha', artist: 'Artist', cover_url: 'https://example.test/cover.jpg', width: 1400, height: 1400 }] }))
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'Обложка' }).click()
+  await group.getByRole('button', { name: 'Найти обложки' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выбор обложки' })
+  await expect(dialog.getByText('deezer · 1400×1400')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Выбрать' }).click()
+  await expect(group.getByText('Выбрана: deezer: Alpha')).toBeVisible()
 })
 
 test('changed source and foreign path cannot be imported from a stale draft', async ({ page }) => {
@@ -152,12 +243,12 @@ test('moved file with tag error is not retried automatically or cleaned up', asy
 })
 
 
-test('release metadata fields follow the prototype layout on mobile and tablet', async ({ page }) => {
+test('release metadata fields use the same inspector on mobile and tablet', async ({ page }) => {
   await mockStaging(page)
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
-  const fields = group.locator('fieldset .tag-inspector-fields').first()
+  const fields = group.locator('.tag-inspector-fields').first()
   const fieldLabel = fields.locator('label').first()
   await expect(fieldLabel).toBeVisible()
 
@@ -165,10 +256,10 @@ test('release metadata fields follow the prototype layout on mobile and tablet',
     await page.setViewportSize({ width, height: 900 })
     expect(await fieldLabel.evaluate((element) => getComputedStyle(element).display)).toBe('grid')
     const columns = await fields.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
-    expect(columns).toBe(width <= 767 ? 1 : 2)
+    expect(columns).toBe(1)
   }
 
-  const selectRelease = group.locator('fieldset > label.tag-fieldset-select-all').first()
+  const selectRelease = group.locator('label.staging-select').first()
   const checkboxStyle = await selectRelease.evaluate((element) => ({
     display: getComputedStyle(element).display,
     alignItems: getComputedStyle(element).alignItems,
@@ -182,4 +273,32 @@ test('release metadata fields follow the prototype layout on mobile and tablet',
   await expect(confirmation.getByRole('button', { name: 'Отмена' })).toBeVisible()
   await settleConfirmation(page, false)
   await expect(confirmation).toBeHidden()
+})
+
+test('staging inspector keeps the release list and actions within target widths', async ({ page }, testInfo) => {
+  await mockStaging(page)
+  await page.goto('/library/staging?job=' + alpha)
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await expect(group.getByRole('button', { name: /First/ })).toBeVisible()
+  for (const width of [320, 360, 390, 412, 430, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`staging-${width}.png`) })
+  }
+})
+
+test('switching tracks in one release keeps each draft with its original track', async ({ page }) => {
+  await mockStaging(page)
+  await page.goto('/library/staging?all=1')
+  const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  await group.getByRole('button', { name: 'First', exact: true }).click()
+  await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited first')
+  await group.getByRole('button', { name: /Third/ }).click()
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Third')
+  await group.getByRole('textbox', { name: 'Название', exact: true }).fill('Edited third')
+  await group.getByRole('button', { name: /Edited first/ }).click()
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited first')
+  await group.getByRole('button', { name: /Edited third/ }).click()
+  await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited third')
 })

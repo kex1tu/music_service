@@ -137,6 +137,28 @@ if (( status == 0 )); then
 fi
 cmp -s "$bin" "$backup"
 
+# An absent email is encoded as a placeholder across the SSH command boundary.
+# A normal preflight must not require the bootstrap hash.
+bash "$scratch/remote.sh" preflight "$app" "$id" ignored - 0 > "$scratch/normal-preflight.out"
+
+# A normal deployment must send the placeholder and keep the reset flag in $6.
+cat > "$scratch/mock/ssh" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "$MOCK_SSH_ARGS"
+exit 86
+MOCK
+chmod +x "$scratch/mock/ssh"
+export MOCK_SSH_ARGS="$scratch/ssh-args"
+set +e
+bash "$root/scripts/deploy.sh" server2 >/dev/null 2>&1
+status=$?
+set -e
+[[ "$status" == 86 ]]
+mapfile -d '' -t ssh_args < "$MOCK_SSH_ARGS"
+(( ${#ssh_args[@]} >= 2 ))
+[[ "${ssh_args[${#ssh_args[@]}-2]}" == - ]]
+[[ "${ssh_args[${#ssh_args[@]}-1]}" == 0 ]]
+
 # A normal deployment may omit both optional email and reset arguments.
 set +e
 bash "$scratch/remote.sh" invalid "$app" "$id" ignored >/dev/null 2>&1
@@ -147,3 +169,27 @@ if (( status != 2 )); then
     exit 1
 fi
 echo 'Bootstrap failure rollback restored the previous binary and database.'
+
+# Public gate must reject the wrong upstream, even if it returns HTTP 200.
+sed -n '/^public_check() {$/,/^}$/p' "$root/scripts/deploy.sh" > "$scratch/public-check.sh"
+# shellcheck source=/dev/null
+source "$scratch/public-check.sh"
+cat > "$scratch/mock/curl" <<'MOCK'
+#!/usr/bin/env bash
+case "${@: -1}" in
+    */api/health) printf '{"status":"ok"}\n' ;;
+    */) printf '<div id="root"></div><script src="/music-assets/index-test.js"></script><link href="/music-assets/index-test.css">' ;;
+    */music-assets/index-test.js) printf '%s' "${MOCK_JS_RESPONSE:-200 text/javascript; charset=utf-8}" ;;
+    */music-assets/index-test.css) printf '%s' "${MOCK_CSS_RESPONSE:-200 text/css; charset=utf-8}" ;;
+    *) exit 22 ;;
+esac
+MOCK
+chmod +x "$scratch/mock/curl"
+sleep() { :; }
+PUBLIC_URL=https://example.test
+SERVER_ID=mock
+public_check >/dev/null
+MOCK_JS_RESPONSE='200 text/html' public_check >/dev/null && exit 1
+MOCK_CSS_RESPONSE='200 text/html' public_check >/dev/null && exit 1
+MOCK_JS_RESPONSE='404 text/javascript' public_check >/dev/null && exit 1
+echo 'Public asset gate rejects wrong status and MIME type.'

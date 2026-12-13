@@ -12,6 +12,8 @@ import {
   sortQueueJobs,
 } from './index'
 import type { DownloadJob, DownloadTracksResponse } from '../../shared/api'
+import { TrackItemView } from './components/TrackItemView'
+import { DownloadForm } from './components/DownloadForm'
 
 afterEach(() => {
   cleanup()
@@ -85,6 +87,34 @@ function renderDownloader(initialEntry = '/downloads') {
   )
 }
 
+test('hides the old staged audio after a source switch until the replacement is ready', () => {
+  const readyJob = makeJob()
+  const readyTrack = {
+    ...readyJob.tracks![0],
+    quick_listen_spots: [{ time_sec: 10, time_str: '0:10', word: 'test' }],
+  }
+  const props = {
+    job: readyJob,
+    index: 0,
+    isVersionsOpen: false,
+    onToggleVersions: vi.fn(),
+    onOpenSourcePicker: vi.fn(),
+    onSwitchVersion: vi.fn(),
+    switchingTrackId: null,
+    previewingUrl: null,
+    loadingPreviewUrl: null,
+    onTogglePreview: vi.fn(),
+  }
+  const view = render(<TrackItemView {...props} track={readyTrack} />)
+  expect(screen.getByRole('button', { name: 'Слушать трек: One More Time' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Прослушать отрывок/ })).toBeTruthy()
+
+  view.rerender(<TrackItemView {...props} track={{ ...readyTrack, status: 'pending', audio_source_url: 'https://soundcloud.com/new/source' }} />)
+  expect(screen.queryByRole('button', { name: 'Слушать трек: One More Time' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Прослушать отрывок/ })).toBeNull()
+  expect(view.container.querySelector('audio')).toBeNull()
+})
+
 describe('downloader utilities', () => {
   test('normalizes single URL, iframe src, protocol, and multi-URL batch detection', () => {
     expect(
@@ -156,6 +186,46 @@ describe('downloader utilities', () => {
     expect(backfill.payload.source_dir).toBeUndefined()
     expect(backfill.payload.tracks?.[0]?.path).toBe('tmp_downloads/job-1/converted/01.mp3')
   })
+})
+
+test.each(['single', 'batch'] as const)('shows advertised audio and catalog sources without Yandex in %s mode', (mode) => {
+  render(
+    <DownloadForm
+      isAdmin={false}
+      mode={mode}
+      onModeChange={vi.fn()}
+      url=""
+      onUrlChange={vi.fn()}
+      batchText=""
+      onBatchTextChange={vi.fn()}
+      source="auto"
+      onSourceChange={vi.fn()}
+      isSubmitting={false}
+      isLoadingPreflight={false}
+      isLoadingDiscography={false}
+      onSubmitSingle={vi.fn()}
+      onSubmitBatch={vi.fn()}
+      onOpenPreflight={vi.fn()}
+      onOpenDiscography={vi.fn()}
+      onOpenRedownload={vi.fn()}
+      onFeedback={vi.fn()}
+    />,
+  )
+
+  const sourceSelect = screen.getByRole('combobox', { name: 'Тип ссылки' })
+  const audioSources = sourceSelect.querySelector('optgroup[label="Прямые аудиоисточники"]')
+  const catalogSources = sourceSelect.querySelector('optgroup[label="Каталоги (треклист и метаданные)"]')
+
+  expect(audioSources?.textContent).toContain('SoundCloud')
+  expect(audioSources?.textContent).toContain('YouTube / YT Music')
+  expect(audioSources?.textContent).toContain('Bandcamp')
+  expect(catalogSources?.textContent).toContain('Deezer')
+  expect(screen.queryByRole('option', { name: 'Яндекс Музыка' })).toBeNull()
+  expect(sourceSelect.querySelector('option[value="yandex"]')).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Spotify' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Apple Music' })).toBeNull()
+  expect(screen.getByPlaceholderText(mode === 'single' ? /Bandcamp, Deezer/ : /artist\.bandcamp\.com/)).toBeTruthy()
+  expect(screen.queryByPlaceholderText(/Яндекс Музыка|music\.yandex\.ru/)).toBeNull()
 })
 
 describe('DownloadsPage integration with mocked API', () => {
@@ -387,7 +457,10 @@ describe('DownloadsPage integration with mocked API', () => {
       expect(screen.getByRole('alert').textContent).toContain('HTTP 404')
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(screen.queryByRole('heading', { name: 'Очередь задач' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'К очереди' }))
+    expect(await screen.findByRole('heading', { name: 'Очередь задач' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }))
 
     await waitFor(() => {
       const alerts = screen.getAllByRole('alert')

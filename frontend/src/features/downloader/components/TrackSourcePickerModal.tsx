@@ -40,7 +40,7 @@ export function TrackSourcePickerModal({
   const [versionPolicy, setVersionPolicy] = useState<VersionPolicy>('release')
   const [searchQuery, setSearchQuery] = useState('')
   const [directUrl, setDirectUrl] = useState('')
-  const [soundCloudLimit, setSoundCloudLimit] = useState(30)
+  const [soundCloudLimit, setSoundCloudLimit] = useState(10)
   const [hasMoreSoundCloud, setHasMoreSoundCloud] = useState(false)
   const [candidates, setCandidates] = useState<CandidateTrackItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -118,12 +118,12 @@ export function TrackSourcePickerModal({
     setVersionPolicy('release')
     setSearchQuery(initialQuery)
     setDirectUrl('')
-    setSoundCloudLimit(30)
+    setSoundCloudLimit(10)
     setHasMoreSoundCloud(false)
     setCandidates([])
     setSearchError(null)
     setSubmitError(null)
-    void runSearch(context, initialQuery, 'release', 30)
+    void runSearch(context, initialQuery, 'release', 10)
 
     return () => {
       searchAbortRef.current?.abort()
@@ -213,8 +213,8 @@ export function TrackSourcePickerModal({
                     onChange={(event) => {
                       const nextPolicy = event.target.value as VersionPolicy
                       setVersionPolicy(nextPolicy)
-                      setSoundCloudLimit(30)
-                      void runSearch(context, searchQuery, nextPolicy, 30)
+                      setSoundCloudLimit(10)
+                      void runSearch(context, searchQuery, nextPolicy, 10)
                     }}
                   >
                     {POLICY_OPTIONS.map((opt) => (
@@ -236,8 +236,8 @@ export function TrackSourcePickerModal({
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
                           event.preventDefault()
-                          setSoundCloudLimit(30)
-                          void runSearch(context, searchQuery, versionPolicy, 30)
+                          setSoundCloudLimit(10)
+                          void runSearch(context, searchQuery, versionPolicy, 10)
                         }
                       }}
                       aria-label="Поисковый запрос трека"
@@ -247,8 +247,8 @@ export function TrackSourcePickerModal({
                   <Button
                     loading={isLoading}
                     onClick={() => {
-                      setSoundCloudLimit(30)
-                      void runSearch(context, searchQuery, versionPolicy, 30)
+                      setSoundCloudLimit(10)
+                      void runSearch(context, searchQuery, versionPolicy, 10)
                     }}
                   >
                     Искать

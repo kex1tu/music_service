@@ -2,6 +2,10 @@ package resolver
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -98,5 +102,39 @@ func TestSearchMultiCandidates_EmptyQuery(t *testing.T) {
 	_, err := matcher.SearchMultiCandidates(context.Background(), "", "", 0, "")
 	if err == nil {
 		t.Error("expected error on empty query, got nil")
+	}
+}
+
+func TestSearchMultiCandidatesCachesRepeatedQuery(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	matcher := NewAudioMatcher("")
+	matcher.SetYtMusicClient(NewYouTubeMusicClient(server.URL))
+	var searches atomic.Int32
+	matcher.SetSearchFn(func(_ context.Context, query string) ([]YtCandidate, error) {
+		searches.Add(1)
+		if strings.HasPrefix(query, "scsearch") {
+			return []YtCandidate{{Title: "Song", Channel: "Artist", Duration: 180, URL: "https://soundcloud.com/artist/song"}}, nil
+		}
+		return nil, nil
+	})
+	first, err := matcher.SearchMultiCandidatesWithLimit(t.Context(), "Artist", "Song", 180, "", 10)
+	if err != nil || len(first) != 1 || searches.Load() != 2 {
+		t.Fatalf("first search: items=%+v err=%v calls=%d", first, err, searches.Load())
+	}
+	second, err := matcher.SearchMultiCandidatesWithLimit(t.Context(), "Artist", "Song", 180, "", 10)
+	if err != nil || len(second) != 1 || searches.Load() != 2 {
+		t.Fatalf("cache hit: items=%+v err=%v calls=%d", second, err, searches.Load())
+	}
+	_, err = matcher.SearchMultiCandidatesWithLimit(t.Context(), "Artist", "Song", 180, "", 30)
+	if err != nil || searches.Load() != 4 {
+		t.Fatalf("different limit reused cache: err=%v calls=%d", err, searches.Load())
+	}
+	_, err = matcher.SearchMultiCandidates(t.Context(), "Artist", "Song", 180)
+	if err != nil || searches.Load() != 6 {
+		t.Fatalf("automatic search reused manual timeout: err=%v calls=%d", err, searches.Load())
 	}
 }

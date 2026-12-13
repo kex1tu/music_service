@@ -15,8 +15,10 @@ import {
 } from 'lucide-react'
 import type { DownloadJob, QueueSummary, ResolvedTrack } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
+import type { FeedbackMessage } from '../types'
 import {
   getHumanStatus,
+  isSourceSelectionBusy,
   getStatusTone,
   getUnconfirmedRedownloadTracks,
   sortQueueJobs,
@@ -39,6 +41,7 @@ type QueueSectionProps = {
   isRetryingFailed: boolean
   onClearCompleted: () => void
   isClearingCompleted: boolean
+  clearCompletedFeedback: FeedbackMessage | null
   onAcceptAllReady: () => void
   isAcceptingAll: boolean
   importingJobId: string | null
@@ -75,6 +78,7 @@ export function QueueSection({
   isRetryingFailed,
   onClearCompleted,
   isClearingCompleted,
+  clearCompletedFeedback,
   onAcceptAllReady,
   isAcceptingAll,
   importingJobId,
@@ -163,6 +167,12 @@ export function QueueSection({
         </div>
       </div>
 
+      {clearCompletedFeedback && (
+        <div className={clearCompletedFeedback.kind === 'error' ? 'dl-alert-box' : 'dl-notice-box'} role={clearCompletedFeedback.kind === 'error' ? 'alert' : 'status'}>
+          {clearCompletedFeedback.text}
+        </div>
+      )}
+
       {errorMessage ? (
         <div className="dl-alert-box" role="alert">
           <p>{errorMessage}</p>
@@ -245,7 +255,7 @@ export function QueueSection({
 
                   <div className="dl-action-row">
                     {canPickReleaseSource && (
-                      <Button size="compact" onClick={() => onOpenReleaseSourcePicker(job)}>
+                      <Button size="compact" disabled={isSourceSelectionBusy(job.status)} title={isSourceSelectionBusy(job.status) ? 'Источник можно сменить после завершения обработки задачи' : undefined} onClick={() => onOpenReleaseSourcePicker(job)}>
                         <Disc size={13} aria-hidden="true" />
                         <span>Источник</span>
                       </Button>
@@ -290,7 +300,7 @@ export function QueueSection({
                       </Button>
                     )}
 
-                    {(job.status === 'ERROR' || job.status === 'CANCELLED') && (
+                    {(isReadyLike || job.status === 'ERROR' || job.status === 'CANCELLED') && (
                       <Button
                         size="compact"
                         variant="danger"
@@ -302,7 +312,7 @@ export function QueueSection({
                       </Button>
                     )}
 
-                    {job.status !== 'READY' && job.status !== 'ERROR' && job.status !== 'CANCELLED' && (
+                    {!isReadyLike && job.status !== 'ERROR' && job.status !== 'CANCELLED' && (
                       <Button
                         size="compact"
                         variant="danger"

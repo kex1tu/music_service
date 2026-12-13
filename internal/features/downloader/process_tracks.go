@@ -239,7 +239,7 @@ func (s *Service) processSingleTrack(
 	if track.DiscTotal != nil {
 		tagData.DiscTotal = *track.DiscTotal
 	}
-	if track.Year != nil {
+	if track.Year != nil && *track.Year > 0 {
 		tagData.Year = *track.Year
 	} else if meta.Year > 0 {
 		tagData.Year = meta.Year

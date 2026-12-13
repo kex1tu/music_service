@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +79,19 @@ type FullReleaseMatchResult struct {
 type FullReleaseMatcher struct {
 	ytMusic    *YouTubeMusicClient
 	scSearcher *SoundCloudSetSearcher
+	cacheMu    sync.Mutex
+	cache      map[releaseSearchKey]releaseSearchEntry
+}
+
+type releaseSearchKey struct {
+	artist, album, albumToken, playlistToken string
+	albumOffset, playlistOffset, limit       int
+}
+
+type releaseSearchEntry struct {
+	youtube    []AlbumReleaseCandidate
+	soundcloud SoundCloudSetsPageResult
+	expiresAt  time.Time
 }
 
 // NewFullReleaseMatcher создает новый экземпляр FullReleaseMatcher.
@@ -197,6 +211,10 @@ func (m *FullReleaseMatcher) SearchReleaseCandidatesPaged(
 		soundCloudLimit = 30
 	}
 	soundCloudLimit = SoundCloudCandidateLimit(soundCloudLimit)
+	if err := ctx.Err(); err != nil {
+		return ReleaseCandidatesPageResult{}, err
+	}
+	key := releaseSearchKey{targetArtist, targetAlbum, albumToken, playlistToken, albumOffset, playlistOffset, soundCloudLimit}
 
 	isCyrillic := releaseUsesCyrillic(targetArtist, targetAlbum, targetTracks)
 
@@ -209,20 +227,33 @@ func (m *FullReleaseMatcher) SearchReleaseCandidatesPaged(
 	var ytCandidates []AlbumReleaseCandidate
 	var scRes SoundCloudSetsPageResult
 	var ytErr, scErr error
-	var searches sync.WaitGroup
-	if !isContinuation && m.ytMusic != nil {
-		searches.Go(func() {
-			providerCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			defer cancel()
-			ytCandidates, ytErr = m.ytMusic.SearchAlbumReleaseCandidates(providerCtx, targetArtist, targetAlbum, 4)
-		})
+	m.cacheMu.Lock()
+	entry, cached := m.cache[key]
+	if cached && !time.Now().Before(entry.expiresAt) {
+		delete(m.cache, key)
+		cached = false
 	}
-	if m.scSearcher != nil {
-		searches.Go(func() {
-			scRes, scErr = m.scSearcher.SearchSoundCloudSetsPaged(ctx, targetArtist, targetAlbum, albumOffset, playlistOffset, albumToken, playlistToken, soundCloudLimit)
-		})
+	m.cacheMu.Unlock()
+	if cached {
+		ytCandidates = slices.Clone(entry.youtube)
+		scRes = entry.soundcloud
+		scRes.Candidates = slices.Clone(entry.soundcloud.Candidates)
+	} else {
+		var searches sync.WaitGroup
+		if !isContinuation && m.ytMusic != nil {
+			searches.Go(func() {
+				providerCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				defer cancel()
+				ytCandidates, ytErr = m.ytMusic.SearchAlbumReleaseCandidates(providerCtx, targetArtist, targetAlbum, 4)
+			})
+		}
+		if m.scSearcher != nil {
+			searches.Go(func() {
+				scRes, scErr = m.scSearcher.SearchSoundCloudSetsPaged(ctx, targetArtist, targetAlbum, albumOffset, playlistOffset, albumToken, playlistToken, soundCloudLimit)
+			})
+		}
+		searches.Wait()
 	}
-	searches.Wait()
 	if scErr != nil && isContinuation {
 		return ReleaseCandidatesPageResult{}, scErr
 	}
@@ -255,6 +286,25 @@ func (m *FullReleaseMatcher) SearchReleaseCandidatesPaged(
 	}
 	if err := ctx.Err(); err != nil {
 		return ReleaseCandidatesPageResult{}, err
+	}
+	if !cached && ytErr == nil && scErr == nil {
+		m.cacheMu.Lock()
+		if m.cache == nil {
+			m.cache = make(map[releaseSearchKey]releaseSearchEntry)
+		}
+		if len(m.cache) >= 100 {
+			var oldest releaseSearchKey
+			for k, cachedEntry := range m.cache {
+				if oldest == (releaseSearchKey{}) || cachedEntry.expiresAt.Before(m.cache[oldest].expiresAt) {
+					oldest = k
+				}
+			}
+			delete(m.cache, oldest)
+		}
+		storedSC := scRes
+		storedSC.Candidates = slices.Clone(scRes.Candidates)
+		m.cache[key] = releaseSearchEntry{slices.Clone(ytCandidates), storedSC, time.Now().Add(5 * time.Minute)}
+		m.cacheMu.Unlock()
 	}
 	return ReleaseCandidatesPageResult{
 		Candidates:        RankReleaseItems(items, targetArtist, targetAlbum, targetTracks, policy),

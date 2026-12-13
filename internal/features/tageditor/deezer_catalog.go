@@ -218,6 +218,9 @@ func (s *Service) SearchDeezerTracks(ctx context.Context, query string) ([]Deeze
 
 		var pCover *string
 		var pYear *int
+		if year := t.ReleaseYear(); year > 0 {
+			pYear = &year
+		}
 		albumTitle := ""
 		albumArtist := t.Artist.Name
 
@@ -226,10 +229,6 @@ func (s *Service) SearchDeezerTracks(ctx context.Context, query string) ([]Deeze
 			cover := t.Album.BestCoverURL()
 			if cover != "" {
 				pCover = &cover
-			}
-			y := t.Album.ReleaseYear()
-			if y > 0 {
-				pYear = &y
 			}
 			if t.Album.Artist.Name != "" {
 				albumArtist = t.Album.Artist.Name
@@ -284,14 +283,11 @@ func (s *Service) GetDeezerTrackDetails(ctx context.Context, id string) (map[str
 	albumTitle := ""
 	albumArtist := track.Artist.Name
 	coverURL := ""
-	year := 0
-	genre := ""
+	year, genre := s.deezer.TrackYearAndGenre(ctx, track)
 
 	if track.Album != nil {
 		albumTitle = track.Album.Title
 		coverURL = track.Album.BestCoverURL()
-		year = track.Album.ReleaseYear()
-		genre = track.Album.PrimaryGenre()
 		if track.Album.Artist.Name != "" {
 			albumArtist = track.Album.Artist.Name
 		}

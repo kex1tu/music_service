@@ -31,6 +31,7 @@ type DeezerCatalog interface {
 	GetAlbum(ctx context.Context, albumID string) (*resolver.DeezerAlbum, error)
 	SearchTracks(ctx context.Context, query string) ([]resolver.DeezerTrack, error)
 	GetTrack(ctx context.Context, trackID string) (*resolver.DeezerTrack, error)
+	TrackYearAndGenre(ctx context.Context, track *resolver.DeezerTrack) (int, string)
 }
 
 // MusicBrainzCatalog определяет контракт взаимодействия с базой MusicBrainz.

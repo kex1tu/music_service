@@ -266,8 +266,6 @@ func (s *Service) runPipeline(jobID string) {
 			s.failJob(job, fmt.Sprintf("Ошибка разрешения метаданных: %v", err))
 			return
 		}
-		job.UpdateProgress(8.0, "Поиск источника релиза")
-		_, _ = s.resolver.BindAutomaticRelease(ctx, snapshot.URL, meta, tracks)
 		if ctx.Err() != nil {
 			s.failJob(job, "Загрузка отменена")
 			return

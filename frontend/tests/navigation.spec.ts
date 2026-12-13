@@ -73,6 +73,65 @@ test('all sidebar sections remain reachable in a short landscape viewport', asyn
   await expect(navigation.getByRole('link', { name: 'Аудит' })).toBeInViewport()
 })
 
+for (const width of [768, 1280, 1920]) {
+  test(`sidebar icons retain their vertical positions at ${width} CSS px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/downloads')
+    const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+    const layout = page.locator('.app-layout')
+    await expect(navigation.getByRole('button', { name: 'Свернуть меню' })).toBeVisible()
+
+    const geometry = () => navigation.evaluate((element) => {
+      const rect = (selector: string) => {
+        const { y, height } = element.querySelector(selector)!.getBoundingClientRect()
+        return { y, height }
+      }
+      return {
+        width: element.getBoundingClientRect().width,
+        brand: rect('.brand'),
+        symbol: rect('.brand-symbol'),
+        toggle: rect('.sidebar-collapse'),
+        toggleIcon: rect('.sidebar-collapse svg'),
+        links: Array.from(element.querySelectorAll('.nav-link'), (link) => {
+          const { y, height } = link.getBoundingClientRect()
+          const icon = link.querySelector('svg')!.getBoundingClientRect()
+          return { y, height, iconY: icon.y, iconHeight: icon.height }
+        }),
+      }
+    })
+
+    const expanded = await geometry()
+    expect(expanded.width).toBe(212)
+    expect(expanded.brand.height).toBe(38)
+    expect(expanded.toggle.height).toBe(40)
+    expect(expanded.links).toHaveLength(labels.length)
+    expect(expanded.links.every((link) => link.height === 44)).toBe(true)
+
+    await navigation.getByRole('button', { name: 'Свернуть меню' }).click()
+    await expect(layout).toHaveClass(/is-sidebar-collapsed/)
+    await expect.poll(geometry).toEqual({ ...expanded, width: 64 })
+
+    await navigation.getByRole('button', { name: 'Развернуть меню' }).click()
+    await expect(layout).not.toHaveClass(/is-sidebar-collapsed/)
+    await expect.poll(geometry).toEqual(expanded)
+  })
+}
+
+test('sidebar collapses to labeled icons and remembers the choice', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/downloads')
+  const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+  await navigation.getByRole('button', { name: 'Свернуть меню' }).click()
+  await expect(page.locator('.app-layout')).toHaveClass(/is-sidebar-collapsed/)
+  await page.screenshot({ path: testInfo.outputPath('sidebar-collapsed.png') })
+  await navigation.getByRole('link', { name: 'Медиатека' }).click()
+  await expect(page).toHaveURL('/library')
+  await page.reload()
+  await expect(page.locator('.app-layout')).toHaveClass(/is-sidebar-collapsed/)
+  await navigation.getByRole('button', { name: 'Развернуть меню' }).click()
+  await expect(page.locator('.app-layout')).not.toHaveClass(/is-sidebar-collapsed/)
+})
+
 for (const width of [390, 1280]) {
   test(`keyboard users can skip the navigation at ${width} CSS px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })

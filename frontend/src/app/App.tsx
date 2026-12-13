@@ -33,6 +33,8 @@ function Shell() {
   const signedIn = Boolean(sessionResult?.ok && sessionResult.data.authenticated)
   const isAudit = normalizedPath === '/audit' || normalizedPath.startsWith('/audit/')
   const [visitedAudit, setVisitedAudit] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.localStorage.getItem('sidebar-collapsed') === 'true')
+  useEffect(() => window.localStorage.setItem('sidebar-collapsed', String(sidebarCollapsed)), [sidebarCollapsed])
   useEffect(() => {
     if (isAudit) setVisitedAudit(true)
     if (normalizedPath === '/account') setVisitedAudit(false)
@@ -75,11 +77,11 @@ function Shell() {
   )
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}>
       <RadarMonitor />
       <AuditBackgroundMonitor enabled={visitedAudit && signedIn && !isAudit && normalizedPath !== "/account"} />
       <a className="skip-link" href="#main-content">К содержимому</a>
-      <Navigation variant="sidebar" items={sections} />
+      <Navigation variant="sidebar" items={sections} collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed((value) => !value)} />
       <div className="main-shell">
         <header className="app-header">
           <div className="header-title"><span className="header-kicker">Music Manager</span><h1 id="page-title">{title}</h1></div>

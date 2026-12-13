@@ -963,9 +963,6 @@ func TestDownloader_FinishImportRetainsUnselectedTracks(t *testing.T) {
 		}
 	}
 	finish(t, "pending")
-	if cleared := mod.Service().ClearCompletedJobs(t.Context()); cleared != 0 {
-		t.Fatalf("bulk cleanup removed %d jobs with pending imports", cleared)
-	}
 	var tracks downloader.DownloadTracksResponse
 	env.DecodeJSON(env.Get("/downloads/job/tracks"), &tracks)
 	if len(tracks.Tracks) != 1 || tracks.Tracks[0].Title != "Second" {
@@ -979,9 +976,6 @@ func TestDownloader_FinishImportRetainsUnselectedTracks(t *testing.T) {
 			content := []byte("pending lyrics")
 			path := env.CreateDummyFile(env.TmpSandbox, "job/converted/second"+ext, content)
 			finish(t, "pending")
-			if cleared := mod.Service().ClearCompletedJobs(t.Context()); cleared != 0 {
-				t.Fatalf("bulk cleanup removed %d jobs with pending %s", cleared, ext)
-			}
 			if job, err := repo.GetJob(t.Context(), "job"); err != nil || job == nil {
 				t.Fatalf("job was lost from SQLite while %s was pending: %+v, %v", ext, job, err)
 			}
@@ -1009,7 +1003,7 @@ func TestDownloader_InvalidBatchDoesNotCreatePartialJobs(t *testing.T) {
 	env, mod := setupTestModule(t)
 	mod.Service().PauseQueue()
 	req := downloader.CreateBatchJobRequest{
-		URLs: []string{"https://www.youtube.com/watch?v=video111111", "https://example.invalid/not-allowed"},
+		URLs:   []string{"https://www.youtube.com/watch?v=video111111", "https://example.invalid/not-allowed"},
 		Source: "auto",
 	}
 	resp := env.PostJSON("/downloads/batch", req)

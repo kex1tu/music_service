@@ -23,30 +23,29 @@ type Config struct {
 	DeepgramAPIKey          string
 	DeepgramModel           string
 
-	Host                    string
-	Port                    int
-	MusicDir                string
-	TmpDir                  string
-	DatabasePath            string
-	SecretKey               string
-	AdminLogin              string
-	AdminPasswordHash       string
-	SessionCookieName       string
-	SessionTTL              int
-	SessionCookieSecure     bool
-	MaxConcurrentDownloads  int
-	CookiesFile             string
-	YandexMusicToken        string
-	YandexLyricsSignKey     string
-	YandexMusicProxy        string
-	Debug                   bool
+	Host                   string
+	Port                   int
+	MusicDir               string
+	TmpDir                 string
+	DatabasePath           string
+	SecretKey              string
+	AdminLogin             string
+	AdminPasswordHash      string
+	SessionCookieName      string
+	SessionTTL             int
+	SessionCookieSecure    bool
+	MaxConcurrentDownloads int
+	CookiesFile            string
+	YandexMusicToken       string
+	YandexLyricsSignKey    string
+	YandexMusicProxy       string
+	Debug                  bool
 
 	// Uncensored SoundCloud Resolver
-	UncensoredDurationTolerance int
-	UncensoredCandidatesLimit   int
-	UncensoredPreferYear        int
-	UncensoredCacheTTLHours     int
-	UncensoredDistributors      []string
+	UncensoredCandidatesLimit int
+	UncensoredPreferYear      int
+	UncensoredCacheTTLHours   int
+	UncensoredDistributors    []string
 
 	// Radar Settings
 	RadarScanIntervalHours int
@@ -74,7 +73,6 @@ func loadEnvironment() (*Config, error) {
 	tmpDir := getEnv("TMP_DIR", "tmp_downloads")
 	dbPath := getEnv("DATABASE_PATH", "data/library.db")
 
-	uncensoredTolerance, _ := strconv.Atoi(getEnv("UNCENSORED_DURATION_TOLERANCE", "2"))
 	uncensoredLimit, _ := strconv.Atoi(getEnv("UNCENSORED_CANDIDATES_LIMIT", "10"))
 	uncensoredPreferYear, _ := strconv.Atoi(getEnv("UNCENSORED_PREFER_YEAR", "2023"))
 	uncensoredTTLHours, _ := strconv.Atoi(getEnv("UNCENSORED_CACHE_TTL_HOURS", "720"))
@@ -93,35 +91,34 @@ func loadEnvironment() (*Config, error) {
 
 	censorSeconds, _ := strconv.Atoi(getEnv("CENSOR_CLOUD_DAILY_SECONDS", "0"))
 	cfg := &Config{
-		CensorCloudEnabled:          getEnv("CENSOR_CLOUD_ENABLED", "false") == "true",
-		CensorCloudDailySeconds:     censorSeconds,
-		GeminiAPIKey:                getEnv("GEMINI_API_KEY", ""),
-		GeminiModel:                 getEnv("GEMINI_MODEL", ""),
-		DeepgramAPIKey:              getEnv("DEEPGRAM_API_KEY", ""),
-		DeepgramModel:               getEnv("DEEPGRAM_MODEL", ""),
-		Host:                        getEnv("HOST", "127.0.0.1"),
-		Port:                        port,
-		MusicDir:                    musicDir,
-		TmpDir:                      tmpDir,
-		DatabasePath:                dbPath,
-		SecretKey:                   getEnv("SECRET_KEY", ""),
-		AdminLogin:                  getEnv("ADMIN_LOGIN", "admin"),
-		AdminPasswordHash:           getEnv("ADMIN_PASSWORD_HASH", ""),
-		SessionCookieName:           getEnv("SESSION_COOKIE_NAME", "music_manager_session"),
-		SessionTTL:                  sessionTTL,
-		SessionCookieSecure:         cookieSecure,
-		MaxConcurrentDownloads:      maxDownloads,
-		CookiesFile:                 getEnv("YTDLP_COOKIES_PATH", "cookies.txt"),
-		YandexMusicToken:            getEnv("YANDEX_MUSIC_TOKEN", ""),
-		YandexLyricsSignKey:         getEnv("YANDEX_LYRICS_SIGN_KEY", ""),
-		YandexMusicProxy:            getEnv("YANDEX_MUSIC_PROXY", ""),
-		Debug:                       debug,
-		UncensoredDurationTolerance: uncensoredTolerance,
-		UncensoredCandidatesLimit:   uncensoredLimit,
-		UncensoredPreferYear:        uncensoredPreferYear,
-		UncensoredCacheTTLHours:     uncensoredTTLHours,
-		UncensoredDistributors:      distributors,
-		RadarScanIntervalHours:      radarIntervalHours,
+		CensorCloudEnabled:        getEnv("CENSOR_CLOUD_ENABLED", "false") == "true",
+		CensorCloudDailySeconds:   censorSeconds,
+		GeminiAPIKey:              getEnv("GEMINI_API_KEY", ""),
+		GeminiModel:               getEnv("GEMINI_MODEL", ""),
+		DeepgramAPIKey:            getEnv("DEEPGRAM_API_KEY", ""),
+		DeepgramModel:             getEnv("DEEPGRAM_MODEL", ""),
+		Host:                      getEnv("HOST", "127.0.0.1"),
+		Port:                      port,
+		MusicDir:                  musicDir,
+		TmpDir:                    tmpDir,
+		DatabasePath:              dbPath,
+		SecretKey:                 getEnv("SECRET_KEY", ""),
+		AdminLogin:                getEnv("ADMIN_LOGIN", "admin"),
+		AdminPasswordHash:         getEnv("ADMIN_PASSWORD_HASH", ""),
+		SessionCookieName:         getEnv("SESSION_COOKIE_NAME", "music_manager_session"),
+		SessionTTL:                sessionTTL,
+		SessionCookieSecure:       cookieSecure,
+		MaxConcurrentDownloads:    maxDownloads,
+		CookiesFile:               getEnv("YTDLP_COOKIES_PATH", "cookies.txt"),
+		YandexMusicToken:          getEnv("YANDEX_MUSIC_TOKEN", ""),
+		YandexLyricsSignKey:       getEnv("YANDEX_LYRICS_SIGN_KEY", ""),
+		YandexMusicProxy:          getEnv("YANDEX_MUSIC_PROXY", ""),
+		Debug:                     debug,
+		UncensoredCandidatesLimit: uncensoredLimit,
+		UncensoredPreferYear:      uncensoredPreferYear,
+		UncensoredCacheTTLHours:   uncensoredTTLHours,
+		UncensoredDistributors:    distributors,
+		RadarScanIntervalHours:    radarIntervalHours,
 	}
 
 	if len(cfg.SecretKey) < 32 || strings.HasPrefix(cfg.SecretKey, "change_me") {

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var appAssetReference = regexp.MustCompile(`(?:src|href)=["'](/assets/[^"']+)["']`)
+var appAssetReference = regexp.MustCompile(`(?:src|href)=["'](/(?:music-assets|assets)/[^"']+)["']`)
 
 // ValidateAppAssets rejects incomplete Vite output before it is embedded or served.
 func ValidateAppAssets(assets fs.FS) error {
@@ -29,7 +29,7 @@ func ValidateAppAssets(assets fs.FS) error {
 	}
 	for _, match := range refs {
 		asset := strings.TrimPrefix(string(match[1]), "/")
-		if !fs.ValidPath(asset) {
+		if !strings.HasPrefix(asset, "music-assets/") || !fs.ValidPath(asset) {
 			return fmt.Errorf("invalid frontend asset path %q", asset)
 		}
 		if _, err := fs.Stat(assets, asset); err != nil {
@@ -53,7 +53,7 @@ func ValidateAppAssets(assets fs.FS) error {
 	}
 	for _, entry := range entries {
 		for _, name := range append(append([]string{entry.File}, entry.CSS...), entry.Assets...) {
-			if !fs.ValidPath(name) {
+			if !strings.HasPrefix(name, "music-assets/") || !fs.ValidPath(name) {
 				return fmt.Errorf("invalid manifest asset path %q", name)
 			}
 			if _, err := fs.Stat(assets, name); err != nil {
