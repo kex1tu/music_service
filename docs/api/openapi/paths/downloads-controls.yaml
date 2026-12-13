@@ -1,11 +1,14 @@
 x-path-items:
   downloads-clear-completed:
     post:
+      x-required-role: admin
       summary: Очистить завершённые и упавшие задачи
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       responses:
         '200':
           description: Количество очищенных задач
@@ -19,13 +22,22 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-pause:
     post:
+      x-required-role: admin
       summary: Приостановить очередь
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       responses:
         '200':
           description: Очередь приостановлена
@@ -39,6 +51,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
   downloads-preflight:
     post:
       summary: Проверить релиз перед постановкой в очередь
@@ -46,6 +64,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       requestBody:
         required: true
         content:
@@ -78,6 +98,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       parameters:
       - name: url
         in: query
@@ -112,11 +134,14 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   downloads-resume:
     post:
+      x-required-role: admin
       summary: Возобновить очередь
       tags:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       responses:
         '200':
           description: Очередь возобновлена
@@ -126,6 +151,12 @@ x-path-items:
                 $ref: ../schemas/downloads.yaml#/x-schemas/QueuePauseResponse
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:

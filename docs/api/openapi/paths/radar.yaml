@@ -5,6 +5,8 @@ x-path-items:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Подробности релиза с проверенным сохранённым треклистом
       parameters:
       - name: id
@@ -47,10 +49,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   api-radar-artists-name-custom-links:
     post:
+      x-required-role: admin
       tags:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Обновить пользовательские идентификаторы артиста в каталогах
       parameters:
       - name: name
@@ -84,6 +89,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Артист не найден в БД
           content:
@@ -102,6 +113,8 @@ x-path-items:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получить дискографию артиста и его настройки поиска в Радаре
       parameters:
       - name: name
@@ -142,6 +155,8 @@ x-path-items:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Список отслеживаемых артистов медиатеки для Радара
       parameters:
       - name: search
@@ -171,10 +186,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   api-radar-cancel:
     post:
+      x-required-role: admin
       tags:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Отменить текущее фоновое сканирование Радара
       responses:
         '200':
@@ -191,12 +209,20 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
   api-radar-feed:
     get:
       tags:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Пагинированная лента новинок и недостающих релизов Радара
       parameters:
       - name: type
@@ -252,6 +278,8 @@ x-path-items:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Текущий прогресс фонового сканирования Радара
       responses:
         '200':
@@ -268,10 +296,13 @@ x-path-items:
                 type: string
   api-radar-releases-id-status:
     post:
+      x-required-role: admin
       tags:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Обновить статус релиза в Радаре
       parameters:
       - name: id
@@ -306,6 +337,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Релиз не найден
           content:
@@ -320,10 +357,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   api-radar-scan:
     post:
+      x-required-role: admin
       tags:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Запустить сканирование одного артиста или всей медиатеки в Радаре
       description: |
         Если переданы artist_id > 0 или непустой artist, синхронно сканирует одного артиста и возвращает ScanArtistResult.
@@ -345,6 +385,12 @@ x-path-items:
                 - $ref: ../schemas/radar.yaml#/x-schemas/RadarScanStartedResponse
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:
@@ -373,6 +419,8 @@ x-path-items:
       - Radar
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Количество непросмотренных новинок в Радаре
       responses:
         '200':

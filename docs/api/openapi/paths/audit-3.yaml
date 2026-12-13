@@ -1,10 +1,13 @@
 x-path-items:
   duplicates-resolve:
     post:
+      x-required-role: admin
       tags:
       - Audit
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Ручное разрешение группы дубликатов с выбором оставляемого файла
       requestBody:
         required: true
@@ -31,6 +34,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '500':
           description: Ошибка разрешения дубликатов
           content:
@@ -39,10 +48,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files-audit-artist-conflicts-resolve:
     post:
+      x-required-role: admin
       tags:
       - Audit
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Разрешение неоднозначности исполнителя для файла
       requestBody:
         required: true
@@ -75,6 +87,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '409':
           description: Не удалось применить выбор (устаревший список конфликтов)
           content:
@@ -93,6 +111,8 @@ x-path-items:
       - Audit
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Список неоднозначных исполнителей в индексе медиатеки
       responses:
         '200':

@@ -53,6 +53,24 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '429':
+          description: "Превышен лимит попыток входа"
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: "Ошибка чтения аккаунта"
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: "Сервис аккаунтов недоступен"
+          content:
+            text/plain:
+              schema:
+                type: string
   logout:
     post:
       tags:
