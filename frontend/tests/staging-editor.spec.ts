@@ -150,14 +150,29 @@ test('staging catalog comparison writes only to the import draft', async ({ page
 
 test('selected staging row supports the same inline title edit as the library table', async ({ page }) => {
   await mockStaging(page)
+  await page.setViewportSize({ width: 1920, height: 900 })
   await page.goto('/library/staging?job=' + alpha)
   const group = page.getByRole('region', { name: 'Artist — Alpha', exact: true })
+  const cells = group.locator('.staging-table-row button.staging-table-title')
+  await expect(cells).toHaveCount(3)
+  async function expectPlainCells() {
+    for (const cell of await cells.all()) {
+      await expect(cell).toBeVisible()
+      await expect(cell).toHaveCSS('border-top-width', '0px')
+      await expect(cell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(cell).toHaveCSS('padding-left', '0px')
+    }
+  }
+  await expectPlainCells()
   await group.getByRole('checkbox', { name: 'Выбрать First' }).check()
+  await expectPlainCells()
   await group.getByRole('button', { name: 'First', exact: true }).click()
   await group.getByRole('textbox', { name: 'Правка Название First' }).fill('Edited inline')
   await page.keyboard.press('Enter')
   await expect(group.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue('Edited inline')
   await expect(group.getByRole('button', { name: 'Edited inline' })).toHaveClass(/is-draft-change/)
+  await expect(group.getByRole('button', { name: 'Edited inline' })).toHaveCSS('font-weight', '700')
+  await expectPlainCells()
 })
 
 test('staging cover search uses the shared selection dialog', async ({ page }) => {

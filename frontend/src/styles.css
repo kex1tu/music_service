@@ -678,9 +678,9 @@ a { color: inherit; }
 .staging-table-row > span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
 .staging-table-row input[type='checkbox'] { width: 18px; height: 18px; }
 .staging-table-row input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: 36px; }
-.library-page .staging-table-title { width: 100%; min-height: 36px; padding: 4px 0; border: 0; background: transparent; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.library-page .staging-table-row button.staging-table-title { width: 100%; min-height: 36px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: inherit; overflow-wrap: anywhere; }
+.library-page .staging-table-row button.staging-table-title.is-draft-change { font-weight: 700; }
 .library-page .staging-table-title:disabled { opacity: .7; }
-.library-page .staging-table-title.is-draft-change { font-weight: 700; }
 .library-page .staging-stale-reset { padding: 4px 0; border: 0; background: transparent; color: var(--warning); font-size: 11px; text-align: left; }
 .staging-table-row .is-draft-change { font-weight: 700; }
 .staging-tabs { display: flex; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--border); }
