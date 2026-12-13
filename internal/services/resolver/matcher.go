@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"strings"
+	"sync"
 	"time"
 
 	"music-manager/internal/config"
@@ -35,11 +36,13 @@ const EarlyExitMatchThreshold = 85.0
 type AudioMatcher struct {
 	cookiesPath string
 
-	cfg           *config.Config
-	deezerClient  *DeezerClient
-	itunesClient  *ITunesClient
-	ytmusicClient *YouTubeMusicClient
-	searchFn      func(ctx context.Context, query string) ([]YtCandidate, error)
+	cfg            *config.Config
+	deezerClient   *DeezerClient
+	itunesClient   *ITunesClient
+	ytmusicClient  *YouTubeMusicClient
+	searchFn       func(ctx context.Context, query string) ([]YtCandidate, error)
+	candidateMu    sync.Mutex
+	candidateCache map[candidateSearchKey]candidateCacheEntry
 }
 
 // MatchResult содержит детальные сведения о подобранном аудио-источнике.

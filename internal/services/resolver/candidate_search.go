@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,17 @@ type CandidateTrackItem struct {
 	Score            int             `json:"score"`
 	Evaluation       MatchEvaluation `json:"evaluation"`
 	Policy           VersionPolicy   `json:"version_policy"`
+}
+
+type candidateSearchKey struct {
+	query, artist, title string
+	duration, limit      int
+	timeout              time.Duration
+}
+
+type candidateCacheEntry struct {
+	items     []CandidateTrackItem
+	expiresAt time.Time
 }
 
 // SearchMultiCandidates выполняет параллельный Fast Fan-Out поиск кандидатов
@@ -49,6 +61,17 @@ func (m *AudioMatcher) searchMultiCandidates(ctx context.Context, artist, title 
 	if q == "" || q == "-" {
 		return nil, fmt.Errorf("empty query for candidate search")
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	key := candidateSearchKey{q, artist, title, expectedDuration, SoundCloudCandidateLimit(soundCloudLimit), timeout}
+	m.candidateMu.Lock()
+	if entry, ok := m.candidateCache[key]; ok && time.Now().Before(entry.expiresAt) {
+		items := slices.Clone(entry.items)
+		m.candidateMu.Unlock()
+		return items, nil
+	}
+	m.candidateMu.Unlock()
 
 	searchCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -222,7 +245,27 @@ func (m *AudioMatcher) searchMultiCandidates(ctx context.Context, artist, title 
 		return math.Abs(float64(allCandidates[i].DeltaSec)) < math.Abs(float64(allCandidates[j].DeltaSec))
 	})
 
-	return RankCandidateItems(allCandidates, title, artist, expectedDuration, PolicyRelease), nil
+	items := RankCandidateItems(allCandidates, title, artist, expectedDuration, PolicyRelease)
+	ttl := 5 * time.Minute
+	if incomplete {
+		ttl = 30 * time.Second
+	}
+	m.candidateMu.Lock()
+	if m.candidateCache == nil {
+		m.candidateCache = make(map[candidateSearchKey]candidateCacheEntry)
+	}
+	if len(m.candidateCache) >= 100 {
+		var oldest candidateSearchKey
+		for k, entry := range m.candidateCache {
+			if oldest == (candidateSearchKey{}) || entry.expiresAt.Before(m.candidateCache[oldest].expiresAt) {
+				oldest = k
+			}
+		}
+		delete(m.candidateCache, oldest)
+	}
+	m.candidateCache[key] = candidateCacheEntry{slices.Clone(items), time.Now().Add(ttl)}
+	m.candidateMu.Unlock()
+	return items, nil
 }
 
 // calculateCandidateScore вычисляет оценку соответствия кандидата от 0 до 100.
