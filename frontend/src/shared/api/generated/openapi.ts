@@ -9552,6 +9552,8 @@ export interface paths {
                     query?: string;
                     limit?: number;
                     offset?: number;
+                    /** @description Имя по относительному пути, дата изменения папки или суммарный размер MP3 (дата и размер по убыванию) */
+                    sort?: "name" | "date" | "size";
                 };
                 header?: never;
                 path?: never;
@@ -9570,6 +9572,8 @@ export interface paths {
                                 name: string;
                                 /** @description Относительный путь папки в MUSIC_DIR */
                                 path: string;
+                                /** @description Количество MP3 в папке и её вложенных папках */
+                                track_count: number;
                             }[];
                             total: number;
                             limit: number;
@@ -9577,7 +9581,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Некорректные query, limit или offset */
+                /** @description Некорректные query, limit, offset или sort */
                 400: {
                     headers: {
                         [name: string]: unknown;

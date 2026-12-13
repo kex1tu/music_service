@@ -13,7 +13,7 @@ const tracks = [
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { authenticated: true, email: 'admin@example.test', login: 'admin@example.test', role: 'admin', user: { id: 'admin-test', email: 'admin@example.test', role: 'admin' } } }))
-  await page.route('**/files/directories?*', (route) => route.fulfill({ json: { items: [{ name: 'Album %2f', path: folder }], total: 1, limit: 50, offset: 0 } }))
+  await page.route('**/files/directories?*', (route) => route.fulfill({ json: { items: [{ name: 'Album %2f', path: folder, track_count: 2 }], total: 1, limit: 50, offset: 0 } }))
   await page.route(/\/files(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get('path') ?? ''
     route.fulfill({ json: {
@@ -91,7 +91,7 @@ test('finds literal percent folder, edits selected tags, and keeps failed draft'
   await page.goto('/library')
   await page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' }).fill('Album')
   await page.getByRole('button', { name: 'Найти папки' }).click()
-  await page.getByRole('button', { name: folder }).click()
+  await page.getByRole('button', { name: folder, exact: true }).click()
   expect(new URL(page.url()).searchParams.get('path')).toBe(folder)
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveAttribute('aria-rowcount', '2')
   await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).click()
@@ -530,63 +530,135 @@ test('populated editor tabs support keyboard reflow, error recovery and preserve
 test('directory search pages preserve literal empty folder navigation and browser history', async ({ page }) => {
   const emptyFolder = 'Artist %25/Empty %2f'
   const firstFolder = 'Artist %25/First'
-  const queries: Array<{ query: string | null; offset: number; limit: number }> = []
+  const queries: Array<{ query: string | null; offset: number; limit: number; sort: string | null }> = []
+  let rootRequests = 0
   await page.route('**/files/directories?*', (route) => {
     const params = new URL(route.request().url()).searchParams
     const query = params.get('query')
     const offset = Number(params.get('offset') ?? '0')
     const limit = Number(params.get('limit'))
-    queries.push({ query, offset, limit })
+    queries.push({ query, offset, limit, sort: params.get('sort') })
     const items = query === 'Empty'
-      ? [{ name: 'Empty %2f', path: emptyFolder }]
+      ? [{ name: 'Empty %2f', path: emptyFolder, track_count: 0 }]
       : offset === 0
-        ? [{ name: 'First', path: firstFolder }]
-        : [{ name: 'Empty %2f', path: emptyFolder }]
+        ? [{ name: 'First', path: firstFolder, track_count: 12 }]
+        : [{ name: 'Empty %2f', path: emptyFolder, track_count: 0 }]
     return route.fulfill({ json: { items, total: query === 'Empty' ? 1 : 51, limit, offset } })
   })
   await page.route(/\/files(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+    if (!path) rootRequests++
     return route.fulfill({ json: {
       current_path: path, parent_path: path ? '' : null,
       breadcrumbs: path ? [{ name: 'Корень', path: '' }, { name: path, path }] : [{ name: 'Корень', path: '' }],
-      items: [], total_directories: 0, total_files: 0,
+      items: path ? [] : [{ name: 'Unrelated', path: 'Unrelated', type: 'directory', is_dir: true, track_count: 3 }],
+      total_directories: path ? 0 : 1, total_files: 0,
     } })
   })
   await page.goto('/library')
   const search = page.getByRole('textbox', { name: 'Папки по исполнителю или альбому' })
   const submit = page.getByRole('button', { name: 'Найти папки' })
+  const list = page.getByRole('list', { name: 'Вложенные папки' })
+  const first = list.getByRole('button', { name: firstFolder, exact: true })
+  const empty = list.getByRole('button', { name: emptyFolder, exact: true })
+  await expect(list.getByRole('button', { name: 'Unrelated', exact: true })).toBeVisible()
   await search.fill('Artist %25')
   await submit.click()
-  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
+  await expect(first).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('q')).toBe('Artist %25')
+  await expect(list).toHaveCount(1)
+  await expect(list).toContainText('12 треков')
+  await expect(page.getByText('Unrelated', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.library-directory-results')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: 'Далее', exact: true }).click()
-  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
+  await expect(empty).toBeVisible()
   await expect(page.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
-  expect(queries).toContainEqual({ query: 'Artist %25', offset: 50, limit: 50 })
-  await page.getByRole('button', { name: 'Назад', exact: true }).click()
-  await expect(page.getByRole('button', { name: firstFolder, exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Далее', exact: true }).click()
-  await expect(page.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
-
-  // A different query must reset the offset, not retain the last page.
-  await search.fill('Empty')
-  await submit.click()
-  await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
-  expect(queries).toContainEqual({ query: 'Empty', offset: 0, limit: 50 })
-  await expect(page.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: emptyFolder, exact: true }).click()
+  expect(new URL(page.url()).searchParams.get('page')).toBe('2')
+  expect(queries).toContainEqual({ query: 'Artist %25', offset: 50, limit: 50, sort: 'name' })
+  const requestsBeforeReload = rootRequests
+  await page.reload()
+  await expect(empty).toBeVisible()
+  await expect(search).toHaveValue('Artist %25')
+  expect(rootRequests).toBe(requestsBeforeReload)
+  await empty.click()
   const crumbs = page.getByRole('navigation', { name: 'Путь в медиатеке' })
   await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
   await expect(page.getByText('В этой папке пока нет файлов.')).toBeVisible()
   await expect(page.getByRole('grid', { name: 'Теги дорожек' })).toHaveCount(0)
-
   await page.goBack()
-  await expect(page).toHaveURL(/\/library$/)
-  await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toHaveCount(0)
+  await expect(empty).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('page')).toBe('2')
   await page.goForward()
   await expect(crumbs.getByRole('button', { name: emptyFolder, exact: true })).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('path')).toBe(emptyFolder)
+  await page.goBack()
+  await expect(empty).toBeVisible()
+
+  await page.getByRole('combobox', { name: 'Сортировка' }).selectOption('size')
+  await expect(first).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('size')
+  expect(new URL(page.url()).searchParams.has('page')).toBe(false)
+  expect(queries).toContainEqual({ query: 'Artist %25', offset: 0, limit: 50, sort: 'size' })
+
+  await search.fill('Empty')
+  await submit.click()
+  await expect(page.getByText('Найдено: 1', { exact: true })).toBeVisible()
+  expect(queries).toContainEqual({ query: 'Empty', offset: 0, limit: 50, sort: 'size' })
+  await expect(empty).toBeVisible()
+  await page.getByRole('button', { name: 'Очистить поиск' }).click()
+  await expect(page).toHaveURL(/\/library$/)
+  await expect(search).toHaveValue('')
+  await expect(list.getByRole('button', { name: 'Unrelated', exact: true })).toBeVisible()
+})
+
+test('search shares the normal folder actions and updates results after confirmed deletion', async ({ page }) => {
+  const target = 'Кино/45'
+  let removed = false
+  let deletes = 0
+  await page.route('**/files/directories?*', (route) => route.fulfill({ json: {
+    items: removed ? [] : [{ name: '45', path: target, track_count: 14 }],
+    total: removed ? 0 : 1, limit: 50, offset: 0,
+  } }))
+  await page.route('**/api/files/directory', async (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    expect(route.request().postDataJSON()).toEqual({ path: target, confirm_path: target })
+    deletes++
+    removed = true
+    await route.fulfill({ json: { success: true } })
+  })
+  await page.goto('/library?q=' + encodeURIComponent('Кино'))
+  const list = page.getByRole('list', { name: 'Вложенные папки' })
+  const remove = list.getByRole('button', { name: 'Удалить папку ' + target })
+  await expect(list).toContainText('14 треков')
+  await remove.click()
+  await expect(page.getByRole('dialog')).toContainText(target)
+  await settleConfirmation(page, false)
+  expect(deletes).toBe(0)
+  await remove.click()
+  await settleConfirmation(page, true)
+  await expect(page.getByText('Папки не найдены', { exact: true })).toBeVisible()
+  await expect(page.getByText('Найдено: 0', { exact: true })).toBeVisible()
+  await expect(list).toHaveCount(0)
+  expect(deletes).toBe(1)
+})
+
+test('search results hide destructive actions for regular users at narrow widths', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    authenticated: true, email: 'member@example.test', login: 'member@example.test', role: 'user',
+    user: { id: 'member-test', email: 'member@example.test', role: 'user' },
+  } }))
+  await page.route('**/files/directories?*', (route) => route.fulfill({ json: {
+    items: [{ name: 'Релиз', path: 'Очень длинное имя исполнителя/Релиз', track_count: 12 }],
+    total: 1, limit: 50, offset: 0,
+  } }))
+  await page.goto('/library?q=' + encodeURIComponent('Релиз'))
+  await expect(page.getByRole('list', { name: 'Вложенные папки' })).toContainText('12 треков')
+  await expect(page.getByRole('button', { name: /Удалить папку/ })).toHaveCount(0)
+  for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expectControlsFit(page.locator('.library-page'), 'directory search ' + width)
+  }
 })
 
 test('delete requires exact selected paths and never retries a lost response', async ({ page }) => {

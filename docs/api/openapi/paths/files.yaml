@@ -85,6 +85,13 @@ x-path-items:
           minimum: 0
           maximum: 1000000
           default: 0
+      - name: sort
+        in: query
+        description: Имя по относительному пути, дата изменения папки или суммарный размер MP3 (дата и размер по убыванию)
+        schema:
+          type: string
+          enum: [name, date, size]
+          default: name
       responses:
         '200':
           description: Страница реальных папок в стабильном порядке
@@ -98,13 +105,17 @@ x-path-items:
                     type: array
                     items:
                       type: object
-                      required: [name, path]
+                      required: [name, path, track_count]
                       properties:
                         name:
                           type: string
                         path:
                           type: string
                           description: Относительный путь папки в MUSIC_DIR
+                        track_count:
+                          type: integer
+                          minimum: 0
+                          description: Количество MP3 в папке и её вложенных папках
                   total:
                     type: integer
                     minimum: 0
@@ -113,7 +124,7 @@ x-path-items:
                   offset:
                     type: integer
         '400':
-          description: Некорректные query, limit или offset
+          description: Некорректные query, limit, offset или sort
           content:
             application/json:
               schema:

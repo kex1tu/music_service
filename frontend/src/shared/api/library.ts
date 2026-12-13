@@ -1,5 +1,5 @@
 import { getJson, postJson, request, requestBinary, type ApiResult, type BinaryResponse } from './client'
-import type { components } from './generated/openapi'
+import type { components, paths } from './generated/openapi'
 
 export type LibraryListing = components['schemas']['DirectoryListingResponse']
 export type LibraryItem = NonNullable<LibraryListing['items']>[number]
@@ -15,12 +15,7 @@ export type RecognizeAudioResponse = components['schemas']['RecognizeAudioRespon
 export type LyricsResponse = components['schemas']['LyricsResponse']
 export type LyricsSearchResult = components['schemas']['LyricsSearchResult']
 
-export type DirectorySearchResponse = {
-  items: { name: string; path: string }[]
-  total: number
-  limit: number
-  offset: number
-}
+export type DirectorySearchResponse = paths['/files/directories']['get']['responses'][200]['content']['application/json']
 
 export type RenamePatternResult = {
   current_path: string
@@ -33,8 +28,8 @@ export const libraryApi = {
   list(path: string, signal?: AbortSignal): Promise<ApiResult<LibraryListing>> {
     return getJson('/files', { query: { path }, signal })
   },
-  directories(query: string, limit = 50, offset = 0, signal?: AbortSignal): Promise<ApiResult<DirectorySearchResponse>> {
-    return getJson('/files/directories', { query: { query, limit, offset }, signal })
+  directories(query: string, limit = 50, offset = 0, signal?: AbortSignal, sort: 'name' | 'date' | 'size' = 'name'): Promise<ApiResult<DirectorySearchResponse>> {
+    return getJson('/files/directories', { query: { query, limit, offset, sort }, signal })
   },
   tags(path: string, signal?: AbortSignal): Promise<ApiResult<GetTagsResponse>> {
     return getJson('/tags', { query: { path }, signal })

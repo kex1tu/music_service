@@ -35,7 +35,15 @@ func (m *Module) SearchDirectories(w http.ResponseWriter, r *http.Request) {
 		}
 		offset = parsed
 	}
-	resp, err := m.service.SearchDirectories(r.Context(), query, limit, offset)
+	sortKey := r.URL.Query().Get("sort")
+	if sortKey == "" {
+		sortKey = "name"
+	}
+	if sortKey != "name" && sortKey != "date" && sortKey != "size" {
+		httputil.RespondError(w, http.StatusBadRequest, "sort должен быть name, date или size")
+		return
+	}
+	resp, err := m.service.searchDirectories(r.Context(), query, limit, offset, sortKey)
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return

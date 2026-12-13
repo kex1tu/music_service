@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useSearchParams } from 'react-router'
-import { ChevronRight, Folder, Search, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, Search, Trash2, X } from 'lucide-react'
 import { libraryApi, type LibraryItem } from '../../shared/api'
 import { TagEditor } from './TagEditor'
 import { useSessionQuery } from '../auth'
@@ -9,6 +9,8 @@ import { MultiReleaseEditor } from './MultiReleaseEditor'
 import { useConfirm } from '../../shared/ui/ConfirmProvider'
 
 type SortKey = 'name' | 'date' | 'size'
+const PAGE_SIZE = 50
+const MAX_PAGE = 20_001
 
 function itemName(item: LibraryItem): string {
   return item.title?.trim() || item.name
@@ -34,6 +36,14 @@ function libraryUrl(path: string): string {
   return `/library${params.size ? `?${params}` : ''}`
 }
 
+function searchUrl(query: string, page = 1, sort: SortKey = 'name'): string {
+  if (!query) return libraryUrl('')
+  const params = new URLSearchParams({ q: query })
+  if (page > 1) params.set('page', String(page))
+  if (sort !== 'name') params.set('sort', sort)
+  return `/library?${params}`
+}
+
 export function LibraryPage() {
   const sessionQuery = useSessionQuery()
   const isAdmin = Boolean(sessionQuery.data?.ok && sessionQuery.data.data.role === 'admin')
@@ -43,9 +53,15 @@ export function LibraryPage() {
   const confirm = useConfirm()
   const path = params.get('path') ?? ''
   const releasePaths = useMemo(() => [...new Set(params.getAll('release').filter(Boolean))], [params])
-  const [folderSearch, setFolderSearch] = useState('')
-  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null)
-  const [folderOffset, setFolderOffset] = useState(0)
+  const submittedSearch = !path && !releasePaths.length ? (params.get('q') ?? '').trim() : ''
+  const searchActive = Boolean(submittedSearch)
+  const requestedPage = Number(params.get('page') ?? '1')
+  const folderPage = Number.isSafeInteger(requestedPage) && requestedPage >= 1 && requestedPage <= MAX_PAGE ? requestedPage : 1
+  const folderOffset = (folderPage - 1) * PAGE_SIZE
+  const requestedSort = params.get('sort')
+  const searchSort: SortKey = requestedSort === 'date' || requestedSort === 'size' ? requestedSort : 'name'
+  const [folderSearch, setFolderSearch] = useState(submittedSearch)
+  useEffect(() => { setFolderSearch(submittedSearch) }, [submittedSearch])
   const [sort, setSort] = useState<SortKey>('name')
   const [dirty, setDirty] = useState(false)
   const [message, setMessage] = useState('')
@@ -84,25 +100,38 @@ export function LibraryPage() {
   const listing = useQuery({
     queryKey: ['library', 'listing', path],
     queryFn: ({ signal }) => libraryApi.list(path, signal),
-    enabled: releasePaths.length === 0,
+    enabled: releasePaths.length === 0 && !searchActive,
     retry: false,
   })
   const directories = useQuery({
-    queryKey: ['library', 'directories', submittedSearch, folderOffset],
-    queryFn: ({ signal }) => libraryApi.directories(submittedSearch ?? '', 50, folderOffset, signal),
-    enabled: submittedSearch !== null && releasePaths.length === 0,
+    queryKey: ['library', 'directories', submittedSearch, folderOffset, searchSort],
+    queryFn: ({ signal }) => libraryApi.directories(submittedSearch, PAGE_SIZE, folderOffset, signal, searchSort),
+    enabled: searchActive,
     retry: false,
   })
-  const content = listing.data?.ok ? listing.data.data : null
+  const content = !searchActive && listing.data?.ok ? listing.data.data : null
   const items = content?.items ?? []
   const folders = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'directory'), sort), [content?.items, sort])
   const tracks = useMemo(() => sortItems((content?.items ?? []).filter((item) => item.type === 'file' && (item.extension ?? item.name.slice(-4)).toLocaleLowerCase() === '.mp3'), sort), [content?.items, sort])
   const visiblePaths = useMemo(() => new Set(tracks.map((track) => track.path)), [tracks])
-  const directoryPage = directories.data?.ok ? directories.data.data : null
+  const directoryPage = searchActive && directories.data?.ok ? directories.data.data : null
+  const displayedFolders = searchActive ? directoryPage?.items ?? [] : folders
+  const totalMatches = directoryPage?.total
+
+  useEffect(() => {
+    if (searchActive && totalMatches !== undefined && folderPage > 1 && folderOffset >= totalMatches) {
+      navigate(searchUrl(submittedSearch, Math.max(1, Math.ceil(totalMatches / PAGE_SIZE)), searchSort), { replace: true })
+    }
+  }, [searchActive, totalMatches, folderPage, folderOffset, navigate, submittedSearch, searchSort])
 
   function open(pathToOpen: string) {
-    if (pathToOpen === path) return
+    if (pathToOpen === path && !searchActive) return
     navigate(libraryUrl(pathToOpen))
+  }
+
+  function clearSearch() {
+    setFolderSearch('')
+    if (searchActive) navigate(libraryUrl(''))
   }
 
   async function deleteDirectory(target: string, current: boolean) {
@@ -152,23 +181,52 @@ export function LibraryPage() {
       {(content?.breadcrumbs?.length ? content.breadcrumbs : [{ name: 'Корень', path: '' }]).map((crumb, index) => <span key={`${crumb.path}:${index}`}><button type="button" onClick={() => open(crumb.path)}>{crumb.name}</button>{index < (content?.breadcrumbs?.length ?? 1) - 1 && <ChevronRight size={14} aria-hidden="true" />}</span>)}
     </nav>
 
-    {!path && <form className="library-search" onSubmit={(event) => { event.preventDefault(); setFolderOffset(0); setSubmittedSearch(folderSearch.trim()) }}>
+    {!path && <form className="library-search" onSubmit={(event) => {
+      event.preventDefault()
+      const query = folderSearch.trim()
+      if (query) navigate(searchUrl(query, 1, searchActive ? searchSort : sort))
+      else clearSearch()
+    }}>
       <label htmlFor="library-directory-search">Папки по исполнителю или альбому</label>
-      <div><input id="library-directory-search" value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Поиск по всей медиатеке" maxLength={256}/><button type="submit"><Search size={16}/> Найти папки</button></div>
+      <div>
+        <div className="library-search-field">
+          <input id="library-directory-search" value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Поиск по всей медиатеке" maxLength={256}/>
+          {(folderSearch || searchActive) && <button type="button" className="library-search-clear" aria-label="Очистить поиск" onClick={clearSearch}><X size={16} aria-hidden="true"/></button>}
+        </div>
+        <button type="submit"><Search size={16} aria-hidden="true"/> Найти папки</button>
+      </div>
     </form>}
-    {!path && submittedSearch !== null && <div className="library-directory-results" aria-live="polite">
-      <div className="library-subhead"><strong>Найденные папки</strong><button type="button" onClick={() => setSubmittedSearch(null)}>Скрыть</button></div>
-      {directories.isPending && <p>Ищем папки…</p>}
-      {directories.data && !directories.data.ok && <p role="alert">Не удалось найти папки: {directories.data.error.message}</p>}
-      {directoryPage && <><p>{directoryPage.total ? `Найдено: ${directoryPage.total}` : 'Папки не найдены'}</p><ul>{directoryPage.items.map((folder) => <li key={folder.path}><button type="button" onClick={() => { open(folder.path); setSubmittedSearch(null) }}><Folder size={17}/><span>{folder.path}</span></button></li>)}</ul><div className="library-pages"><button type="button" disabled={!folderOffset} onClick={() => setFolderOffset(Math.max(0, folderOffset - 50))}>Назад</button><button type="button" disabled={folderOffset + 50 >= directoryPage.total} onClick={() => setFolderOffset(folderOffset + 50)}>Далее</button></div></>}
-    </div>}
 
-    <div className={`library-toolbar${tracks.length ? ' has-release' : ''}`}><label>Сортировка <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label>{tracks.length ? <div className="library-toolbar-release"><span className="library-kicker">Релиз</span><strong>{tracks[0]?.album || path.split('/').pop() || 'Треки'}</strong><span>{tracks[0]?.artist || 'Исполнитель не указан'} · {trackCountLabel(tracks.length)}</span></div> : <span>{content ? `${content.total_directories} папок · ${trackCountLabel(tracks.length)}` : ''}</span>}{isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}</div>
-    {listing.isPending && <p className="library-state">Загружаем папку…</p>}
-    {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
+    <div className={`library-toolbar${tracks.length ? ' has-release' : ''}`}>
+      <label>Сортировка <select value={searchActive ? searchSort : sort} onChange={(event) => {
+        const nextSort = event.target.value as SortKey
+        if (searchActive) navigate(searchUrl(submittedSearch, 1, nextSort))
+        else setSort(nextSort)
+      }}><option value="name">Имя</option><option value="date">Дата</option><option value="size">Размер</option></select></label>
+      {tracks.length ? <div className="library-toolbar-release"><span className="library-kicker">Релиз</span><strong>{tracks[0]?.album || path.split('/').pop() || 'Треки'}</strong><span>{tracks[0]?.artist || 'Исполнитель не указан'} · {trackCountLabel(tracks.length)}</span></div>
+        : <span aria-live="polite">{searchActive ? directoryPage ? `Найдено: ${directoryPage.total}` : '' : content ? `${content.total_directories} папок · ${trackCountLabel(tracks.length)}` : ''}</span>}
+      {isAdmin && path && <button type="button" disabled={deletingDirectory} onClick={() => void deleteDirectory(path, true)}><Trash2 size={16}/> Удалить текущую папку</button>}
+    </div>
+    {searchActive ? <>
+      {directories.isPending && <p className="library-state">Ищем папки…</p>}
+      {directories.data && !directories.data.ok && <p className="library-state" role="alert">Не удалось найти папки: {directories.data.error.message}</p>}
+      {directoryPage && directoryPage.total === 0 && <p className="library-state">Папки не найдены</p>}
+    </> : <>
+      {listing.isPending && <p className="library-state">Загружаем папку…</p>}
+      {listing.data && !listing.data.ok && <p className="library-state" role="alert">Не удалось открыть папку: {listing.data.error.message}</p>}
+      {content && !items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
+    </>}
+    {displayedFolders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{displayedFolders.map((folder, index) => {
+      const label = searchActive ? folder.path : folder.name
+      const countId = `library-folder-count-${index}`
+      return <li key={folder.path}><button type="button" aria-label={label} aria-describedby={countId} onClick={() => open(folder.path)}><Folder size={18} aria-hidden="true"/><span>{label}</span><small id={countId}>{folder.track_count == null ? '—' : trackCountLabel(folder.track_count)}</small><ChevronRight size={17} aria-hidden="true"/></button>{isAdmin && <button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16} aria-hidden="true"/></button>}</li>
+    })}</ul>}
+    {directoryPage && directoryPage.total > PAGE_SIZE && <div className="library-pages" role="group" aria-label="Страницы поиска">
+      <button type="button" disabled={folderPage === 1} onClick={() => navigate(searchUrl(submittedSearch, folderPage - 1, searchSort))}>Назад</button>
+      <span>Страница {folderPage} из {Math.ceil(directoryPage.total / PAGE_SIZE)}</span>
+      <button type="button" disabled={folderOffset + PAGE_SIZE >= directoryPage.total || folderPage >= MAX_PAGE} onClick={() => navigate(searchUrl(submittedSearch, folderPage + 1, searchSort))}>Далее</button>
+    </div>}
     {content && <>
-      {!items.length && <p className="library-state">В этой папке пока нет файлов.</p>}
-      {folders.length > 0 && <ul className="library-folders" aria-label="Вложенные папки">{folders.map((folder) => <li key={folder.path}><button type="button" onClick={() => open(folder.path)}><Folder size={18}/><span>{folder.name}</span><small>{folder.track_count ?? 0} треков</small><ChevronRight size={17}/></button>{isAdmin && <button type="button" disabled={deletingDirectory} aria-label={`Удалить папку ${folder.path}`} onClick={() => void deleteDirectory(folder.path, false)}><Trash2 size={16}/></button>}</li>)}</ul>}
       {tracks.length > 0 && (isAdmin
         ? <TagEditor key={path} path={path} trackItems={tracks} visiblePaths={visiblePaths} onDirtyChange={setDirty} onMessage={setMessage}/>
         : <div className="library-tracks" aria-label="Список дорожек">
@@ -177,7 +235,7 @@ export function LibraryPage() {
               <small>{[track.artist, track.album].filter(Boolean).join(' · ') || track.name}</small>
             </li>)}</ul>
           </div>)}
-      {message && <p role="status" className="library-message">{message}</p>}
     </>}
+    {message && <p role="status" className="library-message">{message}</p>}
   </section>
 }
