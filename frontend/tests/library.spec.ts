@@ -775,22 +775,19 @@ test('mobile library folder rows remain full-width for non-admin users', async (
   expect(dimensions.width).toBeGreaterThan(250)
 })
 
-test('MusicBrainz artist search opens discography and finds a release', async ({ page }) => {
-  await page.route('**/api/catalog/musicbrainz/artists?*', (route) => route.fulfill({ json: [{ id: 'artist-mbid', name: 'Catalog artist', score: 100 }] }))
-  await page.route('**/api/catalog/musicbrainz/artist/artist-mbid/releases', (route) => route.fulfill({ json: [{ id: 'group-mbid', source: 'musicbrainz', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 0 }] }))
-  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [] }, musicbrainz: { items: [{ id: 'release-mbid', source: 'musicbrainz', title: 'Catalog release', artist: 'Catalog artist', year: 2020, track_count: 2 }] }, shazam: { items: [] } } }))
+test('catalog dialog filters providers and fits mobile widths', async ({ page }, testInfo) => {
+  await page.route('**/api/catalog/search?*', (route) => route.fulfill({ json: { deezer: { items: [{ id: 'deezer-release', source: 'deezer', title: 'Deezer release', artist: 'Artist', year: 2020, track_count: 2 }] }, musicbrainz: { items: [{ id: 'mb-release', source: 'musicbrainz', title: 'MusicBrainz release', artist: 'Artist', year: 2020, track_count: 2 }] } } }))
   await page.goto(`/library?path=${encodeURIComponent(folder)}`)
-  await page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }).check()
   await page.getByRole('button', { name: 'Базы · сверить релиз' }).click()
   const catalog = page.getByRole('dialog', { name: 'Сверка релиза с каталогами' })
-  await catalog.getByLabel('Артист и релиз').fill('Catalog artist')
-  await catalog.getByRole('button', { name: 'Найти исполнителя' }).click()
-  await catalog.getByRole('button', { name: /Catalog artist.*artist-mbid/ }).click()
-  await expect(catalog.getByText('Дискография Catalog artist')).toBeVisible()
-  await catalog.getByRole('button', { name: /Catalog release.*Найти релиз и треклист/ }).click()
-  await expect(catalog.getByRole('button', { name: /Catalog release.*2 треков/ })).toBeVisible()
+  await expect(catalog.getByRole('button', { name: 'Найти исполнителя' })).toHaveCount(0)
+  await catalog.getByRole('button', { name: 'MusicBrainz (1)' }).click()
+  await expect(catalog.getByRole('list', { name: 'Найденные релизы' }).getByRole('button')).toHaveCount(1)
+  await expect(catalog.getByRole('button', { name: /MusicBrainz release/ })).toBeVisible()
+  await expect(catalog.locator('.tag-catalog-release-heading')).toContainText('MusicBrainz release')
   for (const width of [320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`catalog-${width}.png`) })
   }
 })
