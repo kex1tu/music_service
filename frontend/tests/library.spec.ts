@@ -165,6 +165,54 @@ test('library and tag grid have no horizontal overflow on target widths', async 
   }
 })
 
+test('track metrics use separate columns or a labeled compact line according to table width', async ({ page }) => {
+  const withMetrics = [
+    { ...tracks[0], bitrate: 246, duration: 138, lyrics_status: 'lrc' },
+    { ...tracks[1], bitrate: 252, duration: 182, lyrics_status: 'txt' },
+  ]
+  await page.route(/\/tags(?:\?|$)/, (route) => route.fulfill({ json: { album: {}, tracks: withMetrics, source_dir: folder, has_cover: false } }))
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await page.goto(`/library?path=${encodeURIComponent(folder)}`)
+  const grid = page.getByRole('grid', { name: 'Теги дорожек' })
+  const first = grid.locator('[data-testid="tag-row"]').filter({ has: page.getByRole('checkbox', { name: 'Выбрать 01.mp3' }) })
+  const second = grid.locator('[data-testid="tag-row"]').filter({ has: page.getByRole('checkbox', { name: 'Выбрать 02.mp3' }) })
+  const header = page.locator('.tag-grid-header')
+  const compact = first.locator('.tag-compact-metrics')
+  await expect(header.getByRole('button', { name: 'Кбит/с', exact: true })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Время', exact: true })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Текст', exact: true })).toBeVisible()
+  await expect(first.getByText('246', { exact: true })).toBeVisible()
+  await expect(first.getByText('2:18', { exact: true })).toBeVisible()
+  await expect(first.getByText('LRC', { exact: true })).toBeVisible()
+  await expect(compact).toBeHidden()
+
+  // The tablet layout stacks the inspector below the table, so the
+  // table may be wider than on a larger viewport with a side inspector.
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(header.getByRole('button', { name: 'Кбит/с', exact: true })).toBeVisible()
+  await expect(compact).toBeHidden()
+
+  for (const width of [1280, 900, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(header).toBeHidden()
+    await expect(compact).toBeVisible()
+    await expect(compact).toHaveText('246 кбит/с · 2:18 · LRC')
+    await expect(second.locator('.tag-compact-metrics')).toHaveText('252 кбит/с · 3:02 · TXT')
+    await expect(first.getByText('246', { exact: true })).toBeHidden()
+    await expect(first.getByText('2:18', { exact: true })).toBeHidden()
+    await expect(first.getByText('LRC', { exact: true })).toBeHidden()
+    expect(await compact.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+  await navigation.getByRole('button', { name: 'Свернуть меню' }).click()
+  await expect(header.getByRole('button', { name: 'Кбит/с', exact: true })).toBeVisible()
+  await expect(compact).toBeHidden()
+  await navigation.getByRole('button', { name: 'Развернуть меню' }).click()
+  await expect(compact).toBeVisible()
+})
+
 test('large folder keeps the mounted track rows bounded', async ({ page }) => {
   const many = Array.from({ length: 2000 }, (_, index) => ({ path: `Large/${String(index + 1).padStart(4, '0')}.mp3`, title: `Song ${index + 1}`, artist: 'Artist', album: 'Large', track_number: index + 1 }))
   await page.route(/\/files(?:\?|$)/, (route) => route.fulfill({ json: {

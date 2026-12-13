@@ -120,16 +120,6 @@
 .tag-diff li span { color: var(--muted); }
 
 @media (max-width: 1099px) {
-  .tag-grid-header { display: none; }
-  .tag-grid-row { grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: repeat(5, 28px); gap: 0 6px; min-height: 140px; }
-  .tag-grid-row > div:first-child { grid-row: 1 / 6; }
-  .tag-grid-row > [role="gridcell"]:not(:first-child) { display: flex; align-items: center; gap: 7px; }
-  .tag-grid-row > [role="gridcell"]:not(:first-child)::before { flex: 0 0 70px; color: var(--muted); font-size: 11px; }
-  .tag-grid-row > [role="gridcell"]:nth-child(2)::before { content: "Название"; }
-  .tag-grid-row > [role="gridcell"]:nth-child(3)::before { content: "Артист"; }
-  .tag-grid-row > [role="gridcell"]:nth-child(4)::before { content: "Альбом"; }
-  .tag-grid-row > [role="gridcell"]:nth-child(5)::before { content: "Жанр"; }
-  .tag-grid-row > [role="gridcell"]:nth-child(6)::before { content: "Трек №"; }
   .tag-editor-panel { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -733,7 +723,7 @@ a { color: inherit; }
 /* Library editor: one virtual list and one inspector at every width. */
 .tag-editor-layout { display: grid; grid-template-columns: minmax(290px, 350px) minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
 .tag-table-pane, .tag-editor-inspector, .tag-inspector-content { min-width: 0; }
-.tag-table-pane { grid-column: 2; grid-row: 1; overflow: hidden; }
+.tag-table-pane { grid-column: 2; grid-row: 1; overflow: hidden; container: tag-table / inline-size; }
 .tag-editor-inspector { display: grid; gap: 12px; align-content: start; border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: var(--panel); }
 .tag-editor-inspector { grid-column: 1; grid-row: 1; }
 .tag-editor-actions { justify-content: flex-end; }
@@ -786,15 +776,19 @@ a { color: inherit; }
 .tag-grid-header, .tag-grid-row { grid-template-columns: 38px 42px minmax(130px, 2fr) minmax(95px, 1fr) minmax(75px, 1fr) 64px 60px 48px; gap: 5px; }
 .tag-metric { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
 .library-page .library-cell-button:disabled { color: var(--muted); cursor: default; }
-@media (max-width: 1399px) and (min-width: 768px) {
-  .tag-grid-header, .tag-grid-row { grid-template-columns: 38px 36px minmax(100px, 2fr) minmax(80px, 1fr) 60px; }
-  .tag-grid-header > :nth-child(5), .tag-grid-header > :nth-child(6), .tag-grid-header > :nth-child(8),
-  .tag-grid-row > :nth-child(5), .tag-grid-row > :nth-child(6), .tag-grid-row > :nth-child(8) { display: none; }
+.tag-grid-row > .tag-compact-metrics { display: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+@container tag-table (width < 640px) {
+  .tag-grid-header { display: none; }
+  .tag-grid-scroll { border-radius: 9px; }
+  .tag-grid-row { grid-template-columns: 38px 30px minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto auto; min-height: 64px; gap: 2px 5px; padding-block: 4px; }
+  .tag-grid-row > :nth-child(5), .tag-grid-row > :nth-child(6),
+  .tag-grid-row > :nth-child(7), .tag-grid-row > :nth-child(8) { display: none; }
+  .tag-grid-row > .tag-compact-metrics { display: block; grid-column: 3 / -1; overflow-wrap: anywhere; }
 }
-@media (max-width: 1099px) {
-  .tag-grid-row { grid-template-rows: none; min-height: 55px; }
-  .tag-grid-row > div:first-child { grid-row: auto; }
-  .tag-grid-row > [role="gridcell"]::before { display: none; }
+@container tag-table (width < 400px) {
+  .tag-grid-row { grid-template-columns: 34px 26px minmax(0, 1fr); }
+  .tag-grid-row > :nth-child(4) { display: none; }
+  .tag-grid-row > .tag-compact-metrics { grid-column: 2 / -1; }
 }
 @media (max-width: 767px) {
   .tag-editor-layout { display: block; }
@@ -802,9 +796,6 @@ a { color: inherit; }
   .tag-actions-toggle { display: inline-flex; }
   .tag-editor-actions .tag-action-item { display: none; }
   .tag-editor-actions.is-open .tag-action-item { display: inline-flex; }
-  .tag-grid-header { display: none; }
-  .tag-grid-row { grid-template-columns: 44px 30px minmax(0, 1fr) 48px; min-height: 64px; }
-  .tag-grid-row > :nth-child(4), .tag-grid-row > :nth-child(5), .tag-grid-row > :nth-child(6), .tag-grid-row > :nth-child(8) { display: none; }
   .tag-editor-inspector { display: none; }
   .tag-editor-inspector.is-open { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 35; border: 0; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); height: 100dvh; overflow: hidden; }
   .tag-editor-inspector.is-open .tag-inspector-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

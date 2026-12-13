@@ -23,6 +23,14 @@ function nameFromPath(path: string): string {
   return path.split('/').pop() ?? path
 }
 
+function formatTrackDuration(duration: TrackTags['duration']): string {
+  return duration ? `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` : '—'
+}
+
+function formatLyricsStatus(status: TrackTags['lyrics_status']): string {
+  return status === 'none' ? '—' : status?.toUpperCase() ?? '—'
+}
+
 export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMessage }: {
   path: string
   trackItems: LibraryItem[]
@@ -182,8 +190,8 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
       },
     })),
     { accessorKey: 'bitrate', header: 'Кбит/с', cell: ({ row }) => <span className="tag-metric">{row.original.bitrate ?? '—'}</span> },
-    { accessorKey: 'duration', header: 'Время', cell: ({ row }) => <span className="tag-metric">{row.original.duration ? `${Math.floor(row.original.duration / 60)}:${String(Math.floor(row.original.duration % 60)).padStart(2, '0')}` : '—'}</span> },
-    { accessorKey: 'lyrics_status', header: 'Текст', cell: ({ row }) => <span>{row.original.lyrics_status === 'none' ? '—' : row.original.lyrics_status?.toUpperCase() ?? '—'}</span> },
+    { accessorKey: 'duration', header: 'Время', cell: ({ row }) => <span className="tag-metric">{formatTrackDuration(row.original.duration)}</span> },
+    { accessorKey: 'lyrics_status', header: 'Текст', cell: ({ row }) => <span>{formatLyricsStatus(row.original.lyrics_status)}</span> },
   ]
   const table = useReactTable({ data: filteredData, columns, getRowId: (row) => row.path ?? '', state: { rowSelection: selection, sorting }, onRowSelectionChange: setSelection, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), enableRowSelection: true })
   const rows = table.getRowModel().rows
@@ -371,6 +379,9 @@ export function TagEditor({ path, trackItems, visiblePaths, onDirtyChange, onMes
             }
           }}>
             {row.getVisibleCells().map((cell) => <div key={cell.id} role="gridcell" aria-selected={activeCell?.path === row.id && activeCell.field === cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>)}
+            <div className="tag-compact-metrics" role="gridcell" title="Битрейт · длительность · текст песни">
+              {row.original.bitrate ?? '—'} кбит/с · {formatTrackDuration(row.original.duration)} · {row.original.lyrics_status && row.original.lyrics_status !== 'none' ? formatLyricsStatus(row.original.lyrics_status) : 'без текста'}
+            </div>
           </div>
         })}</div>
       </div>
