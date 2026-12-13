@@ -282,7 +282,9 @@ func (r *SourceResolver) Resolve(ctx context.Context, rawURL, explicitSource str
 		return r.resolveDeezer(ctx, cleanURL)
 	case "yandex":
 		return r.resolveYandex(ctx, cleanURL)
-	case "youtube", "soundcloud", "bandcamp":
+	case "bandcamp":
+		return r.resolveBandcamp(ctx, cleanURL)
+	case "youtube", "soundcloud":
 		return r.resolveYtDlp(ctx, cleanURL)
 	case "torrent":
 		return r.resolveTorrentOrDeezer(ctx, cleanURL)
