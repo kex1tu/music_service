@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import {
+  ArrowLeft,
   Check,
   Disc,
   ExternalLink,
@@ -112,10 +113,9 @@ export function SelectedJobPanel({
           size="compact"
           variant="ghost"
           onClick={onCloseSelection}
-          aria-label="Скрыть детали выбранной задачи"
         >
-          <X size={15} aria-hidden="true" />
-          <span>Скрыть</span>
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>К очереди</span>
         </Button>
       </div>
 

@@ -612,35 +612,41 @@ export function DownloadsPage() {
             </div>
           )}
 
-          <DownloadForm
-            isAdmin={isAdmin}
-            mode={mode}
-            onModeChange={setMode}
-            url={url}
-            onUrlChange={setUrl}
-            batchText={batchText}
-            onBatchTextChange={setBatchText}
-            source={source}
-            onSourceChange={setSource}
-            isSubmitting={createJobMutation.isPending || createBatchMutation.isPending}
-            isLoadingPreflight={preflightMutation.isPending && !preflightOpen}
-            isLoadingDiscography={discographyLoading}
-            onSubmitSingle={() => void handleSubmitSingle()}
-            onSubmitBatch={() => void handleSubmitBatch()}
-            onOpenPreflight={() => void openExplicitPreflight()}
-            onOpenDiscography={() => void openDiscographyForUrl(url)}
-            onOpenRedownload={() => setRedownloadRequestOpen(true)}
-            onFeedback={(kind, text) => showFeedback(kind, text)}
-          />
+          {!selectedJobId && (
+            <DownloadForm
+              isAdmin={isAdmin}
+              mode={mode}
+              onModeChange={setMode}
+              url={url}
+              onUrlChange={setUrl}
+              batchText={batchText}
+              onBatchTextChange={setBatchText}
+              source={source}
+              onSourceChange={setSource}
+              isSubmitting={createJobMutation.isPending || createBatchMutation.isPending}
+              isLoadingPreflight={preflightMutation.isPending && !preflightOpen}
+              isLoadingDiscography={discographyLoading}
+              onSubmitSingle={() => void handleSubmitSingle()}
+              onSubmitBatch={() => void handleSubmitBatch()}
+              onOpenPreflight={() => void openExplicitPreflight()}
+              onOpenDiscography={() => void openDiscographyForUrl(url)}
+              onOpenRedownload={() => setRedownloadRequestOpen(true)}
+              onFeedback={(kind, text) => showFeedback(kind, text)}
+            />
+          )}
 
-          {selectedJobId && selectedJobError && !selectedJob && (
-            <div className="dl-alert-box" role="alert">
-              <p>{selectedJobError}</p>
+          {selectedJobId && !selectedJob && (
+            <div className="dl-card">
               <div className="dl-action-row">
                 <Button size="compact" onClick={() => selectJobInUrl(null)}>
-                  Сбросить выбор задачи
+                  К очереди
                 </Button>
               </div>
+              {selectedJobError ? (
+                <p className="dl-alert-box" role="alert">{selectedJobError}</p>
+              ) : (
+                <p className="dl-muted-small" role="status">Загрузка задачи…</p>
+              )}
             </div>
           )}
 
@@ -677,49 +683,51 @@ export function DownloadsPage() {
             />
           )}
 
-          <QueueSection
-            isAdmin={isAdmin}
-            summary={summary}
-            jobs={jobs}
-            selectedJobId={selectedJobId}
-            onSelectJob={(jobId) => selectJobInUrl(jobId)}
-            isLoading={jobsQuery.isPending || summaryQuery.isPending}
-            errorMessage={queueErrorMessage}
-            onRetryLoad={() => {
-              void summaryQuery.refetch()
-              void jobsQuery.refetch()
-            }}
-            onPauseQueue={() => void handlePauseQueue()}
-            onResumeQueue={() => void handleResumeQueue()}
-            isTogglingPause={pauseQueueMutation.isPending || resumeQueueMutation.isPending}
-            onRetryAllFailed={() => void handleRetryFailed()}
-            isRetryingFailed={retryFailedMutation.isPending}
-            onClearCompleted={() => void handleClearCompleted()}
-            isClearingCompleted={clearCompletedMutation.isPending}
-            clearCompletedFeedback={clearCompletedFeedback}
-            onAcceptAllReady={() => void handleAcceptAllReady()}
-            isAcceptingAll={isAcceptingAll}
-            importingJobId={importingJobId}
-            retryingJobId={retryingJobId}
-            deletingJobId={deletingJobId}
-            onDirectImport={(jobId) => void handleDirectImport(jobId)}
-            onRetryJob={(jobId) => void handleRetryJob(jobId)}
-            onCancelOrDeleteJob={(jobId) => void handleCancelOrDeleteJob(jobId)}
-            onOpenReleaseSourcePicker={handleOpenReleaseSourcePicker}
-            onOpenTrackSourcePicker={handleOpenTrackSourcePicker}
-            onOpenRedownloadConfirm={(jobId) => setRedownloadConfirmJobId(jobId)}
-            openVersionTrackId={openVersionTrackId}
-            onToggleVersions={(trackId) =>
-              setOpenVersionTrackId((prev) => (prev === trackId ? null : trackId))
-            }
-            switchingTrackId={switchingTrackId}
-            onSwitchVersion={(track, targetUrl, jobId) =>
-              void handleSwitchTrackVersion(track, targetUrl, jobId)
-            }
-            previewingUrl={preview.previewingUrl}
-            loadingPreviewUrl={preview.loadingUrl}
-            onTogglePreview={(targetUrl) => void preview.togglePreview(targetUrl)}
-          />
+          {!selectedJobId && (
+            <QueueSection
+              isAdmin={isAdmin}
+              summary={summary}
+              jobs={jobs}
+              selectedJobId={selectedJobId}
+              onSelectJob={(jobId) => selectJobInUrl(jobId)}
+              isLoading={jobsQuery.isPending || summaryQuery.isPending}
+              errorMessage={queueErrorMessage}
+              onRetryLoad={() => {
+                void summaryQuery.refetch()
+                void jobsQuery.refetch()
+              }}
+              onPauseQueue={() => void handlePauseQueue()}
+              onResumeQueue={() => void handleResumeQueue()}
+              isTogglingPause={pauseQueueMutation.isPending || resumeQueueMutation.isPending}
+              onRetryAllFailed={() => void handleRetryFailed()}
+              isRetryingFailed={retryFailedMutation.isPending}
+              onClearCompleted={() => void handleClearCompleted()}
+              isClearingCompleted={clearCompletedMutation.isPending}
+              clearCompletedFeedback={clearCompletedFeedback}
+              onAcceptAllReady={() => void handleAcceptAllReady()}
+              isAcceptingAll={isAcceptingAll}
+              importingJobId={importingJobId}
+              retryingJobId={retryingJobId}
+              deletingJobId={deletingJobId}
+              onDirectImport={(jobId) => void handleDirectImport(jobId)}
+              onRetryJob={(jobId) => void handleRetryJob(jobId)}
+              onCancelOrDeleteJob={(jobId) => void handleCancelOrDeleteJob(jobId)}
+              onOpenReleaseSourcePicker={handleOpenReleaseSourcePicker}
+              onOpenTrackSourcePicker={handleOpenTrackSourcePicker}
+              onOpenRedownloadConfirm={(jobId) => setRedownloadConfirmJobId(jobId)}
+              openVersionTrackId={openVersionTrackId}
+              onToggleVersions={(trackId) =>
+                setOpenVersionTrackId((prev) => (prev === trackId ? null : trackId))
+              }
+              switchingTrackId={switchingTrackId}
+              onSwitchVersion={(track, targetUrl, jobId) =>
+                void handleSwitchTrackVersion(track, targetUrl, jobId)
+              }
+              previewingUrl={preview.previewingUrl}
+              loadingPreviewUrl={preview.loadingUrl}
+              onTogglePreview={(targetUrl) => void preview.togglePreview(targetUrl)}
+            />
+          )}
 
           <PreflightModal
             open={preflightOpen}

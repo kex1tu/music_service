@@ -416,7 +416,10 @@ describe('DownloadsPage integration with mocked API', () => {
       expect(screen.getByRole('alert').textContent).toContain('HTTP 404')
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(screen.queryByRole('heading', { name: 'Очередь задач' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'К очереди' }))
+    expect(await screen.findByRole('heading', { name: 'Очередь задач' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }))
 
     await waitFor(() => {
       const alerts = screen.getAllByRole('alert')
