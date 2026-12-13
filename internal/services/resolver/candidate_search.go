@@ -34,10 +34,14 @@ func (m *AudioMatcher) SearchMultiCandidates(ctx context.Context, artist, title 
 	if len(customQuery) > 0 && strings.TrimSpace(customQuery[0]) != "" {
 		query = customQuery[0]
 	}
-	return m.SearchMultiCandidatesWithLimit(ctx, artist, title, expectedDuration, query, 30)
+	return m.searchMultiCandidates(ctx, artist, title, expectedDuration, query, 30, 25*time.Second)
 }
 
 func (m *AudioMatcher) SearchMultiCandidatesWithLimit(ctx context.Context, artist, title string, expectedDuration int, query string, soundCloudLimit int) ([]CandidateTrackItem, error) {
+	return m.searchMultiCandidates(ctx, artist, title, expectedDuration, query, soundCloudLimit, 12*time.Second)
+}
+
+func (m *AudioMatcher) searchMultiCandidates(ctx context.Context, artist, title string, expectedDuration int, query string, soundCloudLimit int, timeout time.Duration) ([]CandidateTrackItem, error) {
 	q := strings.TrimSpace(fmt.Sprintf("%s - %s", artist, title))
 	if strings.TrimSpace(query) != "" {
 		q = strings.TrimSpace(query)
@@ -46,7 +50,7 @@ func (m *AudioMatcher) SearchMultiCandidatesWithLimit(ctx context.Context, artis
 		return nil, fmt.Errorf("empty query for candidate search")
 	}
 
-	searchCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	searchCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var wg sync.WaitGroup

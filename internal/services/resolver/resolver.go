@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -379,10 +380,17 @@ func (r *SourceResolver) BindAutomaticSingleTrack(ctx context.Context, rawURL st
 func selectAutomaticSingleTrack(items []CandidateTrackItem, track ResolvedTrack) *CandidateTrackItem {
 	var best *CandidateTrackItem
 	desiredClaim := desiredVersionClaim(track.Title, PolicyRelease)
+	targetCredits := artistSep.Split(track.Artist, -1)
 	for i := range items {
 		candidate := &items[i]
 		evaluation := candidate.Evaluation
-		if !evaluation.strongIdentity() || !IsAllowedURL(candidate.URL) ||
+		candidateCredits := artistSep.Split(CleanChannelName(candidate.Uploader), -1)
+		missingGuest := len(targetCredits) > 1 && len(candidateCredits) == 1 &&
+			AreArtistsEquivalent(targetCredits[0], candidateCredits[0]) &&
+			evaluation.Compatible && evaluation.DurationKnown && len(evaluation.Unknown) == 0 &&
+			ParseTrackIdentity(track.Title).Title == ParseTrackIdentity(candidate.Title).Title &&
+			evaluation.Score >= 85 && math.Abs(float64(track.Duration-candidate.Duration)) <= 2
+		if (!evaluation.strongIdentity() && !missingGuest) || !IsAllowedURL(candidate.URL) ||
 			(desiredClaim != "unknown" && evaluation.VersionClaim != desiredClaim) {
 			continue
 		}

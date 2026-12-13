@@ -246,6 +246,7 @@ test('single waiting-source job searches tracks instead of whole releases', asyn
   await page.route('**/api/downloads/candidates**', (route) => {
     trackSearches++
     expect(route.request().url()).toContain('title=5%D0%BE%D1%80%D0%BA%D0%B0')
+    expect(route.request().url()).toContain('soundcloud_limit=10')
     return route.fulfill({ json: { candidates: [{ id: 'replacement', source: 'ytmusic',
       title: '5орка', uploader: 'Русский Канье', url: 'https://music.youtube.com/watch?v=replacement',
       duration: 180, score: 95, evaluation: { score: 95, compatible: true, conflicts: [], unknown: [] },

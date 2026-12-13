@@ -56,3 +56,26 @@ func TestSelectAutomaticSingleTrackRejectsWeakAndAmbiguous(t *testing.T) {
 		t.Fatalf("unknown version selected for explicit target: %+v", got)
 	}
 }
+
+func TestSelectAutomaticSingleTrackMissingGuestCredit(t *testing.T) {
+	target := ResolvedTrack{Title: "СЕКЦИЯ БОКСА", Artist: "Turbosh\\АХ", Duration: 177}
+	for _, tc := range []struct {
+		name     string
+		title    string
+		artist   string
+		duration int
+		want     bool
+	}{
+		{"same recording", "СЕКЦИЯ БОКСА", "Turbosh", 178, true},
+		{"different title", "Бокс", "Turbosh", 178, false},
+		{"different artist", "СЕКЦИЯ БОКСА", "Other", 178, false},
+		{"different duration", "СЕКЦИЯ БОКСА", "Turbosh", 181, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := RankCandidateItems([]CandidateTrackItem{{Title: tc.title, Uploader: tc.artist, Duration: tc.duration, URL: "https://soundcloud.com/turbosh/boxing", Source: "soundcloud"}}, target.Title, target.Artist, target.Duration, PolicyRelease)
+			if got := selectAutomaticSingleTrack(items, target); (got != nil) != tc.want {
+				t.Fatalf("selected %+v, want %v; evaluation %+v", got, tc.want, items[0].Evaluation)
+			}
+		})
+	}
+}
