@@ -6,7 +6,7 @@
 
 ## 1. О проекте
 
-Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом. Текущий frontend — **React + TypeScript + Vite** (см. `docs/plans/frontend-redesign/target-architecture.md`). Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах, кэширование и полнотекстовый поиск — pure Go `modernc.org/sqlite` в WAL-режиме.
+Высокопроизводительный self-hosted веб-сервис на **Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine** со встроенным фронтендом. Текущий frontend — **React + TypeScript + Vite** (см. [архитектуру frontend](docs/architecture/frontend.md)). Источник истины для физической медиатеки — файловая система `MUSIC_DIR` и ID3-теги; SQLite (`modernc.org/sqlite`, WAL) хранит индекс и самостоятельное состояние пользователей, очереди, радара и аудита.
 
 Начинай с [индекса документации](docs/README.md) и [карты областей](docs/development/docs-map.json). Для своей области сверяй [требования](docs/requirements/README.md), [архитектуру](docs/architecture/README.md) и [план задачи](docs/plans/README.md).
 
@@ -37,7 +37,7 @@
 | **Downloader Engine** | `internal/services/downloader/`, `internal/services/resolver/` | yt-dlp/ffmpeg-пайплайн, поиск источника, интеграция с Deezer API | Прямая запись в `MUSIC_DIR` — только через `tmp_downloads/{job_id}/` |
 | **Metadata & Storage** | `internal/id3/`, `internal/services/organizer/`, `internal/services/lyrics/`, `internal/services/scanner/`, `internal/db/` | ID3v2.4 парсер/генератор, LRCLIB, навигация по ФС, перемещение/переименование файлов, SQLite | Любой вызов файловых операций в обход `PathSandbox` |
 | **HTTP API & Handlers** | `internal/api/`, `internal/api/handlers/` | Chi роутер, обработчики HTTP-запросов, middleware | Бизнес-логика конвертации, обход `PathSandbox` |
-| **Frontend (целевой)** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, Zustand, React Router, Tailwind, Radix UI, Motion, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
+| **Frontend** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, React Router, Tailwind, Radix UI, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
 | **DevOps / Deploy** | `music-manager.service`, `scripts/deploy.sh`, `.github/workflows/deploy.yml`, `Dockerfile`, `compose.yaml` | systemd unit, бинарная сборка, optional single-image Docker Compose и CI smoke | изменение существующего systemd/deploy workflow без согласования, production deploy, GHCR publishing, хардкод пользовательских путей |
 
 ---
@@ -45,10 +45,10 @@
 ## 4. Команды разработки
 
 ```bash
-# сборка сервера
-go build -ldflags="-s -w" -o bin/music-manager ./cmd/server
+# production-сборка со встроенным React
+bash scripts/build-production.sh
 
-# запуск сервера в разработке
+# запуск собранного сервиса (после настройки .env и одноразового bootstrap)
 ./bin/music-manager
 
 # тесты
@@ -62,12 +62,12 @@ go test -v ./...
 ## 5. Правила по областям (кратко)
 
 **Core / Auth / Sandbox**
-- Секреты (`SECRET_KEY`, хэш пароля) — только из `.env`, никогда в коде.
+- Секреты — только из защищённой конфигурации окружения, никогда в коде. `ADMIN_PASSWORD_HASH` нужен только одноразовому bootstrap, не обычному запуску.
 - `cmd/server/main.go` — только сборка приложения (роутеры, DI, middleware), без бизнес-логики.
 - Cookie сессии — обязательно `httpOnly`, `SameSite=Strict`.
 
 **Downloader Engine**
-- URL проверяется по whitelist доменов (youtube.com, music.youtube.com, soundcloud.com, deezer.com) до передачи в `yt-dlp`.
+- URL проверяется по allowlist в `internal/services/resolver/resolver.go` до передачи в `yt-dlp`; разрешённый домен не означает поддержку прямого скачивания аудио.
 - `ffmpeg`/`yt-dlp` вызываются асинхронно через контекст (`exec.CommandContext`) с контролем таймаутов в отдельных горутинах.
 - Итоговые файлы остаются в `tmp_downloads/{job_id}/` до подтверждения пользователем; перенос в `MUSIC_DIR` — только через `organizer.Service`.
 
@@ -76,22 +76,22 @@ go test -v ./...
 - Тексты песен — только `.lrc`/`.txt` рядом с треком, никогда в тег.
 - Любая операция с путём — сначала `PathSandbox.Resolve()`, потом файловая операция. Без исключений даже для «внутренних» вызовов.
 
-**Frontend (целевой)**
-- Стек: React + TypeScript (strict mode), Vite, pnpm, Tailwind CSS, Radix UI Primitives, Motion, React Router, TanStack Query, Zustand, TanStack Table, TanStack Virtual, Lucide, Vitest, Playwright.
-- Сервер является источником истины. TanStack Query — загрузки, медиатека, метаданные, аудит, радар, поиск, мутации, кеширование, инвалидация, polling. React Router — разделы, папки, категории аудита, релизы, артисты и вложенная навигация. Zustand — только разделяемое UI-состояние и настройки интерфейса; URL и серверные данные в нём не дублировать.
+**Frontend**
+- Фактический стек: React + TypeScript (strict mode), Vite, pnpm, Tailwind CSS, Radix UI Primitives, React Router, TanStack Query, TanStack Table, TanStack Virtual, Lucide, Vitest, Playwright. Motion и Zustand не установлены; не добавлять зависимости без согласования.
+- Сервер является источником истины. TanStack Query — загрузки, медиатека, метаданные, аудит, радар, поиск, мутации, кеширование, инвалидация, polling. React Router — разделы, папки, категории аудита, релизы, артисты и вложенная навигация. Разделяемое UI-состояние и настройки интерфейса не должны дублировать URL и серверные данные.
 - Проверяемые ширины: 320, 360, 390, 412, 430, 480, 630, 768, 1024, 1440, 1920 px. Никакой горизонтальной прокрутки.
 - Дизайн-система Soft Black: глубокий нейтральный чёрный, мягкие округлые формы, непрозрачные поверхности, без градиентов, без blur, без backdrop-filter, без glassmorphism, без декоративного свечения.
 - Обязательная поддержка `prefers-reduced-motion`.
-- Серверное состояние — TanStack Query, локальное UI — Zustand, локальное состояние React — для отдельных компонентов. Не дублировать данные TanStack Query в Zustand.
+- Серверное состояние — TanStack Query, локальное UI — React state/context. Не дублировать данные TanStack Query в отдельном UI-хранилище.
 - Единый типизированный API-клиент в `shared/api/`. Прямой `fetch` в компонентах запрещён.
 - Запрещено: SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design без отдельного обоснования и согласования.
-- Платформенная оболочка: Tauri 2 (после завершения Web frontend).
+- Tauri 2 — прежнее направление дальнейшей разработки, не реализованная часть текущего приложения.
 
 **Tests (Go)**
 - Все внешние HTTP-вызовы (Deezer, LRCLIB, Genius, YouTube) в тестах — замоканы, реальных сетевых запросов быть не должно.
 - Обязательны тесты `PathSandbox` на `../../`, null-byte инъекции, обход через симлинки.
 
-**Tests (целевой frontend)**
+**Tests (frontend)**
 - Vitest для модульных тестов, Playwright для E2E.
 - TypeScript typecheck обязателен в CI.
 - Все внешние HTTP-вызовы в тестах — замоканы.
@@ -112,7 +112,7 @@ go test -v ./...
 - `docs/architecture/` — актуальная архитектура; код — свидетельство фактического поведения, но не основание молча менять требования.
 - Linear Issue — текущее состояние задачи, приоритеты, зависимости, границы и критерии приёмки. GitHub Issue сохраняется как ссылка на исходную постановку, если она есть. Если Linear недоступен, использовать явное поручение пользователя и существующий локальный реестр; не создавать дублирующую задачу после восстановления доступа.
 - `docs/plans/` — технические планы сложных задач и активный реестр по [правилам документации](docs/development/documentation.md). Ссылаться на Issue и ID требований, не копировать их целиком. Соблюдать действующие требования doccheck к планам.
-- `docs/plans/frontend-redesign/` — инвентаризация, целевая архитектура, дизайн-система, функциональные спецификации и план миграции нового frontend (React + TypeScript + Vite). Только документация, без реализации нового frontend.
+- `docs/plans/frontend-redesign/` — исторические материалы миграции и принятые решения; фактическое устройство React описано в `docs/architecture/frontend.md`. Не использовать старые планы как доказательство текущей реализации.
 - PR и Git — история реализации; исторические отчёты и промпты не являются актуальными требованиями. Значимые архитектурные решения фиксировать в существующей системе ADR, если она есть.
 - При противоречии требований, архитектуры, инструкций или кода указать источники и ID, остановить зависимую часть работы и запросить решение. Не ослаблять инварианты по собственной инициативе.
 - Обновлять только затронутые требования, архитектуру, OpenAPI, руководства, индекс и карту документации. Не создавать накопительные журналы и дублирующие планы.
