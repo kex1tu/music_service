@@ -1,4 +1,4 @@
-package handlers
+package accounts
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	"music-manager/internal/db"
-	"music-manager/internal/features/accounts"
 )
 
 func TestLoginHTTPSUsesConfiguredCookie(t *testing.T) {
@@ -20,7 +19,7 @@ func TestLoginHTTPSUsesConfiguredCookie(t *testing.T) {
 	defer database.Close()
 	hash, err := auth.HashPassword("fixture-password")
 	if err != nil { t.Fatal(err) }
-	repo := accounts.NewRepository(database.Conn())
+	repo := NewRepository(database.Conn())
 	if _, err := repo.BootstrapAdmin(context.Background(), "admin@example.test", hash); err != nil { t.Fatal(err) }
 
 	h := NewAuthHandler(&config.Config{

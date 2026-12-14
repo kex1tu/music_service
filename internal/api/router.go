@@ -14,6 +14,8 @@ import (
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	featureAudit "music-manager/internal/features/audit"
+	"music-manager/internal/features/accounts"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
 	featureRadar "music-manager/internal/features/radar"
@@ -23,7 +25,7 @@ import (
 
 type RouterParams struct {
 	Config            *config.Config
-	AuthHandler       *handlers.AuthHandler
+	AuthHandler       *accounts.AuthHandler
 	Users             auth.UserLookup
 	DownloaderModule  *downloader.Module
 	AuditModule       *featureAudit.Module
@@ -32,7 +34,7 @@ type RouterParams struct {
 	RadarModule       *featureRadar.Module
 	TagHandler        *handlers.TagHandler
 	FileHandler       *handlers.FileHandler
-	LyricsHandler     *handlers.LyricsHandler
+	LyricsHandler     *featureLyrics.LyricsHandler
 	RadarHandler      *handlers.RadarHandler
 }
 

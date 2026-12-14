@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/accounts"
 	featureAudit "music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
@@ -127,8 +127,8 @@ func setupIntegrationServerWithPassword(t *testing.T, password string) *integrat
 	agg := resolver.NewDiscographyAggregator(deezerClient, mbClient, itunesClient, database)
 	radarSvc := radar.NewService(database, agg, cfg)
 
-	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
-	lyrHandler := handlers.NewLyricsHandler(lyrSvc)
+	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
+	lyrHandler := featureLyrics.NewLyricsHandler(lyrSvc)
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
 	tagModule := featureTagEditor.NewModule(featureTagEditor.NewService(featureTagEditor.ServiceConfig{
 		MusicSandbox: musicSb, TmpSandbox: tmpSb, Repo: tagRepo, TrackIndex: scannerSvc,

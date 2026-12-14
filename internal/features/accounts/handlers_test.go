@@ -1,4 +1,4 @@
-package handlers
+package accounts
 
 import (
 	"bytes"
@@ -12,10 +12,9 @@ import (
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	"music-manager/internal/db"
-	"music-manager/internal/features/accounts"
 )
 
-func newAuthTestHandler(t *testing.T) (*AuthHandler, *accounts.Repository, *config.Config) {
+func newAuthTestHandler(t *testing.T) (*AuthHandler, *Repository, *config.Config) {
 	t.Helper()
 	database, err := db.Open(filepath.Join(t.TempDir(), "auth.db"))
 	if err != nil {
@@ -23,7 +22,7 @@ func newAuthTestHandler(t *testing.T) (*AuthHandler, *accounts.Repository, *conf
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	cfg := &config.Config{SecretKey: strings.Repeat("s", 32), SessionCookieName: "test_session", SessionTTL: 3600}
-	repo := accounts.NewRepository(database.Conn())
+	repo := NewRepository(database.Conn())
 	return NewAuthHandler(cfg, repo), repo, cfg
 }
 
@@ -42,7 +41,7 @@ func TestRegisterCreatesUserSessionAndNeverAdmin(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if !payload.Success || payload.User == nil || payload.User.Role != accounts.RoleUser || payload.User.Email != "new.user@example.com" {
+	if !payload.Success || payload.User == nil || payload.User.Role != RoleUser || payload.User.Email != "new.user@example.com" {
 		t.Fatalf("unexpected response: %+v", payload)
 	}
 	cookies := rec.Result().Cookies()
@@ -50,7 +49,7 @@ func TestRegisterCreatesUserSessionAndNeverAdmin(t *testing.T) {
 		t.Fatalf("unexpected session cookie: %+v", cookies)
 	}
 	stored, _, err := repo.FindByEmail(req.Context(), "new.user@example.com")
-	if err != nil || stored == nil || stored.Role != accounts.RoleUser {
+	if err != nil || stored == nil || stored.Role != RoleUser {
 		t.Fatalf("stored=%+v err=%v", stored, err)
 	}
 }

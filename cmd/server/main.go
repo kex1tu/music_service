@@ -19,6 +19,7 @@ import (
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/accounts"
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
@@ -172,7 +173,7 @@ func main() {
 	}()
 
 	// 6. Initialize HTTP Handlers
-	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
+	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
 	tagHandler := handlers.NewTagHandler(musicSandbox, tmpSandbox, organizerService, deezerClient, sourceResolver.Enricher())
 	tagHandler.SetDB(database)
 
@@ -186,7 +187,7 @@ func main() {
 	tagHandler.SetMusicBrainz(mbClient)
 	tagHandler.SetShazam(shazamProvider)
 
-	lyricsHandler := handlers.NewLyricsHandler(lyricsService)
+	lyricsHandler := featureLyrics.NewLyricsHandler(lyricsService)
 
 	// Initialize Audit Vertical Feature Slice
 	clouds := map[string]censorcheck.Transcriber{}

@@ -1,4 +1,4 @@
-package handlers
+package accounts
 
 import (
 	"encoding/json"
@@ -11,12 +11,11 @@ import (
 
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
-	"music-manager/internal/features/accounts"
 )
 
 type AuthHandler struct {
 	cfg   *config.Config
-	users *accounts.Repository
+	users *Repository
 
 	mu             sync.Mutex
 	loginFailures  map[string]rateBucket
@@ -28,8 +27,8 @@ type rateBucket struct {
 	until time.Time
 }
 
-func NewAuthHandler(cfg *config.Config, repositories ...*accounts.Repository) *AuthHandler {
-	var users *accounts.Repository
+func NewAuthHandler(cfg *config.Config, repositories ...*Repository) *AuthHandler {
+	var users *Repository
 	if len(repositories) > 0 {
 		users = repositories[0]
 	}
@@ -67,7 +66,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if email == "" {
 		email = req.Login // Compatibility with the previous React account form.
 	}
-	email, err := accounts.NormalizeEmail(email)
+	email, err := NormalizeEmail(email)
 	if err != nil || req.Password == "" {
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
 		return
@@ -107,7 +106,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
 		return
 	}
-	email, err := accounts.NormalizeEmail(req.Email)
+	email, err := NormalizeEmail(req.Email)
 	if err != nil {
 		http.Error(w, `{"error":"invalid email"}`, http.StatusBadRequest)
 		return
@@ -122,7 +121,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := h.users.CreateUser(r.Context(), email, hash)
-	if err == accounts.ErrEmailAlreadyRegistered {
+	if err == ErrEmailAlreadyRegistered {
 		http.Error(w, `{"error":"email already registered"}`, http.StatusConflict)
 		return
 	}

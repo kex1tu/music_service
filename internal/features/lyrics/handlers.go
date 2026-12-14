@@ -1,4 +1,4 @@
-package handlers
+package lyrics
 
 import (
 	"encoding/json"

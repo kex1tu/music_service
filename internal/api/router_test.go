@@ -11,9 +11,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
+	"music-manager/internal/features/accounts"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
@@ -243,13 +244,13 @@ func TestRouter_MusicBrainzOAuthRoutesRemoved(t *testing.T) {
 	cfg := &config.Config{}
 	fullRouter := NewRouter(RouterParams{
 		Config:            cfg,
-		AuthHandler:       handlers.NewAuthHandler(cfg),
+		AuthHandler:       accounts.NewAuthHandler(cfg),
 		DownloaderModule:  &downloader.Module{},
 		AuditModule:       &audit.Module{},
 		FileManagerModule: &filemanager.Module{},
 		RadarModule:       &radar.Module{},
 		TagEditorModule:   &tageditor.Module{},
-		LyricsHandler:     &handlers.LyricsHandler{},
+		LyricsHandler:     &featureLyrics.LyricsHandler{},
 	})
 
 	routes := map[string]int{}
