@@ -23,6 +23,7 @@ import { AccountStatus } from './AccountStatus'
 import { ComponentPreview } from './ComponentPreview'
 import { GridExperiment } from './GridExperiment'
 import { sections } from './sections'
+import symbol from '../assets/branding/symbol-dark.svg'
 
 function Shell() {
   const { pathname, search, hash } = useLocation()
@@ -84,7 +85,7 @@ function Shell() {
       <Navigation variant="sidebar" items={sections} collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed((value) => !value)} />
       <div className="main-shell">
         <header className="app-header">
-          <div className="header-title"><span className="header-kicker">Music Manager</span><h1 id="page-title">{title}</h1></div>
+          <div className="header-brand-title"><img className="header-brand-symbol" src={symbol} alt="Music Manager" width={28} height={28} /><div className="header-title"><span className="header-kicker">Music Manager</span><h1 id="page-title">{title}</h1></div></div>
           <AccountStatus />
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>{sectionContent}</main>

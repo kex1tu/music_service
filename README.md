@@ -1,5 +1,9 @@
 <div align="center">
-  <img src=".github/branding/logo.svg" width="96" height="96" alt="Music Service logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/src/assets/branding/logo-horizontal-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/branding/logo-horizontal-light.svg">
+    <img src=".github/branding/logo-horizontal-light.svg" width="400" alt="Music Manager — Signal M">
+  </picture>
   <h1>Music Service</h1>
   <p><strong>Your music. Your library. Your server.</strong></p>
   <p>Self-hosted платформа для загрузки, организации, аудита и управления музыкальной коллекцией.</p>
