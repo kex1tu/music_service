@@ -104,7 +104,7 @@ export function AccountPage() {
     return (
       <section className="section-page" aria-labelledby="page-title">
         <div className="section-heading">
-          <p>Регистрация и управление учётной записью Music Manager.</p>
+          <p>Регистрация и управление учётной записью Music Service.</p>
         </div>
         <div className="account-card" role="status">
           <h2>Проверяем сессию</h2>
@@ -119,7 +119,7 @@ export function AccountPage() {
     return (
       <section className="section-page" aria-labelledby="page-title">
         <div className="section-heading">
-          <p>Регистрация и управление учётной записью Music Manager.</p>
+          <p>Регистрация и управление учётной записью Music Service.</p>
         </div>
         <div className="account-card">
           <h2>Не удалось проверить статус сессии</h2>
