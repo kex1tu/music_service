@@ -499,7 +499,7 @@ bash scripts/build-production.sh
 | Документ | Что внутри |
 | --- | --- |
 | [Архитектура](docs/architecture/README.md) | Компоненты, frontend/backend, загрузки, аудит, радар, безопасность |
-| [База данных](docs/database/README.md) | Проверенная схема, связи, миграции, индексы, жизненный цикл |
+| [База данных](docs/database/README.md) | Схема, связи, ограничения, индексы и жизненный цикл данных |
 | [ER-диаграммы](docs/database/erd.md) | Полная модель данных |
 | [OpenAPI](docs/api/openapi/openapi.yaml) | HTTP-контракт с отдельными Path Item и схемами |
 | [Развёртывание](docs/architecture/deployment.md) | Сборка, runtime, выпуск и восстановление |

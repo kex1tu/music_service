@@ -44,7 +44,7 @@ flowchart TD
 | Бизнес-логика | [internal/features](../../internal/features/) |
 | Повторно используемые сервисы | [internal/services](../../internal/services/) |
 | Безопасность, auth, HTTP и нормализация | [internal/core](../../internal/core/) |
-| DAL и миграции | [internal/db](../../internal/db/), repository в модулях |
+| DAL и управление схемой | [internal/db](../../internal/db/), repository в модулях |
 | Метаданные MP3 | [internal/id3](../../internal/id3/) |
 | UI и встроенные ресурсы | [frontend/src](../../frontend/src/), [production embed](../../web/app_assets_production.go) |
 
