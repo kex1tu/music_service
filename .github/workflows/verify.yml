@@ -139,7 +139,6 @@ jobs:
           python3 -B scripts/test_docker_context.py
           python3 -B scripts/test_docker_compose.py --self-test
           python3 -B scripts/test_ci_race_benchmark.py
-          python3 -B scripts/test_ci_playwright_benchmark.py
 
       - name: Verify static group
         id: report

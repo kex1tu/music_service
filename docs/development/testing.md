@@ -61,6 +61,9 @@ KEX-34: тесты имитируют конкурентные Save/Delete Lyric
 Сценарии разрешения дубликатов остаются в Go-тестах `internal/features/audit/duplicate_safety_test.go` и React Playwright `frontend/tests/audit.spec.ts`. Старый отдельный Legacy browser job не входит в CI после удаления Legacy frontend. Production binary smoke включён в обязательную сборку; он проверяет React routes/assets и отсутствие Legacy entrypoints.
 
 
+
+Изолированные экспериментальные workflow KEX-35 и вспомогательные файлы Playwright benchmark удалены после завершения эксперимента. Основной CI сохраняет полный Playwright suite, три Go Race shards, `ci_race_benchmark.py`, веса и агрегирующий gate. История эксперимента доступна в Git.
+
 ### Метрики полного CI (KEX-35)
 
 В reusable workflow инструментирование включается только через `VERIFY_METRICS_FILE`. Без параметра метрики не публикуются, но Playwright JSON-отчёт проверяется так же строго, включая SKIP и FLAKY. При включении runner собирает длительность этапов, Go JSON events и package inventory для обычного и race suite, а также JSON counters Playwright. В GitHub Actions публикуется только нормализованный JSON-отчёт и краткая сводка; сырые Go JSON events, Playwright suite details и приватные логи не загружаются. Cache hit Go/pnpm фиксируется отдельно. Package elapsed — длительность выполнения пакета, не чистое время компиляции; cached packages исключаются из TOP-20 свежих наблюдений и не используются как веса sharding. Ошибка/неполнота метрик при включённом инструментировании блокирует этот диагностический запуск, но не меняет режимы baseline/full.
