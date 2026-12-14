@@ -14,14 +14,13 @@ Backend — один процесс с HTTP-сервером Chi, функцио
 | [radar](../../internal/features/radar/) | HTTP-доступ к подпискам, каталожным релизам и сканированию |
 | [lyrics](../../internal/features/lyrics/) | HTTP-доступ к поиску, чтению и изменению текстов |
 
-Модули используют Module/RegisterRoutes, Service и Repository там, где это предусмотрено конкретным пакетом. Accounts и lyrics содержат свои HTTP-обработчики, а router регистрирует их маршруты с прежними middleware и RBAC. Production composition root передаёт feature-модули явно; альтернативные маршруты старых TagHandler, FileHandler и RadarHandler удалены. Старые `internal/api/handlers/` и `internal/services/downloader/` пока сохраняются для регрессионных unit-тестов, не подключаются к production router и требуют переноса оставшегося покрытия перед физическим удалением.
+Модули используют Module/RegisterRoutes, Service и Repository там, где это предусмотрено конкретным пакетом. Accounts и lyrics содержат свои HTTP-обработчики, а router регистрирует их маршруты с прежними middleware и RBAC. Production composition root передаёт feature-модули явно; альтернативные маршруты старых TagHandler, FileHandler и RadarHandler удалены. Старые пакеты `internal/api/handlers/` и `internal/services/downloader/` удалены: HTTP-операции реализуются в feature-модулях, а общий медиа-пайплайн остаётся в services. Регрессионные проверки анализатора тегов, дискографии и состояния загрузок перенесены в актуальные пакеты.
 
 ## Общие сервисы
 
 | Пакет | Функция |
 | --- | --- |
 | [resolver](../../internal/services/resolver/) | Каталоги, метаданные, кандидаты и сопоставление |
-| [downloader](../../internal/services/downloader/) | Историческая реализация загрузчика, оставлена для старых тестов; production использует features/downloader |
 | [downloadmedia](../../internal/services/downloadmedia/) / [downloadstaging](../../internal/services/downloadstaging/) | Анализ, обработка медиа и staging |
 | [scanner](../../internal/services/scanner/) | Индексация, watcher, согласование изменений |
 | [organizer](../../internal/services/organizer/) | Раскладка и операции с файлами и sidecars |

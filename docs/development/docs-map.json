@@ -2,7 +2,6 @@
   {
     "paths": [
       "internal/features/downloader/",
-      "internal/services/downloader/",
       "internal/services/downloadmedia/",
       "internal/services/resolver/"
     ],

@@ -34,9 +34,9 @@
 |---|---|---|---|
 | **Core / Auth / Sandbox** | `internal/core/`, `internal/config/` | Конфигурация, bcrypt-аутентификация, `PathSandbox`, сессии HMAC-SHA256 | Бизнес-логика загрузки/тегов, фронтенд |
 | **Функциональные модули** | `internal/features/` | Прикладные сценарии загрузок, файлов, тегов, радара и аудита | Общую инфраструктуру без обоснования в задаче |
-| **Downloader Engine** | `internal/services/downloader/`, `internal/services/resolver/` | yt-dlp/ffmpeg-пайплайн, поиск источника, интеграция с Deezer API | Прямая запись в `MUSIC_DIR` — только через `tmp_downloads/{job_id}/` |
+| **Downloader Engine** | `internal/features/downloader/`, `internal/services/downloadmedia/`, `internal/services/resolver/` | yt-dlp/ffmpeg-пайплайн, поиск источника, интеграция с Deezer API | Прямая запись в `MUSIC_DIR` — только через `tmp_downloads/{job_id}/` |
 | **Metadata & Storage** | `internal/id3/`, `internal/services/organizer/`, `internal/services/lyrics/`, `internal/services/scanner/`, `internal/db/` | ID3v2.4 парсер/генератор, LRCLIB, навигация по ФС, перемещение/переименование файлов, SQLite | Любой вызов файловых операций в обход `PathSandbox` |
-| **HTTP API & Handlers** | `internal/api/`, `internal/api/handlers/` | Chi роутер, middleware; новые HTTP-обработчики размещать в соответствующих `internal/features/` | Бизнес-логика конвертации, обход `PathSandbox` |
+| **HTTP API & Handlers** | `internal/api/`, `internal/features/` | Chi роутер, middleware; новые HTTP-обработчики размещать в соответствующих `internal/features/` | Бизнес-логика конвертации, обход `PathSandbox` |
 | **Frontend** | `frontend/` (React + TypeScript + Vite) | React компоненты, TanStack Query, React Router, Tailwind, Radix UI, тесты Vitest/Playwright | Реализация нового frontend без утверждённого плана, SSR, Next.js, Electron, Redux, Material UI, Bootstrap, Ant Design |
 | **DevOps / Deploy** | `music-manager.service`, `scripts/deploy.sh`, `.github/workflows/deploy.yml`, `Dockerfile`, `compose.yaml` | systemd unit, бинарная сборка, optional single-image Docker Compose и CI smoke | изменение существующего systemd/deploy workflow без согласования, production deploy, GHCR publishing, хардкод пользовательских путей |
 
