@@ -41,6 +41,18 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '500':
+          description: "Ошибка создания аккаунта"
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: "Сервис аккаунтов недоступен"
+          content:
+            text/plain:
+              schema:
+                type: string
   api-auth-me:
     get:
       tags:

@@ -54,6 +54,35 @@ for (const width of widths) {
   })
 }
 
+test('branding is visible in expanded, collapsed and mobile navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/downloads')
+  await expect(page).toHaveTitle('Music Service')
+  const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+  await expect(navigation.getByRole('img', { name: 'Music Service', exact: true })).toBeVisible()
+  const logo = navigation.locator('.brand-logo')
+  const symbol = navigation.locator('.brand-symbol')
+  await expect(logo).toBeVisible()
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  await expect(symbol).toBeHidden()
+
+  await navigation.getByRole('button', { name: 'Свернуть меню' }).click()
+  await expect(logo).toBeHidden()
+  await expect(symbol).toBeVisible()
+  await expect.poll(() => symbol.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobile = page.getByRole('img', { name: 'Music Service', exact: true })
+  await expect(mobile).toBeVisible()
+  await expect.poll(() => mobile.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  const favicon = await page.locator('link[rel="icon"]').getAttribute('href')
+  expect(favicon).toBeTruthy()
+  expect(await page.evaluate(async (href) => {
+    const response = await fetch(href!)
+    return response.ok && (await response.text()).includes('<svg')
+  }, favicon)).toBe(true)
+})
+
 test('reduced motion removes transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/downloads')

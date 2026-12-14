@@ -80,6 +80,8 @@ export function AuditPage() {
   const summaryQuery = useQuery({
     queryKey: ['audit', 'summary'],
     queryFn: ({ signal }) => auditApi.summary(signal),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
   })
   const searchQuery = useQuery({
@@ -119,8 +121,8 @@ export function AuditPage() {
       <header className="audit-heading">
         <div>
           <p>
-            Проверка файлов, тегов и релизов. Результаты отражают текущий
-            индекс.
+            Проверка файлов, тегов и релизов. Сводка кэшируется и может
+            обновляться с задержкой.
           </p>
         </div>
         {isAdmin && <button

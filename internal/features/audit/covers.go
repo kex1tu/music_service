@@ -113,6 +113,7 @@ func (s *Service) StartBatchCovers(ctx context.Context) (BatchProgress, error) {
 	go func() {
 		defer s.wg.Done()
 		defer func() {
+			s.InvalidateSummary()
 			cancel()
 			s.coversMu.Lock()
 			s.coversCancel = nil

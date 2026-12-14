@@ -13,8 +13,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/core/auth"
+	"music-manager/internal/features/accounts"
 	featureDownloader "music-manager/internal/features/downloader"
 	"music-manager/internal/services/resolver"
 )
@@ -341,7 +341,7 @@ func TestContract_SourceAudio_QueueEndpointsAndLegacyJobs(t *testing.T) {
 
 	restartedRouter := NewRouter(RouterParams{
 		Config:           env.cfg,
-		AuthHandler:      handlers.NewAuthHandler(env.cfg, env.accounts),
+		AuthHandler:      accounts.NewAuthHandler(env.cfg, env.accounts),
 		Users:            env.accounts,
 		DownloaderModule: featureDownloader.NewModule(restartedSvc, env.deezerClient),
 	})

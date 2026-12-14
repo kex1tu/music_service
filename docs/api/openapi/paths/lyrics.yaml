@@ -5,6 +5,8 @@ x-path-items:
       - Lyrics
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Онлайн-поиск текстов (Яндекс Музыка, LRCLIB, Genius)
       parameters:
       - name: artist
@@ -61,10 +63,13 @@ x-path-items:
                 type: string
   lyrics:
     delete:
+      x-required-role: admin
       tags:
       - Lyrics
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Удаление файлов текстов песни рядом с треком
       parameters:
       - name: path
@@ -98,6 +103,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '409':
           description: Мутация медиатеки занята или требуется восстановление дубликатов (JSON)
           content:
@@ -118,6 +129,8 @@ x-path-items:
       - Lyrics
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Получение локального текста песни (.lrc или .txt)
       parameters:
       - name: path
@@ -158,10 +171,13 @@ x-path-items:
               schema:
                 type: string
     post:
+      x-required-role: admin
       tags:
       - Lyrics
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Сохранение текста песни рядом с треком (.lrc / .txt)
       requestBody:
         required: true
@@ -184,6 +200,12 @@ x-path-items:
                 type: string
         '401':
           description: Требуется сессия (ответ auth.Middleware в text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: "Требуется роль admin"
           content:
             text/plain:
               schema:

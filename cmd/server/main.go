@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"music-manager/internal/api"
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/mediaexec"
 	"music-manager/internal/core/safefs"
@@ -23,6 +22,7 @@ import (
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	featureRadar "music-manager/internal/features/radar"
 	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/internal/services/censorcheck"
@@ -49,7 +49,7 @@ func main() {
 		}
 		return
 	}
-	log.Println("[Main] Starting Music Manager (Go Backend)...")
+	log.Println("[Main] Starting Music Service (Go Backend)...")
 
 	// 1. Load configuration
 	cfg, err := config.Load()
@@ -172,9 +172,7 @@ func main() {
 	}()
 
 	// 6. Initialize HTTP Handlers
-	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
-	tagHandler := handlers.NewTagHandler(musicSandbox, tmpSandbox, organizerService, deezerClient, sourceResolver.Enricher())
-	tagHandler.SetDB(database)
+	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
 
 	ytmusicClient := resolver.NewYouTubeMusicClient("")
 	itunesClient := resolver.NewITunesClient(nil)
@@ -182,11 +180,7 @@ func main() {
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
 	shazamProvider := resolver.NewShazamProvider(itunesClient)
 
-	tagHandler.SetConfig(cfg)
-	tagHandler.SetMusicBrainz(mbClient)
-	tagHandler.SetShazam(shazamProvider)
-
-	lyricsHandler := handlers.NewLyricsHandler(lyricsService)
+	lyricsHandler := featureLyrics.NewLyricsHandler(lyricsService)
 
 	// Initialize Audit Vertical Feature Slice
 	clouds := map[string]censorcheck.Transcriber{}
@@ -267,8 +261,6 @@ func main() {
 	radarService := radar.NewService(database, discographyAggregator, cfg)
 	radarService.Start(appCtx)
 
-	radarHandler := handlers.NewRadarHandler(radarService, database)
-
 	radarRepo := featureRadar.NewRepository(database.Conn())
 	radarFeatureSvc := featureRadar.NewService(featureRadar.ServiceConfig{
 		Repo: radarRepo, Scanner: radarService, Tracklists: radarService,
@@ -285,9 +277,7 @@ func main() {
 		TagEditorModule:   tagEditorModule,
 		FileManagerModule: fileManagerModule,
 		RadarModule:       radarModule,
-		TagHandler:        tagHandler,
 		LyricsHandler:     lyricsHandler,
-		RadarHandler:      radarHandler,
 	})
 
 	// 9. Start HTTP Server

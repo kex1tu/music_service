@@ -2,7 +2,6 @@
   {
     "paths": [
       "internal/features/downloader/",
-      "internal/services/downloader/",
       "internal/services/downloadmedia/",
       "internal/services/resolver/"
     ],
@@ -19,6 +18,7 @@
       "internal/features/tageditor/",
       "internal/services/scanner/",
       "internal/services/organizer/",
+      "internal/features/lyrics/",
       "internal/services/lyrics/",
       "internal/id3/"
     ],
@@ -62,7 +62,14 @@
     "documents": [
       "docs/requirements/constraints.md",
       "docs/architecture/storage.md",
-      "docs/operations/backup-and-recovery.md"
+      "docs/operations/backup-and-recovery.md",
+      "docs/database/README.md",
+      "docs/database/schema.md",
+      "docs/database/erd.md",
+      "docs/database/relationships.md",
+      "docs/database/migrations.md",
+      "docs/database/indexes-and-search.md",
+      "docs/database/data-lifecycle.md"
     ]
   },
   {
@@ -73,7 +80,9 @@
     "documents": [
       "docs/architecture/overview.md",
       "docs/requirements/constraints.md",
-      "docs/api/openapi/openapi.yaml"
+      "docs/api/openapi/openapi.yaml",
+      "docs/architecture/backend.md",
+      "docs/architecture/http-api.md"
     ]
   },
   {
@@ -100,7 +109,8 @@
       "docs/requirements/constraints.md",
       "docs/architecture/frontend.md",
       "docs/plans/frontend-redesign/migration-plan.md",
-      "docs/plans/kex-36-e2e-coverage.md"
+      "docs/plans/kex-36-e2e-coverage.md",
+      "docs/architecture/http-api.md"
     ]
   },
   {
@@ -123,7 +133,8 @@
     "documents": [
       "docs/requirements/operations.md",
       "docs/operations/deployment.md",
-      "docs/operations/configuration.md"
+      "docs/operations/configuration.md",
+      "docs/architecture/deployment.md"
     ]
   },
   {
@@ -164,7 +175,8 @@
       "docs/operations/docker.md",
       "docs/operations/deployment.md",
       "docs/operations/installation.md",
-      "docs/operations/backup-and-recovery.md"
+      "docs/operations/backup-and-recovery.md",
+      "docs/architecture/deployment.md"
     ]
   }
 ]

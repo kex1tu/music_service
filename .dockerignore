@@ -11,12 +11,16 @@ secrets/
 **/secrets/
 cookies.txt
 **/cookies.txt
+*cookies*.txt
+**/*cookies*.txt
 *.cookies
 **/*.cookies
 .ssh/
 **/.ssh/
 id_rsa*
+**/id_rsa*
 id_ed25519*
+**/id_ed25519*
 *.pem
 **/*.pem
 *.key
