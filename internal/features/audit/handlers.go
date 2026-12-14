@@ -85,6 +85,7 @@ func (m *Module) FixPath(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := m.service.FixPath(r.Context(), req.Path, req.Overwrite)
+	m.service.InvalidateSummary()
 	if err != nil {
 		if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
 			httputil.RespondError(w, http.StatusForbidden, "access denied")
@@ -108,6 +109,7 @@ func (m *Module) FixPath(w http.ResponseWriter, r *http.Request) {
 // FixAllPaths handles POST /files/audit/fix-all-paths, POST /api/audit/fix-all-paths
 func (m *Module) FixAllPaths(w http.ResponseWriter, r *http.Request) {
 	res, err := m.service.FixAllPaths(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -118,6 +120,7 @@ func (m *Module) FixAllPaths(w http.ResponseWriter, r *http.Request) {
 // Reorganize handles POST /files/audit/reorganize, POST /api/audit/reorganize
 func (m *Module) Reorganize(w http.ResponseWriter, r *http.Request) {
 	res, err := m.service.Reorganize(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -133,6 +136,7 @@ func (m *Module) ReorganizeLibrary(w http.ResponseWriter, r *http.Request) {
 // NormalizeNavidrome handles POST /files/audit/normalize-navidrome, POST /api/audit/normalize-navidrome
 func (m *Module) NormalizeNavidrome(w http.ResponseWriter, r *http.Request) {
 	rep, err := m.service.NormalizeNavidrome(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -172,6 +176,7 @@ func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if req.PathsToDelete == nil {
 		res, err = m.service.FixDuplicateGroup(r.Context(), req.GroupKey)
+		m.service.InvalidateSummary()
 	} else {
 		var paths []string
 		if err := json.Unmarshal(req.PathsToDelete, &paths); err != nil {
@@ -183,6 +188,7 @@ func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err = m.service.FixSelectedDuplicates(r.Context(), req.GroupKey, paths)
+		m.service.InvalidateSummary()
 	}
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
@@ -194,6 +200,7 @@ func (m *Module) FixDuplicates(w http.ResponseWriter, r *http.Request) {
 // FixAllDuplicates handles POST /files/audit/duplicates/fix-all, POST /duplicates/fix-all
 func (m *Module) FixAllDuplicates(w http.ResponseWriter, r *http.Request) {
 	res, err := m.service.FixAllDuplicates(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -210,6 +217,7 @@ func (m *Module) ResolveDuplicates(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := m.service.ResolveDuplicates(r.Context(), req.GroupKey, req.KeepPath, req.PathsToDelete)
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -234,6 +242,7 @@ func (m *Module) MissingLyrics(w http.ResponseWriter, r *http.Request) {
 // BatchLyricsFetch handles POST /files/audit/missing-lyrics/fetch-all, POST /api/audit/missing-lyrics/fetch-all
 func (m *Module) BatchLyricsFetch(w http.ResponseWriter, r *http.Request) {
 	progress, err := m.service.StartBatchLyrics(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil && !errors.Is(err, ErrBatchAlreadyRunning) {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -274,6 +283,7 @@ func (m *Module) BackfillCover(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := m.service.BackfillAlbumCover(r.Context(), req.FolderPath, req.AlbumID)
+	m.service.InvalidateSummary()
 	if err != nil {
 		if errors.Is(err, ErrFolderNotFound) {
 			httputil.RespondError(w, http.StatusNotFound, err.Error())
@@ -293,6 +303,7 @@ func (m *Module) BackfillAlbumCover(w http.ResponseWriter, r *http.Request) {
 // BatchCoversBackfill handles POST /files/audit/missing-covers/backfill-all, POST /backfill/covers-all
 func (m *Module) BatchCoversBackfill(w http.ResponseWriter, r *http.Request) {
 	progress, err := m.service.StartBatchCovers(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil && !errors.Is(err, ErrBatchAlreadyRunning) {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -309,6 +320,7 @@ func (m *Module) BatchCoversProgress(w http.ResponseWriter, r *http.Request) {
 // CancelCoversBatch handles POST /files/audit/missing-covers/cancel, POST /api/audit/missing-covers/cancel
 func (m *Module) CancelCoversBatch(w http.ResponseWriter, r *http.Request) {
 	m.service.CancelBatchCovers()
+	m.service.InvalidateSummary()
 	httputil.RespondJSON(w, http.StatusOK, map[string]bool{"success": true, "cancelled": true})
 }
 
@@ -338,6 +350,7 @@ func (m *Module) RetagGenres(w http.ResponseWriter, r *http.Request) {
 		selected = append(selected, NonEnGenreItem{Path: path, CurrentGenre: current})
 	}
 	resp, err := m.service.RetagGenres(r.Context(), selected...)
+	m.service.InvalidateSummary()
 	if err != nil {
 		if errors.Is(err, ErrAuditConflict) {
 			httputil.RespondError(w, http.StatusConflict, "Запись жанра изменилась. Обновите аудит.")
@@ -378,6 +391,7 @@ func (m *Module) CatalogMatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	match, err := m.service.CatalogMatchAlbum(r.Context(), albumPath, deezerID)
+	m.service.InvalidateSummary()
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrAlbumNotFound):
@@ -426,6 +440,7 @@ func (m *Module) DownloadMissing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jobs, err := m.service.DownloadMissing(r.Context(), req)
+	m.service.InvalidateSummary()
 	if err != nil {
 		if errors.Is(err, ErrAuditConflict) || errors.Is(err, db.ErrCatalogAlbumChanged) {
 			httputil.RespondError(w, http.StatusConflict, "Каталог или очередь изменились. Повторите сверку.")
@@ -467,6 +482,7 @@ func (m *Module) FixTagIssue(w http.ResponseWriter, r *http.Request) {
 	req.requireVersion = true
 
 	tags, err := m.service.FixTagIssue(r.Context(), req)
+	m.service.InvalidateSummary()
 	if err != nil {
 		if errors.Is(err, ErrAuditConflict) {
 			httputil.RespondError(w, http.StatusConflict, err.Error())
@@ -490,6 +506,7 @@ func (m *Module) FixTagIssue(w http.ResponseWriter, r *http.Request) {
 // FixSafeTagIssues handles POST /files/audit/tag-issues/fix-safe, POST /tags/audit/fix-safe
 func (m *Module) FixSafeTagIssues(w http.ResponseWriter, r *http.Request) {
 	resp, err := m.service.FixSafeTagIssues(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -506,6 +523,7 @@ func (m *Module) FixSelectedTagIssues(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := m.service.FixSelectedTagIssues(r.Context(), req.Items)
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -516,6 +534,7 @@ func (m *Module) FixSelectedTagIssues(w http.ResponseWriter, r *http.Request) {
 // FixAllTagIssues handles POST /files/audit/tag-issues/fix-all, POST /tags/audit/fix-all
 func (m *Module) FixAllTagIssues(w http.ResponseWriter, r *http.Request) {
 	resp, err := m.service.FixAllTagIssues(r.Context())
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -570,7 +589,9 @@ func (m *Module) ApplyCatalogTags(w http.ResponseWriter, r *http.Request) {
 	}
 	req.requireVersion = true
 
-	if err := m.service.ApplyCatalogTags(r.Context(), req); err != nil {
+	err := m.service.ApplyCatalogTags(r.Context(), req)
+	m.service.InvalidateSummary()
+	if err != nil {
 		if errors.Is(err, ErrAuditConflict) {
 			httputil.RespondError(w, http.StatusConflict, err.Error())
 		} else if errors.Is(err, sandbox.ErrPathTraversal) || errors.Is(err, ErrSandboxViolation) {
@@ -598,6 +619,7 @@ func (m *Module) ApplyCatalogAlbum(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := m.service.ApplyCatalogAlbum(r.Context(), req)
+	m.service.InvalidateSummary()
 	if err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, err.Error())
 		return

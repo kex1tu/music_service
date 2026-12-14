@@ -42,7 +42,9 @@ func (m *Module) ResolveArtistConflict(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "Укажите файл и исполнителя")
 		return
 	}
-	if err := index.ResolveArtistConflict(r.Context(), req.Path, req.AlbumArtist, req.ArtistID); err != nil {
+	err := index.ResolveArtistConflict(r.Context(), req.Path, req.AlbumArtist, req.ArtistID)
+	m.service.InvalidateSummary()
+	if err != nil {
 		httputil.RespondError(w, http.StatusConflict, "Не удалось применить выбор. Обновите список конфликтов.")
 		return
 	}
