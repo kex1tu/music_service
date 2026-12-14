@@ -96,6 +96,11 @@ exit 0
         self.put('frontend/package.json', '{"marker":"SYNTHETIC_TEST_MARKER"}\n'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out); self.assertNotIn('SYNTHETIC_TEST_MARKER', out)
     def test_secret_committed(self):
         self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n'); self.git('add', '.'); self.git('commit', '-qm', 'fixture change'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out)
+    def test_removed_secret_is_not_a_new_secret(self):
+        self.put('marker.txt', 'SYNTHETIC_TEST_MARKER\n')
+        self.git('add', 'marker.txt'); self.git('commit', '-qm', 'add temporary fixture')
+        self.git('rm', 'marker.txt'); self.git('commit', '-qm', 'remove temporary fixture')
+        rc, out = self.baseline(); self.assertEqual(rc, 0, out)
     def test_untracked(self):
         self.put('new.txt', 'untracked\n'); rc, out = self.baseline(); self.assertNotEqual(rc, 0); self.assertIn('FAIL  secrets', out)
     def test_go_failure(self):
