@@ -14,10 +14,10 @@ import (
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	"music-manager/internal/features/accounts"
-	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/radar"
 	"music-manager/internal/features/tageditor"
 )

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"music-manager/internal/features/accounts"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,6 +14,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"music-manager/internal/core/auth"
+	"music-manager/internal/features/accounts"
 	featureDownloader "music-manager/internal/features/downloader"
 	"music-manager/internal/services/resolver"
 )

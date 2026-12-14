@@ -6,21 +6,22 @@ Backend — один процесс с HTTP-сервером Chi, функцио
 
 | Пакет | Ответственность |
 | --- | --- |
-| [accounts](../../internal/features/accounts/) | Хранение пользователей, нормализация email, bootstrap администратора |
+| [accounts](../../internal/features/accounts/) | HTTP-авторизация, регистрация, сессии, хранение пользователей и bootstrap администратора |
 | [downloader](../../internal/features/downloader/) | Preflight, очередь, выбор источников, worker, загрузка, staging |
 | [filemanager](../../internal/features/filemanager/) | Список папок, операции с файлами, аудиопоток, повторная загрузка |
 | [tageditor](../../internal/features/tageditor/) | Чтение и запись ID3, обложки, каталоги, импорт и редактирование |
 | [audit](../../internal/features/audit/) | Сводки, классификация проблем, исправления, анализ цензуры |
 | [radar](../../internal/features/radar/) | HTTP-доступ к подпискам, каталожным релизам и сканированию |
+| [lyrics](../../internal/features/lyrics/) | HTTP-доступ к поиску, чтению и изменению текстов |
 
-Модули используют Module/RegisterRoutes, Service и Repository там, где это предусмотрено конкретным пакетом. Accounts предоставляет repository, а HTTP-обработчики авторизации находятся в internal/api/handlers. Не утверждается, что каждый запрос проходит через одинаковые абстракции: router поддерживает альтернативные реализации обработчиков при отсутствии соответствующего модуля, а production composition root передаёт модули явно.
+Модули используют Module/RegisterRoutes, Service и Repository там, где это предусмотрено конкретным пакетом. Accounts и lyrics содержат свои HTTP-обработчики, а router регистрирует их маршруты с прежними middleware и RBAC. Production composition root передаёт feature-модули явно; альтернативные маршруты старых TagHandler, FileHandler и RadarHandler удалены. Старые `internal/api/handlers/` и `internal/services/downloader/` пока сохраняются для регрессионных unit-тестов, не подключаются к production router и требуют переноса оставшегося покрытия перед физическим удалением.
 
 ## Общие сервисы
 
 | Пакет | Функция |
 | --- | --- |
 | [resolver](../../internal/services/resolver/) | Каталоги, метаданные, кандидаты и сопоставление |
-| [downloader](../../internal/services/downloader/) | Получение аудио |
+| [downloader](../../internal/services/downloader/) | Историческая реализация загрузчика, оставлена для старых тестов; production использует features/downloader |
 | [downloadmedia](../../internal/services/downloadmedia/) / [downloadstaging](../../internal/services/downloadstaging/) | Анализ, обработка медиа и staging |
 | [scanner](../../internal/services/scanner/) | Индексация, watcher, согласование изменений |
 | [organizer](../../internal/services/organizer/) | Раскладка и операции с файлами и sidecars |

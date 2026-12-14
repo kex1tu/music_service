@@ -13,17 +13,16 @@ import (
 	"time"
 
 	"music-manager/internal/api"
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/mediaexec"
 	"music-manager/internal/core/safefs"
 	"music-manager/internal/core/sandbox"
 	"music-manager/internal/db"
-	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/accounts"
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	featureRadar "music-manager/internal/features/radar"
 	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/internal/services/censorcheck"
@@ -174,7 +173,6 @@ func main() {
 
 	// 6. Initialize HTTP Handlers
 	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
-	tagHandler := handlers.NewTagHandler(musicSandbox, tmpSandbox, organizerService, deezerClient, sourceResolver.Enricher())
 	tagHandler.SetDB(database)
 
 	ytmusicClient := resolver.NewYouTubeMusicClient("")
@@ -268,7 +266,6 @@ func main() {
 	radarService := radar.NewService(database, discographyAggregator, cfg)
 	radarService.Start(appCtx)
 
-	radarHandler := handlers.NewRadarHandler(radarService, database)
 
 	radarRepo := featureRadar.NewRepository(database.Conn())
 	radarFeatureSvc := featureRadar.NewService(featureRadar.ServiceConfig{
@@ -286,9 +283,7 @@ func main() {
 		TagEditorModule:   tagEditorModule,
 		FileManagerModule: fileManagerModule,
 		RadarModule:       radarModule,
-		TagHandler:        tagHandler,
 		LyricsHandler:     lyricsHandler,
-		RadarHandler:      radarHandler,
 	})
 
 	// 9. Start HTTP Server

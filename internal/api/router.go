@@ -10,14 +10,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
-	featureAudit "music-manager/internal/features/audit"
 	"music-manager/internal/features/accounts"
-	featureLyrics "music-manager/internal/features/lyrics"
+	featureAudit "music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	featureRadar "music-manager/internal/features/radar"
 	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/web"
@@ -32,10 +31,7 @@ type RouterParams struct {
 	TagEditorModule   *featureTagEditor.Module
 	FileManagerModule *featureFileManager.Module
 	RadarModule       *featureRadar.Module
-	TagHandler        *handlers.TagHandler
-	FileHandler       *handlers.FileHandler
 	LyricsHandler     *featureLyrics.LyricsHandler
-	RadarHandler      *handlers.RadarHandler
 }
 
 // NewRouter constructs and configures the main Chi HTTP router.
@@ -151,32 +147,6 @@ func NewRouter(p RouterParams) http.Handler {
 			r.Use(authMiddleware)
 			p.TagEditorModule.RegisterRoutes(r)
 		})
-	} else if p.TagHandler != nil {
-		// Tags API
-		r.Route("/tags", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/", p.TagHandler.GetTags)
-			r.Post("/recognize-audio", p.TagHandler.RecognizeAudio)
-			r.Get("/cover", p.TagHandler.GetCover)
-			r.Get("/covers/search", p.TagHandler.SearchCovers)
-			r.Get("/search-deezer-albums", p.TagHandler.SearchDeezerAlbums)
-			r.Get("/deezer/albums", p.TagHandler.SearchDeezerAlbums)
-			r.Get("/deezer-album-details", p.TagHandler.GetDeezerAlbumDetails)
-			r.Get("/deezer/albums/{id}", p.TagHandler.GetDeezerAlbumDetails)
-			r.Get("/search-deezer-tracks", p.TagHandler.SearchDeezerTracks)
-			r.Get("/deezer/tracks", p.TagHandler.SearchDeezerTracks)
-			r.Get("/deezer-track-details", p.TagHandler.GetDeezerTrackDetails)
-			r.Get("/deezer/tracks/{id}", p.TagHandler.GetDeezerTrackDetails)
-		})
-
-		// Unified Catalog API (Multi-Source Tag Search: Deezer, MusicBrainz, Shazam)
-		r.Route("/api/catalog", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/search", p.TagHandler.SearchCatalog)
-			r.Get("/deezer/album/{id}", p.TagHandler.GetCatalogDeezerAlbum)
-			r.Get("/musicbrainz/release/{id}", p.TagHandler.GetCatalogMusicBrainzRelease)
-			r.Get("/shazam/track/{id}", p.TagHandler.GetCatalogShazamTrack)
-		})
 	}
 
 	// Lyrics API
@@ -194,60 +164,6 @@ func NewRouter(p RouterParams) http.Handler {
 			r.Use(authMiddleware)
 			p.FileManagerModule.RegisterRoutes(r)
 		})
-	} else if p.FileHandler != nil {
-		// Files API & Library Audit
-		r.Route("/files", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/", p.FileHandler.ListFiles)
-			r.With(auth.RequireRole("admin")).Delete("/", p.FileHandler.DeleteFile)
-			if p.TagEditorModule == nil {
-				r.With(auth.RequireRole("admin")).Post("/rename-pattern", p.FileHandler.RenamePattern)
-			}
-
-			if p.AuditModule == nil {
-				r.Route("/audit", func(r chi.Router) {
-					r.Get("/summary", p.FileHandler.AuditSummary)
-					r.With(auth.RequireRole("admin")).Post("/refresh", p.FileHandler.RefreshAudit)
-					r.Get("/invalid-paths", p.FileHandler.InvalidPaths)
-					r.With(auth.RequireRole("admin")).Post("/fix-path", p.FileHandler.FixPath)
-					r.With(auth.RequireRole("admin")).Post("/fix-all-paths", p.FileHandler.FixAllPaths)
-					r.Get("/missing-lyrics", p.FileHandler.MissingLyrics)
-					r.With(auth.RequireRole("admin")).Post("/missing-lyrics/fetch-all", p.FileHandler.BatchLyricsFetch)
-					r.Get("/missing-lyrics/progress", p.FileHandler.BatchLyricsProgress)
-					r.Get("/missing-covers", p.FileHandler.MissingCovers)
-					r.With(auth.RequireRole("admin")).Post("/missing-covers/backfill", p.FileHandler.BackfillAlbumCover)
-					r.With(auth.RequireRole("admin")).Post("/missing-covers/backfill-all", p.FileHandler.BatchCoversBackfill)
-					r.Get("/missing-covers/progress", p.FileHandler.BatchCoversProgress)
-					r.With(auth.RequireRole("admin")).Post("/missing-covers/cancel", p.FileHandler.CancelCoversBatch)
-					r.With(auth.RequireRole("admin")).Post("/normalize-navidrome", p.FileHandler.NormalizeNavidrome)
-					r.Get("/duplicates", p.FileHandler.Duplicates)
-					r.With(auth.RequireRole("admin")).Post("/duplicates/fix", p.FileHandler.FixDuplicates)
-					r.With(auth.RequireRole("admin")).Post("/duplicates/fix-all", p.FileHandler.FixAllDuplicates)
-					r.Get("/non-en-genres", p.FileHandler.NonEnGenres)
-					r.With(auth.RequireRole("admin")).Post("/retag-genres", p.FileHandler.RetagGenres)
-					r.With(auth.RequireRole("admin")).Post("/reorganize", p.FileHandler.ReorganizeLibrary)
-					r.Get("/incomplete-albums", p.FileHandler.IncompleteAlbums)
-					r.Get("/incomplete-albums/catalog-match", p.FileHandler.CatalogMatch)
-					r.Get("/incomplete-albums/editor-data", p.FileHandler.BackfillEditorData)
-					r.Get("/incomplete-albums/backfill-editor-data", p.FileHandler.BackfillEditorData)
-					r.With(auth.RequireRole("admin")).Post("/incomplete-albums/download-missing", p.FileHandler.DownloadMissing)
-					r.Get("/tag-issues", p.FileHandler.TagIssues)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/fix", p.FileHandler.FixTagIssue)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/fix-safe", p.FileHandler.FixSafeTagIssues)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/fix-selected", p.FileHandler.FixSelectedTagIssues)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/fix-all", p.FileHandler.FixAllTagIssues)
-					r.Get("/tag-issues/catalog-match", p.FileHandler.CatalogMatchTrack)
-					r.Get("/tag-issues/catalog-match-album", p.FileHandler.CatalogMatchAlbum)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/apply-catalog", p.FileHandler.ApplyCatalogTags)
-					r.With(auth.RequireRole("admin")).Post("/tag-issues/apply-catalog-album", p.FileHandler.ApplyCatalogAlbum)
-				})
-			}
-		})
-
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/api/stream", p.FileHandler.StreamAudio)
-		})
 	}
 
 	// Audit API - Audit Vertical Slice
@@ -263,19 +179,6 @@ func NewRouter(p RouterParams) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware)
 			p.RadarModule.RegisterRoutes(r)
-		})
-	} else if p.RadarHandler != nil {
-		r.Route("/api/radar", func(r chi.Router) {
-			r.Use(authMiddleware)
-			r.Get("/feed", p.RadarHandler.GetFeed)
-			r.Get("/unread-count", p.RadarHandler.GetUnreadCount)
-			r.Get("/artists", p.RadarHandler.GetLibraryArtists)
-			r.With(auth.RequireRole("admin")).Post("/artists/{name}/custom-links", p.RadarHandler.UpdateCustomLinks)
-			r.Get("/artists/{name}/discography", p.RadarHandler.GetArtistDiscography)
-			r.With(auth.RequireRole("admin")).Post("/scan", p.RadarHandler.TriggerScan)
-			r.Get("/progress", p.RadarHandler.GetScanProgress)
-			r.With(auth.RequireRole("admin")).Post("/cancel", p.RadarHandler.CancelScan)
-			r.With(auth.RequireRole("admin")).Post("/releases/{id}/status", p.RadarHandler.SetReleaseStatus)
 		})
 	}
 
