@@ -2,7 +2,6 @@
   {
     "paths": [
       "internal/features/downloader/",
-      "internal/services/downloader/",
       "internal/services/downloadmedia/",
       "internal/services/resolver/"
     ],
@@ -19,6 +18,7 @@
       "internal/features/tageditor/",
       "internal/services/scanner/",
       "internal/services/organizer/",
+      "internal/features/lyrics/",
       "internal/services/lyrics/",
       "internal/id3/"
     ],

@@ -25,4 +25,6 @@ Downloader задаёт owner ID из principal в request context. Списки
 
 Обычный пользователь может импортировать только собственные готовые задания из точного каталога `tmp_downloads/{jobID}/converted`. Импорт использует no-merge collision policy: идентичные аудиофайлы также получают отдельное имя, теги опубликованного файла не переписываются, существующие обложки и sidecars сохраняются. Импорт в существующий альбом и backfill остаются административными операциями.
 
+HTTP-обработчики входа, регистрации, выхода и состояния сессии находятся в [accounts/handlers.go](../../internal/features/accounts/handlers.go).
+
 См. [auth middleware](../../internal/core/auth/auth.go), [accounts repository](../../internal/features/accounts/repository.go), [migration 017](../../internal/db/migration_017_accounts.go), [bootstrap](../../cmd/server/bootstrap.go).

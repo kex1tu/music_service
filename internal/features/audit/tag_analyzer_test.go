@@ -1,4 +1,4 @@
-package handlers
+package audit
 
 import (
 	"testing"
@@ -87,3 +87,67 @@ func TestAnalyzeTrackIssues_MissingTPE2(t *testing.T) {
 	}
 }
 
+func TestAnalyzeTrackIssues(t *testing.T) {
+	// 1. Dirty title with official video and unparsed feat
+	item := analyzeTrackIssues(
+		1,
+		"Artist/Album/01. Song.mp3",
+		"Miyagi & Эндшпиль - Половина моя (Official Video) (feat. Рем Дигга)",
+		"Miyagi & Andy Panda - Topic",
+		"Unknown Album",
+		0,
+		1,
+		180.0,
+	)
+
+	if item == nil {
+		t.Fatal("expected issues to be detected")
+	}
+
+	hasDirtyTitle := false
+	hasUnparsedFeat := false
+	hasLabelArtist := false
+	hasMissingYear := false
+	hasMissingAlbum := false
+
+	for _, iss := range item.Issues {
+		switch iss {
+		case "dirty_title":
+			hasDirtyTitle = true
+		case "unparsed_feat":
+			hasUnparsedFeat = true
+		case "label_as_artist":
+			hasLabelArtist = true
+		case "missing_year":
+			hasMissingYear = true
+		case "missing_album":
+			hasMissingAlbum = true
+		}
+	}
+
+	if !hasDirtyTitle {
+		t.Errorf("expected dirty_title issue")
+	}
+	if !hasUnparsedFeat {
+		t.Errorf("expected unparsed_feat issue")
+	}
+	if !hasLabelArtist {
+		t.Errorf("expected label_as_artist issue")
+	}
+	if !hasMissingYear {
+		t.Errorf("expected missing_year issue")
+	}
+	if !hasMissingAlbum {
+		t.Errorf("expected missing_album issue")
+	}
+
+	// Verify proposed title is cleaned
+	if item.Proposed.Title != "Половина моя" {
+		t.Errorf("expected proposed title 'Половина моя', got %q", item.Proposed.Title)
+	}
+
+	// Verify Topic suffix removed from artist
+	if item.Proposed.Artist == "" || item.Proposed.Artist == "Miyagi & Andy Panda - Topic" {
+		t.Errorf("expected clean proposed artist, got %q", item.Proposed.Artist)
+	}
+}

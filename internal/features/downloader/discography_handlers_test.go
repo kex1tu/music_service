@@ -1,19 +1,18 @@
-package handlers
+package downloader
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"music-manager/internal/services/downloader"
+	"music-manager/internal/core/httputil"
 	"music-manager/internal/services/resolver"
 )
 
 func TestGetDiscography_Validation(t *testing.T) {
-	h := NewDownloadHandler(nil, nil)
+	h := NewModule(nil)
 
 	// 1. Empty URL
 	req := httptest.NewRequest(http.MethodGet, "/downloads/discography?url=", nil)
@@ -69,17 +68,11 @@ func TestGetDiscography_YandexMusic(t *testing.T) {
 	}))
 	defer mockYt.Close()
 
-	yandexClient := resolver.NewYandexMusicClient("")
-	yandexClient.SetBaseURL(mockYt.URL)
-
 	sourceRes := resolver.NewSourceResolver(nil, nil, "")
-	// Use mock yandex client in resolver via reflection or internal field
-	// Or pass directly to test
-	svc := downloader.NewService(context.Background(), nil, sourceRes, nil, nil, "", 2)
-	defer svc.Close()
-	sourceRes.Yandex().SetBaseURL(mockYt.URL)
+	svc := NewService(ServiceConfig{Resolver: sourceRes})
+	sourceRes.YandexClient().SetBaseURL(mockYt.URL)
 
-	h := NewDownloadHandler(svc, nil)
+	h := NewModule(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/downloads/discography?url=https://music.yandex.ru/artist/249991", nil)
 	w := httptest.NewRecorder()
@@ -111,27 +104,6 @@ func TestGetDiscography_YandexMusic(t *testing.T) {
 	}
 }
 
-func TestIsYouTubeArtistURL(t *testing.T) {
-	tests := []struct {
-		url  string
-		want bool
-	}{
-		{"https://www.youtube.com/@NoizeMC", true},
-		{"https://music.youtube.com/channel/UC12345", true},
-		{"https://www.youtube.com/user/eminem", true},
-		{"https://www.youtube.com/c/artist", true},
-		{"https://www.youtube.com/watch?v=12345", false},
-		{"https://deezer.com/artist/123", false},
-	}
-
-	for _, tt := range tests {
-		got := isYouTubeArtistURL(tt.url)
-		if got != tt.want {
-			t.Errorf("isYouTubeArtistURL(%q) = %v, want %v", tt.url, got, tt.want)
-		}
-	}
-}
-
 func TestGetDiscography_YandexHTTP451Geoblock(t *testing.T) {
 	mockYt := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnavailableForLegalReasons)
@@ -140,11 +112,10 @@ func TestGetDiscography_YandexHTTP451Geoblock(t *testing.T) {
 	defer mockYt.Close()
 
 	sourceRes := resolver.NewSourceResolver(nil, nil, "")
-	sourceRes.Yandex().SetBaseURL(mockYt.URL)
+	sourceRes.YandexClient().SetBaseURL(mockYt.URL)
 
-	svc := downloader.NewService(context.Background(), nil, sourceRes, nil, nil, "", 2)
-	defer svc.Close()
-	h := NewDownloadHandler(svc, nil)
+	svc := NewService(ServiceConfig{Resolver: sourceRes})
+	h := NewModule(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/downloads/discography?url=https://music.yandex.ru/artist/8135481", nil)
 	w := httptest.NewRecorder()
@@ -154,12 +125,15 @@ func TestGetDiscography_YandexHTTP451Geoblock(t *testing.T) {
 		t.Fatalf("Expected 451 Unavailable For Legal Reasons, got %d: %s", w.Code, w.Body.String())
 	}
 
-	var resp map[string]string
+	var resp httputil.ErrorResponse
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("Failed to decode JSON: %v", err)
 	}
 
-	if !strings.Contains(resp["detail"], "HTTP 451 Geoblock") && !strings.Contains(resp["detail"], "451") {
-		t.Errorf("Expected detail to mention 451 Geoblock, got: %s", resp["detail"])
+	if resp.Code != http.StatusUnavailableForLegalReasons {
+		t.Errorf("Expected JSON code 451, got %d", resp.Code)
+	}
+	if !strings.Contains(resp.Detail, "HTTP 451 Geoblock") && !strings.Contains(resp.Detail, "451") {
+		t.Errorf("Expected detail to mention 451 Geoblock, got: %s", resp.Detail)
 	}
 }

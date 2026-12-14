@@ -1052,3 +1052,27 @@ func TestDownloader_ReleaseCandidatesHidesForeignJobs(t *testing.T) {
 }
 
 func kex40StringPointer(value string) *string { return &value }
+
+func TestDownloader_SingleTrackMetadataFallback(t *testing.T) {
+	env, mod := setupTestModule(t)
+	mod.Service().PauseQueue()
+	genre, year := "Rock", 2024
+	mod.Service().AddJob(&downloader.Job{
+		ID: "job-single-fallback", Status: downloader.StatusReady,
+		Tracks: []resolver.ResolvedTrack{{TrackID: "tr-1", Title: "Awesome Song", Artist: "Solo Artist feat. Buddy", Genre: &genre, Year: &year, Status: "ready"}},
+	})
+	resp := env.Get("/downloads/job-single-fallback/tracks")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("tracks status = %d", resp.StatusCode)
+	}
+	var result struct {
+		AlbumArtist string `json:"album_artist"`
+		Album string `json:"album"`
+		Genre *string `json:"genre"`
+		Year *int `json:"year"`
+	}
+	env.DecodeJSON(resp, &result)
+	if result.AlbumArtist != "Solo Artist feat. Buddy" || result.Album != "Awesome Song" || result.Genre == nil || *result.Genre != genre || result.Year == nil || *result.Year != year {
+		t.Fatalf("unexpected single-track metadata: %+v", result)
+	}
+}

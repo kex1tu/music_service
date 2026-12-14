@@ -705,7 +705,7 @@ func (s *Service) GetSummary() QueueSummaryResponse {
 	all := s.GetAllJobs()
 
 	var summary QueueSummaryResponse
-	totalProg := 0.0
+	weightedProgress, totalWeight := 0.0, 0.0
 
 	for _, j := range all {
 		snap := j.Snapshot()
@@ -722,11 +722,14 @@ func (s *Service) GetSummary() QueueSummaryResponse {
 
 		summary.TotalTracks += snap.TotalTracks
 		summary.CompletedTracks += snap.CompletedTracks
-		totalProg += snap.Progress
+		// A job without a known track count provisionally weighs one track.
+		weight := float64(max(1, snap.TotalTracks))
+		weightedProgress += snap.Progress * weight
+		totalWeight += weight
 	}
 
-	if len(all) > 0 {
-		summary.OverallProgress = totalProg / float64(len(all))
+	if totalWeight > 0 {
+		summary.OverallProgress = min(100, weightedProgress/totalWeight)
 	}
 	summary.IsPaused = s.IsQueuePaused()
 
@@ -736,7 +739,7 @@ func (s *Service) GetSummary() QueueSummaryResponse {
 func (s *Service) GetSummaryForOwner(ownerID string) QueueSummaryResponse {
 	jobs := s.GetSortedJobSnapshotsForOwner(ownerID)
 	var summary QueueSummaryResponse
-	totalProgress := 0.0
+	weightedProgress, totalWeight := 0.0, 0.0
 	for _, job := range jobs {
 		switch job.Status {
 		case StatusQueued:
@@ -750,10 +753,12 @@ func (s *Service) GetSummaryForOwner(ownerID string) QueueSummaryResponse {
 		}
 		summary.TotalTracks += job.TotalTracks
 		summary.CompletedTracks += job.CompletedTracks
-		totalProgress += job.Progress
+		weight := float64(max(1, job.TotalTracks))
+		weightedProgress += job.Progress * weight
+		totalWeight += weight
 	}
-	if len(jobs) > 0 {
-		summary.OverallProgress = totalProgress / float64(len(jobs))
+	if totalWeight > 0 {
+		summary.OverallProgress = min(100, weightedProgress/totalWeight)
 	}
 	// Queue pause is global and deliberately not exposed to regular users.
 	summary.IsPaused = false
