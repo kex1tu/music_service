@@ -1,4 +1,4 @@
-# Документация Music Manager
+# Документация Music Service
 
 - [Руководство пользователя](user/README.md)
 - [Требования](requirements/README.md)

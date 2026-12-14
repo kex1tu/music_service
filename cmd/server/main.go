@@ -49,7 +49,7 @@ func main() {
 		}
 		return
 	}
-	log.Println("[Main] Starting Music Manager (Go Backend)...")
+	log.Println("[Main] Starting Music Service (Go Backend)...")
 
 	// 1. Load configuration
 	cfg, err := config.Load()

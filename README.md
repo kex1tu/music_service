@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="frontend/src/assets/branding/logo-horizontal-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/branding/logo-horizontal-light.svg">
-    <img src=".github/branding/logo-horizontal-light.svg" width="400" alt="Music Manager — Signal M">
+    <img src=".github/branding/logo-horizontal-light.svg" width="400" alt="Music Service — Signal M">
   </picture>
   <h1>Music Service</h1>
   <p><strong>Your music. Your library. Your server.</strong></p>
@@ -43,7 +43,7 @@
 
 ## О проекте
 
-**Music Service** (Music Manager в интерфейсе) — персональный музыкальный сервер с общей файловой медиатекой и многопользовательским веб-интерфейсом. Он объединяет получение музыки, обработку аудио, управление метаданными, проверку коллекции и мониторинг релизов. Музыка остаётся на вашем сервере, а не в облачном хранилище приложения.
+**Music Service** — персональный музыкальный сервер с общей файловой медиатекой и многопользовательским веб-интерфейсом. Он объединяет получение музыки, обработку аудио, управление метаданными, проверку коллекции и мониторинг релизов. Музыка остаётся на вашем сервере, а не в облачном хранилище приложения.
 
 В отличие от отдельного загрузчика или редактора тегов, сервис охватывает весь процесс: от ссылки на релиз и подбора аудио до проверенного импорта в структурированную коллекцию.
 

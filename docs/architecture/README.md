@@ -1,6 +1,6 @@
 # Архитектура Music Service
 
-Описание фактической реализации main на [коммите 2682f3933078](https://github.com/kex1tu/music_service/commit/2682f3933078d787e18587cfb962af80ddc85787). Music Service (Music Manager в интерфейсе) — модульный монолит Go с React SPA, локальной SQLite и файловой медиатекой.
+Описание фактической реализации main на [коммите 2682f3933078](https://github.com/kex1tu/music_service/commit/2682f3933078d787e18587cfb962af80ddc85787). Music Service — модульный монолит Go с React SPA, локальной SQLite и файловой медиатекой.
 
 | Документ | Область |
 | --- | --- |
