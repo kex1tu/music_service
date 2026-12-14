@@ -272,6 +272,7 @@ export function AuditCategory({ category }: { category: string }) {
   const busy = write.busy
   const [albumOffset, setAlbumOffset] = useState(0)
   const [kept, setKept] = useState<Record<string, string>>({})
+  const [deleteChoices, setDeleteChoices] = useState<Record<string, string[]>>({})
   const [artistChoices, setArtistChoices] = useState<Record<string, number>>({})
   const [backfillJob, setBackfillJob] = useState('')
   const lyricsWasRunning = useRef(false)
@@ -406,6 +407,16 @@ export function AuditCategory({ category }: { category: string }) {
       : ''
     const reviewGroups = typeof body?.review_groups === 'number' ? body.review_groups : 0
     const deletedCount = typeof body?.deleted_count === 'number' ? body.deleted_count : 0
+    if (label === 'Удаление дубликатов') {
+      const warnings = Array.isArray(body?.warnings)
+        ? body.warnings.filter((value): value is string => typeof value === 'string') : []
+      const detail = failures.length ? ` Ошибки: ${failures.join('; ')}` : ''
+      const notice = warnings.length ? ` Предупреждения: ${warnings.join('; ')}` : ''
+      setMessage(body?.success !== true || reviewGroups > 0 || deletedCount === 0 || failures.length
+        ? `Удаление не завершено. Удалено файлов: ${deletedCount}.${detail}${notice}`
+        : `Удалено файлов: ${deletedCount}.${notice}`)
+      return
+    }
     setMessage(reviewGroups > 0
       ? `${label}: ручная проверка групп: ${reviewGroups}; удалено файлов: ${deletedCount}.${failures.length ? ` Ошибки: ${failures.join('; ')}` : ''}`
       : failures.length
@@ -477,18 +488,17 @@ export function AuditCategory({ category }: { category: string }) {
           <div className="audit-section-head">
             <h2>Кандидаты в дубликаты</h2>
             <p>
-              {report?.total_duplicate_files ?? '—'} лишних файлов · выбор
-              сохраняемого файла обязателен
+              {report?.total_duplicate_files ?? '—'} лишних файлов · отметьте, что оставить и что удалить
             </p>
           </div>
           <ul className="audit-list">
             {(report?.groups ?? []).map((group) => {
               const keep = (group.tracks ?? []).some((track) => track.path === kept[group.key ?? ''])
                  ? kept[group.key ?? ''] : ''
+              const groupKey = group.key ?? ''
               const remove = (group.tracks ?? [])
-                .filter((track) => track.path !== keep)
                 .map((track) => track.path ?? '')
-                .filter(Boolean)
+                .filter((path) => path && path !== keep && (deleteChoices[groupKey] ?? []).includes(path))
               return (
                 <li className="audit-row" key={group.key}>
                   <strong>
@@ -496,41 +506,56 @@ export function AuditCategory({ category }: { category: string }) {
                   </strong>
                   <small>{group.album_dir}</small>
                   <fieldset>
-                    <legend>Сохранить файл</legend>
-                    {(group.tracks ?? []).map((track) => (
-                      <label className="audit-choice" key={track.path}>
-                        <input
-                          type="radio"
-                          name={`keep-${group.key}`}
-                          checked={keep === track.path}
-                          onChange={() =>
-                            setKept({
-                              ...kept,
-                              [group.key ?? '']: track.path ?? '',
-                            })
-                          }
-                        />
-                        <span className="audit-path">{track.path}</span>
-                        <small>
-                          {track.bitrate ? `${track.bitrate} kbps` : ''}{' '}
-                          {track.size_bytes ? `· ${track.size_bytes} Б` : ''}
-                        </small>
-                      </label>
-                    ))}
+                    <legend>Выбор действия для файлов</legend>
+                    {(group.tracks ?? []).map((track) => {
+                      const path = track.path ?? ''
+                      return (
+                        <div className="audit-choice" key={path}>
+                          <span className="audit-path">{path}</span>
+                          <small>
+                            {track.bitrate ? `${track.bitrate} kbps` : ''}{' '}
+                            {track.size_bytes ? `· ${track.size_bytes} Б` : ''}
+                          </small>
+                          <div className="audit-actions">
+                            <label>
+                              <input type="radio" name={`keep-${groupKey}`}
+                                aria-label={`Оставить ${path}`} checked={keep === path}
+                                disabled={busy || !path}
+                                onChange={() => {
+                                  setKept((current) => ({ ...current, [groupKey]: path }))
+                                  setDeleteChoices((current) => ({ ...current, [groupKey]: (current[groupKey] ?? []).filter((item) => item !== path) }))
+                                }} />
+                              Оставить
+                            </label>
+                            <label>
+                              <input type="checkbox" aria-label={`Удалить ${path}`}
+                                checked={remove.includes(path)} disabled={busy || !path || keep === path}
+                                onChange={(event) => {
+                                  const checked = event.target.checked
+                                  setDeleteChoices((current) => ({ ...current, [groupKey]: checked
+                                    ? [...(current[groupKey] ?? []), path]
+                                    : (current[groupKey] ?? []).filter((item) => item !== path) }))
+                                }} />
+                              Удалить
+                            </label>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </fieldset>
                   <button
                     type="button"
-                    disabled={busy || !group.key || !keep || remove.length === 0}
+                    disabled={busy || duplicates.isFetching || !group.key || !keep || remove.length === 0}
                     onClick={() =>
                       void run(
-                        'Разбор дубликатов',
+                        'Удаление дубликатов',
                         () =>
                           auditApi.resolveDuplicates(
                             group.key ?? '',
                             keep,
                             remove,
                           ),
-                        `Сохранить ${keep} и проверить перед удалением ${remove.length} файл(ов)?\n${remove.join('\n')}`,
+                        `Оставить:\n${keep}\n\nУдалить (${remove.length}):\n${remove.join('\n')}\n\nОдноимённые .lrc и .txt также будут удалены, даже если аудио или тексты отличаются либо текст используется другим MP3.`,
                       )
                     }
                   >

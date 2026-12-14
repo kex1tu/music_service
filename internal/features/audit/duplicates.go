@@ -275,9 +275,22 @@ func (s *Service) ResolveDuplicates(ctx context.Context, groupKey, keepPath stri
 			selected[path] = true
 		}
 		result := &FixDuplicatesResponse{}
-		s.mergeDuplicateSelection(ctx, result, groupKey, keepPath, pathsToDelete)
+		for _, path := range pathsToDelete {
+			removed, warnings, err := s.deleteExplicitDuplicate(ctx, keepPath, path)
+			result.Warnings = append(result.Warnings, warnings...)
+			if removed {
+				result.DeletedFiles = append(result.DeletedFiles, path)
+			}
+			if err != nil {
+				result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", path, err))
+			}
+		}
 		result.DeletedCount = len(result.DeletedFiles)
-		result.Success = len(result.Errors) == 0
+		result.Success = len(result.Errors) == 0 && result.DeletedCount == len(pathsToDelete)
+		if !result.Success {
+			result.ReviewGroups = 1
+		}
+		s.InvalidateSummary()
 		return result, nil
 	}
 	return rejectedDuplicateSelection("duplicate group no longer exists"), nil

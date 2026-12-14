@@ -319,7 +319,7 @@ x-schemas:
           minLength: 1
   ResolveDuplicatesRequest:
     type: object
-    description: Current duplicate group, one surviving path, and unique paths to remove from that group. Audio and sidecars must match before removal.
+    description: Current duplicate group, one surviving path, and unique paths explicitly selected for deletion. Different MP3 content and same-stem LRC/TXT conflicts are warnings, not blockers; selected audio and its lyrics are deleted.
     required: [group_key, keep_path, paths_to_delete]
     properties:
       group_key:
@@ -346,6 +346,10 @@ x-schemas:
     properties:
       review_groups:
         type: integer
+      warnings:
+        type: array
+        items:
+          type: string
       success:
         type: boolean
       deleted_count:

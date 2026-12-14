@@ -16662,12 +16662,13 @@ export interface components {
         /** @description review_groups counts groups not fully resolved, including content conflicts and partial failures; errors report invalid or failed selections. deleted_files lists only files actually removed. */
         FixDuplicatesResponse: {
             review_groups?: number;
+            warnings?: string[];
             success: boolean;
             deleted_count: number;
             deleted_files: string[] | null;
             errors: string[] | null;
         };
-        /** @description Current duplicate group, one surviving path, and unique paths to remove from that group. Audio and sidecars must match before removal. */
+        /** @description Current duplicate group, one surviving path, and unique paths explicitly selected for deletion. Different MP3 content and same-stem LRC/TXT conflicts are warnings, not blockers; selected audio and its lyrics are deleted. */
         ResolveDuplicatesRequest: {
             group_key: string;
             keep_path: string;

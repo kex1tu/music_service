@@ -58,11 +58,13 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
   page,
 }) => {
   let resolution: unknown = null
-  let reviewRequired = false
+  let reviewRequired = true
+  let resolved = false
+  await page.route('**/api/audit/summary', (route) => route.fulfill({ json: { ...summary, duplicates_count: resolved ? 0 : 1, total_tracks: resolved ? 19 : 20 } }))
   await page.route('**/api/audit/duplicates', (route) =>
     route.fulfill({
       json: {
-        groups: [
+        groups: resolved ? [] : [
           {
             key: 'group-1',
             title: 'Track',
@@ -74,18 +76,20 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
             ],
           },
         ],
-        total_duplicate_files: 1,
+        total_duplicate_files: resolved ? 0 : 1,
       },
     }),
   )
   await page.route('**/api/audit/duplicates/resolve', (route) => {
     resolution = route.request().postDataJSON()
+    if (!reviewRequired) resolved = true
     return route.fulfill({
-      json: reviewRequired ? { success: true, review_groups: 1, deleted_count: 0, deleted_files: [], errors: [] } : {
+      json: reviewRequired ? { success: false, review_groups: 1, deleted_count: 0, deleted_files: [], errors: ['permission denied'] } : {
         success: true,
         deleted_count: 1,
         deleted_files: ['Artist/Album/01 copy.mp3'],
         errors: [],
+        warnings: ['MP3 differs'],
       },
     })
   })
@@ -100,12 +104,16 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
   await expect(
     page.getByRole('button', { name: 'Удалить выбранные дубликаты' }),
   ).toBeDisabled()
-  await page.getByRole('radio').first().check()
+  await page.getByRole('radio', { name: 'Оставить Artist/Album/01.mp3', exact: true }).check()
+  await expect(page.getByRole('button', { name: 'Удалить выбранные дубликаты' })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Удалить Artist/Album/01 copy.mp3', exact: true }).check()
   await expectNoAutomatedViolations(page)
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
   await settleConfirmation(page, false)
   expect(resolution).toBeNull()
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Оставить:')
+  await expect(page.getByRole('dialog')).toContainText('Удалить (1):')
   await expect(page.getByRole('dialog')).toContainText('01 copy.mp3')
   await settleConfirmation(page, true)
   await expect
@@ -115,11 +123,16 @@ test('eight metrics navigate to lists and duplicate resolution keeps an explicit
       keep_path: 'Artist/Album/01.mp3',
       paths_to_delete: ['Artist/Album/01 copy.mp3'],
     })
+  await expect(page.getByRole('status')).toContainText('Удаление не завершено. Удалено файлов: 0.')
+  await expect(page.getByRole('status')).toContainText('permission denied')
   await expect(page.getByRole('button', { name: 'Удалить выбранные дубликаты' })).toBeEnabled()
-  reviewRequired = true
+  reviewRequired = false
   await page.getByRole('button', { name: 'Удалить выбранные дубликаты' }).click()
   await settleConfirmation(page, true)
-  await expect(page.getByRole('status')).toContainText('ручная проверка групп: 1; удалено файлов: 0')
+  await expect(page.getByRole('status')).toContainText('Удалено файлов: 1.')
+  await expect(page.getByRole('status')).toContainText('MP3 differs')
+  await expect(page.getByText('Дубликатов нет.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Дубликаты/ })).toContainText('0')
 })
 
 test('incomplete album queues only confirmed missing positions', async ({
@@ -772,7 +785,9 @@ for (const fixture of categoryFixtures) {
         const action = category.getByRole('button', { name: 'Удалить выбранные дубликаты' })
         const choices = category.getByRole('radio')
         if (width === auditWidths[0]) await expect(action).toBeDisabled()
-        await choices.nth(auditWidths.indexOf(width) % 2).check()
+        const keepIndex = auditWidths.indexOf(width) % 2
+        await choices.nth(keepIndex).check()
+        await category.getByRole('checkbox').nth(1 - keepIndex).check()
         await expectControlsFit(category, fixture.id + ' selected ' + width)
         await expectActionReachable(action)
       } else if (fixture.id === 'artists') {
