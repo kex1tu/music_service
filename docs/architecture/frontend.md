@@ -1,21 +1,51 @@
-# Веб-интерфейс
+# React frontend
 
-После KEX-38 единственный production frontend — React + TypeScript + Vite. Исходники и lockfile находятся в `frontend/`; production build находится в `web/dist/` и встраивается в Go-бинарник через `web/app_assets_production.go`. Node.js нужен для разработки, проверок и сборки, но не для запуска сервиса (SYS-03). Обычная Go-сборка без тега `production` сохраняет API, но не обслуживает веб-страницу.
+React 19 + TypeScript strict + Vite — production SPA. Исходники и pnpm lockfile находятся в frontend/. Go обслуживает собранный интерфейс с того же origin, что и HTTP API. Node.js требуется для разработки, проверок и сборки, не для production runtime.
 
-## Маршрутизация
+## Структура
 
-- `GET /` и пользовательские deep links получают React shell. `/app/*` остаётся совместимым alias для старых ссылок; `/music-assets/*` раздаёт только существующие Vite assets; прежний `/assets/` зарезервирован для других сервисов reverse proxy и в Go возвращает 404.
-- `/legacy/`, `/legacy/*` и `/static/*` возвращают 404. Параметр `FRONTEND_PRIMARY` удалён.
-- `/?tagEditorJob=<id|all>` открывает React handoff. Поиск метаданных MusicBrainz использует публичный API без OAuth callback.
-- `GET /downloads` выбирает React document при `Accept: text/html` и JSON API при `Accept: application/json`. API, `/files/*`, `/tags/*`, `/lyrics/*` и маршруты аутентификации не перехватываются SPA fallback.
-- `/api/stream` остаётся общим защищённым аудиотранспортом для предпрослушивания повторной загрузки. Маршруты глобального плеера и глобального поиска удалены; поиск внутри папки и AUD сохраняется.
+| Каталог | Назначение |
+| --- | --- |
+| [app](../../frontend/src/app/) | Shell, навигация, маршруты и индикатор аккаунта |
+| [features/auth](../../frontend/src/features/auth/) | Сессия, регистрация и вход |
+| [features/downloader](../../frontend/src/features/downloader/) | Загрузки и очередь |
+| [features/library](../../frontend/src/features/library/) | Медиатека, staging и backfill editors |
+| [features/audit](../../frontend/src/features/audit/) | Проверки и фоновые операции |
+| [features/radar](../../frontend/src/features/radar/) | Лента и карточка релиза |
+| [features/soundcloud](../../frontend/src/features/soundcloud/) | Поиск и детали SoundCloud |
+| [shared/api](../../frontend/src/shared/api/) | Типизированные HTTP-вызовы и ошибки |
+| [shared/ui](../../frontend/src/shared/ui/) | Общие UI-компоненты и подтверждения |
 
-Vite assets собираются и проверяются до `go build -tags production`. HTML отдаётся с `Cache-Control: no-cache`, хешированные assets — с долгим immutable cache. Откат релиза выполняется предыдущим проверенным бинарником через `scripts/deploy.sh`; переключения на Legacy frontend больше нет.
+## Навигация
 
-Архитектура компонентов и состояния описана в [целевой архитектуре](../plans/frontend-redesign/target-architecture.md) и [структуре frontend](../plans/frontend-redesign/frontend-structure.md).
+| URL | Экран |
+| --- | --- |
+| / | Перенаправление на /downloads внутри React |
+| /downloads | Загрузки |
+| /soundcloud, /soundcloud/details | Поиск и детали SoundCloud |
+| /library | Медиатека |
+| /library/staging | Редактор загрузок |
+| /library/backfill | Редактор дозагрузки |
+| /radar, /radar/releases/:id | Радар и релиз |
+| /audit/:category? | Аудит |
+| /account | Аккаунт |
 
-## Аккаунт и роли в React
+Фирменные SVG Signal M хранятся в `frontend/src/assets/branding/`: горизонтальный логотип используется в раскрытом sidebar и README, символ — в свёрнутом sidebar, мобильной шапке и favicon. Vite обрабатывает их как ресурсы приложения; отдельный runtime-каталог или новый HTTP-маршрут не требуется.
 
-Маршрут `/account` использует общий TanStack Query session state из `/api/auth/me`. Вход и регистрация работают через типизированный API-клиент; успешный ответ обновляет auth cache, выход очищает сессию и пользовательские query caches. UI отображает email и роль из backend response.
+React Router поддерживает прямые ссылки и историю браузера; /app/* — действующий совместимый basename. /components и /grid-lab подключаются только в DEV. Shell использует боковую и нижнюю навигацию и проверяет сессию перед отображением защищённых разделов.
 
-Компоненты, изменяющие опубликованную медиатеку или глобальное состояние, получают роль из серверной сессии и скрывают write actions для `user`. Library page сохраняет просмотр общей медиатеки, но не показывает редактор опубликованных тегов, удаление папок и multi-release editor. Backfill, audit write actions, Radar scans/custom links, redownload и глобальные queue controls доступны только admin. Staging editor и job-specific queue actions остаются доступны владельцу задания. Эти UI-ограничения дополняют, но не заменяют RBAC в Go.
+## Состояние и взаимодействие
+
+- TanStack Query хранит серверное состояние, включая общий session query. После успешных auth-операций обновляется auth cache, выход и 401 очищают пользовательские query caches.
+- URL хранит состояние навигации и параметры отдельных страниц (например, q/page/sort/path медиатеки).
+- React hooks хранят локальное состояние; свернутая боковая панель сохраняется в localStorage. БД и сервер, а не localStorage, определяют полномочия пользователя.
+- Tailwind CSS, Radix UI, Lucide, TanStack Table и Virtual входят в фактические зависимости. ConfirmProvider предоставляет интерфейс подтверждения действий. Подробный стек проверяется по package.json.
+- UI скрывает административные операции для user; безопасность обеспечивается также backend. См. [аккаунты](accounts.md).
+
+## Сборка и HTTP
+
+Vite base=/, outDir=web/dist, assetsDir=music-assets, manifest=true. Production-сборка встраивает dist через go:embed и build tag production. Обычная Go-сборка без тега не обслуживает production SPA. HTML получает Cache-Control: no-cache, хешированные ресурсы /music-assets/* — immutable. Отсутствующий asset возвращает 404, а не HTML shell; /assets/ не используется приложением.
+
+GET /downloads обслуживает HTML navigation либо JSON API в зависимости от Accept. SPA fallback не заменяет API и другие зарезервированные маршруты. Параметр /?tagEditorJob= передаёт пользователя в staging editor. Предпрослушивание использует защищённые HTTP-аудиомаршруты.
+
+Источники: [package.json](../../frontend/package.json), [main.tsx](../../frontend/src/main.tsx), [App.tsx](../../frontend/src/app/App.tsx), [vite.config.ts](../../frontend/vite.config.ts), [router.go](../../internal/api/router.go), [HTTP-взаимодействие](http-api.md).

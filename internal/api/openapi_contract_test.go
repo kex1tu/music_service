@@ -6,12 +6,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/doccheck"
+	"music-manager/internal/features/accounts"
 	"music-manager/internal/features/audit"
 	"music-manager/internal/features/downloader"
 	"music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	"music-manager/internal/features/radar"
 	"music-manager/internal/features/tageditor"
 )
@@ -22,13 +23,13 @@ func TestOpenAPIRoutes(t *testing.T) {
 	cfg := &config.Config{}
 	router := NewRouter(RouterParams{
 		Config:            cfg,
-		AuthHandler:       handlers.NewAuthHandler(cfg),
+		AuthHandler:       accounts.NewAuthHandler(cfg),
 		DownloaderModule:  &downloader.Module{},
 		AuditModule:       &audit.Module{},
 		FileManagerModule: &filemanager.Module{},
 		RadarModule:       &radar.Module{},
 		TagEditorModule:   &tageditor.Module{},
-		LyricsHandler:     &handlers.LyricsHandler{},
+		LyricsHandler:     &featureLyrics.LyricsHandler{},
 	})
 	root, err := filepath.Abs("../..")
 	if err != nil {

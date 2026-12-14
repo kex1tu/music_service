@@ -36,11 +36,19 @@ venv.bak/
 # ==============================================================================
 .env
 .env.*
-!.env.example
+!/.env.example
+!/.env.docker.example
+secrets/
+.ssh/
+id_rsa*
+id_ed25519*
 *.pem
 *.key
+*.p12
+*.pfx
 cookies.txt
 *cookies*.txt
+*.cookies
 
 # ==============================================================================
 # Storage, media libraries & temporary buffers
@@ -56,8 +64,14 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 *.db
-*.db-wal
-*.db-shm
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.wal
+*.shm
+*.journal
 
 # Audio & media files (prevent accidental git tracking of audio/lyrics)
 *.mp3

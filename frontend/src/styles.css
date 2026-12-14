@@ -204,19 +204,18 @@ a { color: inherit; }
   flex-direction: column;
 }
 
-.brand { display: flex; flex: none; height: 38px; align-items: center; gap: 10px; padding: 0 7px; margin-bottom: 32px; }
+.brand { position: relative; display: flex; flex: none; height: 38px; align-items: center; padding: 0 7px; margin-bottom: 32px; }
+.brand-logo { position: absolute; left: 7px; top: 50%; width: calc(100% - 14px); height: auto; max-width: 180px; transform: translateY(-50%); }
 .sidebar-collapse { display: flex; align-items: center; gap: 10px; flex: none; height: 40px; margin: -18px 4px 20px; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; }
 .sidebar-collapse:hover { background: var(--surface-2); color: var(--fg); }
 .sidebar-collapse svg { flex: none; }
 .is-sidebar-collapsed .app-navigation--sidebar { padding-right: 7px; padding-left: 7px; }
 .is-sidebar-collapsed .brand { justify-content: center; padding: 0; }
-.is-sidebar-collapsed .brand-copy, .is-sidebar-collapsed .sidebar-collapse span, .is-sidebar-collapsed .app-navigation--sidebar .nav-link span, .is-sidebar-collapsed .sidebar-foot { display: none; }
+.is-sidebar-collapsed .brand-logo, .is-sidebar-collapsed .sidebar-collapse span, .is-sidebar-collapsed .app-navigation--sidebar .nav-link span, .is-sidebar-collapsed .sidebar-foot { display: none; }
 .is-sidebar-collapsed .sidebar-collapse { justify-content: center; margin-inline: 0; padding-inline: 7px; }
 .is-sidebar-collapsed .app-navigation--sidebar .nav-link { justify-content: center; padding-inline: 10px; }
-.brand-symbol { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--progress); color: var(--bg); font-size: 22px; }
-.brand strong, .brand small { display: block; }
-.brand strong { font-size: 14px; font-weight: 650; letter-spacing: -.025em; }
-.brand small { color: var(--muted); font-size: 12px; }
+.brand-symbol { display: block; flex: none; width: 34px; height: 34px; visibility: hidden; }
+.is-sidebar-collapsed .brand-symbol { visibility: visible; }
 .nav-items { display: grid; gap: 4px; }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 14px; color: #adadad; text-decoration: none; transition: background-color var(--motion-fast), color var(--motion-fast); }
 .app-navigation--sidebar .nav-items { flex: none; }
@@ -230,6 +229,8 @@ a { color: inherit; }
 
 .main-shell { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 66px; padding: 10px 30px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.header-brand-title { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.header-brand-symbol { display: none; flex: none; width: 28px; height: 28px; }
 .header-title { display: flex; flex-direction: column; min-width: 0; font-size: 15px; font-weight: 650; line-height: 1.3; }
 .header-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .header-title h1 { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; }
@@ -559,6 +560,7 @@ a { color: inherit; }
   .app-navigation--bottom .nav-link.is-active { font-weight: 700; }
   .app-header { min-height: 58px; padding: calc(7px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 7px max(16px, env(safe-area-inset-left)); }
   .header-kicker { display: none; }
+  .header-brand-symbol { display: block; }
   .header-title { font-size: 17px; }
   .section-page, .component-preview { padding: 25px max(18px, env(safe-area-inset-right)) 48px max(18px, env(safe-area-inset-left)); }
   .section-heading { padding-bottom: 20px; }
@@ -704,7 +706,7 @@ a { color: inherit; }
 .ui-confirm-actions .ui-button { min-width: 88px; }
 
 
-/* Restore the compact geometry and wide work area of docs/design/prototype.html. */
+/* Restore the compact geometry and wide work area of the original UI prototype. */
 :root {
   --prototype-radius: 10px;
 }

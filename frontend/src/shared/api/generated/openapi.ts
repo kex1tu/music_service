@@ -159,6 +159,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Аудит цензуры недоступен */
                 503: {
                     headers: {
@@ -432,6 +441,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Элемент не найден */
                 404: {
                     headers: {
@@ -529,6 +547,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -694,6 +721,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Запуск не найден */
                 404: {
                     headers: {
@@ -833,6 +869,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка удаления дубликатов */
                 500: {
                     headers: {
@@ -880,6 +925,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -954,6 +1008,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка разрешения дубликатов */
                 500: {
                     headers: {
@@ -1001,6 +1064,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1075,13 +1147,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл не найден */
@@ -1326,6 +1399,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1579,6 +1661,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Папка альбома не найдена */
                 404: {
                     headers: {
@@ -1642,6 +1733,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка запуска фоновой задачи обложек */
                 500: {
                     headers: {
@@ -1694,6 +1794,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1843,6 +1952,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2003,6 +2121,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка нормализации */
                 500: {
                     headers: {
@@ -2057,6 +2184,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка пересканирования медиатеки */
                 500: {
                     headers: {
@@ -2104,6 +2240,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2170,6 +2315,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2424,13 +2578,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Ошибка разрешения path внутри песочницы */
@@ -2511,6 +2666,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2717,13 +2881,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл не найден или путь внутри песочницы недоступен */
@@ -2798,6 +2963,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка пакетного исправления тегов */
                 500: {
                     headers: {
@@ -2845,6 +3019,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2919,6 +3102,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка исправления выбранных треков */
                 500: {
                     headers: {
@@ -2980,6 +3172,33 @@ export interface paths {
                 };
                 /** @description Неверные учетные данные */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Превышен лимит попыток входа */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Ошибка чтения аккаунта */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Сервис аккаунтов недоступен */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3127,6 +3346,24 @@ export interface paths {
                 };
                 /** @description Превышен лимит регистрации с IP */
                 429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Ошибка создания аккаунта */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Сервис аккаунтов недоступен */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3313,21 +3550,27 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description Требуется сессия */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "text/plain": string;
+                    };
                 };
                 /** @description Ошибка MusicBrainz */
                 500: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -3372,21 +3615,27 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description Требуется сессия */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "text/plain": string;
+                    };
                 };
                 /** @description Ошибка MusicBrainz */
                 500: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -3591,6 +3840,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4022,6 +4280,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Задача не найдена в очереди */
                 404: {
                     headers: {
@@ -4192,7 +4459,16 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача или трек не найдены */
+                /** @description Для обычного пользователя необходим job_id собственной задачи */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задача или трек не найдены либо недоступны текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4279,7 +4555,16 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача или трек не найдены */
+                /** @description Для обычного пользователя необходим job_id собственной задачи */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задача или трек не найдены либо недоступны текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4418,6 +4703,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка удаления дубликатов */
                 500: {
                     headers: {
@@ -4465,6 +4759,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4532,6 +4835,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4675,13 +4987,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Удаляемый файл не найден */
@@ -4721,7 +5034,7 @@ export interface paths {
         post?: never;
         /**
          * Подтверждённое физическое удаление папки внутри MUSIC_DIR
-         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. Операция доступна только роли admin; user может получить сессию, но не удалять папки.
          */
         delete: {
             parameters: {
@@ -4759,7 +5072,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Требуется сессия администратора */
+                /** @description Требуется действующая сессия */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4768,13 +5081,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Папка не найдена */
@@ -4877,13 +5191,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл или альбом не найден */
@@ -4964,6 +5279,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Задача не найдена, конфликт состояния или ошибка применения замены */
                 409: {
                     headers: {
@@ -5031,13 +5355,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Исходный файл или каталог не найден */
@@ -5159,6 +5484,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5344,8 +5678,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5423,13 +5775,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Внутренняя ошибка переименования */
@@ -5559,6 +5912,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Артист не найден в БД */
                 404: {
                     headers: {
@@ -5680,6 +6042,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5930,6 +6301,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Релиз не найден */
                 404: {
                     headers: {
@@ -5994,6 +6374,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6161,13 +6550,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Файл не найден или путь отклонён песочницей (ответ http.Error в text/plain; в коммите 2220e82 ResolvePath не пробрасывает sandbox.ErrPathTraversal через %w, поэтому возвращается 404 вместо 403) */
+                /** @description Файл не найден или путь отклонён песочницей (text/plain); staging-задание не найдено или принадлежит другому пользователю (application/json) */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "text/plain": string;
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Запрошенный диапазон байт недоступен */
@@ -6176,6 +6566,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Ошибка проверки владельца staging-задания */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -6307,7 +6706,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или попытка user изменить опубликованный файл */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6391,8 +6790,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6452,8 +6869,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6540,13 +6975,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Путь выходит за пределы песочницы или указывает на внешний симлинк */
+                /** @description Требуется роль admin (text/plain); Путь выходит за пределы песочницы или указывает на внешний симлинк */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
             };
@@ -7007,6 +7443,24 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Ошибка проверки владельца staging-задания */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -7068,13 +7522,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Внутренняя ошибка переименования */
@@ -7137,6 +7592,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7207,6 +7671,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка запуска фоновой задачи обложек */
                 500: {
                     headers: {
@@ -7267,6 +7740,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7374,7 +7856,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Список задач с детерминированной сортировкой по статусам */
+                /** @description Список задач с детерминированной сортировкой по статусам (user — свои задачи, admin — все) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7434,6 +7916,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Для создания задания по radar_release_id требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Связанный объект не найден */
@@ -7514,6 +8005,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7751,6 +8251,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
             };
         };
         delete?: never;
@@ -7790,6 +8299,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7917,6 +8435,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8085,6 +8612,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8338,6 +8874,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Задача не найдена в очереди */
                 404: {
                     headers: {
@@ -8410,6 +8955,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
             };
         };
         delete?: never;
@@ -8457,6 +9011,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8689,7 +9252,16 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача или трек не найдены */
+                /** @description Для обычного пользователя необходим job_id собственной задачи */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задача или трек не найдены либо недоступны текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8776,7 +9348,16 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача или трек не найдены */
+                /** @description Для обычного пользователя необходим job_id собственной задачи */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задача или трек не найдены либо недоступны текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8848,7 +9429,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача не найдена */
+                /** @description Задача не найдена или недоступна текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8876,7 +9457,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Задача удалена (идемпотентно при отсутствии задачи) или ожидает импорта оставшихся треков */
+                /** @description Задача удалена или ожидает импорта оставшихся треков */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8892,6 +9473,15 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Задача не найдена или недоступна текущему пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Внутренняя ошибка удаления задачи в хранилище очереди или незавершённая очистка временных файлов (`cleanup_pending`) */
@@ -8958,7 +9548,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача не найдена */
+                /** @description Задача не найдена или недоступна текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9030,7 +9620,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Задача не найдена */
+                /** @description Задача не найдена или недоступна текущему пользователю */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9153,6 +9743,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка удаления дубликатов */
                 500: {
                     headers: {
@@ -9200,6 +9799,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9267,6 +9875,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9410,13 +10027,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Удаляемый файл не найден */
@@ -9456,7 +10074,7 @@ export interface paths {
         post?: never;
         /**
          * Подтверждённое физическое удаление папки внутри MUSIC_DIR
-         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+         * @description Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. Операция доступна только роли admin; user может получить сессию, но не удалять папки.
          */
         delete: {
             parameters: {
@@ -9494,7 +10112,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Требуется сессия администратора */
+                /** @description Требуется действующая сессия */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -9503,13 +10121,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Папка не найдена */
@@ -9734,6 +10353,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Не удалось применить выбор (устаревший список конфликтов) */
                 409: {
                     headers: {
@@ -9908,6 +10536,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -10188,6 +10825,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Элемент не найден */
                 404: {
                     headers: {
@@ -10285,6 +10931,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -10450,6 +11105,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Запуск не найден */
                 404: {
                     headers: {
@@ -10589,6 +11253,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка удаления дубликатов */
                 500: {
                     headers: {
@@ -10643,6 +11316,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка удаления дубликатов */
                 500: {
                     headers: {
@@ -10690,6 +11372,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -10764,13 +11455,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл не найден */
@@ -11069,6 +11761,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Каталог, отсутствующие позиции или активная задача изменились */
                 409: {
                     headers: {
@@ -11315,6 +12016,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Папка альбома не найдена */
                 404: {
                     headers: {
@@ -11378,6 +12088,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка запуска фоновой задачи обложек */
                 500: {
                     headers: {
@@ -11430,6 +12149,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11579,6 +12307,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11739,6 +12476,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка нормализации */
                 500: {
                     headers: {
@@ -11793,6 +12539,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка пересканирования медиатеки */
                 500: {
                     headers: {
@@ -11840,6 +12595,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11906,6 +12670,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12160,13 +12933,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Ошибка разрешения path внутри песочницы */
@@ -12247,6 +13021,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12453,13 +13236,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл не найден или путь внутри песочницы недоступен */
@@ -12534,6 +13318,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка пакетного исправления тегов */
                 500: {
                     headers: {
@@ -12581,6 +13374,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12648,6 +13450,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12747,13 +13558,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл или альбом не найден */
@@ -12834,6 +13646,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Задача не найдена, конфликт состояния или ошибка применения замены */
                 409: {
                     headers: {
@@ -12901,13 +13722,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Исходный файл или каталог не найден */
@@ -12998,13 +13820,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Внутренняя ошибка переименования */
@@ -13056,6 +13879,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13124,6 +13956,33 @@ export interface paths {
                 };
                 /** @description Неверные учетные данные */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Превышен лимит попыток входа */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Ошибка чтения аккаунта */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Сервис аккаунтов недоступен */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13281,6 +14140,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Мутация медиатеки занята или требуется восстановление дубликатов (JSON) */
                 409: {
                     headers: {
@@ -13340,6 +14208,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13487,8 +14364,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13566,13 +14461,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Внутренняя ошибка переименования */
@@ -13712,7 +14608,7 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или попытка user изменить опубликованный файл */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -13857,13 +14753,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Ошибка разрешения path внутри песочницы */
@@ -13944,6 +14841,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14150,13 +15056,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы MUSIC_DIR */
+                /** @description Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
                 /** @description Файл не найден или путь внутри песочницы недоступен */
@@ -14231,6 +15138,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка пакетного исправления тегов */
                 500: {
                     headers: {
@@ -14278,6 +15194,15 @@ export interface paths {
                 };
                 /** @description Требуется сессия (ответ auth.Middleware в text/plain) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Требуется роль admin */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14352,6 +15277,15 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
+                /** @description Требуется роль admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
                 /** @description Ошибка исправления выбранных треков */
                 500: {
                     headers: {
@@ -14418,8 +15352,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14479,8 +15431,26 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Выход за пределы песочницы */
+                /** @description Выход за пределы песочницы или нарушение прав импорта */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Задание не готово к импорту */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14567,13 +15537,14 @@ export interface paths {
                         "text/plain": string;
                     };
                 };
-                /** @description Путь выходит за пределы песочницы или указывает на внешний симлинк */
+                /** @description Требуется роль admin (text/plain); Путь выходит за пределы песочницы или указывает на внешний симлинк */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                        "text/plain": string;
                     };
                 };
             };
@@ -15162,6 +16133,24 @@ export interface paths {
                     };
                     content: {
                         "text/plain": string;
+                    };
+                };
+                /** @description Staging-задание не найдено или принадлежит другому пользователю */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Ошибка проверки владельца staging-задания */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
             };

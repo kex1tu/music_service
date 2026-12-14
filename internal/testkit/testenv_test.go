@@ -242,7 +242,7 @@ func TestCreateDummyMP3_ValidFileAndTags(t *testing.T) {
 }
 
 // TestCreateDummyMP3_PathTraversalProtection проверяет, что попытка записи за пределы
-// песочницы жестко пресекается (инвариант AGENTS.md).
+// песочницы жестко пресекается (инвариант файловой песочницы).
 func TestCreateDummyMP3_PathTraversalProtection(t *testing.T) {
 	env := NewEnv(t)
 

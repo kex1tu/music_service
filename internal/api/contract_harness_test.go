@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"music-manager/internal/api/handlers"
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 	"music-manager/internal/core/sandbox"
@@ -19,6 +18,7 @@ import (
 	featureAudit "music-manager/internal/features/audit"
 	featureDownloader "music-manager/internal/features/downloader"
 	featureFileManager "music-manager/internal/features/filemanager"
+	featureLyrics "music-manager/internal/features/lyrics"
 	featureRadar "music-manager/internal/features/radar"
 	featureTagEditor "music-manager/internal/features/tageditor"
 	"music-manager/internal/services/censorcheck"
@@ -211,14 +211,8 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 	})
 	radarMod := featureRadar.NewModule(radarSvc)
 
-	authHandler := handlers.NewAuthHandler(cfg, accountRepo)
-	tagHandler := handlers.NewTagHandler(musicSb, tmpSb, organizerSvc, deezerClient, sourceResolver.Enricher())
-	tagHandler.SetDB(database)
-	tagHandler.SetConfig(cfg)
-	tagHandler.SetMusicBrainz(mbClient)
-	tagHandler.SetShazam(shazamProvider)
-	lyricsHandler := handlers.NewLyricsHandler(lyricsSvc)
-	radarHandler := handlers.NewRadarHandler(radarEngine, database)
+	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
+	lyricsHandler := featureLyrics.NewLyricsHandler(lyricsSvc)
 
 	router := NewRouter(RouterParams{
 		Config:            cfg,
@@ -229,9 +223,7 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 		TagEditorModule:   tagEditorMod,
 		FileManagerModule: fileManagerMod,
 		RadarModule:       radarMod,
-		TagHandler:        tagHandler,
 		LyricsHandler:     lyricsHandler,
-		RadarHandler:      radarHandler,
 	})
 
 	server := httptest.NewServer(router)

@@ -5,6 +5,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск треков, альбомов и плейлистов в каталоге SoundCloud
       parameters:
       - name: q
@@ -104,6 +106,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Загрузка .torrent-файла (в текущей версии возвращает 400 как отключённая функция)
       requestBody:
         required: true
@@ -139,6 +143,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Привязка или переключение источника для конкретного трека задачи
       parameters:
       - name: trackId
@@ -171,8 +177,14 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Для обычного пользователя необходим job_id собственной задачи"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '404':
-          description: Задача или трек не найдены
+          description: Задача или трек не найдены либо недоступны текущему пользователю
           content:
             application/json:
               schema:
@@ -195,10 +207,12 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Список задач в очереди
       responses:
         '200':
-          description: Список задач с детерминированной сортировкой по статусам
+          description: Список задач с детерминированной сортировкой по статусам (user — свои задачи, admin — все)
           content:
             application/json:
               schema:
@@ -216,6 +230,8 @@ x-path-items:
       - Downloads
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Добавить задачу на скачивание
       requestBody:
         required: true
@@ -242,6 +258,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Для создания задания по radar_release_id требуется роль admin"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '404':
           description: Связанный объект не найден
           content:

@@ -45,6 +45,7 @@ func (s *Service) StartBatchLyrics(ctx context.Context) (BatchProgress, error) {
 	go func() {
 		defer s.wg.Done()
 		defer func() {
+			s.InvalidateSummary()
 			cancel()
 			s.lyricsMu.Lock()
 			progress.IsRunning = false

@@ -5,6 +5,8 @@ x-path-items:
       - Tracks
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Потоковое воспроизведение аудио по относительному пути (RFC 7233 Range)
       parameters:
       - name: path
@@ -71,10 +73,19 @@ x-path-items:
               schema:
                 type: string
         '404':
-          description: Файл не найден или путь отклонён песочницей (ответ http.Error в text/plain; в коммите 2220e82 ResolvePath не пробрасывает sandbox.ErrPathTraversal через %w, поэтому возвращается 404 вместо 403)
+          description: "Файл не найден или путь отклонён песочницей (text/plain); staging-задание не найдено или принадлежит другому пользователю (application/json)"
           content:
             text/plain:
               schema:
                 type: string
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml
         '416':
           description: Запрошенный диапазон байт недоступен
+        '500':
+          description: "Ошибка проверки владельца staging-задания"
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/ErrorResponse.yaml

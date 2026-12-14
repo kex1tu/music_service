@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
-  title: Music Downloader & Tag Manager API
+  title: Music Service HTTP API
   description: 'Высокопроизводительный self-hosted веб-сервис на Go (Chi) + yt-dlp + ffmpeg + ID3v2.4 Engine + SQLite
     WAL.
 
-    Источник истины — файловая система `MUSIC_DIR` и ID3-теги в самих файлах.
+    Файловая система MUSIC_DIR и ID3 — источник истины для аудиофайлов. SQLite хранит индекс, аккаунты, очередь, радар и аудит. Для защищённых операций требуется сессия; x-required-role отмечает операции с проверкой роли admin.
 
     '
   version: 1.0.0
@@ -25,7 +25,7 @@ tags:
 - name: Tracks
   description: Стриминг аудио (RFC 7233 Range) и метаданные
 - name: Files
-  description: Файловый менеджер и полнотекстовый поиск
+  description: Файловый менеджер и поиск по относительному пути
 - name: Audit
   description: Аудит медиатеки, исправление путей, дубликатов, жанров и тегов
 - name: Radar
@@ -38,7 +38,16 @@ components:
       type: apiKey
       in: cookie
       name: music_manager_session
-      description: HMAC-SHA256 сессия; имя задаёт SESSION_COOKIE_NAME, TTL задаёт SESSION_TTL, SameSite=Strict
+      description: Подписанная HMAC-SHA256 сессия; имя задаёт SESSION_COOKIE_NAME, TTL задаёт SESSION_TTL, HttpOnly, SameSite=Strict, Secure при HTTPS
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: Подписанный токен сессии, не JWT
+    sessionQuery:
+      type: apiKey
+      in: query
+      name: token
+      description: Совместимый способ передачи токена в защищённых маршрутах; предпочтительнее cookie или заголовок, поскольку URL может попасть в журналы
   schemas:
     ErrorResponse:
       $ref: schemas/ErrorResponse.yaml

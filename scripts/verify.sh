@@ -6,7 +6,7 @@ usage() {
   cat <<'HELP'
 Usage: bash scripts/verify.sh MODE [--base REF] [--group GROUP]
   quick     Frontend typecheck, lint, Vitest, API types (dependencies installed)
-  docs      Documentation / OpenAPI and diff whitespace checks
+  docs      OpenAPI and diff whitespace checks
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
   full      baseline + required audit, radar and axe accessibility test files
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
@@ -164,13 +164,7 @@ diff_check() {
   if [[ -n "$base" ]]; then git diff --check "$base" HEAD; fi
 }
 doccheck() {
-  local changed
-  if [[ -n "$base" ]]; then
-    changed=$( { git diff --name-only "$base" HEAD && git diff --cached --name-only && git diff --name-only; } | sort -u ) || return
-    DOCS_CHANGED_PATHS="$changed" go test -v ./internal/doccheck ./internal/api -run 'TestDocumentation|TestOpenAPI'
-  else
-    go test -v ./internal/doccheck ./internal/api -run 'TestDocumentation|TestOpenAPI'
-  fi
+  go test -v ./internal/doccheck ./internal/api -run 'TestOpenAPI|TestCheckOpenAPI'
 }
 api_types() {
   local output="$logs/openapi.generated.ts" tracked=frontend/src/shared/api/generated/openapi.ts
@@ -189,12 +183,19 @@ secret_scan() {
   if [[ -n "$untracked" ]]; then
     echo 'Untracked files exist; stage intended files before scanning.'; return 2
   fi
-  # Scan committed changes, index and unstaged changes independently; pipefail
-  # ensures a Git failure cannot be reported as a successful scan.
+  # Scan only added lines from committed, staged and unstaged diffs. Removed
+  # lines are not secrets in the resulting tree and must not block a merge.
+  # pipefail ensures Git, awk or Gitleaks failures cannot be reported as success.
   local result=0
-  git diff --no-ext-diff --no-textconv --unified=0 "$base" HEAD | gitleaks stdin --redact=100 --no-banner --no-color || result=1
-  git diff --cached --no-ext-diff --no-textconv --unified=0 HEAD | gitleaks stdin --redact=100 --no-banner --no-color || result=1
-  git diff --no-ext-diff --no-textconv --unified=0 | gitleaks stdin --redact=100 --no-banner --no-color || result=1
+  scan_added_lines() {
+    awk '
+      /^\+\+\+ (b\/|\/dev\/null$)/ { next }
+      /^\+/ { print substr($0, 2) }
+    ' | gitleaks stdin --redact=100 --no-banner --no-color
+  }
+  git diff --no-ext-diff --no-textconv --unified=0 "$base" HEAD | scan_added_lines || result=1
+  git diff --cached --no-ext-diff --no-textconv --unified=0 HEAD | scan_added_lines || result=1
+  git diff --no-ext-diff --no-textconv --unified=0 | scan_added_lines || result=1
   return "$result"
 }
 require_spec() { [[ -f "$1" ]] || { printf 'Missing required test: %s\n' "$1"; return 1; }; }

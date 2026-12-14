@@ -1,11 +1,14 @@
 x-path-items:
   files-directory:
     delete:
+      x-required-role: admin
       tags: [Files]
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Подтверждённое физическое удаление папки внутри MUSIC_DIR
-      description: Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. В текущей модели сессию может получить только администратор.
+      description: Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. Операция доступна только роли admin; user может получить сессию, но не удалять папки.
       requestBody:
         required: true
         content:
@@ -34,17 +37,20 @@ x-path-items:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
         '401':
-          description: Требуется сессия администратора
+          description: Требуется действующая сессия
           content:
             text/plain:
               schema:
                 type: string
         '403':
-          description: Выход за пределы MUSIC_DIR
+          description: "Требуется роль admin (text/plain); Выход за пределы MUSIC_DIR"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Папка не найдена
           content:
@@ -63,6 +69,8 @@ x-path-items:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Поиск физических папок во всей медиатеке
       parameters:
       - name: query
@@ -143,10 +151,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files-redownload-jobID-confirm:
     post:
+      x-required-role: admin
       tags:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Подтверждение замены файлов после повторной загрузки
       parameters:
       - name: jobID
@@ -179,6 +190,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '409':
           description: Задача не найдена, конфликт состояния или ошибка применения замены
           content:
@@ -187,11 +204,14 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files-redownload:
     post:
+      x-required-role: admin
       tags:
       - Files
       summary: Повторная загрузка с сохранением текущих файлов
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       requestBody:
         required: true
         content:
@@ -265,11 +285,14 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы MUSIC_DIR
+          description: "Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Файл или альбом не найден
           content:
@@ -284,10 +307,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files-rename:
     post:
+      x-required-role: admin
       tags:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Переименование или перемещение файла или каталога внутри MUSIC_DIR
       requestBody:
         required: true
@@ -315,11 +341,14 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы MUSIC_DIR
+          description: "Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Исходный файл или каталог не найден
           content:
@@ -342,10 +371,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files-reorganize:
     post:
+      x-required-role: admin
       tags:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Реорганизация файлов медиатеки по каноническим путям
       parameters:
       - name: dry_run
@@ -367,6 +399,12 @@ x-path-items:
             text/plain:
               schema:
                 type: string
+        '403':
+          description: "Требуется роль admin"
+          content:
+            text/plain:
+              schema:
+                type: string
         '500':
           description: Ошибка реорганизации медиатеки
           content:
@@ -375,10 +413,13 @@ x-path-items:
                 $ref: ../schemas/ErrorResponse.yaml
   files:
     delete:
+      x-required-role: admin
       tags:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Удаление файла или пакета файлов с очисткой БД
       parameters:
       - name: path
@@ -425,11 +466,14 @@ x-path-items:
               schema:
                 type: string
         '403':
-          description: Выход за пределы песочницы MUSIC_DIR
+          description: "Требуется роль admin (text/plain); Выход за пределы песочницы MUSIC_DIR"
           content:
             application/json:
               schema:
                 $ref: ../schemas/ErrorResponse.yaml
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Удаляемый файл не найден
           content:
@@ -447,6 +491,8 @@ x-path-items:
       - Files
       security:
       - sessionCookie: []
+      - sessionBearer: []
+      - sessionQuery: []
       summary: Дерево каталогов и файлов медиатеки
       parameters:
       - name: path
