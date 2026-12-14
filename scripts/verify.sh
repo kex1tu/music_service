@@ -183,12 +183,19 @@ secret_scan() {
   if [[ -n "$untracked" ]]; then
     echo 'Untracked files exist; stage intended files before scanning.'; return 2
   fi
-  # Scan committed changes, index and unstaged changes independently; pipefail
-  # ensures a Git failure cannot be reported as a successful scan.
+  # Scan only added lines from committed, staged and unstaged diffs. Removed
+  # lines are not secrets in the resulting tree and must not block a merge.
+  # pipefail ensures Git, awk or Gitleaks failures cannot be reported as success.
   local result=0
-  git diff --no-ext-diff --no-textconv --unified=0 "$base" HEAD | gitleaks stdin --redact=100 --no-banner --no-color || result=1
-  git diff --cached --no-ext-diff --no-textconv --unified=0 HEAD | gitleaks stdin --redact=100 --no-banner --no-color || result=1
-  git diff --no-ext-diff --no-textconv --unified=0 | gitleaks stdin --redact=100 --no-banner --no-color || result=1
+  scan_added_lines() {
+    awk '
+      /^\+\+\+ (b\/|\/dev\/null$)/ { next }
+      /^\+/ { print substr($0, 2) }
+    ' | gitleaks stdin --redact=100 --no-banner --no-color
+  }
+  git diff --no-ext-diff --no-textconv --unified=0 "$base" HEAD | scan_added_lines || result=1
+  git diff --cached --no-ext-diff --no-textconv --unified=0 HEAD | scan_added_lines || result=1
+  git diff --no-ext-diff --no-textconv --unified=0 | scan_added_lines || result=1
   return "$result"
 }
 require_spec() { [[ -f "$1" ]] || { printf 'Missing required test: %s\n' "$1"; return 1; }; }
