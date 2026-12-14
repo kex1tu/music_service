@@ -173,17 +173,12 @@ func main() {
 
 	// 6. Initialize HTTP Handlers
 	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
-	tagHandler.SetDB(database)
 
 	ytmusicClient := resolver.NewYouTubeMusicClient("")
 	itunesClient := resolver.NewITunesClient(nil)
 	mbClient := resolver.NewMusicBrainzClient("")
 	tagRepo := featureTagEditor.NewRepository(database.Conn())
 	shazamProvider := resolver.NewShazamProvider(itunesClient)
-
-	tagHandler.SetConfig(cfg)
-	tagHandler.SetMusicBrainz(mbClient)
-	tagHandler.SetShazam(shazamProvider)
 
 	lyricsHandler := featureLyrics.NewLyricsHandler(lyricsService)
 
@@ -265,7 +260,6 @@ func main() {
 
 	radarService := radar.NewService(database, discographyAggregator, cfg)
 	radarService.Start(appCtx)
-
 
 	radarRepo := featureRadar.NewRepository(database.Conn())
 	radarFeatureSvc := featureRadar.NewService(featureRadar.ServiceConfig{

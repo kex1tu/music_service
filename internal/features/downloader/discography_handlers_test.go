@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"music-manager/internal/core/httputil"
 	"music-manager/internal/services/resolver"
 )
 
@@ -124,12 +125,15 @@ func TestGetDiscography_YandexHTTP451Geoblock(t *testing.T) {
 		t.Fatalf("Expected 451 Unavailable For Legal Reasons, got %d: %s", w.Code, w.Body.String())
 	}
 
-	var resp map[string]string
+	var resp httputil.ErrorResponse
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("Failed to decode JSON: %v", err)
 	}
 
-	if !strings.Contains(resp["detail"], "HTTP 451 Geoblock") && !strings.Contains(resp["detail"], "451") {
-		t.Errorf("Expected detail to mention 451 Geoblock, got: %s", resp["detail"])
+	if resp.Code != http.StatusUnavailableForLegalReasons {
+		t.Errorf("Expected JSON code 451, got %d", resp.Code)
+	}
+	if !strings.Contains(resp.Detail, "HTTP 451 Geoblock") && !strings.Contains(resp.Detail, "451") {
+		t.Errorf("Expected detail to mention 451 Geoblock, got: %s", resp.Detail)
 	}
 }

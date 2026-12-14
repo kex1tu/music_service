@@ -212,10 +212,6 @@ func setupContractServer(t *testing.T, opts ...func(*config.Config)) *contractEn
 	radarMod := featureRadar.NewModule(radarSvc)
 
 	authHandler := accounts.NewAuthHandler(cfg, accountRepo)
-	tagHandler.SetDB(database)
-	tagHandler.SetConfig(cfg)
-	tagHandler.SetMusicBrainz(mbClient)
-	tagHandler.SetShazam(shazamProvider)
 	lyricsHandler := featureLyrics.NewLyricsHandler(lyricsSvc)
 
 	router := NewRouter(RouterParams{
