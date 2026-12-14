@@ -38,4 +38,4 @@
 
 audit_issues.entity_id не FK: тип сущности выбирается приложением. library_index_pending связывает пути, а не ID. radar_download_receipts.job_id и история квитанций не FK: квитанция сохраняется после удаления записи очереди. Наличие физического аудиофайла проверяет сканер, а не SQLite.
 
-Источники: [миграции](migrations.md), [кредиты альбомов](../../internal/db/album_artists.go), [идентичность исполнителей](../../internal/db/artist_identity.go).
+Источники: [актуальный DDL](../../internal/db/schema.sql), [кредиты альбомов](../../internal/db/album_artists.go), [идентичность исполнителей](../../internal/db/artist_identity.go).

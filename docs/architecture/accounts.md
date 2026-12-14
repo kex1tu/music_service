@@ -2,7 +2,7 @@
 
 ## Хранение и bootstrap
 
-SQLite migration 017 создаёт `users` с UUID, уникальным нормализованным email, bcrypt-хешем пароля, ролью и временными метками. В `download_jobs` добавляется nullable `owner_user_id` с внешним ключом и индексом. Задания с NULL owner доступны только администратору до одноразового bootstrap, который назначает их первому admin.
+В актуальной схеме SQLite v17 таблица `users` хранит UUID, уникальный email без учёта регистра, bcrypt-хеш пароля, роль и временные метки. `download_jobs.owner_user_id` связывает задание с пользователем через внешний ключ и индекс. Задания с NULL owner доступны только администратору до одноразового bootstrap, который назначает их первому admin.
 
 Публичная регистрация создаёт исключительно роль `user`. Пароль предварительно хешируется SHA-256 с разделением контекста, затем результат хешируется bcrypt; сохранённый хеш помечается `mm-sha256-bcrypt-v1:`. Тот же алгоритм использует `cmd/passwordhash` для первого администратора. Поддерживается указанный формат хеша. Bootstrap выполняется отдельно, только на пустой таблице users; если запись уже существует, команда отказывает. Удаление пользователя обнуляет download_jobs.owner_user_id через ON DELETE SET NULL. Обычный релиз не требует повторного bootstrap и не сбрасывает SQLite.
 
@@ -27,4 +27,4 @@ Downloader задаёт owner ID из principal в request context. Списки
 
 HTTP-обработчики входа, регистрации, выхода и состояния сессии находятся в [accounts/handlers.go](../../internal/features/accounts/handlers.go).
 
-См. [auth middleware](../../internal/core/auth/auth.go), [accounts repository](../../internal/features/accounts/repository.go), [migration 017](../../internal/db/migration_017_accounts.go), [bootstrap](../../cmd/server/bootstrap.go).
+См. [актуальную схему SQLite](../../internal/db/schema.sql), [auth middleware](../../internal/core/auth/auth.go), [accounts repository](../../internal/features/accounts/repository.go), [bootstrap](../../cmd/server/bootstrap.go).

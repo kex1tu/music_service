@@ -21,7 +21,7 @@ import (
 )
 
 // TestTestEnv_LifecycleAndComponents проверяет создание изолированного окружения:
-// инициализацию SQLite, накатывание schema.sql, создание песочниц и работу t.Cleanup.
+// инициализацию SQLite из schema.sql, создание песочниц и работу t.Cleanup.
 func TestTestEnv_LifecycleAndComponents(t *testing.T) {
 	env := NewEnv(t)
 
@@ -41,7 +41,7 @@ func TestTestEnv_LifecycleAndComponents(t *testing.T) {
 		t.Fatal("expected non-nil Client")
 	}
 
-	// Проверяем, что таблицы схемы schema.sql созданы
+	// Проверяем, что таблицы актуальной схемы schema.sql созданы
 	var tableCount int
 	err := env.DB.Conn().QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('tracks', 'albums', 'download_jobs')").Scan(&tableCount)
 	if err != nil {

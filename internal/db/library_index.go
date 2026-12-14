@@ -3,17 +3,8 @@ package db
 import (
 	"context"
 	"database/sql"
-	_ "embed"
 	"fmt"
 )
-
-//go:embed library_index.sql
-var libraryIndexSchema string
-
-func migrateLibraryIndex(ctx context.Context, conn *sql.Conn) error {
-	_, err := conn.ExecContext(ctx, libraryIndexSchema)
-	return err
-}
 
 type libraryTrackQuerier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

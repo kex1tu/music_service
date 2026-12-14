@@ -21,7 +21,7 @@
 | censorship_items | idx_censorship_queue, idx_censorship_current_file, idx_censorship_current_reference, idx_censorship_manual_audio | Очередь анализа, текущие пути, решения |
 | censorship_runs / censorship_cache | idx_censorship_history, idx_censorship_active, idx_censorship_cache_last_used | История, состояние, очистка |
 
-На чистой БД версии 17 проверено 48 явно созданных индексов и 13 триггеров. Таблица выше перечисляет основные прикладные индексы, а не все объекты. В число 48 не включены системные autoindex для PK/UNIQUE. Полный список, включая внутренние индексы, можно исследовать через pragma_index_list и pragma_index_xinfo; DDL явно созданных индексов выводится по [процедуре](migrations.md).
+В актуальной схеме v17 определены 48 явно созданных индексов и 13 триггеров. Таблица выше перечисляет основные прикладные индексы, а не все объекты. В число 48 не включены системные autoindex для PK/UNIQUE. Полный список, включая внутренние индексы, можно исследовать через pragma_index_list и pragma_index_xinfo; исполняемый DDL находится в [schema.sql](../../internal/db/schema.sql).
 
 ## Поиск
 
@@ -39,4 +39,4 @@ LIMIT ?2;
 
 B-tree обычно не ускоряет произвольный substring-предикат instr. Индексы полезны для равенства, join, сортировки и подходящих фильтров; фактический план зависит от статистики и данных. Проверять EXPLAIN QUERY PLAN на синтетической базе, не обещать отсутствие сканирования. Физический поиск папок в UI — отдельный сценарий безопасного обхода ФС, не тот же SQL-запрос.
 
-Источники: [library_search.go](../../internal/db/library_search.go), [library_search_keys.go](../../internal/db/library_search_keys.go), [migration 13](../../internal/db/migration_013_audit_consistency.go).
+Источники: [library_search.go](../../internal/db/library_search.go), [schema.sql](../../internal/db/schema.sql).
