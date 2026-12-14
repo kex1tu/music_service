@@ -26,7 +26,7 @@ func TestAuditSummaryEmptyLibrary(t *testing.T) {
 }
 
 func TestAuditSummaryCountsMatchListsAndPages(t *testing.T) {
-	env, _, _ := setupAuditTest(t)
+	env, mod, _ := setupAuditTest(t)
 	db := env.DB.Conn()
 	if _, err := db.Exec(`INSERT INTO artists (id, name, clean_name) VALUES (1, 'Artist', 'artist')`); err != nil {
 		t.Fatal(err)
@@ -75,6 +75,14 @@ func TestAuditSummaryCountsMatchListsAndPages(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM track_genres WHERE track_id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	// Direct SQL writes simulate external index changes; cached reads may
+	// lag until expiry. Explicit invalidation models an audit mutation.
+	var cached audit.AuditSummary
+	env.DecodeJSON(env.Get("/api/audit/summary"), &cached)
+	if cached != summary {
+		t.Fatalf("warm summary changed before invalidation: %+v", cached)
+	}
+	mod.Service().InvalidateSummary()
 	env.DecodeJSON(env.Get("/api/audit/summary"), &summary)
 	if summary.MissingLyricsCount != 101 || summary.MissingCoversCount != 100 || summary.IncompleteAlbumsCount != 100 || summary.NonEnGenresCount != 1 {
 		t.Fatalf("summary after resolved issues: %+v", summary)

@@ -70,6 +70,13 @@ type Service struct {
 	tagAuditMu    sync.Mutex
 	tagAuditCache map[string]tagAuditMetadata
 
+	// Summary cache and one shared refresh, protected by summaryMu.
+	summaryMu      sync.Mutex
+	summaryCached  *AuditSummary
+	summaryAt      time.Time
+	summaryRetryAt time.Time
+	summaryFlight  *summaryFlight
+
 	// Lifecycle and concurrency controls
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -124,7 +131,9 @@ func (s *Service) Close() error {
 	if s.censorship != nil {
 		s.censorship.Close()
 	}
+	s.summaryMu.Lock()
 	s.cancel()
+	s.summaryMu.Unlock()
 
 	s.lyricsMu.Lock()
 	if s.lyricsCancel != nil {
