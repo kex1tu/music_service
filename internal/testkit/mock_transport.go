@@ -265,7 +265,7 @@ func (m *MockTransport) defaultFallbackResponse(req *http.Request) (*http.Respon
 		return makeResponse(req, http.StatusOK, "application/json", []byte(`[]`)), nil
 	}
 
-	// Любой сторонний внешний ресурс блокируется (защита AGENTS.md от live сетевых запросов)
+	// Любой сторонний внешний ресурс блокируется (защита от live сетевых запросов)
 	errPayload := fmt.Sprintf(`{"error":"unmocked external request in testkit","host":"%s","path":"%s"}`, host, path)
 	return makeResponse(req, http.StatusNotImplemented, "application/json", []byte(errPayload)), nil
 }

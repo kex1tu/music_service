@@ -706,7 +706,7 @@ a { color: inherit; }
 .ui-confirm-actions .ui-button { min-width: 88px; }
 
 
-/* Restore the compact geometry and wide work area of docs/design/prototype.html. */
+/* Restore the compact geometry and wide work area of the original UI prototype. */
 :root {
   --prototype-radius: 10px;
 }

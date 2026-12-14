@@ -116,7 +116,7 @@ func TestStress_MockTransport_Concurrency(t *testing.T) {
 
 // TestStress_MockTransport_HermeticIsolation проверяет абсолютную изоляцию тестов от внешнего интернета:
 // любые неизвестные внешние хосты, порты и пути обязаны немедленно получать ответ HTTP 501 JSON
-// со структурированной ошибкой без совершения реальных сетевых вызовов (инвариант AGENTS.md).
+// со структурированной ошибкой без совершения реальных сетевых вызовов (инвариант изоляции тестов).
 func TestStress_MockTransport_HermeticIsolation(t *testing.T) {
 	mock := NewMockTransport()
 	client := &http.Client{Transport: mock}

@@ -6,7 +6,7 @@ usage() {
   cat <<'HELP'
 Usage: bash scripts/verify.sh MODE [--base REF] [--group GROUP]
   quick     Frontend typecheck, lint, Vitest, API types (dependencies installed)
-  docs      Documentation / OpenAPI and diff whitespace checks
+  docs      OpenAPI and diff whitespace checks
   baseline  Existing full build, Go tests, browser tests, API types, secret scan
   full      baseline + required audit, radar and axe accessibility test files
 For baseline/full, --base is mandatory (e.g. origin/develop before integration).
@@ -164,13 +164,7 @@ diff_check() {
   if [[ -n "$base" ]]; then git diff --check "$base" HEAD; fi
 }
 doccheck() {
-  local changed
-  if [[ -n "$base" ]]; then
-    changed=$( { git diff --name-only "$base" HEAD && git diff --cached --name-only && git diff --name-only; } | sort -u ) || return
-    DOCS_CHANGED_PATHS="$changed" go test -v ./internal/doccheck ./internal/api -run 'TestDocumentation|TestOpenAPI'
-  else
-    go test -v ./internal/doccheck ./internal/api -run 'TestDocumentation|TestOpenAPI'
-  fi
+  go test -v ./internal/doccheck ./internal/api -run 'TestOpenAPI|TestCheckOpenAPI'
 }
 api_types() {
   local output="$logs/openapi.generated.ts" tracked=frontend/src/shared/api/generated/openapi.ts

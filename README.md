@@ -394,7 +394,7 @@ fi
 unset ADMIN_PASSWORD ADMIN_PASSWORD_HASH
 ```
 
-Без Go на хосте можно выполнить passwordhash в отдельном Go-контейнере, подключив только необходимые исходники и модульные файлы. Подробная инструкция сохранена в [руководстве Docker для этой версии](https://github.com/kex1tu/music_service/blob/bf9d924d66e93f91087f356403c6daa356ac3815/docs/operations/docker.md).
+Без Go на хосте можно выполнить passwordhash в отдельном Go-контейнере, подключив только необходимые исходники и модульные файлы. Подробная инструкция сохранена в [руководстве Docker](docs/operations/docker.md).
 
 После успешного bootstrap (или если администратор уже создан):
 
@@ -473,7 +473,7 @@ GitHub Actions запускает проверку PR и push для main/develo
 | Frontend | Typecheck, ESLint, Vitest, Playwright и axe |
 | Файловая безопасность | Traversal, symlink, коллизии и восстановление операций |
 | Production | Embedded assets, запуск бинарника, Docker Compose smoke |
-| Инфраструктура | Проверки скриптов, документации, секретов и workflow |
+| Инфраструктура | Проверки скриптов, OpenAPI, секретов и workflow |
 
 <details>
 <summary><strong>Команды локальных проверок</strong></summary>
@@ -502,7 +502,8 @@ bash scripts/build-production.sh
 | [База данных](docs/database/README.md) | Проверенная схема, связи, миграции, индексы, жизненный цикл |
 | [ER-диаграммы](docs/database/erd.md) | Полная модель данных |
 | [OpenAPI](docs/api/openapi/openapi.yaml) | HTTP-контракт с отдельными Path Item и схемами |
-| [Развёртывание](docs/architecture/deployment.md) | Сборка, runtime и выпуск |
+| [Развёртывание](docs/architecture/deployment.md) | Сборка, runtime, выпуск и восстановление |
+| [Docker Compose](docs/operations/docker.md) | Установка, конфигурация и резервирование контейнера |
 
 ## Ограничения и условия использования
 
