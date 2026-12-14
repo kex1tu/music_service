@@ -15,7 +15,7 @@ type DB struct {
 	mu   sync.RWMutex
 }
 
-// Open открывает базу данных SQLite, настраивает пул соединений и PRAGMA, а также накатывает схему.
+// Open открывает SQLite, создаёт пустую БД из schema.sql или проверяет существующую схему v17.
 func Open(dbPath string) (*DB, error) {
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)", dbPath)
 	conn, err := sql.Open("sqlite", dsn)
@@ -30,7 +30,7 @@ func Open(dbPath string) (*DB, error) {
 
 	db := &DB{conn: conn}
 
-	if err := db.migrate(); err != nil {
+	if err := db.initializeSchema(); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("сбой инициализации схемы SQLite: %w", err)
 	}

@@ -18,38 +18,6 @@ const SearchAlbumIDsByArtist = `SELECT aa.album_id FROM artists credited
 const FirstCreditedAlbumPath = `SELECT MIN(al.folder_path) FROM album_artists aa
 	JOIN albums al ON al.id = aa.album_id WHERE aa.artist_id = ar.id`
 
-func migrateAlbumArtists(ctx context.Context, conn *sql.Conn) error {
-	if _, err := conn.ExecContext(ctx, `
-		CREATE TABLE album_artists (
-			album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
-			artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE RESTRICT,
-			position INTEGER NOT NULL CHECK (position >= 1),
-			PRIMARY KEY (album_id, artist_id),
-			UNIQUE (album_id, position)
-		);
-		CREATE INDEX idx_album_artists_artist ON album_artists(artist_id, album_id);
-	`); err != nil {
-		return err
-	}
-
-	rows, err := conn.QueryContext(ctx, `SELECT id, COALESCE(album_artist, '') FROM albums ORDER BY id`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var albumID int64
-		var credit string
-		if err := rows.Scan(&albumID, &credit); err != nil {
-			return err
-		}
-		if err := syncAlbumArtists(ctx, conn, albumID, credit); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
-}
-
 // syncAlbumArtists builds the ordered index from the same credit written to the album.
 // Names inside a single tag value may contain punctuation such as AC/DC or Earth, Wind & Fire.
 func syncAlbumArtists(ctx context.Context, store artistStore, albumID int64, credit string) error {

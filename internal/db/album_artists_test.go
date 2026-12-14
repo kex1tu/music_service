@@ -17,55 +17,6 @@ func assertAlbumCredits(t *testing.T, conn *sql.DB, albumID int64, want string) 
 	}
 }
 
-func TestAlbumArtistMigrationFromV5(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "v5.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { old.Close() })
-	conn, err := old.Conn(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	for _, migrate := range migrations[:5] {
-		if err := migrate(ctx, conn); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := conn.ExecContext(ctx, `
-		PRAGMA user_version = 5;
-		INSERT INTO artists(id, name, clean_name) VALUES (1, 'AC/DC', 'ac/dc'), (2, 'Various Artists', 'various artists');
-		INSERT INTO albums(id, artist_id, title, clean_title, folder_path, album_artist) VALUES
-			(11, 1, 'Together', 'together', 'Together', 'AC/DC\\Earth, Wind & Fire\\AC/DC'),
-			(12, 2, 'Collection', 'collection', 'Collection', 'Various Artists'),
-			(13, 1, 'Untagged', 'untagged', 'Untagged', NULL),
-			(14, 1, 'Unresolved', 'unresolved', 'Unresolved', 'AC/DC feat. Unknown Band');
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	database, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-	assertAlbumCredits(t, database.Conn(), 11, "AC/DC / Earth, Wind & Fire")
-	assertAlbumCredits(t, database.Conn(), 12, "")
-	assertAlbumCredits(t, database.Conn(), 13, "")
-	assertAlbumCredits(t, database.Conn(), 14, "")
-	if got := libraryRowCount(t, database.Conn(), `SELECT COUNT(*) FROM album_artists WHERE album_id = 11 AND artist_id = 1 AND position = 1`); got != 1 {
-		t.Fatalf("primary credit did not retain artist ID 1 and position 1")
-	}
-	if got := libraryRowCount(t, database.Conn(), `SELECT COUNT(*) FROM pragma_foreign_key_check`); got != 0 {
-		t.Fatalf("migration left %d invalid foreign keys", got)
-	}
-}
-
 func TestAlbumArtistSearchAndRadar(t *testing.T) {
 	ctx := t.Context()
 	database, err := Open(filepath.Join(t.TempDir(), "library.db"))

@@ -56,7 +56,7 @@ type TestEnv struct {
 
 // NewEnv инициализирует изолированное тестовое окружение:
 // - временная директория с music/ и tmp/ песочницами
-// - SQLite база данных с накатом актуальной schema.sql
+// - SQLite база данных, инициализированная из актуальной schema.sql
 // - MockTransport RoundTripper для блокировки внешних запросов
 // - авто-очистка через t.Cleanup.
 func NewEnv(t *testing.T) *TestEnv {

@@ -1,6 +1,6 @@
 # Схема SQLite v17
 
-Справочник деклараций, восстановленный по миграциям и сверенный с фактическим DDL новой БД версии 17. Порядок полей сгруппирован для чтения; это не исполняемый дамп. NULL допустим при отсутствии NOT NULL с учётом правил SQLite для первичных ключей. INTEGER, TEXT, REAL, BOOLEAN и DATETIME — объявленные типы, не строгие типы хранения; BOOLEAN обычно 0/1, DATETIME не отдельный storage class. Уникальные ограничения создают внутренние индексы. Для повторной сверки используйте [процедуру](migrations.md).
+Исполняемый источник истины — [schema.sql](../../internal/db/schema.sql), полный снимок SQLite v17. Этот справочник описывает поля и ограничения для чтения. NULL допустим при отсутствии NOT NULL с учётом правил SQLite для первичных ключей. INTEGER, TEXT, REAL, BOOLEAN и DATETIME — объявленные типы, не строгие типы хранения; BOOLEAN обычно 0/1, DATETIME не отдельный storage class. Уникальные ограничения создают внутренние индексы.
 
 ## Медиатека
 
@@ -277,6 +277,6 @@ provider TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY
 
 - tracks: триггеры проверки lyrics_status на none/lrc/txt при INSERT и UPDATE; NULL не запрещён отдельным NOT NULL.
 - radar_release_artists: нет явного PRIMARY KEY; частичные UNIQUE (artist_id, release_id) при ненулевом artist_id и (release_id, credit_name) при NULL artist_id.
-- Удалённые таблицы ранних версий: missing_tracks, pinned_track_sources, soundcloud_uncensored_cache, download_source_selections, radio_history, artist_relations, censorship_evidence. Они не входят в новую БД версии 17.
+- Таблицы ранних функций загрузчика, радио и прежнего хранения доказательств не входят в актуальную схему v17.
 
-Источники: [DDL v1](../../internal/db/schema.sql), [реестр миграций](../../internal/db/migrations.go), [связи](relationships.md), [индексы](indexes-and-search.md).
+Источники: [исполняемый DDL](../../internal/db/schema.sql), [связи](relationships.md), [индексы](indexes-and-search.md).
