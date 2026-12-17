@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -268,6 +269,41 @@ func TestRouter_MusicBrainzOAuthRoutesRemoved(t *testing.T) {
 	} {
 		if got := routes[endpoint]; got != 0 {
 			t.Errorf("expected removed OAuth route %q to be absent, got %d registrations", endpoint, got)
+		}
+	}
+}
+
+func TestAuthRateLimitUsesOnlyConfiguredProxy(t *testing.T) {
+	for _, trusted := range []bool{false, true} {
+		cfg := &config.Config{}
+		if trusted {
+			cfg.TrustedProxyIP = netip.MustParseAddr("192.0.2.1")
+		}
+		router := NewRouter(RouterParams{Config: cfg, AuthHandler: accounts.NewAuthHandler(cfg, &accounts.Repository{})})
+		register := func(xff string) int {
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/register", strings.NewReader("{}"))
+			req.RemoteAddr = "192.0.2.1:5000"
+			req.Header.Set("X-Forwarded-For", xff)
+			req.Header.Set("X-Real-IP", strings.Split(xff, ",")[0])
+			req.Header.Set("True-Client-IP", strings.Split(xff, ",")[0])
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec.Code
+		}
+		for _, ip := range []string{"192.0.2.2", "192.0.2.3", "192.0.2.4"} {
+			if register(ip+", 198.51.100.1") != http.StatusBadRequest {
+				t.Fatal("unexpected early limit")
+			}
+		}
+		if register("192.0.2.5, 198.51.100.1") != http.StatusTooManyRequests {
+			t.Fatal("trusted client-controlled header")
+		}
+		want := http.StatusTooManyRequests
+		if trusted {
+			want = http.StatusBadRequest
+		}
+		if got := register("198.51.100.2"); got != want {
+			t.Errorf("trusted=%t: got %d want %d", trusted, got, want)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,6 +24,7 @@ type Config struct {
 	DeepgramAPIKey          string
 	DeepgramModel           string
 
+	TrustedProxyIP         netip.Addr
 	Host                   string
 	Port                   int
 	MusicDir               string
@@ -126,6 +128,13 @@ func loadEnvironment() (*Config, error) {
 	}
 	// Legacy ADMIN_LOGIN / ADMIN_PASSWORD_HASH are intentionally ignored by the
 	// runtime. ADMIN_PASSWORD_HASH is validated only by bootstrap-admin.
+	if raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXY_IP")); raw != "" {
+		ip, err := netip.ParseAddr(raw)
+		if err != nil || ip.IsUnspecified() || ip.Zone() != "" {
+			return nil, fmt.Errorf("TRUSTED_PROXY_IP must be a single proxy IP address")
+		}
+		cfg.TrustedProxyIP = ip.Unmap()
+	}
 	if cfg.SessionTTL <= 0 {
 		return nil, fmt.Errorf("SESSION_TTL must be positive")
 	}

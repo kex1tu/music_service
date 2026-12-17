@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5/middleware"
+
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
 )
@@ -18,7 +20,8 @@ type AuthHandler struct {
 	users *Repository
 
 	mu             sync.Mutex
-	loginFailures  map[string]rateBucket
+	nextSweep      time.Time
+	loginAttempts  map[string]rateBucket
 	registerCounts map[string]rateBucket
 }
 
@@ -34,7 +37,7 @@ func NewAuthHandler(cfg *config.Config, repositories ...*Repository) *AuthHandle
 	}
 	return &AuthHandler{
 		cfg: cfg, users: users,
-		loginFailures:  make(map[string]rateBucket),
+		loginAttempts:  make(map[string]rateBucket),
 		registerCounts: make(map[string]rateBucket),
 	}
 }
@@ -72,7 +75,8 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := clientIP(r) + "\x00" + email
-	if h.loginRateLimited(key) {
+	// Reserve before lookup and bcrypt so parallel failures cannot all pass.
+	if !h.consumeRateLimit(h.loginAttempts, key, 5, 15*time.Minute) {
 		http.Error(w, `{"error":"too many login attempts"}`, http.StatusTooManyRequests)
 		return
 	}
@@ -82,7 +86,6 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil || !auth.CheckPasswordHash(req.Password, passwordHash) {
-		h.recordLoginFailure(key)
 		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
 		return
 	}
@@ -165,61 +168,47 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(response)
 }
 
-func (h *AuthHandler) loginRateLimited(key string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	now := time.Now()
-	bucket := h.loginFailures[key]
-	if !now.Before(bucket.until) {
-		delete(h.loginFailures, key)
-		return false
-	}
-	return bucket.count >= 5
-}
-
-func (h *AuthHandler) recordLoginFailure(key string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	now := time.Now()
-	bucket := h.loginFailures[key]
-	if !now.Before(bucket.until) {
-		bucket = rateBucket{until: now.Add(15 * time.Minute)}
-	}
-	bucket.count++
-	h.loginFailures[key] = bucket
-}
-
 func (h *AuthHandler) clearLoginFailures(key string) {
 	h.mu.Lock()
-	delete(h.loginFailures, key)
+	delete(h.loginAttempts, key)
 	h.mu.Unlock()
 }
+
+const maxRateBuckets = 10000
 
 func (h *AuthHandler) consumeRateLimit(buckets map[string]rateBucket, key string, limit int, window time.Duration) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()
-	bucket := buckets[key]
+	if !now.Before(h.nextSweep) {
+		for _, counts := range []map[string]rateBucket{h.loginAttempts, h.registerCounts} {
+			for candidate, item := range counts {
+				if !now.Before(item.until) {
+					delete(counts, candidate)
+				}
+			}
+		}
+		h.nextSweep = now.Add(time.Minute)
+	}
+	bucket, exists := buckets[key]
+	if !exists && len(buckets) >= maxRateBuckets {
+		return false // Never evict active limits to accommodate new keys.
+	}
 	if !now.Before(bucket.until) {
 		bucket = rateBucket{until: now.Add(window)}
 	}
 	if bucket.count >= limit {
-		buckets[key] = bucket
 		return false
 	}
 	bucket.count++
 	buckets[key] = bucket
-	if len(buckets) > 10000 {
-		for candidate, item := range buckets {
-			if !now.Before(item.until) {
-				delete(buckets, candidate)
-			}
-		}
-	}
 	return true
 }
 
 func clientIP(r *http.Request) string {
+	if ip := middleware.GetClientIP(r.Context()); ip != "" {
+		return ip
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil {
 		return strings.Trim(host, "[]")
