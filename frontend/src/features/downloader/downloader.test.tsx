@@ -14,6 +14,7 @@ import {
 import type { DownloadJob, DownloadTracksResponse } from '../../shared/api'
 import { TrackItemView } from './components/TrackItemView'
 import { DownloadForm } from './components/DownloadForm'
+import { isDownloadUrl, supportsDiscography } from './utils/formatters'
 
 afterEach(() => {
   cleanup()
@@ -1092,5 +1093,53 @@ describe('DownloadsPage integration with mocked API', () => {
       },
       { kind: 'finish' },
     ])
+  })
+})
+
+describe('download URL contract', () => {
+  test.each([
+    'https://www.youtube.com/watch?v=abc&list=xyz', 'music.youtube.com/playlist?list=abc',
+    'http://youtu.be/abc', 'soundcloud.com/artist/sets/album', 'on.soundcloud.com/abc',
+    '//artist.bandcamp.com/track/name', 'www.deezer.com/en/track/1',
+    'deezer.page.link/abc', 'link.deezer.com/s/abc', 'open.spotify.com/album/abcdef',
+    'spotify.link/abc', 'music.apple.com/us/album/name/123?i=456',
+    ...['ru', 'com', 'by', 'kz', 'uz'].map((region) => 'music.yandex.' + region + '/album/1/track/2'),
+  ])('accepts %s', (value) => {
+    const normalized = normalizeSingleUrlInput(value)
+    expect(normalized.batchUrls).toBeNull()
+    expect(isDownloadUrl(normalized.url)).toBe(true)
+  })
+
+  test.each([
+    '', '   ', 'some text', 'https://', 'https:///youtube.com/watch', 'https://youtu.be:bad/id',
+    'ftp://youtube.com/watch', 'magnet:?xt=abc', 'file:///youtube.com', 'https://unknown.example/',
+    'youtube.com.example.org/watch', 'notyoutube.com', 'https://youtube.com@evil.example',
+    'https://evil.example@youtube.com', 'https://youtube.com/path bad', 'https://youtube.com/%zz',
+    '<iframe src="javascript:alert(1)"></iframe>', 'https://youtu.be/' + 'я'.repeat(2048),
+  ])('rejects invalid input %#', (value) => {
+    expect(isDownloadUrl(normalizeSingleUrlInput(value).url)).toBe(false)
+  })
+
+  test('handles multi-line iframe and preserves nested URLs as a single download', () => {
+    const iframe = '<iframe\n src="//music.yandex.ru/iframe/#playlist/user/1?a=b&amp;c=d"></iframe>'
+    const nested = 'https://w.soundcloud.com/player/?url=https://soundcloud.com/artist/song'
+    expect(normalizeSingleUrlInput(iframe)).toEqual({
+      url: 'https://music.yandex.ru/iframe/#playlist/user/1?a=b&c=d', batchUrls: null,
+    })
+    expect(parseBatchUrls(iframe + '\n' + nested)).toEqual([
+      'https://music.yandex.ru/iframe/#playlist/user/1?a=b&c=d', nested,
+    ])
+    expect(normalizeSingleUrlInput(nested).batchUrls).toBeNull()
+  })
+
+  test('only routes supported artist paths to discography', () => {
+    for (const value of ['www.deezer.com/en-US/artist/1', 'music.apple.com/us/artist/name/123',
+      'music.youtube.com/channel/UCabc', 'music.yandex.com/artist/123']) {
+      expect(supportsDiscography(value)).toBe(true)
+    }
+    for (const value of ['open.spotify.com/artist/abc', 'music.yandex.by/artist/123',
+      'deezer.com/track/1', 'notdeezer.com/artist/1', 'youtu.be/abc?next=deezer.com/artist/1']) {
+      expect(supportsDiscography(value)).toBe(false)
+    }
   })
 })

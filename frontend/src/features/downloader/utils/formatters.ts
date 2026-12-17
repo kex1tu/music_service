@@ -329,70 +329,93 @@ export function sortQueueJobs(jobs: DownloadJob[]): DownloadJob[] {
   })
 }
 
+// Mirrors resolver.allowedDomains. Matching includes subdomains (music.youtube.com,
+// link.deezer.com etc.) but never a suffix without a label boundary.
+const downloadDomains = [
+  'youtube.com', 'youtu.be', 'soundcloud.com', 'bandcamp.com',
+  'deezer.com', 'deezer.page.link', 'spotify.com', 'spotify.link',
+  'music.yandex.ru', 'music.yandex.com', 'music.yandex.kz', 'music.yandex.by',
+  'music.yandex.uz', 'music.apple.com',
+]
+
+function normalizeUrl(raw: string): string {
+  let value = raw.trim()
+  const iframe = /<iframe\b[^>]*\bsrc\s*=\s*["']?([^"'<>\s]+)/i.exec(value)
+  if (iframe) {
+    // Decode HTML entities in the attribute only. Never mount the pasted HTML.
+    const decoder = document.createElement('textarea')
+    decoder.innerHTML = iframe[1]
+    value = decoder.value.trim()
+  }
+  if (value.startsWith('//')) return 'https:' + value
+  if (/^https?:\/\//i.test(value)) return value.replace(/^https?/i, (scheme) => scheme.toLowerCase())
+  if (!value.includes('.') || /^[a-z][\w+-]*:/i.test(value)) return value
+  return 'https://' + value
+}
+
+export function parseBatchUrls(raw: string): string[] {
+  const lines = raw.trim().replace(/<iframe\b[^>]*>/gi, (tag) => tag.replace(/[\r\n]+/g, ' '))
+  return lines.split(/[\r\n]+/).flatMap((line) => {
+    const value = line.trim()
+    if (!value) return []
+    if (/<iframe\b/i.test(value)) return [normalizeUrl(value)]
+    const tokens = value.split(/[\s,]+/)
+    return tokens.length > 1 && tokens.every((token) => /^https?:\/\/|^magnet:/i.test(token) || token.includes('.'))
+      ? tokens.map(normalizeUrl)
+      : [normalizeUrl(value)]
+  })
+}
+
 export function normalizeSingleUrlInput(raw: string): {
   url: string
   batchUrls: string[] | null
 } {
-  let clean = raw.trim()
-  if (!clean) {
-    return { url: '', batchUrls: null }
-  }
-  if (clean.toLowerCase().includes('<iframe')) {
-    const match = /src\s*=\s*["']?([^"'>\s]+)["']?/i.exec(clean)
-    if (match?.[1]) {
-      clean = match[1].trim()
-      if (clean.startsWith('//')) {
-        clean = `https:${clean}`
-      }
-    }
-  }
-  if (clean.includes('\n') || clean.split(/https?:\/\/|magnet:/i).length > 2) {
-    return { url: clean, batchUrls: parseBatchUrls(clean) }
-  }
-  if (!/^https?:\/\//i.test(clean) && !/^magnet:/i.test(clean) && clean.includes('.')) {
-    clean = `https://${clean}`
-  }
-  return { url: clean, batchUrls: null }
+  const clean = raw.trim()
+  const urls = parseBatchUrls(clean)
+  if (urls.length > 1) return { url: clean, batchUrls: urls }
+  return { url: urls[0] ?? '', batchUrls: null }
 }
 
-export function parseBatchUrls(rawText: string): string[] {
-  const raw = rawText.trim()
-  if (!raw) {
-    return []
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith('.' + domain)
+}
+
+function parseDownloadUrl(value: string): URL | null {
+  // WHATWG URL repairs missing slashes, escapes and backslashes that Go rejects.
+  if (!/^https?:\/\/[^/]/.test(value) || /[\s\p{Cc}\\<>]|%(?![\da-f]{2})/iu.test(value) ||
+      new TextEncoder().encode(value).length > 4096) return null
+  try {
+    const parsed = new URL(value)
+    const authority = value.split(/[/?#]/, 3)[2]
+    if (!authority || !/^[a-z0-9.-]+(?::\d+)?$/i.test(authority) || parsed.hostname.split('.').some((label) => !label)) return null
+    if (!downloadDomains.some((domain) => matchesDomain(parsed.hostname, domain))) return null
+    return parsed
+  } catch {
+    return null
   }
-  const lines = raw.split(/[\r\n]+/)
-  const urls: string[] = []
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed) {
-      continue
-    }
-    const tokens = trimmed.split(/[\s,]+/)
-    if (
-      tokens.length > 1 &&
-      tokens.every((token) => /^https?:\/\//i.test(token) || /^magnet:/i.test(token) || token.includes('.'))
-    ) {
-      urls.push(...tokens)
-    } else {
-      urls.push(trimmed)
-    }
-  }
-  return urls
-    .filter((item) => item.length > 0)
-    .map((item) => (!/^https?:\/\//i.test(item) && !/^magnet:/i.test(item) && item.includes('.') ? `https://${item}` : item))
+}
+
+export function isDownloadUrl(value: string): boolean {
+  return parseDownloadUrl(value) !== null
 }
 
 export function isArtistUrl(rawUrl: string): boolean {
-  const url = rawUrl.trim()
-  if (!url) {
-    return false
-  }
-  if (/deezer\.com\/(?:[a-zA-Z]{2}\/)?artist\/\d+/i.test(url)) return true
-  if (/spotify\.com\/(?:[a-zA-Z]{2}\/)?artist\/[a-zA-Z0-9]+/i.test(url)) return true
-  if (/music\.yandex\.[a-zA-Z.]+\/artist\/\d+/i.test(url)) return true
-  if (/music\.apple\.com\/[a-zA-Z]{2}\/artist\/(?:[^/]+\/)?\d+/i.test(url)) return true
-  if (/(?:music\.)?youtube\.com\/(?:channel\/|@|c\/)/i.test(url)) return true
-  return false
+  const parsed = parseDownloadUrl(normalizeUrl(rawUrl))
+  if (!parsed) return false
+  const { hostname, pathname } = parsed
+  if (matchesDomain(hostname, 'deezer.com')) return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?artist\/\d+(?:\/|$)/i.test(pathname)
+  if (matchesDomain(hostname, 'spotify.com')) return /^\/(?:[a-z]{2}\/)?artist\/[a-z0-9]+(?:\/|$)/i.test(pathname)
+  if (/(^|\.)music\.yandex\.(ru|com|kz|by|uz)$/.test(hostname)) return /^\/artist\/\d+(?:\/|$)/i.test(pathname)
+  if (matchesDomain(hostname, 'music.apple.com')) return /^\/[a-z]{2}\/artist\/(?:[^/]+\/)?\d+\/?$/i.test(pathname)
+  return matchesDomain(hostname, 'youtube.com') && /^\/(?:channel\/|@|c\/)[^/]+/i.test(pathname)
+}
+
+export function supportsDiscography(value: string): boolean {
+  const normalized = normalizeUrl(value)
+  if (!isArtistUrl(normalized)) return false
+  const { hostname } = new URL(normalized)
+  return ['youtube.com', 'deezer.com', 'music.apple.com', 'music.yandex.ru', 'music.yandex.com']
+    .some((domain) => matchesDomain(hostname, domain))
 }
 
 export function formatApiError(error: ApiError, fallback = 'Не удалось выполнить запрос'): string {

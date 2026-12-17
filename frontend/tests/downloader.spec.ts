@@ -819,25 +819,48 @@ test('populated preflight remains operable in zoom-equivalent viewports and enla
   await expect(dialog).toHaveCount(0)
 })
 
-test('invalid batch shows rejection without clearing input or adding a job', async ({ page }) => {
+test('validates downloads locally and preserves input on local and server errors', async ({ page }) => {
   await mockAuthenticatedSession(page)
-  let calls = 0
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' || request.url().includes('/discography')) requests.push(request.url())
+  })
   await page.route('**/downloads/queue/summary', (route) => route.fulfill({ json: { active_jobs: 0, queued_jobs: 0, completed_jobs: 0, error_jobs: 0, total_tracks: 0, completed_tracks: 0, overall_progress: 0, is_paused: false } }))
   await page.route((url) => url.pathname === '/downloads', (route) => route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ json: [] }))
   await page.route('**/downloads/batch', (route) => {
-    calls++
-    expect(route.request().postDataJSON()).toMatchObject({ urls: ['https://www.youtube.com/watch?v=video111111', 'https://example.invalid/not-allowed'] })
+    expect(route.request().postDataJSON()).toMatchObject({ urls: ['https://www.youtube.com/watch?v=video111111', 'https://youtu.be/abc'], source: 'youtube' })
     return route.fulfill({ status: 400, json: { error: 'Домен не разрешён' } })
   })
   await page.goto('/downloads')
+  const single = page.getByLabel('Ссылка на трек, альбом, плейлист или артиста')
+  const alert = page.getByRole('alert')
+  await page.getByRole('button', { name: 'Скачать' }).click()
+  await expect(alert).toContainText('корректную ссылку')
+  await single.fill('https://notdeezer.com/artist/27')
+  await page.getByRole('button', { name: 'Предпросмотр' }).click()
+  await expect(alert).toContainText('Для предпросмотра')
+  await page.getByRole('button', { name: 'Скачать' }).click()
+  await expect(alert).toContainText('корректную ссылку')
+  await expect(single).toHaveValue('https://notdeezer.com/artist/27')
+  await single.fill('open.spotify.com/artist/abc')
+  await page.getByRole('button', { name: 'Дискография', exact: true }).click()
+  await expect(alert).toContainText('Для дискографии')
   await page.getByRole('button', { name: 'Список', exact: true }).click()
   const input = page.getByLabel('Список ссылок для пакетного скачивания')
-  const batch = 'https://www.youtube.com/watch?v=video111111\nhttps://example.invalid/not-allowed'
+  const batch = 'https://www.youtube.com/watch?v=video111111\nhttps://example.invalid/not-allowed\ntext'
   await input.fill(batch)
   await page.getByRole('button', { name: /Добавить в очередь/ }).click()
-  await expect(page.getByRole('alert')).toContainText('Домен не разрешён')
+  await expect(alert).toContainText('№ 2, 3')
   await expect(input).toHaveValue(batch)
-  expect(calls).toBe(1)
+  expect(requests).toEqual([])
+
+  const valid = 'www.youtube.com/watch?v=video111111\nyoutu.be/abc'
+  await page.getByLabel('Тип ссылки').selectOption('youtube')
+  await input.fill(valid)
+  await page.getByRole('button', { name: /Добавить в очередь/ }).click()
+  await expect(alert).toContainText('Домен не разрешён')
+  await expect(input).toHaveValue(valid)
+  expect(requests).toHaveLength(1)
   await expect(page.getByText('Поставлено в очередь задач:', { exact: false })).toHaveCount(0)
 })
 

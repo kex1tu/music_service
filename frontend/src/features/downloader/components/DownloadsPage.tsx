@@ -38,6 +38,8 @@ import type {
 import {
   formatApiError,
   isArtistUrl,
+  isDownloadUrl,
+  supportsDiscography,
   isTerminalJobStatus,
   normalizeSingleUrlInput,
   parseBatchUrls,
@@ -162,8 +164,8 @@ export function DownloadsPage() {
 
   async function openDiscographyForUrl(targetUrl: string) {
     const normalized = normalizeSingleUrlInput(targetUrl).url
-    if (!normalized) {
-      showFeedback('error', 'Введите ссылку на исполнителя')
+    if (!supportsDiscography(normalized)) {
+      showFeedback('error', 'Для дискографии укажите артиста Deezer, Apple Music, YouTube или Яндекс Музыки (.ru, .com)')
       return
     }
     discographyAbortRef.current?.abort()
@@ -191,13 +193,13 @@ export function DownloadsPage() {
 
   async function openExplicitPreflight() {
     const normalized = normalizeSingleUrlInput(url)
-    if (!normalized.url) {
-      showFeedback('error', 'Введите корректный URL для предпросмотра')
+    if (!normalized.batchUrls && !isDownloadUrl(normalized.url)) {
+      showFeedback('error', 'Для предпросмотра нужна корректная ссылка на поддерживаемый источник')
       return
     }
     if (normalized.batchUrls) {
       setMode('batch')
-      setBatchText(normalized.url)
+      setBatchText(url)
       setUrl('')
       showFeedback('info', 'Обнаружено несколько ссылок: включён пакетный режим')
       return
@@ -237,16 +239,13 @@ export function DownloadsPage() {
 
   async function handleSubmitSingle() {
     const normalized = normalizeSingleUrlInput(url)
-    if (!normalized.url) {
-      showFeedback('error', 'Введите корректный URL для загрузки')
+    if (!normalized.batchUrls && !isDownloadUrl(normalized.url)) {
+      showFeedback('error', 'Введите корректную ссылку на поддерживаемый источник')
       return
-    }
-    if (normalized.url !== url.trim()) {
-      setUrl(normalized.url)
     }
     if (normalized.batchUrls) {
       setMode('batch')
-      setBatchText(normalized.url)
+      setBatchText(url)
       setUrl('')
       await handleSubmitBatch(normalized.batchUrls)
       return
@@ -325,20 +324,26 @@ export function DownloadsPage() {
     showFeedback('success', 'Задача открыта в очереди')
   }
 
-  async function handleSubmitBatch(overrideUrls?: string[], batchSource?: SourceOption) {
-    const urls = overrideUrls ?? parseBatchUrls(batchText)
+  async function handleSubmitBatch(urls = parseBatchUrls(batchText), fromDiscography = false) {
     if (urls.length === 0) {
       showFeedback('error', 'Введите хотя бы одну ссылку в список')
       return
     }
+    const invalid = urls.flatMap((item, index) => isDownloadUrl(item) ? [] : [index + 1])
+    if (invalid.length) {
+      const message = 'Некорректные ссылки в списке: № ' + invalid.join(', ')
+      if (fromDiscography) setDiscographyError(message)
+      else showFeedback('error', message)
+      return
+    }
     const res = await createBatchMutation.mutateAsync({
-      payload: { urls, source: batchSource ?? source },
+      payload: { urls, source: fromDiscography ? 'auto' : source },
     })
     if (!res.ok) {
       showFeedback('error', formatApiError(res.error, 'Ошибка пакетной загрузки'))
       return
     }
-    if (!overrideUrls) {
+    if (!fromDiscography) {
       setBatchText('')
     } else {
       setDiscographyOpen(false)
@@ -750,7 +755,7 @@ export function DownloadsPage() {
               discographyAbortRef.current?.abort()
               setDiscographyOpen(false)
             }}
-            onSubmitReleases={(urls) => void handleSubmitBatch(urls, 'auto')}
+            onSubmitReleases={(urls) => void handleSubmitBatch(urls, true)}
           />
 
           <TrackSourcePickerModal

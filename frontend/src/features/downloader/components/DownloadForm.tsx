@@ -2,7 +2,7 @@ import { useRef, type FormEvent } from 'react'
 import { ClipboardPaste, Disc3, Download, Eye, List, Link2, RotateCcw, X } from 'lucide-react'
 import { Button } from '../../../shared/ui/Button'
 import type { InputMode, SourceOption } from '../types'
-import { isArtistUrl, parseBatchUrls } from '../utils/formatters'
+import { isArtistUrl, normalizeSingleUrlInput, parseBatchUrls } from '../utils/formatters'
 
 type DownloadFormProps = {
   isAdmin: boolean
@@ -96,7 +96,7 @@ export function DownloadForm({
       if (!text) {
         return
       }
-      if (text.includes('\n') || text.split(/https?:\/\/|magnet:/i).length > 2) {
+      if (normalizeSingleUrlInput(text).batchUrls) {
         onModeChange('batch')
         onBatchTextChange(text)
         onFeedback('info', 'Обнаружено несколько ссылок: включён пакетный режим')
