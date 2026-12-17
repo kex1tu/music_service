@@ -7,7 +7,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Автоматическое удаление всех безопасных дубликатов
       responses:
         '200':
@@ -42,7 +41,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Удаление выбранных дубликатов
       requestBody:
         required: true
@@ -88,7 +86,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск файлов-дубликатов
       responses:
         '200':
@@ -117,7 +114,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пакетное исправление всех неканонических путей
       responses:
         '200':
@@ -152,7 +148,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Исправление неканонического пути одного файла
       requestBody:
         required: true
@@ -213,7 +208,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Онлайн-сверка неполного альбома с каталогом Deezer
       parameters:
       - name: path
@@ -272,7 +266,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Дозагрузка недостающих треков (бэкфилл)
       requestBody:
         required: true
@@ -327,7 +320,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Дозагрузка недостающих треков (бэкфилл)
       requestBody:
         required: true
@@ -412,7 +404,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Метаданные альбома и треков для редактора после докачки
       parameters:
       - name: path
@@ -451,7 +442,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список неполных релизов
       description: Включает подтверждённо неполные альбомы и альбомы с треками, ещё не сверенные с каталогом. Порядок стабилен между страницами при неизменной базе.
       parameters:
@@ -500,7 +490,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список треков с неканоническими путями
       responses:
         '200':
@@ -531,7 +520,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Запуск фонового поиска и встраивания отсутствующих обложек
       responses:
         '200':
@@ -566,7 +554,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск и запись обложки для одного альбома без обложки
       requestBody:
         required: true
@@ -619,7 +606,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Отмена фонового сбора обложек
       responses:
         '200':
@@ -657,7 +643,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Опрос прогресса фонового сбора обложек
       responses:
         '200':
@@ -679,7 +664,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список релизов без обложек
       description: По умолчанию возвращает первые 100 альбомов; полное число доступно в missing_covers_count сводки. Для полной выдачи передайте limit не меньше этого числа.
       parameters:
@@ -717,7 +701,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Запуск фонового сбора текстов песен
       responses:
         '200':
@@ -751,7 +734,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Опрос прогресса сбора текстов песен
       responses:
         '200':
@@ -773,7 +755,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список треков без текстов
       description: По умолчанию возвращает первые 100 треков; полное число доступно в missing_lyrics_count сводки. Для полной выдачи передайте limit не меньше этого числа.
       parameters:
@@ -811,7 +792,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список треков с неанглийскими или неканоническими жанрами
       responses:
         '200':
@@ -842,7 +822,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Нормализация структуры, прав доступа и тегов для совместимости с Navidrome
       responses:
         '200':
@@ -877,7 +856,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Принудительное пересканирование медиатеки
       responses:
         '200':
@@ -912,7 +890,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Полная реорганизация файлов медиатеки по каноническим путям
       responses:
         '200':
@@ -947,7 +924,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Массовое приведение жанров к каноническим англоязычным названиям
       parameters:
       - name: path
@@ -1004,7 +980,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск треков, альбомов и артистов через индекс аудита
       parameters:
       - name: q
@@ -1045,7 +1020,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сводный дашборд состояния аудита медиатеки
       responses:
         '200':
@@ -1074,7 +1048,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Применение каталожных тегов и обложки ко всему альбому
       requestBody:
         required: true
@@ -1121,7 +1094,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Применение каталожных тегов и обложки к треку
       requestBody:
         required: true
@@ -1188,7 +1160,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сверка всех треков альбома с каталогами Deezer/Apple Music
       parameters:
       - name: folder_path
@@ -1234,7 +1205,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск трека в 4 каталогах со скорингом MatchScore
       parameters:
       - name: path
@@ -1276,7 +1246,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пакетное автоисправление всех дефектов тегов
       responses:
         '200':
@@ -1311,7 +1280,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Быстрое локальное автоисправление безопасных дефектов
       responses:
         '200':
@@ -1346,7 +1314,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Применение исправлений к выбранным трекам
       requestBody:
         required: true

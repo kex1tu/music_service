@@ -78,7 +78,7 @@ x-path-items:
       summary: Выход из системы
       responses:
         '200':
-          description: Сессия очищена
+          description: Cookie удалена. Копия подписанного токена остаётся действительной до истечения TTL.
           content:
             application/json:
               schema:

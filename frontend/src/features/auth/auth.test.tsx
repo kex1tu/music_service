@@ -253,3 +253,27 @@ describe('auth cancellation and 401 access flow', () => {
     expect(calls).toBe(2)
   })
 })
+
+test('logout clears private queries and previous mutation inputs', async () => {
+  const client = new QueryClient()
+  client.setQueryData(['downloads'], [{ id: 'private' }])
+  let signedIn = true
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/auth/logout') {
+      signedIn = false
+      return Response.json({ success: true })
+    }
+    return Response.json(signedIn
+      ? { authenticated: true, login: 'user@example.test', email: 'user@example.test', role: 'user' }
+      : { authenticated: false, login: '', email: '' })
+  }))
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/account']}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }))
+  expect(await screen.findByText('Сессия завершена.')).toBeTruthy()
+  expect(client.getQueryData(['downloads'])).toBeUndefined()
+  expect(client.getMutationCache().getAll()).toHaveLength(0)
+})

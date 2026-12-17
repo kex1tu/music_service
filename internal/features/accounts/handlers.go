@@ -150,12 +150,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	response := map[string]any{"login": "", "authenticated": false}
 	if h.users != nil {
-		token := ""
-		if cookie, err := r.Cookie(h.sessionPolicy(r).Name); err == nil {
-			token = cookie.Value
-		} else if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
-			token = strings.TrimPrefix(header, "Bearer ")
-		}
+		token := auth.SessionToken(r, h.sessionPolicy(r).Name)
 		if userID, valid := auth.ValidateSessionToken(token, h.cfg.SecretKey, h.sessionPolicy(r)); valid {
 			if user, err := h.users.GetUserByID(r.Context(), userID); err == nil && user != nil {
 				response["login"] = user.Email

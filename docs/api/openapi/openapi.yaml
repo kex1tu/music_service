@@ -43,11 +43,6 @@ components:
       type: http
       scheme: bearer
       description: Подписанный токен сессии, не JWT
-    sessionQuery:
-      type: apiKey
-      in: query
-      name: token
-      description: Совместимый способ передачи токена в защищённых маршрутах; предпочтительнее cookie или заголовок, поскольку URL может попасть в журналы
   schemas:
     ErrorResponse:
       $ref: schemas/ErrorResponse.yaml

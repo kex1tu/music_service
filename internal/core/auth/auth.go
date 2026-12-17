@@ -58,18 +58,22 @@ func PrincipalFromContext(ctx context.Context) (*Principal, bool) {
 	return principal, ok && principal != nil
 }
 
+// SessionToken reads only credentials that stay out of request URLs.
+func SessionToken(r *http.Request, cookieName string) string {
+	if cookie, err := r.Cookie(cookieName); err == nil && cookie.Value != "" {
+		return cookie.Value
+	}
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return token
+	}
+	return ""
+}
+
 // DatabaseMiddleware validates the signed user ID against the live account record.
 func DatabaseMiddleware(secretKey string, users UserLookup, ps ...Policy) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token := ""
-			if cookie, err := r.Cookie(policy(ps).Name); err == nil && cookie.Value != "" {
-				token = cookie.Value
-			} else if qToken := r.URL.Query().Get("token"); qToken != "" {
-				token = qToken
-			} else if authHdr := r.Header.Get("Authorization"); strings.HasPrefix(authHdr, "Bearer ") {
-				token = strings.TrimPrefix(authHdr, "Bearer ")
-			}
+			token := SessionToken(r, policy(ps).Name)
 			if token == "" {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
@@ -172,7 +176,7 @@ func CreateSessionToken(login, secretKey string) string {
 	return payload + ":" + sig
 }
 
-// ValidateSessionToken verifies HMAC signature and expiration (7 days).
+// ValidateSessionToken verifies HMAC signature and the configured expiration.
 func ValidateSessionToken(token, secretKey string, ps ...Policy) (string, bool) {
 	p := policy(ps)
 	parts := strings.Split(token, ":")
@@ -189,7 +193,7 @@ func ValidateSessionToken(token, secretKey string, ps ...Policy) (string, bool) 
 	}
 
 	now := time.Now().Unix()
-	// Disallow timestamps more than 5 minutes in the future, and expired after 7 days
+	// Disallow timestamps more than 5 minutes in the future, and expired tokens
 	if ts > now+300 || ts < now-int64(p.TTL) {
 		return "", false
 	}
@@ -238,15 +242,7 @@ func ClearSessionCookie(w http.ResponseWriter, ps ...Policy) {
 func Middleware(secretKey string, ps ...Policy) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token := ""
-			if cookie, err := r.Cookie(policy(ps).Name); err == nil && cookie.Value != "" {
-				token = cookie.Value
-			} else if qToken := r.URL.Query().Get("token"); qToken != "" {
-				token = qToken
-			} else if authHdr := r.Header.Get("Authorization"); strings.HasPrefix(authHdr, "Bearer ") {
-				token = strings.TrimPrefix(authHdr, "Bearer ")
-			}
-
+			token := SessionToken(r, policy(ps).Name)
 			if token == "" {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return

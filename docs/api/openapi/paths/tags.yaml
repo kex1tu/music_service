@@ -7,7 +7,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сохранение выбранных MP3 на месте без реорганизации
       description: Путь каждого трека — буквальный относительный путь MUSIC_DIR. Успешные записи не откатываются при частичном сбое.
       requestBody:
@@ -57,7 +56,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пакетное сохранение тегов и перемещение в медиатеку
       requestBody:
         required: true
@@ -114,7 +112,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пакетное обновление тегов (алиас POST)
       requestBody:
         required: true
@@ -172,7 +169,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получение изображения обложки (APIC или cover.jpg)
       parameters:
       - name: path
@@ -239,7 +235,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск обложек высокого разрешения
       parameters:
       - name: query
@@ -283,7 +278,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Детальная информация об альбоме Deezer по query-параметру id
       parameters:
       - name: id
@@ -323,7 +317,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Детальная информация об альбоме Deezer по ID
       parameters:
       - name: id
@@ -363,7 +356,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск альбомов в каталоге Deezer
       parameters:
       - name: query
@@ -405,7 +397,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Детальная информация о треке Deezer по query-параметру id
       parameters:
       - name: id
@@ -445,7 +436,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Детальная информация о треке Deezer по ID
       parameters:
       - name: id
@@ -485,7 +475,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск треков в каталоге Deezer
       parameters:
       - name: query
@@ -527,7 +516,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Акустическое распознавание звука через Shazam (songrec)
       description: 'При невалидном JSON, пустом path или ошибке распознавания безопасно возвращает 200 (recognized=false).'
       requestBody:
@@ -568,7 +556,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Чтение ID3v2.4 тегов файла или альбома
       parameters:
       - name: path
@@ -627,7 +614,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сохранение тегов одного трека
       requestBody:
         required: true

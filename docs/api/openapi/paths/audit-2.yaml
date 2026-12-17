@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: История запусков аудита цензуры и квота провайдеров
       parameters:
       - name: limit
@@ -105,7 +104,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Запустить постоянный аудит MP3 без изменения медиатеки
       requestBody:
         required: true

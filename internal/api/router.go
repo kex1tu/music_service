@@ -2,6 +2,7 @@ package api
 
 import (
 	"io/fs"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -34,13 +35,23 @@ type RouterParams struct {
 	LyricsHandler     *featureLyrics.LyricsHandler
 }
 
+// Keep query parameters (including nested preview URLs) out of access logs.
+// Only the formatter sees this copy. Handlers still receive the original URI.
+type pathLogFormatter struct{ middleware.DefaultLogFormatter }
+
+func (f *pathLogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
+	request := *r
+	request.RequestURI = r.URL.EscapedPath()
+	return f.DefaultLogFormatter.NewLogEntry(&request)
+}
+
 // NewRouter constructs and configures the main Chi HTTP router.
 func NewRouter(p RouterParams) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	r.Use(middleware.RequestLogger(&pathLogFormatter{middleware.DefaultLogFormatter{Logger: log.Default(), NoColor: true}}))
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
 

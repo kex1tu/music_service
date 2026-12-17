@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск треков, альбомов и плейлистов в каталоге SoundCloud
       parameters:
       - name: q
@@ -107,7 +106,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Загрузка .torrent-файла (в текущей версии возвращает 400 как отключённая функция)
       requestBody:
         required: true
@@ -144,7 +142,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Привязка или переключение источника для конкретного трека задачи
       parameters:
       - name: trackId
@@ -208,7 +205,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список задач в очереди
       responses:
         '200':
@@ -231,7 +227,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Добавить задачу на скачивание
       requestBody:
         required: true

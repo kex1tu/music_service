@@ -3233,7 +3233,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Сессия очищена */
+                /** @description Cookie удалена. Копия подписанного токена остаётся действительной до истечения TTL. */
                 200: {
                     headers: {
                         /** @description Удаляет cookie сессии */
@@ -14017,7 +14017,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Сессия очищена */
+                /** @description Cookie удалена. Копия подписанного токена остаётся действительной до истечения TTL. */
                 200: {
                     headers: {
                         /** @description Удаляет cookie сессии */
