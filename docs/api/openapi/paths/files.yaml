@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Подтверждённое физическое удаление папки внутри MUSIC_DIR
       description: Путь должен быть относительным; корень, staging, временные и recovery-папки защищены. Операция доступна только роли admin; user может получить сессию, но не удалять папки.
       requestBody:
@@ -70,7 +69,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск физических папок во всей медиатеке
       parameters:
       - name: query
@@ -157,7 +155,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Подтверждение замены файлов после повторной загрузки
       parameters:
       - name: jobID
@@ -211,7 +208,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       requestBody:
         required: true
         content:
@@ -313,7 +309,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Переименование или перемещение файла или каталога внутри MUSIC_DIR
       requestBody:
         required: true
@@ -377,7 +372,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Реорганизация файлов медиатеки по каноническим путям
       parameters:
       - name: dry_run
@@ -419,7 +413,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Удаление файла или пакета файлов с очисткой БД
       parameters:
       - name: path
@@ -492,7 +485,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Дерево каталогов и файлов медиатеки
       parameters:
       - name: path

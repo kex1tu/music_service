@@ -2,7 +2,9 @@ package api
 
 import (
 	"io/fs"
+	"log"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"strings"
@@ -34,13 +36,41 @@ type RouterParams struct {
 	LyricsHandler     *featureLyrics.LyricsHandler
 }
 
+// Keep query parameters (including nested preview URLs) out of access logs.
+// Only the formatter sees this copy. Handlers still receive the original URI.
+type pathLogFormatter struct{ middleware.DefaultLogFormatter }
+
+func (f *pathLogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
+	request := *r
+	request.RequestURI = r.URL.EscapedPath()
+	return f.DefaultLogFormatter.NewLogEntry(&request)
+}
+
+// Only the configured immediate peer may supply the rightmost X-Forwarded-For.
+// Missing or malformed values leave the socket address in context.
+func trustedProxyIP(proxy netip.Addr) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		forwarded := middleware.ClientIPFromXFF()(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if middleware.GetClientIPAddr(r.Context()) == proxy {
+				forwarded.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // NewRouter constructs and configures the main Chi HTTP router.
 func NewRouter(p RouterParams) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	r.Use(middleware.ClientIPFromRemoteAddr)
+	if p.Config.TrustedProxyIP.IsValid() {
+		r.Use(trustedProxyIP(p.Config.TrustedProxyIP))
+	}
+	r.Use(middleware.RequestLogger(&pathLogFormatter{middleware.DefaultLogFormatter{Logger: log.Default(), NoColor: true}}))
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
 

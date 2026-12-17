@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
@@ -153,5 +155,54 @@ func TestRegisterEnforcesUnicodeCharacterLimits(t *testing.T) {
 	}
 	if got := register("oversized@example.com", strings.Repeat("я", 73), "192.0.2.23"); got.Code != http.StatusBadRequest {
 		t.Fatalf("73 Unicode characters should be rejected: status=%d body=%s", got.Code, got.Body.String())
+	}
+}
+
+func TestConcurrentAuthLimits(t *testing.T) {
+	handler, _, _ := newAuthTestHandler(t)
+	for _, tc := range []struct {
+		handle        http.HandlerFunc
+		status, limit int
+		body          string
+	}{
+		{handler.Login, http.StatusUnauthorized, 5, `{"email":"missing@example.test","password":"wrong"}`},
+		{handler.Register, http.StatusBadRequest, 3, `{}`},
+	} {
+		start := make(chan struct{})
+		results := make(chan int, 20)
+		for range cap(results) {
+			go func() {
+				req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+				rec := httptest.NewRecorder()
+				<-start
+				tc.handle(rec, req)
+				results <- rec.Code
+			}()
+		}
+		close(start)
+		counts := map[int]int{}
+		for range cap(results) {
+			counts[<-results]++
+		}
+		if counts[tc.status] != tc.limit || counts[http.StatusTooManyRequests] != cap(results)-tc.limit {
+			t.Errorf("unexpected response counts %v", counts)
+		}
+	}
+}
+
+func TestAuthLimitsBoundAndExpire(t *testing.T) {
+	h := NewAuthHandler(&config.Config{})
+	for _, buckets := range []map[string]rateBucket{h.loginAttempts, h.registerCounts} {
+		for i := range maxRateBuckets {
+			buckets[strconv.Itoa(i)] = rateBucket{count: 1, until: time.Now().Add(time.Hour)}
+		}
+		if h.consumeRateLimit(buckets, "new", 3, time.Hour) || len(buckets) != maxRateBuckets {
+			t.Fatal("exceeded capacity")
+		}
+		buckets["0"] = rateBucket{count: 3, until: time.Now().Add(-time.Hour)}
+		h.nextSweep = time.Time{}
+		if !h.consumeRateLimit(buckets, "new", 3, time.Hour) {
+			t.Fatal("expired key did not free space")
+		}
 	}
 }

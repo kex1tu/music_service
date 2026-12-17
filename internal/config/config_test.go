@@ -94,3 +94,21 @@ func TestRuntimeConfigIgnoresLegacyBootstrapHash(t *testing.T) {
 	if err != nil { t.Fatalf("runtime must ignore the one-time bootstrap hash: %v", err) }
 	if cfg.AdminPasswordHash != "not-a-bcrypt-hash" { t.Fatal("legacy hash not retained for the bootstrap command") }
 }
+
+func TestTrustedProxyIP(t *testing.T) {
+	t.Setenv("SECRET_KEY", strings.Repeat("x", 32))
+	t.Setenv("MUSIC_DIR", t.TempDir())
+	t.Setenv("TMP_DIR", t.TempDir())
+	t.Setenv("DATABASE_PATH", t.TempDir()+"/test.db")
+	for _, raw := range []string{"0.0.0.0", "127.0.0.1/8", "not-an-address", "::"} {
+		t.Setenv("TRUSTED_PROXY_IP", raw)
+		if _, err := loadEnvironment(); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+	t.Setenv("TRUSTED_PROXY_IP", "::ffff:127.0.0.1")
+	cfg, err := loadEnvironment()
+	if err != nil || cfg.TrustedProxyIP.String() != "127.0.0.1" {
+		t.Fatal("proxy IP not normalized", err)
+	}
+}

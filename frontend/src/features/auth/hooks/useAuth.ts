@@ -88,6 +88,7 @@ export function useLogoutMutation() {
         data: { authenticated: false, login: '', email: '', role: '' },
       }
       queryClient.setQueryData(AUTH_QUERY_KEY, clearedSession)
+      queryClient.getMutationCache().clear()
       await queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
       queryClient.removeQueries({
         predicate: (query) => query.queryKey[0] !== 'auth',

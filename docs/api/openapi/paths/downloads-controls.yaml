@@ -8,7 +8,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       responses:
         '200':
           description: Количество очищенных задач
@@ -37,7 +36,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       responses:
         '200':
           description: Очередь приостановлена
@@ -65,7 +63,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       requestBody:
         required: true
         content:
@@ -99,7 +96,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       parameters:
       - name: url
         in: query
@@ -141,7 +137,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       responses:
         '200':
           description: Очередь возобновлена

@@ -253,3 +253,87 @@ describe('auth cancellation and 401 access flow', () => {
     expect(calls).toBe(2)
   })
 })
+
+test('logout clears private queries and previous mutation inputs', async () => {
+  const client = new QueryClient()
+  client.setQueryData(['downloads'], [{ id: 'private' }])
+  let signedIn = true
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/auth/logout') {
+      signedIn = false
+      return Response.json({ success: true })
+    }
+    return Response.json(signedIn
+      ? { authenticated: true, login: 'user@example.test', email: 'user@example.test', role: 'user' }
+      : { authenticated: false, login: '', email: '' })
+  }))
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/account']}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }))
+  expect(await screen.findByText('Сессия завершена.')).toBeTruthy()
+  expect(client.getQueryData(['downloads'])).toBeUndefined()
+  expect(client.getMutationCache().getAll()).toHaveLength(0)
+})
+
+describe('account form validation', () => {
+  function renderAnonymous(status: number) {
+    const fetchMock = vi.fn(async (path: string) => path === '/api/auth/me'
+      ? Response.json({ authenticated: false, login: '' })
+      : Response.json({ error: 'rejected' }, { status }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/account']}><App /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    return fetchMock
+  }
+
+  test('invalid login and registration input stays local', async () => {
+    const requests = renderAnonymous(401)
+    const email = await screen.findByLabelText('Email')
+    const password = screen.getByLabelText('Пароль')
+    fireEvent.change(password, { target: { value: '🎵'.repeat(8) } })
+    requests.mockClear()
+    for (const value of ['', 'no-at', '@example.org', 'a@', 'a@@b.org', 'a@localhost',
+      'two words@x.org', 'a@b .org', 'a..b@x.org', 'a@x..org', 'Name <a@x.org>',
+      'a'.repeat(251) + '@x.y', 'я'.repeat(126) + '@x.y']) {
+      fireEvent.change(email, { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
+      expect(email.getAttribute('aria-invalid')).toBe('true')
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Создать аккаунт' }))
+    const register = screen.getByRole('button', { name: 'Зарегистрироваться' })
+    fireEvent.click(register)
+    expect(email.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(email, { target: { value: 'a@x.org' } })
+    for (const length of [7, 73]) {
+      fireEvent.change(password, { target: { value: '🎵'.repeat(length) } })
+      fireEvent.click(register)
+      expect(password.getAttribute('aria-invalid')).toBe('true')
+    }
+    await act(async () => {})
+    expect(requests).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    [400, 8, 'Проверьте email и пароль'],
+    [409, 72, 'Этот email уже зарегистрирован'],
+    [429, 8, 'Слишком много попыток'],
+  ] as const)('accepts boundary values and shows HTTP %i', async (status, length, message) => {
+    const requests = renderAnonymous(status)
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать аккаунт' }))
+    const email = 'Я'.repeat(125) + '@x.y'
+    const password = '🎵'.repeat(length)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: ' ' + email + ' ' } })
+    fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
+    expect((await screen.findByRole('alert')).textContent).toContain(message)
+    expect(requests).toHaveBeenCalledWith('/api/auth/register', expect.objectContaining({
+      body: JSON.stringify({ email, password }),
+    }))
+  })
+})

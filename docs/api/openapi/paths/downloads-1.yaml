@@ -7,7 +7,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Привязка ручного источника к недостающему треку релиза (backfill)
       requestBody:
         required: true
@@ -65,7 +64,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пакетное создание задач скачивания
       requestBody:
         required: true
@@ -117,7 +115,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск альтернативных аудиокандидатов для трека
       parameters:
       - name: q
@@ -192,7 +189,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Удаление завершённых задач
       responses:
         '200':
@@ -220,7 +216,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получение дискографии артиста по внешней ссылке
       parameters:
       - name: url
@@ -272,7 +267,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Повторный запуск упавшей или отменённой задачи
       parameters:
       - name: id
@@ -324,7 +318,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получение треков и метаданных задачи
       parameters:
       - name: id
@@ -358,7 +351,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Отмена/удаление задачи или завершение импорта
       parameters:
       - name: id
@@ -403,7 +395,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получение статуса задачи
       parameters:
       - name: id
@@ -438,7 +429,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Очистка завершённых и упавших задач из очереди
       responses:
         '200':
@@ -466,7 +456,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сводка состояния очереди
       responses:
         '200':
@@ -488,7 +477,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Разбор произвольной ссылки на релиз и сопоставление с целевым треклистом
       requestBody:
         required: true
@@ -522,7 +510,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Поиск кандидатов цельных релизов (альбомов/сетов/плейлистов)
       parameters:
       - name: artist
@@ -624,7 +611,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Применение выбранного цельного источника релиза и перезапуск очереди
       requestBody:
         required: true
@@ -683,7 +669,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Массовый перезапуск всех упавших и отменённых задач
       responses:
         '200':

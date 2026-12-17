@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Потоковое воспроизведение аудио по относительному пути (RFC 7233 Range)
       parameters:
       - name: path

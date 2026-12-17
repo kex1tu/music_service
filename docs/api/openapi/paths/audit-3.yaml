@@ -7,7 +7,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Ручное разрешение группы дубликатов с выбором оставляемого файла
       requestBody:
         required: true
@@ -54,7 +53,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Разрешение неоднозначности исполнителя для файла
       requestBody:
         required: true
@@ -112,7 +110,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список неоднозначных исполнителей в индексе медиатеки
       responses:
         '200':

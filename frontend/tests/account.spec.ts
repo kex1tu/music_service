@@ -59,7 +59,12 @@ test('registers with the current email contract and restores the session after r
 
   await page.goto('/account')
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
-  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Email').fill('bad@@example.test')
+  await page.getByLabel('Пароль').fill('🎵'.repeat(8))
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(page.getByLabel('Email')).toHaveAccessibleDescription('Введите корректный email')
+  expect(submitted).toBeNull()
+  await page.getByLabel('Email').fill('  ' + user.email + '  ')
   await page.getByLabel('Пароль').fill('я'.repeat(7))
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
   await expect(page.getByText('Пароль должен содержать не менее 8 символов')).toBeVisible()

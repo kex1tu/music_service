@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
 
 	"music-manager/internal/config"
 	"music-manager/internal/core/auth"
@@ -254,7 +258,11 @@ func TestIntegration_AuthFlow(t *testing.T) {
 	// 3. Authenticated request with cookie -> 200 OK
 	client := it.server.Client()
 	req, _ := http.NewRequest("GET", it.server.URL+"/files", nil)
-	req.AddCookie(sessionCookie)
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar.SetCookies(req.URL, []*http.Cookie{sessionCookie})
 	authResp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +274,6 @@ func TestIntegration_AuthFlow(t *testing.T) {
 
 	// 4. Logout -> invalidates cookie
 	logoutReq, _ := http.NewRequest("POST", it.server.URL+"/api/auth/logout", nil)
-	logoutReq.AddCookie(sessionCookie)
 	logoutResp, err := client.Do(logoutReq)
 	if err != nil {
 		t.Fatal(err)
@@ -284,14 +291,14 @@ func TestIntegration_AuthFlow(t *testing.T) {
 			break
 		}
 	}
-	if expiredCookie == nil || expiredCookie.MaxAge > 0 {
+	if expiredCookie == nil || expiredCookie.MaxAge >= 0 || expiredCookie.Value != "" || expiredCookie.Path != "/" || !expiredCookie.HttpOnly || expiredCookie.SameSite != http.SameSiteStrictMode || expiredCookie.Secure != sessionCookie.Secure {
 		t.Errorf("expected session cookie to be expired in logout response")
 	}
 
 	// 5. Subsequent request with expired cookie -> 401
 	reqAfter, _ := http.NewRequest("GET", it.server.URL+"/files", nil)
-	if expiredCookie != nil {
-		reqAfter.AddCookie(expiredCookie)
+	if len(client.Jar.Cookies(reqAfter.URL)) != 0 {
+		t.Fatal("session cookie survived logout")
 	}
 	afterResp, err := client.Do(reqAfter)
 	if err != nil {
@@ -300,6 +307,44 @@ func TestIntegration_AuthFlow(t *testing.T) {
 	defer afterResp.Body.Close()
 	if afterResp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("expected 401 after logout, got %d", afterResp.StatusCode)
+	}
+
+	// Logout clears the cookie, but a copied stateless token remains valid until TTL.
+	for _, tc := range []struct {
+		query, bearer string
+		want          int
+	}{
+		{"?token=" + sessionCookie.Value, "", http.StatusUnauthorized},
+		{"", "invalid", http.StatusUnauthorized},
+		{"", sessionCookie.Value, http.StatusOK},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/files"+tc.query, nil)
+		if tc.bearer != "" {
+			request.Header.Set("Authorization", "Bearer "+tc.bearer)
+		}
+		rec := httptest.NewRecorder()
+		it.router.ServeHTTP(rec, request)
+		if rec.Code != tc.want {
+			t.Errorf("got %d, want %d", rec.Code, tc.want)
+		}
+	}
+}
+
+func TestAccessLogOmitsCredentialsAndKeepsQueryForHandler(t *testing.T) {
+	var logs bytes.Buffer
+	formatter := &pathLogFormatter{middleware.DefaultLogFormatter{Logger: log.New(&logs, "", 0), NoColor: true}}
+	token := auth.CreateSessionToken("test-user", t.Name())
+	request := httptest.NewRequest(http.MethodGet, "/api/stream?path=track.mp3&token="+token, nil)
+	request.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	request.Header.Set("Authorization", "Bearer "+token)
+	middleware.RequestLogger(formatter)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("path") != "track.mp3" || !strings.Contains(r.RequestURI, "?") {
+			t.Error("lost request parameters")
+		}
+		w.WriteHeader(http.StatusPartialContent)
+	})).ServeHTTP(httptest.NewRecorder(), request)
+	if !strings.Contains(logs.String(), "/api/stream") || strings.Contains(logs.String(), "?") || strings.Contains(logs.String(), token) {
+		t.Error("access log must include the path without query or session credentials")
 	}
 }
 

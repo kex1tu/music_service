@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Онлайн-поиск текстов (Яндекс Музыка, LRCLIB, Genius)
       parameters:
       - name: artist
@@ -69,7 +68,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Удаление файлов текстов песни рядом с треком
       parameters:
       - name: path
@@ -130,7 +128,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получение локального текста песни (.lrc или .txt)
       parameters:
       - name: path
@@ -177,7 +174,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Сохранение текста песни рядом с треком (.lrc / .txt)
       requestBody:
         required: true

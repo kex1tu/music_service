@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"music-manager/internal/core/auth"
@@ -80,10 +81,13 @@ func TestCreateUserNormalizesEmailAndCannotCreateAdmin(t *testing.T) {
 }
 
 func TestNormalizeEmailRejectsDisplayNamesAndMalformedAddresses(t *testing.T) {
-	for _, value := range []string{"", "not-an-email", "Name <user@example.com>", "a@b", "user@example.com\nBcc: x@y.z"} {
+	for _, value := range []string{"", "not-an-email", "@x.y", "a@", "a@@x.y", "a@b .c", "a..b@x.y", strings.Repeat("я", 126) + "@x.y", "Name <user@example.com>", "a@b", "user@example.com\nBcc: x@y.z"} {
 		if _, err := NormalizeEmail(value); err == nil {
 			t.Errorf("NormalizeEmail(%q) unexpectedly succeeded", value)
 		}
+	}
+	if _, err := NormalizeEmail(strings.Repeat("Я", 125) + "@x.y"); err != nil {
+		t.Errorf("254-byte email rejected: %v", err)
 	}
 	if got, err := NormalizeEmail(" USER@Example.COM "); err != nil || got != "user@example.com" {
 		t.Fatalf("NormalizeEmail result=%q err=%v", got, err)

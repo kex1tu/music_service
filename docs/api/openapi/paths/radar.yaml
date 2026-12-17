@@ -6,7 +6,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Подробности релиза с проверенным сохранённым треклистом
       parameters:
       - name: id
@@ -55,7 +54,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Обновить пользовательские идентификаторы артиста в каталогах
       parameters:
       - name: name
@@ -114,7 +112,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получить дискографию артиста и его настройки поиска в Радаре
       parameters:
       - name: name
@@ -156,7 +153,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Список отслеживаемых артистов медиатеки для Радара
       parameters:
       - name: search
@@ -192,7 +188,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Отменить текущее фоновое сканирование Радара
       responses:
         '200':
@@ -222,7 +217,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Пагинированная лента новинок и недостающих релизов Радара
       parameters:
       - name: type
@@ -279,7 +273,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Текущий прогресс фонового сканирования Радара
       responses:
         '200':
@@ -302,7 +295,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Обновить статус релиза в Радаре
       parameters:
       - name: id
@@ -363,7 +355,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Запустить сканирование одного артиста или всей медиатеки в Радаре
       description: |
         Если переданы artist_id > 0 или непустой artist, синхронно сканирует одного артиста и возвращает ScanArtistResult.
@@ -420,7 +411,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Количество непросмотренных новинок в Радаре
       responses:
         '200':

@@ -2,7 +2,7 @@ x-path-items:
   api-catalog-musicbrainz-artists:
     get:
       tags: [Catalog]
-      security: [{sessionCookie: []}, {sessionBearer: []}, {sessionQuery: []}]
+      security: [{sessionCookie: []}, {sessionBearer: []}]
       summary: Найти исполнителей в публичном каталоге MusicBrainz
       parameters:
       - name: query
@@ -38,7 +38,7 @@ x-path-items:
   api-catalog-musicbrainz-artist-releases:
     get:
       tags: [Catalog]
-      security: [{sessionCookie: []}, {sessionBearer: []}, {sessionQuery: []}]
+      security: [{sessionCookie: []}, {sessionBearer: []}]
       summary: Получить дискографию исполнителя MusicBrainz
       parameters:
       - name: id
@@ -78,7 +78,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получить полные метаданные и треклист альбома из Deezer
       parameters:
       - name: id
@@ -125,7 +124,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получить полные метаданные и треклист релиза из MusicBrainz
       parameters:
       - name: id
@@ -172,7 +170,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Параллельный поиск метаданных в Deezer, MusicBrainz и Shazam
       parameters:
       - name: query
@@ -219,7 +216,6 @@ x-path-items:
       security:
       - sessionCookie: []
       - sessionBearer: []
-      - sessionQuery: []
       summary: Получить данные трека из Shazam по ID, запросу или аудиофайлу
       parameters:
       - name: id

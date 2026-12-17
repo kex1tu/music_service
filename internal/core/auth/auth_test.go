@@ -228,12 +228,12 @@ func TestAuth_Middleware(t *testing.T) {
 		t.Errorf("expected 200 OK with cookie, got %d, body: %s", rec1.Code, rec1.Body.String())
 	}
 
-	// 2. Valid Query Parameter (?token=...)
+	// 2. A valid session in the URL is not a credential
 	req2 := httptest.NewRequest("GET", fmt.Sprintf("/protected?token=%s", validToken), nil)
 	rec2 := httptest.NewRecorder()
 	protected.ServeHTTP(rec2, req2)
-	if rec2.Code != http.StatusOK || rec2.Body.String() != "protected_ok" {
-		t.Errorf("expected 200 OK with query token, got %d, body: %s", rec2.Code, rec2.Body.String())
+	if rec2.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 with query token, got %d, body: %s", rec2.Code, rec2.Body.String())
 	}
 
 	// 3. Valid Authorization Bearer Header
