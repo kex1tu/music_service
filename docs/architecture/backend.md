@@ -14,7 +14,7 @@ Backend — один процесс с HTTP-сервером Chi, функцио
 | [radar](../../internal/features/radar/) | HTTP-доступ к подпискам, каталожным релизам и сканированию |
 | [lyrics](../../internal/features/lyrics/) | HTTP-доступ к поиску, чтению и изменению текстов |
 
-Модули используют Module/RegisterRoutes, Service и Repository там, где это предусмотрено конкретным пакетом. Accounts и lyrics содержат свои HTTP-обработчики, а router регистрирует их маршруты с прежними middleware и RBAC. Production composition root передаёт feature-модули явно; альтернативные маршруты старых TagHandler, FileHandler и RadarHandler удалены. Старые пакеты `internal/api/handlers/` и `internal/services/downloader/` удалены: HTTP-операции реализуются в feature-модулях, а общий медиа-пайплайн остаётся в services. Регрессионные проверки анализатора тегов, дискографии и состояния загрузок перенесены в актуальные пакеты.
+В [cmd/server/main.go](../../cmd/server/main.go) собираются зависимости модулей. [Chi router](../../internal/api/router.go) регистрирует HTTP-обработчики Accounts и Lyrics и подключает маршруты остальных модулей через RegisterRoutes. На защищённых маршрутах middleware проверяет сессию из cookie или Bearer и загружает пользователя из SQLite. Проверки роли и владельца описаны в [модели доступа](accounts.md). Очередь и workers находятся в модуле Downloader, общая обработка аудио — в services.
 
 ## Общие сервисы
 
