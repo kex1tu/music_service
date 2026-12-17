@@ -16314,6 +16314,7 @@ export interface components {
         LoginRequest: {
             /**
              * Format: email
+             * @description Один адрес без имени, с точкой в домене. До 254 байт UTF-8 после удаления пробелов по краям и приведения к нижнему регистру.
              * @example admin@example.test
              */
             email: string;
@@ -16364,6 +16365,7 @@ export interface components {
         RegisterRequest: {
             /**
              * Format: email
+             * @description Один адрес без имени, с точкой в домене. До 254 байт UTF-8 после удаления пробелов по краям и приведения к нижнему регистру.
              * @example listener@example.test
              */
             email: string;

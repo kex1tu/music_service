@@ -4,6 +4,7 @@ import type { ApiError } from '../../../shared/api'
 import { Button } from '../../../shared/ui/Button'
 import { Input } from '../../../shared/ui/Input'
 import { useLoginMutation, useLogoutMutation, useRegisterMutation, useSessionQuery } from '../hooks/useAuth'
+import { emailValidationError } from '../utils/email'
 import { getReturnToFromLocation, isUnauthorizedRedirect } from '../utils/returnTo'
 
 function formatAuthError(error: ApiError, registering: boolean): string {
@@ -58,7 +59,7 @@ export function AccountPage() {
     setSignedOutNotice(false)
 
     const trimmedEmail = email.trim()
-    const nextEmailError = trimmedEmail && trimmedEmail.includes('@') ? undefined : 'Введите корректный email'
+    const nextEmailError = emailValidationError(trimmedEmail)
     const passwordLength = Array.from(password).length
     const nextPasswordError = !password
       ? 'Введите пароль'
