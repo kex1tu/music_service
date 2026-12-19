@@ -2,18 +2,48 @@
 
 Production представляет собой один Go-бинарник с embedded React, локальной SQLite и файловой медиатекой. Node.js и pnpm входят в build environment, но не в runtime. Для обработки аудио используются внешние исполняемые файлы yt-dlp, ffmpeg и ffprobe.
 
-## Артефакт
+## Проверки и выпуск
+
+[CI](../../.github/workflows/ci.yml) и [Manual Deploy](../../.github/workflows/deploy.yml) независимо вызывают [verify.yml](../../.github/workflows/verify.yml). Каждый запуск проверяет свой `github.sha`. Для PR это проверочный merge-коммит, для push — вершина отправленной ветки. База сравнения нужна для проверки изменений и не подменяет проверяемый коммит.
 
 ```mermaid
-flowchart LR
-  A[React / TypeScript] --> B[Vite build]
-  B --> C[web/dist / music-assets]
-  D[Go packages] --> E[go build -tags production]
-  C --> E
-  E --> F[bin/music-manager]
-  F --> G[Production smoke]
-  G --> H[Verified binary]
+flowchart TD
+  P["Push или PR для main/develop либо ручной запуск CI"] --> CI["GitHub Actions · CI"]
+  M["Ручной запуск Manual Deploy"] --> Guard{"main и цель nl_music?"}
+  Guard -->|Нет| Stop["Остановка до установки"]
+  Guard -->|Да| V
+  CI --> V["verify.yml · сверка SHA, база сравнения и план race"]
+  subgraph Checks["Параллельные группы заданий"]
+    S["Static · diff, секреты, vet, OpenAPI"]
+    A["API types · сверка TypeScript с OpenAPI"]
+    G["Go tests · race 0, 1, 2 · Sandbox / SafeFS с race"]
+    T["Playwright · Chromium · Docker build и smoke Compose"]
+    B["Typecheck → lint → Vitest"] --> L["Vite build → проверка ресурсов"]
+    L --> Go["Go production с React → smoke бинарника"]
+  end
+  V --> S & A & G & T & B
+  S & A & G & T & Go --> Gate{"Verify & build · отчёты и SHA256 верны?"}
+  Gate -->|Нет| Fail["Проверка провалена · выпуск заблокирован"]
+  Gate -->|Да| OK["Публикация проверенного бинарника"]
+  OK --> Kind{"Какой workflow запущен?"}
+  Kind -->|CI| Done["CI успешен · конец"]
+  Kind -->|Manual Deploy| Hash{"Сверены SHA коммита, цель и SHA256 скачанного файла?"}
+  Hash -->|Нет| Stop
+  Hash -->|Да| SSH["deploy.sh --prebuilt · SSH preflight → SCP"]
+  SSH --> Install["Сверка SHA256 на сервере → остановка systemd"]
+  Install --> Backup["Подготовка SQLite → копии БД и бинарника"]
+  Backup --> Restart["Замена бинарника → перезапуск службы systemd"]
+  Restart --> Health{"Проверки службы и сайта прошли?"}
+  Health -->|Да| End["Завершение выпуска"]
+  Health -->|Нет| Roll["Попытка отката и проверка службы"]
+  Install -.->|Ошибка установки| Roll
+  Backup -.->|Ошибка| Roll
+  Restart -.->|Ошибка| Roll
 ```
+
+[verify.sh](../../scripts/verify.sh) задаёт группы проверок приложения, workflow дополнительно запускает инфраструктурные проверки. Docker здесь проверяет альтернативный способ запуска. Для systemd используется бинарник из текущего ручного запуска. После перезапуска скрипт проверяет состояние службы, локальный `/api/health`, SHA256 работающего процесса, затем публичный healthcheck, HTML и выдачу JS и CSS с ожидаемыми MIME-типами. Ошибка предварительной проверки или передачи останавливает выпуск до замены. При ошибке установки или публичной проверки [deploy.sh](../../scripts/deploy.sh) вызывает rollback с учётом того, успела ли начаться замена. Неуспешный откат требует вмешательства владельца.
+
+## Артефакт
 
 [scripts/build-production.sh](../../scripts/build-production.sh) устанавливает зависимости по lockfile, выполняет typecheck/lint/Vitest, собирает frontend, проверяет production routes и assets, компилирует CGO_ENABLED=0 Go binary и запускает smoke на временном окружении. [web/app_assets_production.go](../../web/app_assets_production.go) встраивает dist и валидирует ресурсы при открытии.
 
@@ -37,7 +67,7 @@ Reverse proxy должен передавать /music-assets/* Go с неизм
 
 ## Выпуск
 
-Основной deployment — systemd. [Manual Deploy](../../.github/workflows/deploy.yml) запускается вручную из main для nl_music после проверок и сборки артефакта; проверяется SHA256. Скрипт [deploy.sh](../../scripts/deploy.sh) поддерживает отдельный выпуск на server2 (canary) и основной nl_music. Canary и продвижение выпуска — отдельные разрешённые операции; CI сам по себе не развёртывает production.
+Штатная цель ручного выпуска из main — `nl_music`. В workflow цель `server2` выведена из эксплуатации. Скрипт ещё принимает `server2` и `all`, поэтому для штатного выпуска их не используйте.
 
 При выпуске сохраняются существующая SQLite и музыкальные файлы. db.Open принимает только БД схемы v17 и не выполняет миграций; новая пустая БД инициализируется из internal/db/schema.sql. БД другой версии отклоняется и требует отдельного ручного решения до запуска новой программы. Bootstrap администратора — отдельная команда для новой пустой таблицы пользователей. --reset-database не применяется при обычном выпуске: полный сброс уничтожает SQL-состояние. Резервирование и проверка версии БД обязательны до выпуска; при сбое используется проверенный предыдущий артефакт и соответствующий backup.
 
@@ -71,14 +101,26 @@ Reverse proxy должен передавать /music-assets/* Go с неизм
 
 На один процесс действуют 5 попыток входа за 15 минут на пару IP и нормализованного email (успешный вход сбрасывает счётчик) и 3 регистрации за час на IP, включая ошибки. При заполнении любого из двух лимитеров (10 000 ключей на каждый) новый ключ получает HTTP 429 до очистки истёкших записей. Перезапуск сбрасывает счётчики.
 
-Проверки владельца без изменения конфигурации (выберите команды для установленного сервиса и фактического порта):
+### Проверка работающей установки
 
-```sh
-systemctl show music-manager.service -p ActiveState -p EnvironmentFiles -p MainPID
-sudo grep -E '^(HOST|PORT|TRUSTED_PROXY_IP|SESSION_COOKIE_SECURE|SESSION_TTL|SESSION_COOKIE_NAME)=' /opt/music-manager/.env
+Команды только для чтения на хосте со штатным unit. Подставьте фактический локальный порт и путь к БД. Не публикуйте окружение процесса, полный вывод конфигурации прокси или журналы.
+
+```bash
+systemctl show music-manager.service -p ActiveState -p SubState -p MainPID -p EnvironmentFiles
+pid=$(systemctl show music-manager.service -p MainPID --value)
+if [ "${pid:-0}" -gt 0 ]; then
+  sudo sha256sum "/proc/$pid/exe" /opt/music-manager/bin/music-manager
+  sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep -Ex '(HOST|PORT|TRUSTED_PROXY_IP|SESSION_COOKIE_SECURE)=[a-zA-Z0-9.:_-]*'
+fi
 ss -ltn '( sport = :8010 )'
-docker ps --format '{{.Names}} {{.Ports}}'
-sudo nginx -T 2>/dev/null | grep -Ei '^[[:space:]]*(listen |proxy_set_header (X-Forwarded-For|X-Real-IP|True-Client-IP) |access_log |log_format )'
+curl --noproxy '*' -fsS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8010/api/health
+sudo nginx -T 2>/dev/null | grep -E '^[[:space:]]*(listen |proxy_set_header X-Forwarded-For )'
+sudo nginx -T 2>/dev/null | grep -Eo '\$(request_uri|request|args|query_string|http_cookie|http_authorization|uri)\b' | sort -u
+sudo -u music sqlite3 -readonly /opt/music-manager/data/library.db 'PRAGMA user_version;'
+sudo find /opt/music-manager/bin -maxdepth 2 -type f \( -name 'music-manager.bak.*' -o -path '*/music-manager.db.bak.*/database' \) -printf '%T+ %s %p\n' | sort -r | head
 ```
 
-Сверьте привязку с правилами firewall и доступностью порта извне. Проверьте, что формат логов прокси исключает query и секретные заголовки (в Nginx используйте `$uri` вместо `$request` и `$request_uri`). Для тестового аккаунта в браузере проверьте флаги Secure, HttpOnly, SameSite=Strict, срок cookie и её исчезновение после выхода. Значения cookie и журналы целиком не публикуйте.
+- Сверьте оба SHA256 с проверенным артефактом нужного выпуска. Ожидаются `active/running`, HTTP 200 и версия SQLite 17. Сравните дату и размер пары резервных копий с последним обновлением. Отдельно проверьте свежесть независимой копии данных и медиатеки.
+- Сверьте привязку с firewall и доступностью порта извне. Проверьте TLS, адрес непосредственного прокси и установку X-Forwarded-For. Отсутствие переменной в окружении запуска требует сверки с файлом настроек и значением по умолчанию.
+- Для Nginx список имён переменных служит подсказкой. Проверьте фактически используемые `access_log` и `log_format`, включая наследование и формат по умолчанию. Исключите query, Cookie и Authorization. Используйте `$uri` вместо `$request` и `$request_uri`. Проверьте также доступ к журналам и настройки их пересылки.
+- При ручной приёмке с тестовым аккаунтом проверьте в браузере Secure, HttpOnly, SameSite=Strict, срок cookie и её исчезновение после выхода.
