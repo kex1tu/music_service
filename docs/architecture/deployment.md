@@ -13,15 +13,16 @@ flowchart TD
   Guard -->|Нет| Stop["Остановка до установки"]
   Guard -->|Да| V
   CI --> V["verify.yml · сверка SHA, база сравнения и план race"]
-  subgraph Checks["Параллельные задания"]
-    S["Static · diff, секреты, vet, OpenAPI · Сверка типов TypeScript с OpenAPI"]
+  subgraph Checks["Параллельные группы заданий"]
+    S["Static · diff, секреты, vet, OpenAPI"]
+    A["API types · сверка TypeScript с OpenAPI"]
     G["Go tests · race 0, 1, 2 · Sandbox / SafeFS с race"]
     T["Playwright · Chromium · Docker build и smoke Compose"]
     B["Typecheck → lint → Vitest"] --> L["Vite build → проверка ресурсов"]
     L --> Go["Go production с React → smoke бинарника"]
   end
-  V --> S & G & T & B
-  S & G & T & Go --> Gate{"Verify & build · отчёты и SHA256 верны?"}
+  V --> S & A & G & T & B
+  S & A & G & T & Go --> Gate{"Verify & build · отчёты и SHA256 верны?"}
   Gate -->|Нет| Fail["Проверка провалена · выпуск заблокирован"]
   Gate -->|Да| OK["Публикация проверенного бинарника"]
   OK --> Kind{"Какой workflow запущен?"}
